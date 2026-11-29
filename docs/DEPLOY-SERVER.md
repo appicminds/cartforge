@@ -80,7 +80,10 @@ docker compose run --rm -it --no-deps --entrypoint node \
 ```
 
 Passwords are asked for and not shown. Add `-e DRY_RUN=1` to see the list first. Safe to re-run.
-Not copied: orders, customers, theme, pages, menus, shipping and payment settings.
+Then the look of the store — the live theme with its logo, banners and every section, menus,
+pages, and blogs with their posts — with the same settings and `copy-store-design.mjs`
+(`-e PUBLISH=0` keeps the copied theme unpublished for a check first).
+Not copied: orders, customers, shipping, tax and payment settings (set these up again).
 
 ## Updates
 
