@@ -14,8 +14,16 @@
  *   TO_STORE=silsilastudio TO_EMAIL=you@example.com \
  *   node apps/api/scripts/move-products.mjs
  *
+ * Between two sites (e.g. the old demo and your own server), set FROM_API and
+ * TO_API, and use MODE=copy so nothing changes on the old site:
+ *
+ *   FROM_API=https://cartforge-app.vercel.app TO_API=https://shopsyard.com MODE=copy \
+ *   FROM_STORE=silsilastudio FROM_EMAIL=… TO_STORE=silsilastudio TO_EMAIL=… \
+ *   node apps/api/scripts/move-products.mjs
+ *
  * Options (environment variables):
  *   CF_API       Site address. Default https://cartforge-app.vercel.app
+ *   FROM_API / TO_API  Source / target site when they differ (default CF_API)
  *   MODE         move (default): copy, then archive the originals · copy: leave the originals
  *   DRY_RUN=1    Only list what would happen
  *   PRICE_RATE   Required when the stores use different currencies: every price is
@@ -28,8 +36,10 @@
 import { createInterface } from "node:readline";
 
 const API = (process.env.CF_API ?? "https://cartforge-app.vercel.app").replace(/\/+$/, "");
-const ORIGIN =
-  process.env.CF_ORIGIN ?? (API.includes("localhost:4000") ? "http://localhost:3000" : API);
+const FROM_API = (process.env.FROM_API ?? API).replace(/\/+$/, "");
+const TO_API = (process.env.TO_API ?? API).replace(/\/+$/, "");
+const originOf = (api) =>
+  process.env.CF_ORIGIN ?? (api.includes("localhost:4000") ? "http://localhost:3000" : api);
 const MODE = (process.env.MODE ?? "move").toLowerCase();
 const DRY_RUN = process.env.DRY_RUN === "1";
 
@@ -60,17 +70,19 @@ function askHidden(question) {
 // ───────────── API client ─────────────
 
 class Session {
-  constructor(email) {
+  constructor(email, api) {
     this.email = email;
+    this.api = api;
+    this.origin = originOf(api);
     this.cookie = "";
     this.csrf = "";
     this.storeId = "";
   }
 
   async login(password) {
-    const res = await fetch(`${API}/api/v1/auth/login`, {
+    const res = await fetch(`${this.api}/api/v1/auth/login`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin: ORIGIN },
+      headers: { "content-type": "application/json", origin: this.origin },
       body: JSON.stringify({ email: this.email, password }),
     });
     if (res.status === 401) fail(`Wrong email or password for ${this.email}.`);
@@ -93,12 +105,12 @@ class Session {
   }
 
   async call(method, path, body, { raw = false, noStore = false } = {}) {
-    const headers = { cookie: this.cookie, origin: ORIGIN };
+    const headers = { cookie: this.cookie, origin: this.origin };
     if (!noStore) headers["x-store-id"] = this.storeId;
     if (method !== "GET") headers["x-csrf-token"] = this.csrf;
     if (body !== undefined && !raw) headers["content-type"] = "application/json";
     for (let attempt = 1; ; attempt++) {
-      const res = await fetch(`${API}/api/v1${path}`, {
+      const res = await fetch(`${this.api}/api/v1${path}`, {
         method,
         headers,
         body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
@@ -117,8 +129,8 @@ class Session {
     const out = [];
     for (let page = 1; ; page++) {
       const sep = path.includes("?") ? "&" : "?";
-      const res = await fetch(`${API}/api/v1${path}${sep}page=${page}&page_size=100`, {
-        headers: { cookie: this.cookie, origin: ORIGIN, "x-store-id": this.storeId },
+      const res = await fetch(`${this.api}/api/v1${path}${sep}page=${page}&page_size=100`, {
+        headers: { cookie: this.cookie, origin: this.origin, "x-store-id": this.storeId },
       });
       const json = await res.json();
       if (!res.ok) throw new Error(`GET ${path} → ${res.status} ${JSON.stringify(json.error)}`);
@@ -134,7 +146,7 @@ let rate = 1;
 const price = (v) => (v == null ? v : Math.round(v * rate));
 
 async function copyImage(to, item) {
-  const url = new URL(item.url, API).toString();
+  const url = new URL(item.url, FROM_API).toString();
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Image download failed (${res.status}): ${url}`);
   const type = res.headers.get("content-type")?.split(";")[0] ?? "image/jpeg";
@@ -154,12 +166,14 @@ const variantKey = (v) =>
 // ───────────── Main ─────────────
 
 async function main() {
-  console.log(`ShopsYard — ${MODE} products${DRY_RUN ? " (dry run)" : ""} on ${API}\n`);
-  const from = new Session(process.env.FROM_EMAIL.trim().toLowerCase());
-  const to = new Session(process.env.TO_EMAIL.trim().toLowerCase());
+  const where = FROM_API === TO_API ? `on ${FROM_API}` : `from ${FROM_API} to ${TO_API}`;
+  console.log(`ShopsYard — ${MODE} products${DRY_RUN ? " (dry run)" : ""} ${where}\n`);
+  const from = new Session(process.env.FROM_EMAIL.trim().toLowerCase(), FROM_API);
+  const to = new Session(process.env.TO_EMAIL.trim().toLowerCase(), TO_API);
 
   await from.login(process.env.FROM_PASSWORD ?? (await askHidden(`Password for ${from.email}: `)));
-  if (to.email === from.email) Object.assign(to, { cookie: from.cookie, csrf: from.csrf });
+  if (to.email === from.email && to.api === from.api)
+    Object.assign(to, { cookie: from.cookie, csrf: from.csrf });
   else await to.login(process.env.TO_PASSWORD ?? (await askHidden(`Password for ${to.email}: `)));
   await from.useStore(process.env.FROM_STORE.trim().toLowerCase());
   await to.useStore(process.env.TO_STORE.trim().toLowerCase());

@@ -65,6 +65,23 @@ Merchants then connect their own domains from **Settings → Domains**: a TXT re
 5. **Your account:** open `https://DOMAIN/signup` and sign up with `PLATFORM_ADMIN_EMAIL`, then
    restart the project once. That account becomes the platform admin (**Platform → All stores**).
 
+## Bringing a store over from another ShopsYard site
+
+Products (with images, variants, stock, categories and collections) copy through the admin API.
+Create the store on this server first (sign up), then on the server:
+
+```bash
+cd /opt/shopsyard && docker compose pull api
+docker compose run --rm -it --no-deps --entrypoint node \
+  -e FROM_API=https://cartforge-app.vercel.app -e TO_API=https://shopsyard.com -e MODE=copy \
+  -e FROM_STORE=<old handle> -e FROM_EMAIL=<old login> \
+  -e TO_STORE=<new handle> -e TO_EMAIL=<new login> \
+  api apps/api/scripts/move-products.mjs
+```
+
+Passwords are asked for and not shown. Add `-e DRY_RUN=1` to see the list first. Safe to re-run.
+Not copied: orders, customers, theme, pages, menus, shipping and payment settings.
+
 ## Updates
 
 Push to the branch, wait for the workflow, then pull and recreate (Hostinger: the project's
