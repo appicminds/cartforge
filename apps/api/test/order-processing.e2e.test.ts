@@ -150,14 +150,20 @@ describe("order processing (Next 6)", () => {
     const header = theme.data.groups.header.find((x: { type: string }) => x.type === "header");
     header.settings.logo = media.id;
     header.settings.logo_width = 160;
+    theme.data.settings.primary_color = "#7a3e6b";
     await owner.put(`/themes/${live.id}/data`, { data: theme.data }).expect(200);
     await owner.post(`/themes/${live.id}/publish`, {}).expect(200);
+    const accent = (await owner.get(`/themes/${live.id}`).expect(200)).body.data.data
+      .color_schemes[0].accent as string;
 
     sent.length = 0;
     await place([{ variant_id: mug.variant_id, quantity: 1 }]);
     const receipt = sent.find((e) => e.to === `buyer-${RUN}@example.com`)!;
     expect(receipt.fromName).toBe(`Orders Lab ${RUN}`);
     expect(receipt.html).toMatch(/<img src="https?:\/\/[^"]+" width="160" alt="Orders Lab/);
+    // The button in the store's color, and the store's contact email in the footer.
+    expect(receipt.html).toContain(`background:${accent}`);
+    expect(receipt.html).toContain(`mailto:shop-${RUN}@example.com`);
     // The store's own notification is ShopsYard's, without the shop logo.
     const store = sent.find((e) => e.to === `shop-${RUN}@example.com`)!;
     expect(store.html).not.toContain("<img");

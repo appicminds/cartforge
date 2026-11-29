@@ -10,14 +10,28 @@ export interface EmailItem {
   quantity: number;
   /** Already formatted ("PKR 4,799"); omitted on emails that don't show prices. */
   amount?: string;
+  /** Full https address of a small product picture. */
+  image?: string;
 }
 
-/** "platform": ShopsYard's own emails; "store": sent on behalf of a store (with its logo when it has one). */
+/**
+ * "platform": ShopsYard's own emails; "store": sent on behalf of a store, in its
+ * colors, with its logo, website and contact email when it has them.
+ */
 export interface EmailBrand {
   kind: "platform" | "store";
   name: string;
   /** Full https address and display width in px. */
   logo?: { url: string; width: number };
+  /** Button color and the text on it (#rrggbb). */
+  color?: string;
+  colorText?: string;
+  /** Button corner radius in px; 40 = pill. */
+  radius?: number;
+  /** The store's website, linked in the footer. */
+  url?: string;
+  /** Shown in the footer so customers can reach the store. */
+  contact?: string;
 }
 
 export interface EmailContent {
@@ -53,7 +67,9 @@ const LINE = "#e7e5e4";
 const ACCENT = { platform: "#c2410c", store: "#111214" } as const;
 
 export function renderEmail(c: EmailContent): { html: string; text: string } {
-  const accent = ACCENT[c.brand.kind];
+  const accent = c.brand.color ?? ACCENT[c.brand.kind];
+  const accentText = c.brand.colorText ?? "#ffffff";
+  const radius = c.brand.radius === undefined || c.brand.radius >= 40 ? 999 : c.brand.radius;
   const p = (s: string, extra = "") =>
     `<p style="margin:0 0 16px;font:16px/1.6 ${FONT};color:${INK};${extra}">${textHtml(s)}</p>`;
 
@@ -72,7 +88,16 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
         ${c.items
           .map(
             (i) => `<tr>
-              <td style="padding:12px 0;border-bottom:1px solid ${LINE};font:15px/1.5 ${FONT};color:${INK}">${esc(i.title)}<br><span style="color:${MUTED};font-size:13px">Qty ${i.quantity}</span></td>
+              ${
+                c.items!.some((x) => x.image)
+                  ? `<td width="64" style="padding:12px 14px 12px 0;border-bottom:1px solid ${LINE};vertical-align:top">${
+                      i.image
+                        ? `<img src="${esc(i.image)}" width="56" height="56" alt="" style="display:block;width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid ${LINE}">`
+                        : `<div style="width:56px;height:56px;border-radius:8px;background:#f6f5f4"></div>`
+                    }</td>`
+                  : ""
+              }
+              <td style="padding:12px 0;border-bottom:1px solid ${LINE};font:15px/1.5 ${FONT};color:${INK};vertical-align:top">${esc(i.title)}<br><span style="color:${MUTED};font-size:13px">Qty ${i.quantity}</span></td>
               <td align="right" style="padding:12px 0;border-bottom:1px solid ${LINE};font:15px/1.5 ${FONT};color:${INK};white-space:nowrap;vertical-align:top">${i.amount ? esc(i.amount) : ""}</td>
             </tr>`,
           )
@@ -103,18 +128,25 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
 
   const button = c.button
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px"><tr>
-        <td style="border-radius:999px;background:${accent}">
-          <a href="${esc(c.button.url)}" style="display:inline-block;padding:14px 28px;font:600 16px/1 ${FONT};color:#ffffff;text-decoration:none;border-radius:999px">${esc(c.button.label)}</a>
+        <td style="border-radius:${radius}px;background:${accent}">
+          <a href="${esc(c.button.url)}" style="display:inline-block;padding:14px 28px;font:600 16px/1 ${FONT};color:${accentText};text-decoration:none;border-radius:${radius}px">${esc(c.button.label)}</a>
         </td></tr></table>
       <p style="margin:0 0 16px;font:13px/1.6 ${FONT};color:${MUTED}">If the button doesn't work, copy this link into your browser:<br><a href="${esc(c.button.url)}" style="color:${MUTED};word-break:break-all">${esc(c.button.url)}</a></p>`
     : "";
 
   const after = (c.after ?? []).map((s) => p(s, `font-size:14px;color:${MUTED}`)).join("");
 
+  const storeName = c.brand.url
+    ? `<a href="${esc(c.brand.url)}" style="color:${INK};font-weight:600;text-decoration:none">${esc(c.brand.name)}</a>`
+    : `<strong style="color:${INK}">${esc(c.brand.name)}</strong>`;
   const footer =
     c.brand.kind === "platform"
       ? `${esc(c.brand.name)} · The commerce platform you own`
-      : `${esc(c.brand.name)} · Powered by ShopsYard`;
+      : `${storeName}${c.brand.url ? ` · <a href="${esc(c.brand.url)}" style="color:${MUTED}">${esc(c.brand.url.replace(/^https?:\/\//, ""))}</a>` : ""}${
+          c.brand.contact
+            ? `<br><a href="mailto:${esc(c.brand.contact)}" style="color:${MUTED}">${esc(c.brand.contact)}</a>`
+            : ""
+        }<br><span style="color:#9a9ea5">Powered by ShopsYard</span>`;
 
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(c.heading)}</title></head>
@@ -148,7 +180,13 @@ ${c.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0
     ...(c.after ?? []).flatMap((s) => [s, ""]),
     "—",
     ...(c.footer ? [c.footer] : []),
-    c.brand.kind === "platform" ? c.brand.name : `${c.brand.name} · Powered by ShopsYard`,
+    ...(c.brand.kind === "platform"
+      ? [c.brand.name]
+      : [
+          [c.brand.name, c.brand.url].filter(Boolean).join(" · "),
+          ...(c.brand.contact ? [c.brand.contact] : []),
+          "Powered by ShopsYard",
+        ]),
   ].join("\n");
 
   return { html, text };

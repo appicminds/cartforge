@@ -98,6 +98,7 @@ export class OrderMailer {
   confirmation(storeId: string, orderId: string, accessKey: string) {
     return this.send(storeId, orderId, "Order confirmation", async ({ o, store }) => {
       if (!o.email) return null;
+      const pics = await this.brands.itemImages(storeId, o.items);
       const money = (v: bigint | number) => formatMoney(v, o.currency, store.locale);
       const link = await this.domains.storefrontLink(
         storeId,
@@ -125,6 +126,7 @@ export class OrderMailer {
             title: itemTitle(i),
             quantity: i.quantity,
             amount: money(i.unit_price_minor * BigInt(i.quantity)),
+            image: pics.get(i.id),
           })),
           totals,
           ...(payment?.instructions
@@ -141,6 +143,7 @@ export class OrderMailer {
   newOrder(storeId: string, orderId: string) {
     return this.send(storeId, orderId, "New order", async ({ o, store }) => {
       if (!store.contact_email) return null;
+      const pics = await this.brands.itemImages(storeId, o.items);
       const money = (v: bigint | number) => formatMoney(v, o.currency, store.locale);
       return {
         to: store.contact_email,
@@ -156,6 +159,7 @@ export class OrderMailer {
             title: itemTitle(i),
             quantity: i.quantity,
             amount: money(i.unit_price_minor * BigInt(i.quantity)),
+            image: pics.get(i.id),
           })),
           totals: [["Total", money(o.total_minor)]],
           button: { label: "Open the order", url: `${this.adminUrl}/admin/orders/${o.id}` },
@@ -169,6 +173,7 @@ export class OrderMailer {
     return this.send(storeId, orderId, "Shipping confirmation", async ({ o, store }) => {
       const f = o.fulfillments.find((x) => x.id === fulfillmentId);
       if (!o.email || !f) return null;
+      const pics = await this.brands.itemImages(storeId, o.items);
       const tracking = [f.tracking_company, f.tracking_number].filter(Boolean).join(" ");
       return {
         to: o.email,
@@ -182,7 +187,11 @@ export class OrderMailer {
           paragraphs: [`Good news! Items from your order ${o.number} have shipped.`],
           items: f.items.map((x) => {
             const i = o.items.find((y) => y.id === x.order_item_id);
-            return { title: i ? itemTitle(i) : "Item", quantity: x.quantity };
+            return {
+              title: i ? itemTitle(i) : "Item",
+              quantity: x.quantity,
+              image: pics.get(x.order_item_id),
+            };
           }),
           ...(tracking ? { note: { title: "Tracking", body: tracking } } : {}),
           ...(f.tracking_url
@@ -224,6 +233,7 @@ export class OrderMailer {
     return this.send(storeId, orderId, "Refund", async ({ o, store }) => {
       const r = o.refunds.find((x) => x.id === refundId);
       if (!o.email || !r) return null;
+      const pics = await this.brands.itemImages(storeId, o.items);
       const amount = formatMoney(r.amount_minor, o.currency, store.locale);
       return {
         to: o.email,
@@ -237,7 +247,11 @@ export class OrderMailer {
           paragraphs: [`We've refunded ${amount} for your order ${o.number}.`],
           items: r.items.map((x) => {
             const i = o.items.find((y) => y.id === x.order_item_id);
-            return { title: i ? itemTitle(i) : "Item", quantity: x.quantity };
+            return {
+              title: i ? itemTitle(i) : "Item",
+              quantity: x.quantity,
+              image: pics.get(x.order_item_id),
+            };
           }),
           totals: [["Refunded", amount]],
           after: [
