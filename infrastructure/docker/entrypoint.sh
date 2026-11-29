@@ -23,10 +23,20 @@ load_env() {
   set -a
   # shellcheck disable=SC1090
   . "$SECRETS"
-  # Settings added later by the operator (email, storage keys…): see docs/DEPLOY-SERVER.md.
-  # shellcheck disable=SC1090
-  [[ -f "$EXTRA" ]] && . "$EXTRA"
   set +a
+  # Settings added later by the operator (email, storage keys…): see docs/DEPLOY-SERVER.md.
+  # Read as plain KEY=value lines, never run as shell, so a value like
+  # EMAIL_FROM=Shop <no-reply@…> can't break the start. Surrounding quotes are dropped.
+  if [[ -f "$EXTRA" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line%$'\r'}"
+      [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+      key="${line%%=*}"
+      val="${line#*=}"
+      if [[ ${#val} -ge 2 && ( "$val" == \"*\" || "$val" == \'*\' ) ]]; then val="${val:1:${#val}-2}"; fi
+      [[ "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] && export "$key=$val"
+    done <"$EXTRA"
+  fi
   export DATABASE_URL="postgresql://shopsyard:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:5432/shopsyard"
 }
 

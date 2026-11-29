@@ -8,6 +8,19 @@ export interface Email {
   html: string;
   /** Replies go here (e.g. the store's contact email) instead of the no-reply sender. */
   replyTo?: string;
+  /** Sender name shown in the inbox (a store's name); the address stays EMAIL_FROM's. */
+  fromName?: string;
+}
+
+/** EMAIL_FROM with another display name: "Silsila Studio <no-reply@shopsyard.com>". */
+export function senderWithName(emailFrom: string | undefined, name?: string): string | undefined {
+  if (!emailFrom || !name) return emailFrom;
+  const address = /<([^>]+)>/.exec(emailFrom)?.[1] ?? emailFrom.trim();
+  const clean = name
+    .replace(/["<>\r\n]/g, "")
+    .trim()
+    .slice(0, 80);
+  return clean ? `"${clean}" <${address}>` : emailFrom;
 }
 
 /**
@@ -47,7 +60,7 @@ export class Mailer {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          from: this.env.EMAIL_FROM,
+          from: senderWithName(this.env.EMAIL_FROM, email.fromName),
           to: [email.to],
           subject: email.subject,
           text: email.text,

@@ -1,18 +1,24 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import { API_ENV, type ApiEnv } from "../config/env";
 import { formatMoney } from "../common/money";
+import { renderEmail, type EmailContent } from "../mail/layout";
 import { Mailer } from "../mail/mailer";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 
-const esc = (s: string) =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
-  );
 const itemTitle = (i: { product_title: string; variant_title: string }) =>
   i.variant_title && i.variant_title !== "Default"
     ? `${i.product_title} — ${i.variant_title}`
     : i.product_title;
+
+interface Message {
+  to: string;
+  subject: string;
+  replyTo?: string;
+  /** Inbox sender name; customer emails come from the store. */
+  fromName?: string;
+  content: EmailContent;
+}
 
 /**
  * Customer and store emails about orders (Next 6). Sending never fails the action
@@ -26,7 +32,12 @@ export class OrderMailer {
     private readonly prisma: PrismaService,
     private readonly mailer: Mailer,
     private readonly domains: DomainsService,
+    @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
+
+  private get adminUrl(): string {
+    return this.env.ADMIN_URL ?? this.env.ADMIN_ORIGIN[0]!;
+  }
 
   private async load(storeId: string, orderId: string) {
     const o = await this.prisma.order.findFirst({
@@ -51,10 +62,7 @@ export class OrderMailer {
     type: string,
     build: (
       ctx: NonNullable<Awaited<ReturnType<OrderMailer["load"]>>>,
-    ) =>
-      | Promise<{ to: string; subject: string; lines: string[]; replyTo?: string } | null>
-      | { to: string; subject: string; lines: string[]; replyTo?: string }
-      | null,
+    ) => Promise<Message | null> | Message | null,
   ) {
     try {
       const ctx = await this.load(storeId, orderId);
@@ -64,17 +72,9 @@ export class OrderMailer {
       const sent = await this.mailer.send({
         to: msg.to,
         subject: msg.subject,
-        text: msg.lines.join("\n"),
-        html: msg.lines
-          .map((l) =>
-            l === ""
-              ? ""
-              : /^https?:\/\//.test(l)
-                ? `<p><a href="${esc(l)}">${esc(l)}</a></p>`
-                : `<p>${esc(l)}</p>`,
-          )
-          .join(""),
         replyTo: msg.replyTo,
+        fromName: msg.fromName,
+        ...renderEmail(msg.content),
       });
       await this.prisma.orderEvent.create({
         data: {
@@ -102,23 +102,35 @@ export class OrderMailer {
         `/orders/${o.id}?key=${encodeURIComponent(accessKey)}`,
       );
       const payment = o.payments[0];
+      const totals: [string, string][] = [["Subtotal", money(o.subtotal_minor)]];
+      if (o.discount_minor > 0n) totals.push(["Discount", `−${money(o.discount_minor)}`]);
+      totals.push(["Shipping", o.shipping_minor > 0n ? money(o.shipping_minor) : "Free"]);
+      if (o.tax_minor > 0n) totals.push(["Tax", money(o.tax_minor)]);
+      totals.push(["Total", money(o.total_minor)]);
       return {
         to: o.email,
         replyTo: store.contact_email ?? undefined,
+        fromName: store.name,
         subject: `Order ${o.number} confirmed — ${store.name}`,
-        lines: [
-          `Thanks for your order from ${store.name}.`,
-          "",
-          `Order ${o.number}`,
-          ...o.items.map(
-            (i) =>
-              `${i.quantity} × ${itemTitle(i)} — ${money(i.unit_price_minor * BigInt(i.quantity))}`,
-          ),
-          `Total: ${money(o.total_minor)}`,
-          ...(payment?.instructions ? ["", "How to pay:", payment.instructions] : []),
-          "",
-          ...(link ? ["Check your order status any time:", link] : []),
-        ],
+        content: {
+          brand: { kind: "store", name: store.name },
+          preheader: `We've received your order ${o.number}.`,
+          heading: "Thank you for your order!",
+          paragraphs: [
+            `We've received your order ${o.number} and will let you know when it's on its way.`,
+          ],
+          items: o.items.map((i) => ({
+            title: itemTitle(i),
+            quantity: i.quantity,
+            amount: money(i.unit_price_minor * BigInt(i.quantity)),
+          })),
+          totals,
+          ...(payment?.instructions
+            ? { note: { title: "How to pay", body: payment.instructions } }
+            : {}),
+          ...(link ? { button: { label: "View your order", url: link } } : {}),
+          after: ["Questions about your order? Just reply to this email."],
+        },
       };
     });
   }
@@ -131,14 +143,22 @@ export class OrderMailer {
       return {
         to: store.contact_email,
         subject: `New order ${o.number} — ${money(o.total_minor)}`,
-        lines: [
-          `${store.name} has a new order: ${o.number}${o.email ? ` from ${o.email}` : ""}.`,
-          "",
-          ...o.items.map((i) => `${i.quantity} × ${itemTitle(i)}`),
-          `Total: ${money(o.total_minor)} · payment: ${o.payment_method_label ?? o.payment_method ?? "—"}`,
-          "",
-          "Open the order in your admin to ship it.",
-        ],
+        content: {
+          brand: { kind: "platform", name: "ShopsYard" },
+          preheader: `${store.name}: order ${o.number}, ${money(o.total_minor)}.`,
+          heading: `New order ${o.number}`,
+          paragraphs: [
+            `${store.name} has a new order${o.email ? ` from ${o.email}` : ""}. Payment: ${o.payment_method_label ?? o.payment_method ?? "—"}.`,
+          ],
+          items: o.items.map((i) => ({
+            title: itemTitle(i),
+            quantity: i.quantity,
+            amount: money(i.unit_price_minor * BigInt(i.quantity)),
+          })),
+          totals: [["Total", money(o.total_minor)]],
+          button: { label: "Open the order", url: `${this.adminUrl}/admin/orders/${o.id}` },
+          footer: `Sent to ${store.contact_email}, the contact email of ${store.name}.`,
+        },
       };
     });
   }
@@ -147,22 +167,27 @@ export class OrderMailer {
     return this.send(storeId, orderId, "Shipping confirmation", ({ o, store }) => {
       const f = o.fulfillments.find((x) => x.id === fulfillmentId);
       if (!o.email || !f) return null;
-      const items = f.items.map((x) => {
-        const i = o.items.find((y) => y.id === x.order_item_id);
-        return `${x.quantity} × ${i ? itemTitle(i) : "Item"}`;
-      });
       const tracking = [f.tracking_company, f.tracking_number].filter(Boolean).join(" ");
       return {
         to: o.email,
         replyTo: store.contact_email ?? undefined,
+        fromName: store.name,
         subject: `Your order ${o.number} is on its way`,
-        lines: [
-          `Good news — items from your ${store.name} order ${o.number} have shipped.`,
-          "",
-          ...items,
-          ...(tracking ? ["", `Tracking: ${tracking}`] : []),
-          ...(f.tracking_url ? [f.tracking_url] : []),
-        ],
+        content: {
+          brand: { kind: "store", name: store.name },
+          preheader: tracking ? `Tracking: ${tracking}` : `Order ${o.number} has shipped.`,
+          heading: "Your order is on its way",
+          paragraphs: [`Good news! Items from your order ${o.number} have shipped.`],
+          items: f.items.map((x) => {
+            const i = o.items.find((y) => y.id === x.order_item_id);
+            return { title: i ? itemTitle(i) : "Item", quantity: x.quantity };
+          }),
+          ...(tracking ? { note: { title: "Tracking", body: tracking } } : {}),
+          ...(f.tracking_url
+            ? { button: { label: "Track your package", url: f.tracking_url } }
+            : {}),
+          after: ["Questions? Just reply to this email."],
+        },
       };
     });
   }
@@ -174,15 +199,21 @@ export class OrderMailer {
       return {
         to: o.email,
         replyTo: store.contact_email ?? undefined,
+        fromName: store.name,
         subject: `Order ${o.number} canceled`,
-        lines: [
-          `Your ${store.name} order ${o.number} has been canceled.`,
-          ...(refund && refund.amount_minor > 0n
-            ? [`We've refunded ${formatMoney(refund.amount_minor, o.currency, store.locale)}.`]
-            : []),
-          "",
-          "Questions? Just reply to this email.",
-        ],
+        content: {
+          brand: { kind: "store", name: store.name },
+          heading: "Your order was canceled",
+          paragraphs: [
+            `Your order ${o.number} has been canceled.`,
+            ...(refund && refund.amount_minor > 0n
+              ? [
+                  `We've refunded ${formatMoney(refund.amount_minor, o.currency, store.locale)}. It can take a few days to show up, depending on how you paid.`,
+                ]
+              : []),
+          ],
+          after: ["Questions? Just reply to this email."],
+        },
       };
     });
   }
@@ -191,19 +222,27 @@ export class OrderMailer {
     return this.send(storeId, orderId, "Refund", ({ o, store }) => {
       const r = o.refunds.find((x) => x.id === refundId);
       if (!o.email || !r) return null;
+      const amount = formatMoney(r.amount_minor, o.currency, store.locale);
       return {
         to: o.email,
         replyTo: store.contact_email ?? undefined,
+        fromName: store.name,
         subject: `Refund for order ${o.number}`,
-        lines: [
-          `We've refunded ${formatMoney(r.amount_minor, o.currency, store.locale)} for your ${store.name} order ${o.number}.`,
-          ...r.items.map((x) => {
+        content: {
+          brand: { kind: "store", name: store.name },
+          preheader: `${amount} refunded for order ${o.number}.`,
+          heading: "Your refund is on its way",
+          paragraphs: [`We've refunded ${amount} for your order ${o.number}.`],
+          items: r.items.map((x) => {
             const i = o.items.find((y) => y.id === x.order_item_id);
-            return `${x.quantity} × ${i ? itemTitle(i) : "Item"}`;
+            return { title: i ? itemTitle(i) : "Item", quantity: x.quantity };
           }),
-          "",
-          "It can take a few days to show up, depending on how you paid.",
-        ],
+          totals: [["Refunded", amount]],
+          after: [
+            "It can take a few days to show up, depending on how you paid.",
+            "Questions? Just reply to this email.",
+          ],
+        },
       };
     });
   }

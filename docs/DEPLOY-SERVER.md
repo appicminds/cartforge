@@ -97,10 +97,11 @@ Extra settings go in `extra.env` in the `secrets` volume, read after the built-i
 sending email with Resend (the key is typed at the prompt, not shown):
 
 ```bash
-docker run --rm -it -v shopsyard_secrets:/s alpine sh -c 'read -s -p "Resend API key: " k; echo; printf "EMAIL_PROVIDER=resend\nRESEND_API_KEY=%s\nEMAIL_FROM=ShopsYard <no-reply@shopsyard.com>\n" "$k" >> /s/extra.env'
+docker run --rm -it -v shopsyard_secrets:/s alpine sh -c 'read -s -p "Resend API key: " k; echo; printf "EMAIL_PROVIDER=resend\nRESEND_API_KEY=%s\nEMAIL_FROM=\"ShopsYard <no-reply@shopsyard.com>\"\n" "$k" >> /s/extra.env'
 ```
 
-Then restart the project. The sender's domain must be verified in Resend.
+Then restart the project. The sender's domain must be verified in Resend. Customer emails show the
+store's name as the sender ("Silsila Studio <no-reply@…>") and replies go to the store's contact email.
 
 ## Backups
 
