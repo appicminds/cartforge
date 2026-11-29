@@ -47,7 +47,7 @@ export default function Home() {
           </h1>
           <div className="mt-10 flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
             <p className="lede max-w-xl text-fg-inverse-muted">
-              CartForge is the commerce platform for independent brands: a store you&apos;re proud
+              ShopsYard is the commerce platform for independent brands: a store you&apos;re proud
               of, payments your customers trust, and every order in one place.
             </p>
             <SignupForm id="hero-email" />
@@ -60,7 +60,7 @@ export default function Home() {
             <div className="frame border-white/10">
               <Image
                 src="/site/shots/storefront.webp"
-                alt="A store built with CartForge: a slideshow of abayas and a row of best sellers"
+                alt="A store built with ShopsYard: a slideshow of abayas and a row of best sellers"
                 width={2000}
                 height={1250}
                 priority
@@ -112,7 +112,7 @@ export default function Home() {
       <section id="editions" className="bg-paper-2 py-28">
         <div className="container-x flex flex-col gap-14">
           <div className="mx-auto flex max-w-3xl flex-col items-center gap-6 text-center">
-            <Eyebrow>Two ways to run CartForge</Eyebrow>
+            <Eyebrow>Two ways to run ShopsYard</Eyebrow>
             <h2 className="display-lg">Rent it from us, or own it outright</h2>
             <p className="lede text-fg-muted">
               Subscribe and let us run everything, or pay once and take the complete platform to
@@ -128,7 +128,7 @@ export default function Home() {
         <div aria-hidden className="glow pointer-events-none absolute inset-0 opacity-70" />
         <div className="container-x relative flex flex-col gap-14">
           <div className="mx-auto flex max-w-3xl flex-col items-center gap-6 text-center">
-            <Eyebrow dark>The CartForge admin</Eyebrow>
+            <Eyebrow dark>The ShopsYard admin</Eyebrow>
             <h2 className="display-lg">Everything in one beautiful place</h2>
             <p className="lede text-fg-inverse-muted">
               Design your store, add products, ship orders and sell abroad, without switching tools.
@@ -260,7 +260,7 @@ export default function Home() {
             <Eyebrow dark>For independent brands</Eyebrow>
             <h2 className="display-lg max-w-[14ch]">Built for the way you work</h2>
             <p className="lede max-w-lg text-white/80">
-              Whether you sell from a studio, a warehouse or your living room, CartForge keeps the
+              Whether you sell from a studio, a warehouse or your living room, ShopsYard keeps the
               busywork out of your way so you can focus on what you make.
             </p>
           </div>

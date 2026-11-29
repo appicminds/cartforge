@@ -1,4 +1,4 @@
-# CartForge — Task Breakdown (Products milestone)
+# ShopsYard — Task Breakdown (Products milestone)
 
 Format per PRD §28.1. Status: ☐ todo · ◐ in progress · ☑ done.
 Permissions referenced use the catalog in `packages/types/src/permissions.ts`.
@@ -299,7 +299,7 @@ after Next 2.
 
 ## P1 — SaaS platform: separate stores, sign-up and domains
 
-Goal: run CartForge as a hosted service like Shopify, while keeping the self-hosted edition (see
+Goal: run ShopsYard as a hosted service like Shopify, while keeping the self-hosted edition (see
 `PLAN.md` §2a). Requested by the product owner after Next 4.
 
 | ID    | Task                                                                                                                                                                      | Status | Evidence                                     |
@@ -421,7 +421,7 @@ product owner's market; Stripe doesn't onboard Pakistani businesses). See `PAYME
 
 **Decisions**
 
-- Money is converted at each adapter's boundary (CartForge keeps ISO/CLDR minor units; PKR has 0
+- Money is converted at each adapter's boundary (ShopsYard keeps ISO/CLDR minor units; PKR has 0
   decimals there; JazzCash counts paisa; Stripe uses its own decimal table).
 - Provider returns are cookie-free (store id in the URL) because gateways post back cross-site;
   a second same-site hop uses the browser's order cookie.

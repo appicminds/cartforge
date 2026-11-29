@@ -1,4 +1,4 @@
-# CartForge API — Products Management
+# ShopsYard API — Products Management
 
 Base path: **`/api/v1`**. Interactive reference (generated from the code and the Zod contracts):
 **`/api/docs`**; machine-readable spec: **`/api/docs/openapi.json`**. Every write endpoint documents

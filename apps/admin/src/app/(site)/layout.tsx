@@ -16,13 +16,13 @@ const sans = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swa
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "CartForge: the commerce platform you own",
-    template: "%s · CartForge",
+    default: "ShopsYard: the commerce platform you own",
+    template: "%s · ShopsYard",
   },
   description:
     "A complete commerce platform: storefront, checkout, payments and orders. Run it in our cloud by subscription, or on your own server with a one-time license.",
-  applicationName: "CartForge",
-  openGraph: { type: "website", siteName: "CartForge", url: "/" },
+  applicationName: "ShopsYard",
+  openGraph: { type: "website", siteName: "ShopsYard", url: "/" },
   twitter: { card: "summary_large_image" },
   alternates: { canonical: "/" },
 };

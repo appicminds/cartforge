@@ -14,13 +14,13 @@ export const LEGAL: LegalDoc[] = [
   {
     slug: "terms",
     title: "Terms of service",
-    description: "The agreement between you and CartForge when you use our platform.",
+    description: "The agreement between you and ShopsYard when you use our platform.",
     updated: "November 26, 2026",
     sections: [
       {
         heading: "Who these terms are for",
         body: [
-          "These terms apply when you create a CartForge account or use CartForge to run a store. By creating an account you agree to them on behalf of yourself and the business you represent.",
+          "These terms apply when you create a ShopsYard account or use ShopsYard to run a store. By creating an account you agree to them on behalf of yourself and the business you represent.",
         ],
       },
       {
@@ -40,14 +40,14 @@ export const LEGAL: LegalDoc[] = [
       {
         heading: "Payments",
         body: [
-          "Payments made through providers such as Stripe or local gateways are handled by those providers under their own terms. CartForge doesn't hold your customers' money.",
+          "Payments made through providers such as Stripe or local gateways are handled by those providers under their own terms. ShopsYard doesn't hold your customers' money.",
           "If paid plans apply to you, fees are charged in advance and are not refundable except where the law requires.",
         ],
       },
       {
         heading: "Beta",
         body: [
-          "CartForge is in beta. Features may change, and the service is provided as it is. We'll give you reasonable notice before billing starts or before removing features you rely on.",
+          "ShopsYard is in beta. Features may change, and the service is provided as it is. We'll give you reasonable notice before billing starts or before removing features you rely on.",
         ],
       },
       {
@@ -65,13 +65,13 @@ export const LEGAL: LegalDoc[] = [
       {
         heading: "Liability",
         body: [
-          "To the extent the law allows, CartForge isn't liable for lost profits or indirect losses, and our total liability is limited to the fees you paid us in the 12 months before the claim.",
+          "To the extent the law allows, ShopsYard isn't liable for lost profits or indirect losses, and our total liability is limited to the fees you paid us in the 12 months before the claim.",
         ],
       },
       {
         heading: "Changes to these terms",
         body: [
-          "We may update these terms. If a change matters, we'll tell you before it takes effect. Continuing to use CartForge after that means you accept the new terms.",
+          "We may update these terms. If a change matters, we'll tell you before it takes effect. Continuing to use ShopsYard after that means you accept the new terms.",
         ],
       },
     ],
@@ -79,14 +79,14 @@ export const LEGAL: LegalDoc[] = [
   {
     slug: "privacy",
     title: "Privacy policy",
-    description: "What information CartForge collects, why, and the choices you have.",
+    description: "What information ShopsYard collects, why, and the choices you have.",
     updated: "November 26, 2026",
     sections: [
       {
         heading: "Two kinds of information",
         body: [
           "Merchants: when you sign up we collect your name, email, password (stored only as a secure hash) and your store's details.",
-          "Shoppers: when someone buys from a CartForge store, the store collects their contact details, addresses and orders. The store is responsible for that information; CartForge processes it on the store's behalf.",
+          "Shoppers: when someone buys from a ShopsYard store, the store collects their contact details, addresses and orders. The store is responsible for that information; ShopsYard processes it on the store's behalf.",
         ],
       },
       {
@@ -99,7 +99,7 @@ export const LEGAL: LegalDoc[] = [
       {
         heading: "Who we share it with",
         body: [
-          "Service providers that help us run CartForge, such as hosting, email delivery and payment providers you choose to connect, only as needed to provide the service.",
+          "Service providers that help us run ShopsYard, such as hosting, email delivery and payment providers you choose to connect, only as needed to provide the service.",
           "Authorities, when the law requires it.",
         ],
       },
@@ -132,7 +132,7 @@ export const LEGAL: LegalDoc[] = [
   {
     slug: "acceptable-use",
     title: "Acceptable use policy",
-    description: "What can and can't be sold or done on CartForge.",
+    description: "What can and can't be sold or done on ShopsYard.",
     updated: "November 26, 2026",
     sections: [
       {
@@ -148,7 +148,7 @@ export const LEGAL: LegalDoc[] = [
           "Weapons, drugs and other dangerous or regulated goods without the licenses the law requires.",
           "Scams, misleading claims, fake reviews, or collecting payments or passwords under false pretenses.",
           "Hateful, violent or sexually exploitative content.",
-          "Spam, malware, or attempts to break, overload or get around the security of CartForge or other stores.",
+          "Spam, malware, or attempts to break, overload or get around the security of ShopsYard or other stores.",
         ],
       },
       {

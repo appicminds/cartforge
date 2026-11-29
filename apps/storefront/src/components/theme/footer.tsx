@@ -64,7 +64,7 @@ export function FooterSection({ section, ctx }: { section: SectionInstance; ctx:
           <div className="sf-container flex flex-wrap items-center justify-between gap-4 py-6 text-xs text-muted">
             {bool(s, "show_market_selector") && <MarketSelector />}
             <p>{str(s, "copyright") || `© ${new Date().getFullYear()} ${ctx.store.name}`}</p>
-            {bool(s, "show_powered_by") && <p>Powered by CartForge</p>}
+            {bool(s, "show_powered_by") && <p>Powered by ShopsYard</p>}
           </div>
         </div>
       </footer>

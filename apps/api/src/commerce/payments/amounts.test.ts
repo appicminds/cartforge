@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fromUnits, stripeDigits, toMajor, toUnits } from "./amounts";
 
 describe("amount conversion", () => {
-  it("converts between CartForge minor units and gateway units", () => {
+  it("converts between ShopsYard minor units and gateway units", () => {
     expect(toMajor(1234, "USD")).toBe(12.34);
     expect(toMajor(3750, "PKR")).toBe(3750); // whole rupees
     expect(toUnits(3750, "PKR", 2)).toBe(375000); // JazzCash paisa

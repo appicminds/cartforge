@@ -1,4 +1,4 @@
-// CartForge database schema.
+// ShopsYard database schema.
 // Conventions (PRD §25.4): UUID PKs, store_id on every store-owned row,
 // snake_case columns, created_at/updated_at everywhere, money as *_minor BIGINT.
 
@@ -972,7 +972,7 @@ model Refund {
   amount_minor       BigInt
   currency           String   @db.Char(3)
   reason             String?  @db.VarChar(500)
-  /// "manual": money returned outside CartForge · otherwise the provider that sent it back.
+  /// "manual": money returned outside ShopsYard · otherwise the provider that sent it back.
   method             String   @default("manual") @db.VarChar(40)
   provider_reference String?  @db.VarChar(200)
   created_by         String?  @db.Uuid

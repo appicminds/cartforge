@@ -13,7 +13,7 @@ async function scan(page: Page, label: string) {
 
 test("home: hero, sections, accessible, sign-up carries the email", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle(/CartForge/);
+  await expect(page).toHaveTitle(/ShopsYard/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     /Make it\.\s*Sell it\.\s*Grow it\./,
   );

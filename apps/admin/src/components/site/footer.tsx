@@ -5,7 +5,7 @@ import { Logo } from "./logo";
 const COLUMNS: { title: string; links: { href: string; label: string; external?: boolean }[] }[] = [
   { title: "Features", links: FEATURES.map((f) => ({ href: f.href, label: f.title })) },
   {
-    title: "CartForge",
+    title: "ShopsYard",
     links: [
       { href: "/#editions", label: "Cloud or self-hosted" },
       { href: "/self-hosted", label: "Self-hosted" },
@@ -68,7 +68,7 @@ export function Footer() {
       </div>
       <div className="border-t border-line-dark">
         <div className="container-x flex flex-col gap-2 py-6 text-sm text-fg-inverse-muted sm:flex-row sm:justify-between">
-          <p>© {new Date().getFullYear()} CartForge</p>
+          <p>© {new Date().getFullYear()} ShopsYard</p>
           <p>Made for independent brands, everywhere.</p>
         </div>
       </div>

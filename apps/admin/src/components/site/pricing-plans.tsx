@@ -35,7 +35,7 @@ export function PricingPlans() {
     <div id="self-hosted" className="flex scroll-mt-24 flex-col items-center gap-6">
       <div
         role="tablist"
-        aria-label="How you run CartForge"
+        aria-label="How you run ShopsYard"
         className="inline-flex rounded-full border border-white/15 bg-ink-2 p-1 shadow-lg"
       >
         <button

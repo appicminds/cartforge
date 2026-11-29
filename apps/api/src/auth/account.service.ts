@@ -109,7 +109,7 @@ export class AccountService {
     });
     await this.mailer.send({
       to: user.email,
-      subject: "Reset your CartForge password",
+      subject: "Reset your ShopsYard password",
       text:
         `Hi ${user.name},\n\nUse this link to choose a new password. It works once and expires in 1 hour:\n\n${url}\n\n` +
         "If you didn't ask for this, ignore this email — your password stays the same.",
@@ -212,7 +212,7 @@ export class AccountService {
     const url = `${this.adminUrl}/verify-email?token=${token}`;
     return this.mailer.send({
       to: user.email,
-      subject: "Confirm your email for CartForge",
+      subject: "Confirm your email for ShopsYard",
       text: `Hi ${user.name},\n\nConfirm this is your email address:\n\n${url}\n\nThe link works for 3 days.`,
       html:
         `<p>Hi ${escapeHtml(user.name)},</p><p>Confirm this is your email address:</p>` +

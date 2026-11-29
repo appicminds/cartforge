@@ -14,9 +14,9 @@ function Brand({ collapsed }: { collapsed: boolean }) {
         aria-hidden
         className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary font-bold text-primary-fg"
       >
-        C
+        S
       </span>
-      <span className={cn("font-semibold tracking-tight", collapsed && "sr-only")}>CartForge</span>
+      <span className={cn("font-semibold tracking-tight", collapsed && "sr-only")}>ShopsYard</span>
     </Link>
   );
 }

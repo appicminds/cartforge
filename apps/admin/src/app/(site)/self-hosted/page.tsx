@@ -17,7 +17,7 @@ import { EDITIONS, LICENSE_URL, SIGNUP_URL } from "@/lib/site/site";
 export const metadata: Metadata = {
   title: "Self-hosted",
   description:
-    "Pay once for the complete CartForge platform with its full source code. Run it on your own server with your own database, and change it however you like.",
+    "Pay once for the complete ShopsYard platform with its full source code. Run it on your own server with your own database, and change it however you like.",
   alternates: { canonical: "/self-hosted" },
 };
 
@@ -30,7 +30,7 @@ const GET: [LucideIcon, string, string][] = [
   [
     Server,
     "Your own server",
-    "A standalone CartForge, completely separate from us, on infrastructure you choose.",
+    "A standalone ShopsYard, completely separate from us, on infrastructure you choose.",
   ],
   [
     Code2,
@@ -55,7 +55,7 @@ const NEEDS: [string, string][] = [
 ];
 
 const STEPS: [string, string][] = [
-  ["Get a license", "Pay once and receive your copy of CartForge."],
+  ["Get a license", "Pay once and receive your copy of ShopsYard."],
   ["Install it", "Set it up on your server with the installation guide."],
   ["Create your store", "Make your admin account, pick a theme and add products."],
   ["Sell, on your terms", "Run it your way, and update when you're ready."],
@@ -63,7 +63,7 @@ const STEPS: [string, string][] = [
 
 const FAQ: [string, string][] = [
   [
-    "What's the difference from CartForge Cloud?",
+    "What's the difference from ShopsYard Cloud?",
     "It's the same platform. With Cloud we host it, keep it updated and look after the servers, for a subscription. With Self-hosted you pay once and run it yourself, with full control over where and how it runs.",
   ],
   [
@@ -71,8 +71,8 @@ const FAQ: [string, string][] = [
     "Yes. You get the full source code. Change the design, add features, connect your own systems or build something new on top of it. Your installation is yours.",
   ],
   [
-    "Does my store depend on CartForge after I buy?",
-    "No. It runs completely on your own server and database, separate from us. You don't need a CartForge account to keep selling.",
+    "Does my store depend on ShopsYard after I buy?",
+    "No. It runs completely on your own server and database, separate from us. You don't need a ShopsYard account to keep selling.",
   ],
   [
     "Do I need to be a developer?",
@@ -81,7 +81,7 @@ const FAQ: [string, string][] = [
   ["What does the license include?", `${LICENSE.features.join(". ")}.`],
   [
     "Where is my data stored?",
-    "In your own PostgreSQL database and your own storage, on infrastructure you choose. Nothing is stored with CartForge.",
+    "In your own PostgreSQL database and your own storage, on infrastructure you choose. Nothing is stored with ShopsYard.",
   ],
   [
     "Can I accept the same payment methods?",
@@ -133,7 +133,7 @@ export default function SelfHosted() {
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-ember">
               What you get
             </p>
-            <h2 className="display-lg">Everything CartForge does. On your terms.</h2>
+            <h2 className="display-lg">Everything ShopsYard does. On your terms.</h2>
           </div>
           <ul className="grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
             {GET.map(([Icon, title, text]) => (

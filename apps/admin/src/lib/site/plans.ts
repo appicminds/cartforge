@@ -114,8 +114,8 @@ export const PRICING_FAQ: { q: string; a: string }[] = [
     a: "It's the same platform. Cloud is a subscription: we host it, keep it secure and update it for you. Self-hosted is a one-time license: you get your own standalone installation and run it on your own server, with full control over infrastructure and data.",
   },
   {
-    q: "Is CartForge Cloud really free right now?",
-    a: "Yes. While CartForge is in beta, every Cloud plan is free. We'll tell you well before billing starts, and you can choose a plan then.",
+    q: "Is ShopsYard Cloud really free right now?",
+    a: "Yes. While ShopsYard is in beta, every Cloud plan is free. We'll tell you well before billing starts, and you can choose a plan then.",
   },
   {
     q: "Do I need a credit card to start?",
@@ -147,12 +147,12 @@ export const PRICING_FAQ: { q: string; a: string }[] = [
 export const LICENSE = {
   price: 499,
   name: "Self-hosted license",
-  blurb: "The complete CartForge platform, with its full source code, paid once.",
+  blurb: "The complete ShopsYard platform, with its full source code, paid once.",
   features: [
-    "Every CartForge feature: store, checkout, payments, orders and more",
+    "Every ShopsYard feature: store, checkout, payments, orders and more",
     "The full source code, yours to change and extend",
     "Runs on your own server with your own database",
-    "Completely separate from CartForge: no account, no dependency on us",
+    "Completely separate from ShopsYard: no account, no dependency on us",
     "Unlimited products, orders and staff accounts",
     "One production installation",
     "Installation guide and operations runbook",
@@ -164,7 +164,7 @@ export const LICENSE = {
 export const EDITION_COMPARISON: [string, string, string][] = [
   ["How you pay", "Monthly or yearly subscription", "One-time license"],
   ["Who hosts it", "We do", "You do, on your own server"],
-  ["Database", "Run by CartForge", "Your own database"],
+  ["Database", "Run by ShopsYard", "Your own database"],
   ["Source code", "Not included", "Full source code, yours to change"],
   [
     "Changes and custom features",
@@ -173,7 +173,7 @@ export const EDITION_COMPARISON: [string, string, string][] = [
   ],
   ["Updates", "Automatic", "You choose when to install them"],
   ["Servers and backups", "Handled for you", "You manage them"],
-  ["Infrastructure and data", "Hosted by CartForge", "Fully under your control, separate from us"],
+  ["Infrastructure and data", "Hosted by ShopsYard", "Fully under your control, separate from us"],
   ["Technical skills needed", "None", "Basic server administration"],
   ["Best for", "Merchants who want to focus on selling", "Teams that want full ownership"],
 ];

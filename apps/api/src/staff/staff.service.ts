@@ -174,7 +174,7 @@ export class StaffService {
     const inviter = (await this.names([actor.user_id])).get(actor.user_id) ?? "Someone";
     const emailed = await this.mailer.send({
       to: input.email,
-      subject: `${inviter} invited you to ${invite.store.name} on CartForge`,
+      subject: `${inviter} invited you to ${invite.store.name} on ShopsYard`,
       text:
         `${inviter} invited you to help run ${invite.store.name} as ${role.name}.\n\n` +
         `Accept the invitation (valid for 7 days):\n\n${url}\n`,

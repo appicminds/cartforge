@@ -29,7 +29,7 @@ export function configureApp(app: INestApplication): INestApplication {
   const doc = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
-      .setTitle("CartForge API")
+      .setTitle("ShopsYard API")
       .setVersion("v1")
       .setDescription(
         "Admin REST API. Cookie session auth; state-changing requests require X-CSRF-Token. " +

@@ -154,7 +154,7 @@ const variantKey = (v) =>
 // ───────────── Main ─────────────
 
 async function main() {
-  console.log(`CartForge — ${MODE} products${DRY_RUN ? " (dry run)" : ""} on ${API}\n`);
+  console.log(`ShopsYard — ${MODE} products${DRY_RUN ? " (dry run)" : ""} on ${API}\n`);
   const from = new Session(process.env.FROM_EMAIL.trim().toLowerCase());
   const to = new Session(process.env.TO_EMAIL.trim().toLowerCase());
 

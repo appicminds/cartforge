@@ -268,7 +268,7 @@ function SettingsForm({ initial, canEdit }: { initial: CheckoutSettings; canEdit
               </Button>
             </fieldset>
             <p className="text-xs text-fg-muted">
-              You’re responsible for configuring the right taxes for where you sell. CartForge
+              You’re responsible for configuring the right taxes for where you sell. ShopsYard
               calculates what you set up here.
             </p>
           </CardBody>

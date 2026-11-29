@@ -1,22 +1,22 @@
 # Public website
 
-The public website: what CartForge is, pricing, and the way in ("Start for free"). It lives in
+The public website: what ShopsYard is, pricing, and the way in ("Start for free"). It lives in
 the admin app as its own route group, `apps/admin/src/app/(site)`, with its own layout, fonts and
 stylesheet (`site.css`); the admin is in `(app)`. Components are in
 `apps/admin/src/components/site`, content in `apps/admin/src/lib/site`, pictures in
 `apps/admin/public/site`. It deploys with the admin, at the same address.
-Inspired by the structure of the big commerce platforms' sites, with CartForge's own
+Inspired by the structure of the big commerce platforms' sites, with ShopsYard's own
 identity, words and pictures. Phase 1 is live; phases 2 and 3 are planned below.
 
 ## Message
 
 The home page keeps its design ("Make it. Sell it. Grow it.") and adds one section, "Two ways
-to run CartForge", right after the opening statement. The self-hosted offer is explained in
+to run ShopsYard", right after the opening statement. The self-hosted offer is explained in
 full on `/self-hosted` and in the pricing switch.
 
-Two ways to run CartForge, presented everywhere side by side:
+Two ways to run ShopsYard, presented everywhere side by side:
 
-|         | CartForge Cloud                  | CartForge Self-hosted                                 |
+|         | ShopsYard Cloud                  | ShopsYard Self-hosted                                 |
 | ------- | -------------------------------- | ----------------------------------------------------- |
 | Payment | Subscription (monthly or yearly) | One-time license                                      |
 | Hosting | We host, secure and update it    | The customer's own server                             |
@@ -64,7 +64,7 @@ The Features menu points at the home page's sections until phase 2 adds a page f
 
 ## Design
 
-Ink (`#111214`) and white bands, CartForge ember (`#c2410c`) for actions, Bricolage Grotesque
+Ink (`#111214`) and white bands, ShopsYard ember (`#c2410c`) for actions, Bricolage Grotesque
 for headings (display sizes up to 128 px) and Inter for text (self-hosted by `next/font`).
 Tokens are in `site.css`. Motion: sections fade up as they scroll into view (CSS
 scroll-driven animations, where supported) and UI cards float gently; both are off for

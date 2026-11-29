@@ -310,7 +310,7 @@ export const SECTION_DEFS: SectionDef[] = [
       {
         id: "show_powered_by",
         type: "checkbox",
-        label: "Show “Powered by CartForge”",
+        label: "Show “Powered by ShopsYard”",
         default: true,
       },
     ],

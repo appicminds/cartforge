@@ -2,7 +2,7 @@ import type { Look } from "./art";
 
 /**
  * Sample catalog for the Noor theme: an original modest-wear range (names,
- * copy and pictures written for CartForge). Prices are in Pakistani rupees and
+ * copy and pictures written for ShopsYard). Prices are in Pakistani rupees and
  * converted for stores in other currencies.
  */
 

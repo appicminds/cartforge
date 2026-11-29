@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "CartForge: your store, your rules";
+export const alt = "ShopsYard: your store, your rules";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -35,9 +35,9 @@ export default function OpengraphImage() {
               fontWeight: 700,
             }}
           >
-            C
+            S
           </div>
-          <div style={{ fontSize: 40, fontWeight: 600 }}>CartForge</div>
+          <div style={{ fontSize: 40, fontWeight: 600 }}>ShopsYard</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div style={{ fontSize: 84, fontWeight: 700, lineHeight: 1.02, letterSpacing: -2 }}>

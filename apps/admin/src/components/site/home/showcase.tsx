@@ -46,7 +46,7 @@ export function Showcase() {
     <div className="flex flex-col items-center gap-8">
       <div
         role="tablist"
-        aria-label="Parts of CartForge"
+        aria-label="Parts of ShopsYard"
         className="flex flex-wrap justify-center gap-2"
       >
         {TABS.map((t) => (

@@ -14,9 +14,9 @@ export default function LoginPage() {
             aria-hidden
             className="flex size-9 items-center justify-center rounded-lg bg-primary text-lg font-bold text-primary-fg"
           >
-            C
+            S
           </span>
-          <span className="text-xl font-semibold tracking-tight">CartForge</span>
+          <span className="text-xl font-semibold tracking-tight">ShopsYard</span>
         </div>
         <div className="rounded-xl border border-border bg-surface p-6 shadow-md sm:p-8">
           <h1 className="text-xl font-semibold">Sign in to your store</h1>

@@ -1,6 +1,6 @@
-# Deploying a CartForge demo to Vercel
+# Deploying a ShopsYard demo to Vercel
 
-This sets up a **hosted demo/staging environment**. CartForge itself remains a
+This sets up a **hosted demo/staging environment**. ShopsYard itself remains a
 self-hosted product (PRD §24); the Docker Compose distribution arrives in Next 10.
 
 ```
@@ -45,7 +45,7 @@ In the `cartforge-api` project → **Storage**:
 1. **Create Database → Neon (Postgres)**, pick a region, and connect it to `cartforge-api`
    for all environments. This adds `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
 2. **Create Database → Upstash (Redis)**, same region, connect to `cartforge-api`. This
-   adds `KV_URL`, which CartForge accepts as its Redis URL. If your integration doesn't
+   adds `KV_URL`, which ShopsYard accepts as its Redis URL. If your integration doesn't
    add `KV_URL`, copy the `rediss://…` connection string from the Upstash console into a
    `REDIS_URL` variable.
 3. **Settings → Functions → Function Region:** choose the region closest to the Neon
@@ -135,7 +135,7 @@ admin can still give someone a reset link (**All stores → Password reset link*
 
 1. Create a [Resend](https://resend.com) account, verify your sending domain, and create an API key.
 2. On `cartforge-api` set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY=<key>`,
-   `EMAIL_FROM="CartForge <no-reply@yourdomain.com>"` and `ADMIN_URL=https://cartforge-app.vercel.app`.
+   `EMAIL_FROM="ShopsYard <no-reply@yourdomain.com>"` and `ADMIN_URL=https://cartforge-app.vercel.app`.
 3. Redeploy the API.
 
 ## 5c. Live exchange rates for Markets (optional)

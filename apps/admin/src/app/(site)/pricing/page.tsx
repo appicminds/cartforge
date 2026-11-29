@@ -6,7 +6,7 @@ import { Check, Minus } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Simple plans for every stage of your business. Free during the CartForge beta.",
+  description: "Simple plans for every stage of your business. Free during the ShopsYard beta.",
   alternates: { canonical: "/pricing" },
 };
 
@@ -21,7 +21,7 @@ export default function Pricing() {
           </p>
           <h1 className="display-xl max-w-[14ch]">Pick the plan that fits</h1>
           <p className="lede max-w-2xl text-fg-inverse-muted">
-            Subscribe to CartForge Cloud and we run everything, or buy a self-hosted license once
+            Subscribe to ShopsYard Cloud and we run everything, or buy a self-hosted license once
             and run it on your own server.{BETA ? " Cloud plans are free during the beta." : ""}
           </p>
         </div>

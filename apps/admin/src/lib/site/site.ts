@@ -75,10 +75,10 @@ export const FEATURES: FeatureLink[] = [
  */
 export const LICENSE_URL = process.env.NEXT_PUBLIC_LICENSE_URL || "/pricing#self-hosted";
 
-/** The two ways to run CartForge. */
+/** The two ways to run ShopsYard. */
 export const EDITIONS = {
   cloud: {
-    name: "CartForge Cloud",
+    name: "ShopsYard Cloud",
     model: "Subscription",
     tagline: "We run the platform. You run the business.",
     points: [
@@ -89,7 +89,7 @@ export const EDITIONS = {
     ],
   },
   selfHosted: {
-    name: "CartForge Self-hosted",
+    name: "ShopsYard Self-hosted",
     model: "One-time license",
     tagline: "Pay once. Own the complete platform.",
     points: [

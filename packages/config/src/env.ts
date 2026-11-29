@@ -112,7 +112,7 @@ export const apiEnvSchema = z
     /** "log": no email is sent (development prints the link) · "resend": send through Resend. */
     EMAIL_PROVIDER: z.enum(["log", "resend"]).default("log"),
     RESEND_API_KEY: z.string().optional(),
-    /** Sender, e.g. "CartForge <no-reply@example.com>" (a domain verified with the provider). */
+    /** Sender, e.g. "ShopsYard <no-reply@example.com>" (a domain verified with the provider). */
     EMAIL_FROM: z.string().min(3).max(200).optional(),
     /** Public admin URL used in emailed links. Defaults to the first ADMIN_ORIGIN. */
     ADMIN_URL: z

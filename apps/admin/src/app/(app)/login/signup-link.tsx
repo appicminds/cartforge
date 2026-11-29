@@ -9,7 +9,7 @@ export function SignupLink() {
   if (!config.data?.signup_enabled) return null;
   return (
     <p className="mt-6 text-center text-sm text-fg-muted">
-      New to CartForge?{" "}
+      New to ShopsYard?{" "}
       <Link href="/signup" className="font-medium text-primary underline underline-offset-2">
         Create your store
       </Link>
