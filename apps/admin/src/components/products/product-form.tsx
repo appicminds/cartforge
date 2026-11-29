@@ -1097,7 +1097,9 @@ function MoneyField({
             placeholder={decimals ? `0.${"0".repeat(decimals)}` : "0"}
             aria-describedby={describedBy}
             invalid={invalid}
-            className="pl-8 tabular-nums"
+            className="tabular-nums"
+            // Room for the symbol, however long ("$", "Rs", "AED").
+            style={{ paddingLeft: `calc(1.25rem + ${symbol.length}ch)` }}
             {...registration}
           />
         </div>
