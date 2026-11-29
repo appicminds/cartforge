@@ -211,7 +211,8 @@ describe("platform / SaaS edition (P1)", () => {
 
       txt.set(record.name, ["unrelated", record.value]);
       const ok = (await g.post(`/domains/${domainId}/verify`).expect(200)).body.data;
-      expect(ok).toMatchObject({ status: "active", last_error: null });
+      // The merchant's own domain replaces the platform address as primary.
+      expect(ok).toMatchObject({ status: "active", last_error: null, is_primary: true });
       await http().get(`/api/v1/platform/domains/tls-check?domain=${host}`).expect(200);
     });
 
@@ -231,6 +232,8 @@ describe("platform / SaaS edition (P1)", () => {
       txt.set(`_cartforge-verify.${root}`, [`cartforge-verify=${token}`]);
       const ok = (await g.post(`/domains/${added.id}/verify`).expect(200)).body.data;
       expect(ok.status).toBe("active");
+      // A custom domain is already primary, so this one doesn't take over.
+      expect(ok.is_primary).toBe(false);
       await g.delete(`/domains/${added.id}`).expect(204);
     });
 

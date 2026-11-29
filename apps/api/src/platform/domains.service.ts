@@ -204,16 +204,25 @@ export class DomainsService {
       throw new AppException(PLATFORM_ERROR_CODES.DOMAIN_NOT_VERIFIED, msg, HttpStatus.BAD_GATEWAY);
     }
     const updated = await this.prisma.$transaction(async (tx) => {
-      const hasPrimary = await tx.storeDomain.count({
+      // The merchant's own domain takes over from the free platform address (links,
+      // emails, sitemaps); a custom domain that is already primary stays primary.
+      const primary = await tx.storeDomain.findFirst({
         where: { store_id: actor.store_id, is_primary: true, status: "active" },
+        select: { kind: true },
       });
+      const becomePrimary = !primary || primary.kind === "platform";
+      if (becomePrimary)
+        await tx.storeDomain.updateMany({
+          where: { store_id: actor.store_id, is_primary: true },
+          data: { is_primary: false },
+        });
       const u = await tx.storeDomain.update({
         where: { id },
         data: {
           status: "active",
           verified_at: new Date(),
           last_error: null,
-          is_primary: hasPrimary === 0,
+          is_primary: becomePrimary,
         },
       });
       await this.record(tx, actor, "domain.verified", id, { hostname: d.hostname });
