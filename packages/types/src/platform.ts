@@ -54,7 +54,7 @@ export interface StoreDomainView {
   verified_at: string | null;
   last_error: string | null;
   /** DNS records the merchant must create (custom domains). */
-  dns: { type: "TXT" | "CNAME"; name: string; value: string; purpose: string }[];
+  dns: { type: "TXT" | "CNAME" | "A"; name: string; value: string; purpose: string }[];
 }
 
 export interface CreatedStore {

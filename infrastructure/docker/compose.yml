@@ -1,0 +1,186 @@
+# ShopsYard production stack for one server (docs/DEPLOY-SERVER.md).
+#
+# Settings (the project's environment, e.g. in Hostinger's Docker Manager):
+#   DOMAIN               platform domain, e.g. shopsyard.com (DNS: @, * and stores → this server)
+#   ACME_EMAIL           address for certificate notices
+#   PLATFORM_IP          this server's public IPv4 (shown to merchants for root domains)
+#   PLATFORM_ADMIN_EMAIL your own account; becomes platform admin once it exists
+#   SHOPSYARD_TAG        image tag to run (default: latest)
+# Secrets are generated on the server on first start (volume "secrets").
+name: shopsyard
+
+x-app: &app
+  image: ghcr.io/appicminds/shopsyard-app:${SHOPSYARD_TAG:-latest}
+  restart: unless-stopped
+  init: true
+  volumes:
+    - secrets:/secrets:ro
+  environment: &app-env
+    NODE_ENV: production
+    LOG_LEVEL: info
+    REDIS_URL: redis://redis:6379
+    API_URL: http://api:4000
+    ADMIN_ORIGIN: https://${DOMAIN:?set DOMAIN}
+    ADMIN_URL: https://${DOMAIN}
+    CARTFORGE_EDITION: saas
+    PLATFORM_DOMAIN: ${DOMAIN}
+    PLATFORM_CNAME_TARGET: stores.${DOMAIN}
+    PLATFORM_IP: ${PLATFORM_IP:-}
+    PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:-}
+    STORAGE_DRIVER: local
+    STORAGE_LOCAL_PATH: /data/storage
+    STOREFRONT_REVALIDATE_URL: http://storefront:3100/api/revalidate
+    EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  init:
+    <<: *app
+    restart: "no"
+    command: ["init"]
+    volumes:
+      - secrets:/secrets
+      - storage:/data/storage
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      init: { condition: service_completed_successfully }
+    environment:
+      POSTGRES_USER: shopsyard
+      POSTGRES_DB: shopsyard
+      POSTGRES_PASSWORD_FILE: /secrets/postgres_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - secrets:/secrets:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shopsyard -d shopsyard"]
+      interval: 5s
+      retries: 20
+    shm_size: 256mb
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--maxmemory",
+        "256mb",
+        "--maxmemory-policy",
+        "noeviction",
+      ]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["migrate"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    command: ["api"]
+    volumes:
+      - secrets:/secrets:ro
+      - storage:/data/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  admin:
+    <<: *app
+    command: ["admin"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  storefront:
+    <<: *app
+    command: ["storefront"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  scheduler:
+    <<: *app
+    command: ["scheduler"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  caddy:
+    image: ghcr.io/appicminds/shopsyard-caddy:${SHOPSYARD_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddydata:/data
+      - caddyconfig:/config
+
+  # Nightly database dump (and the server secrets) kept for 14 days in the
+  # "backups" volume. Copy them off the server too: see docs/DEPLOY-SERVER.md.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: shopsyard
+      PGDATABASE: shopsyard
+    volumes:
+      - secrets:/secrets:ro
+      - backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          now=$$(date -u +%Y-%m-%dT%H%M)
+          export PGPASSWORD=$$(cat /secrets/postgres_password)
+          if pg_dump -Fc -f /backups/shopsyard-$$now.dump; then
+            cp /secrets/secrets.env /backups/secrets-$$now.env
+            chmod 600 /backups/*-$$now.*
+            find /backups -type f -mtime +14 -delete
+            echo "$$now backup ok"
+          else
+            echo "$$now backup FAILED"
+          fi
+          sleep 86400
+        done
+
+volumes:
+  secrets:
+  pgdata:
+  redisdata:
+  storage:
+  caddydata:
+  caddyconfig:
+  backups:

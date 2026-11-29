@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+storage
+apps/*/storage
+**/playwright-report
+**/test-results
+**/.vercel
+**/dump.rdb
+.git
+.env
+.env.*
+apps/api/perf-results.json

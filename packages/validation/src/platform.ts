@@ -34,6 +34,7 @@ export const RESERVED_HANDLES = new Set([
   "support",
   "test",
   "cartforge",
+  "shopsyard",
 ]);
 
 export const storeHandleSchema = z

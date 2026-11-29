@@ -98,7 +98,7 @@ test("a merchant connects a custom domain", async ({ page }) => {
   await expect(page.getByText(host, { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Waiting for DNS")).toBeVisible();
   const table = page.getByRole("table", { name: `DNS records for ${host}` });
-  await expect(table).toContainText(`_cartforge-verify.${host}`);
+  await expect(table).toContainText(`_shopsyard-verify.${host}`);
   await scan(page, "domains");
   // No DNS record exists, so verification explains what's missing.
   await page.getByRole("button", { name: "Verify" }).click();

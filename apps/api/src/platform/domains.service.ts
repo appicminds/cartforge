@@ -19,7 +19,22 @@ export interface DomainActor {
   request_id: string;
 }
 
-export const TXT_PREFIX = "_cartforge-verify";
+export const TXT_PREFIX = "_shopsyard-verify";
+const TXT_VALUE = "shopsyard-verify";
+/** Accepted too, so domains set up before the rename still verify. */
+const LEGACY_TXT_PREFIX = "_cartforge-verify";
+const LEGACY_TXT_VALUE = "cartforge-verify";
+
+/**
+ * A root domain (example.com, brand.com.pk) can't hold a CNAME at most DNS
+ * providers, so it gets an A record; anything deeper (www.example.com) a CNAME.
+ */
+export function isRootDomain(hostname: string): boolean {
+  const labels = hostname.split(".");
+  if (labels.length <= 2) return true;
+  // brand.co.uk, brand.com.pk: a short second-level label under a country code.
+  return labels.length === 3 && labels[1]!.length <= 3 && labels[2]!.length === 2;
+}
 
 const notFound = () =>
   new AppException(
@@ -56,16 +71,26 @@ export class DomainsService {
       dns.push({
         type: "TXT",
         name: `${TXT_PREFIX}.${d.hostname}`,
-        value: `cartforge-verify=${d.verification_token}`,
+        value: `${TXT_VALUE}=${d.verification_token}`,
         purpose: "Proves you own the domain",
       });
       const target = this.cnameTarget();
-      if (target)
+      const ip = this.env.PLATFORM_IP;
+      if (ip && isRootDomain(d.hostname))
+        dns.push({
+          type: "A",
+          name: d.hostname,
+          value: ip,
+          purpose: "Sends visitors to your store",
+        });
+      else if (target)
         dns.push({
           type: "CNAME",
           name: d.hostname,
           value: target,
-          purpose: "Sends visitors to your store (use ALIAS/ANAME for a root domain)",
+          purpose: isRootDomain(d.hostname)
+            ? "Sends visitors to your store (use ALIAS/ANAME for a root domain)"
+            : "Sends visitors to your store",
         });
     }
     return {
@@ -137,16 +162,21 @@ export class DomainsService {
     const d = await this.prisma.storeDomain.findFirst({ where: { id, store_id: actor.store_id } });
     if (!d) throw notFound();
     if (d.status === "active") return this.toView(d);
-    const expected = `cartforge-verify=${d.verification_token}`;
-    let records: string[] = [];
-    try {
-      records = (await this.dns.resolveTxt(`${TXT_PREFIX}.${d.hostname}`)).map((parts) =>
-        parts.join(""),
+    const lookup = async (name: string) => {
+      try {
+        return (await this.dns.resolveTxt(name)).map((parts) => parts.join(""));
+      } catch {
+        return [];
+      }
+    };
+    const found =
+      (await lookup(`${TXT_PREFIX}.${d.hostname}`)).includes(
+        `${TXT_VALUE}=${d.verification_token}`,
+      ) ||
+      (await lookup(`${LEGACY_TXT_PREFIX}.${d.hostname}`)).includes(
+        `${LEGACY_TXT_VALUE}=${d.verification_token}`,
       );
-    } catch {
-      records = [];
-    }
-    if (!records.includes(expected)) {
+    if (!found) {
       const msg =
         "We couldn't find the TXT record yet. DNS changes can take a few minutes, sometimes up to 48 hours.";
       await this.prisma.storeDomain.update({ where: { id }, data: { last_error: msg } });

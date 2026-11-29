@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# ShopsYard container entrypoint. One image, several roles:
+#   init        create the server's secrets once (kept in the "secrets" volume)
+#   migrate     apply database migrations; promote PLATFORM_ADMIN_EMAIL
+#   api         the REST API (port 4000)
+#   admin       the website and merchant admin (port 3000)
+#   storefront  every store (port 3100)
+#   scheduler   timed jobs: starts and ends scheduled sales
+set -euo pipefail
+
+SECRETS_DIR=/secrets
+SECRETS="$SECRETS_DIR/secrets.env"
+EXTRA="$SECRETS_DIR/extra.env"
+role="${1:-api}"
+
+as_node() { exec setpriv --reuid=node --regid=node --init-groups "$@"; }
+
+load_env() {
+  if [[ ! -f "$SECRETS" ]]; then
+    echo "Secrets not found in $SECRETS: the init container must run first." >&2
+    exit 1
+  fi
+  set -a
+  # shellcheck disable=SC1090
+  . "$SECRETS"
+  # Settings added later by the operator (email, storage keys…): see docs/DEPLOY-SERVER.md.
+  # shellcheck disable=SC1090
+  [[ -f "$EXTRA" ]] && . "$EXTRA"
+  set +a
+  export DATABASE_URL="postgresql://shopsyard:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:5432/shopsyard"
+}
+
+case "$role" in
+  init)
+    umask 077
+    mkdir -p "$SECRETS_DIR"
+    if [[ ! -f "$SECRETS" ]]; then
+      rand() { node -e "process.stdout.write(require('crypto').randomBytes($1).toString('base64'))"; }
+      hex() { node -e "process.stdout.write(require('crypto').randomBytes($1).toString('hex'))"; }
+      {
+        echo "# Created once on first start. Never change APP_ENCRYPTION_KEY: it unlocks"
+        echo "# stored payment credentials and two-factor secrets. Back this file up."
+        echo "SESSION_SECRET=$(hex 48)"
+        echo "APP_ENCRYPTION_KEY=$(rand 32)"
+        echo "CRON_SECRET=$(hex 24)"
+        echo "STOREFRONT_REVALIDATE_SECRET=$(hex 24)"
+        echo "POSTGRES_PASSWORD=$(hex 24)"
+      } >"$SECRETS"
+      echo "Created new server secrets."
+    fi
+    # Postgres reads its password from its own file.
+    grep '^POSTGRES_PASSWORD=' "$SECRETS" | cut -d= -f2- | tr -d '\n' >"$SECRETS_DIR/postgres_password"
+    chown root:node "$SECRETS" && chmod 640 "$SECRETS"
+    [[ -f "$EXTRA" ]] && chown root:node "$EXTRA" && chmod 640 "$EXTRA"
+    chmod 644 "$SECRETS_DIR/postgres_password"
+    mkdir -p /data/storage && chown -R node:node /data/storage
+    exit 0
+    ;;
+
+  migrate)
+    load_env
+    cd /app/packages/database
+    for attempt in 1 2 3 4 5; do
+      if ./node_modules/.bin/prisma migrate deploy; then break; fi
+      [[ $attempt == 5 ]] && { echo "Migrations failed." >&2; exit 1; }
+      echo "Database not ready (attempt $attempt); retrying in 5s…" >&2
+      sleep 5
+    done
+    # No seed: each store gets its roles when it is created (sign-up).
+    if [[ -n "${PLATFORM_ADMIN_EMAIL:-}" ]]; then
+      node -e '
+        const { PrismaClient } = require("@prisma/client");
+        const prisma = new PrismaClient();
+        const email = process.env.PLATFORM_ADMIN_EMAIL.trim().toLowerCase();
+        prisma.user
+          .updateMany({ where: { email }, data: { is_platform_admin: true } })
+          .then((r) => console.log(r.count ? `Platform admin: ${email}` : `No account yet for ${email}: sign up, then restart.`))
+          .finally(() => prisma.$disconnect());
+      '
+    fi
+    exit 0
+    ;;
+
+  api)
+    load_env
+    cd /app/apps/api
+    as_node node dist/main.js
+    ;;
+
+  admin)
+    load_env
+    cd /app/apps/admin
+    as_node node_modules/.bin/next start --port 3000 --hostname 0.0.0.0
+    ;;
+
+  storefront)
+    load_env
+    cd /app/apps/storefront
+    as_node node_modules/.bin/next start --port 3100 --hostname 0.0.0.0
+    ;;
+
+  scheduler)
+    load_env
+    # Starts and ends scheduled sales every 15 minutes.
+    as_node node -e '
+      const run = async () => {
+        try {
+          const r = await fetch("http://api:4000/api/v1/internal/cron/sales", {
+            headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+          });
+          console.log(new Date().toISOString(), "sales", r.status);
+        } catch (e) {
+          console.error(new Date().toISOString(), "sales failed:", e.message);
+        }
+      };
+      setTimeout(run, 60_000);
+      setInterval(run, 15 * 60_000);
+    '
+    ;;
+
+  *)
+    exec "$@"
+    ;;
+esac

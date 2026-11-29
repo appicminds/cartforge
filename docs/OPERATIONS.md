@@ -1,6 +1,6 @@
 # Operations — Products Management
 
-For the Vercel deployment specifically, see `DEPLOY-VERCEL.md`. This page is the general runbook.
+For your own server, see `DEPLOY-SERVER.md`; for the Vercel demo, `DEPLOY-VERCEL.md`. This page is the general runbook.
 
 ## Components
 
@@ -37,6 +37,7 @@ For the Vercel deployment specifically, see `DEPLOY-VERCEL.md`. This page is the
 | `SIGNUP_ENABLED`                                                                                                       | no          | Public merchant sign-up. Defaults to `true` for `saas`, `false` for `self_hosted`                                                                                                                                                                                 |
 | `PLATFORM_DOMAIN`                                                                                                      | no          | e.g. `myshops.com` → stores at `<handle>.myshops.com`. Needs wildcard DNS (below)                                                                                                                                                                                 |
 | `PLATFORM_CNAME_TARGET`                                                                                                | no          | Host merchants point custom domains at (shown in the Domains page)                                                                                                                                                                                                |
+| `PLATFORM_IP`                                                                                                          | no          | Server IPv4 shown to merchants as the A record for root domains (subdomains get the CNAME)                                                                                                                                                                        |
 | `DOMAIN_PROVIDER`                                                                                                      | no          | `none` (default; your proxy issues certificates) or `vercel`                                                                                                                                                                                                      |
 | `VERCEL_API_TOKEN`, `VERCEL_STOREFRONT_PROJECT`, `VERCEL_TEAM_ID`                                                      | vercel      | Attaches verified custom domains to the storefront project. Token is a secret                                                                                                                                                                                     |
 | `CARTFORGE_DEMO_SEED`, `SEED_PASSWORD`                                                                                 | demo only   | Seeds demo stores and users. Password ≥ 12 chars. Never set on a real store                                                                                                                                                                                       |

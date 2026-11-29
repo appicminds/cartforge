@@ -73,7 +73,7 @@ to another store. **Preview without a domain:** on the shared fallback address,
 the platform has a wildcard domain.
 
 **Custom domains.** The merchant adds a hostname, publishes a TXT record
-(`_cartforge-verify.<host>` = `cartforge-verify=<token>`) and points the host at
+(`_shopsyard-verify.<host>` = `shopsyard-verify=<token>`; the old `_cartforge-verify` record is still accepted) and points the host at
 `PLATFORM_CNAME_TARGET`. After verification the domain is attached through a `DomainProvider`
 (`none` = the operator's reverse proxy issues certificates on demand via the TLS-check endpoint;
 `vercel` = attached to the storefront project through the Vercel API). A hostname can be active

@@ -523,3 +523,12 @@ Goal (PRD §11): merchants design their store like Shopify's theme editor. See `
 | SB-16 | Custom code section (HTML + CSS only): cleaned HTML on the page, scripts in a sandboxed frame                                     | ✅     | `custom-css.test`, admin spec                  |
 | SB-17 | Noor preset (modest fashion, 2nd in the list) with "Add sample products": 9 collections, 25 products with drawn pictures, banners | ✅     | `sample-content.e2e`, `theme.test`, admin spec |
 | SB-18 | Theme library pictures: preset pictures, then a picture of your changes taken by the editor after each save                       | ✅     | `theme-thumbnail.e2e`, admin spec              |
+
+## Go-live — own server
+
+| ID    | Task                                                                                                                    | Status | Evidence                         |
+| ----- | ----------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------- |
+| GL-01 | Product renamed to ShopsYard (website, admin, emails, two-factor issuer, "Powered by")                                  | ✅     | admin `site.spec`, `totp.test`   |
+| GL-02 | Server image and stack: Caddy (automatic HTTPS, on-demand for stores), API, admin, storefront, Postgres, Redis, backups | ✅     | `DEPLOY-SERVER.md`, local run    |
+| GL-03 | Images built by GitHub Actions to the private registry                                                                  | ✅     | `.github/workflows/images.yml`   |
+| GL-04 | Domains page: `_shopsyard-verify` (old record still accepted), A record for root domains, step-by-step instructions     | ✅     | `platform-saas.e2e`, `saas.spec` |
