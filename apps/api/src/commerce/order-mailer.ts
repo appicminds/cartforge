@@ -3,6 +3,7 @@ import { API_ENV, type ApiEnv } from "../config/env";
 import { formatMoney } from "../common/money";
 import { renderEmail, type EmailContent } from "../mail/layout";
 import { Mailer } from "../mail/mailer";
+import { StoreBrand } from "../mail/store-brand";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -32,6 +33,7 @@ export class OrderMailer {
     private readonly prisma: PrismaService,
     private readonly mailer: Mailer,
     private readonly domains: DomainsService,
+    private readonly brands: StoreBrand,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -113,7 +115,7 @@ export class OrderMailer {
         fromName: store.name,
         subject: `Order ${o.number} confirmed — ${store.name}`,
         content: {
-          brand: { kind: "store", name: store.name },
+          brand: await this.brands.of(storeId, store.name),
           preheader: `We've received your order ${o.number}.`,
           heading: "Thank you for your order!",
           paragraphs: [
@@ -164,7 +166,7 @@ export class OrderMailer {
   }
 
   shipped(storeId: string, orderId: string, fulfillmentId: string) {
-    return this.send(storeId, orderId, "Shipping confirmation", ({ o, store }) => {
+    return this.send(storeId, orderId, "Shipping confirmation", async ({ o, store }) => {
       const f = o.fulfillments.find((x) => x.id === fulfillmentId);
       if (!o.email || !f) return null;
       const tracking = [f.tracking_company, f.tracking_number].filter(Boolean).join(" ");
@@ -174,7 +176,7 @@ export class OrderMailer {
         fromName: store.name,
         subject: `Your order ${o.number} is on its way`,
         content: {
-          brand: { kind: "store", name: store.name },
+          brand: await this.brands.of(storeId, store.name),
           preheader: tracking ? `Tracking: ${tracking}` : `Order ${o.number} has shipped.`,
           heading: "Your order is on its way",
           paragraphs: [`Good news! Items from your order ${o.number} have shipped.`],
@@ -193,7 +195,7 @@ export class OrderMailer {
   }
 
   canceled(storeId: string, orderId: string, refundId: string | null) {
-    return this.send(storeId, orderId, "Cancellation", ({ o, store }) => {
+    return this.send(storeId, orderId, "Cancellation", async ({ o, store }) => {
       if (!o.email) return null;
       const refund = refundId ? o.refunds.find((r) => r.id === refundId) : null;
       return {
@@ -202,7 +204,7 @@ export class OrderMailer {
         fromName: store.name,
         subject: `Order ${o.number} canceled`,
         content: {
-          brand: { kind: "store", name: store.name },
+          brand: await this.brands.of(storeId, store.name),
           heading: "Your order was canceled",
           paragraphs: [
             `Your order ${o.number} has been canceled.`,
@@ -219,7 +221,7 @@ export class OrderMailer {
   }
 
   refunded(storeId: string, orderId: string, refundId: string) {
-    return this.send(storeId, orderId, "Refund", ({ o, store }) => {
+    return this.send(storeId, orderId, "Refund", async ({ o, store }) => {
       const r = o.refunds.find((x) => x.id === refundId);
       if (!o.email || !r) return null;
       const amount = formatMoney(r.amount_minor, o.currency, store.locale);
@@ -229,7 +231,7 @@ export class OrderMailer {
         fromName: store.name,
         subject: `Refund for order ${o.number}`,
         content: {
-          brand: { kind: "store", name: store.name },
+          brand: await this.brands.of(storeId, store.name),
           preheader: `${amount} refunded for order ${o.number}.`,
           heading: "Your refund is on its way",
           paragraphs: [`We've refunded ${amount} for your order ${o.number}.`],

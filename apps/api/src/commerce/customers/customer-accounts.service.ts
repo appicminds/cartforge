@@ -15,6 +15,7 @@ import { RateLimitService } from "../../auth/rate-limit.service";
 import { generateToken, sha256 } from "../../auth/tokens";
 import { AppException } from "../../common/app-exception";
 import { Mailer } from "../../mail/mailer";
+import { StoreBrand } from "../../mail/store-brand";
 import { DomainsService } from "../../platform/domains.service";
 import { PrismaService } from "../../prisma/prisma.service";
 
@@ -49,6 +50,7 @@ export class CustomerAccountsService {
     private readonly rateLimit: RateLimitService,
     private readonly mailer: Mailer,
     private readonly domains: DomainsService,
+    private readonly brands: StoreBrand,
   ) {}
 
   // ───────────── Sessions ─────────────
@@ -219,7 +221,7 @@ export class CustomerAccountsService {
       subject:
         kind === "set" ? `Create your ${store.name} account` : `Reset your ${store.name} password`,
       ...renderEmail({
-        brand: { kind: "store", name: store.name },
+        brand: await this.brands.of(storeId, store.name),
         preheader: `Use this link to ${what}. It works for 1 hour.`,
         heading: kind === "set" ? "Create your account" : "Reset your password",
         paragraphs: [

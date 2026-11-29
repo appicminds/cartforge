@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -124,6 +125,42 @@ describe("order processing (Next 6)", () => {
   afterAll(async () => {
     await app.close();
     await prisma.$disconnect();
+  });
+
+  it("puts the store's logo from its live theme at the top of customer emails", async () => {
+    const http = () => request(app.getHttpServer());
+    const png = await sharp({
+      create: { width: 300, height: 80, channels: 3, background: "#7a3e6b" },
+    })
+      .png()
+      .toBuffer();
+    const media = (
+      await http()
+        .post("/api/v1/media")
+        .set("Cookie", admin.cookies)
+        .set("X-CSRF-Token", admin.csrf)
+        .set("X-Store-Id", storeId)
+        .attach("file", png, "logo.png")
+        .expect(201)
+    ).body.data;
+    const live = (await owner.get("/themes").expect(200)).body.data.find(
+      (t: { role: string }) => t.role === "live",
+    );
+    const theme = (await owner.get(`/themes/${live.id}`).expect(200)).body.data;
+    const header = theme.data.groups.header.find((x: { type: string }) => x.type === "header");
+    header.settings.logo = media.id;
+    header.settings.logo_width = 160;
+    await owner.put(`/themes/${live.id}/data`, { data: theme.data }).expect(200);
+    await owner.post(`/themes/${live.id}/publish`, {}).expect(200);
+
+    sent.length = 0;
+    await place([{ variant_id: mug.variant_id, quantity: 1 }]);
+    const receipt = sent.find((e) => e.to === `buyer-${RUN}@example.com`)!;
+    expect(receipt.fromName).toBe(`Orders Lab ${RUN}`);
+    expect(receipt.html).toMatch(/<img src="https?:\/\/[^"]+" width="160" alt="Orders Lab/);
+    // The store's own notification is ShopsYard's, without the shop logo.
+    const store = sent.find((e) => e.to === `shop-${RUN}@example.com`)!;
+    expect(store.html).not.toContain("<img");
   });
 
   it("emails the customer a receipt with their status link, and tells the store", async () => {

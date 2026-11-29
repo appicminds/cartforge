@@ -12,9 +12,16 @@ export interface EmailItem {
   amount?: string;
 }
 
+/** "platform": ShopsYard's own emails; "store": sent on behalf of a store (with its logo when it has one). */
+export interface EmailBrand {
+  kind: "platform" | "store";
+  name: string;
+  /** Full https address and display width in px. */
+  logo?: { url: string; width: number };
+}
+
 export interface EmailContent {
-  /** "platform": ShopsYard's own emails; "store": sent on behalf of a store. */
-  brand: { kind: "platform" | "store"; name: string };
+  brand: EmailBrand;
   /** Preview text shown next to the subject in the inbox. */
   preheader?: string;
   heading: string;
@@ -56,7 +63,9 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
           <td style="width:32px;height:32px;border-radius:8px;background:${accent};color:#fff;font:700 18px/32px ${FONT};text-align:center">S</td>
           <td style="padding-left:10px;font:700 20px/32px ${FONT};color:${INK};letter-spacing:-0.3px">${esc(c.brand.name)}</td>
         </tr></table>`
-      : `<div style="font:700 22px/1.3 ${FONT};color:${INK};letter-spacing:-0.3px">${esc(c.brand.name)}</div>`;
+      : c.brand.logo
+        ? `<img src="${esc(c.brand.logo.url)}" width="${c.brand.logo.width}" alt="${esc(c.brand.name)}" style="display:block;width:${c.brand.logo.width}px;max-width:100%;height:auto;border:0">`
+        : `<div style="font:700 22px/1.3 ${FONT};color:${INK};letter-spacing:-0.3px">${esc(c.brand.name)}</div>`;
 
   const items = c.items?.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 16px;border-top:1px solid ${LINE}">
