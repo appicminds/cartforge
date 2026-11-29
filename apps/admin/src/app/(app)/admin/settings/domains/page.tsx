@@ -199,7 +199,7 @@ export default function DomainsPage() {
         <Card>
           <CardHeader
             title="Connect a domain"
-            description="Use a domain you already own, like shop.example.com."
+            description="Use a domain you already own, like yourbrand.com. www.yourbrand.com works too, automatically."
           />
           <CardBody>
             <form
@@ -224,7 +224,7 @@ export default function DomainsPage() {
                       id={id}
                       aria-describedby={describedBy}
                       invalid={invalid}
-                      placeholder="shop.example.com"
+                      placeholder="yourbrand.com"
                       value={hostname}
                       onChange={(e) => setHostname(e.target.value)}
                     />
