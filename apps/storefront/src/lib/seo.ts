@@ -1,3 +1,4 @@
+import { minorDigits } from "@cartforge/checkout-engine";
 import type { StorefrontProduct } from "@cartforge/types";
 
 /** JSON for a <script> tag: escapes "<" so data can never close the tag. */
@@ -6,9 +7,7 @@ export function jsonLd(data: unknown): string {
 }
 
 const decimal = (minor: number, currency: string) => {
-  const digits =
-    new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-      .maximumFractionDigits ?? 2;
+  const digits = minorDigits(currency);
   return (minor / 10 ** digits).toFixed(digits);
 };
 

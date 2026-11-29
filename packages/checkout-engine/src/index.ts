@@ -5,6 +5,7 @@ export * from "./address";
 export * from "./settings";
 export * from "./regions";
 export * from "./tax";
+export * from "./currency";
 export * from "./markets";
 export * from "./discounts";
 export * from "./sales";

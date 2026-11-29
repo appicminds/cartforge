@@ -1,3 +1,4 @@
+import { minorDigits } from "./currency";
 /**
  * Markets (selling to several countries from one store): each market has a
  * currency, and prices come from the store's own prices through a rate (one the
@@ -17,18 +18,6 @@ export const ROUNDING_LABELS: Record<RoundingRule, string> = {
   five: "Up to the next 5 (632 → 635)",
   ten: "Up to the next 10 (632 → 640)",
 };
-
-/** Number of minor-unit digits for an ISO 4217 currency (USD 2, PKR 0 in CLDR, KWD 3). */
-export function minorDigits(currency: string): number {
-  try {
-    return (
-      new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-        .maximumFractionDigits ?? 2
-    );
-  } catch {
-    return 2;
-  }
-}
 
 export interface MarketPricing {
   /** The store's own currency (prices are entered in it). */
