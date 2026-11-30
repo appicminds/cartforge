@@ -105,7 +105,7 @@ export function OrderView({
 
       <section
         aria-labelledby="status-h"
-        className="mt-8 rounded-[var(--sf-radius)] border border-line p-6"
+        className="mt-8 rounded-[var(--sf-box-radius)] border border-line p-6"
         data-testid="order-status"
       >
         <h2 id="status-h" className="font-body text-lg font-semibold">
@@ -159,7 +159,7 @@ export function OrderView({
       {o.payment && !canceled && (
         <section
           aria-labelledby="pay-h"
-          className="mt-8 rounded-[var(--sf-radius)] border border-line p-6"
+          className="mt-8 rounded-[var(--sf-box-radius)] border border-line p-6"
         >
           <h2 id="pay-h" className="font-body text-lg font-semibold">
             {o.payment.label} · {PAYMENT_STATUS[o.payment_status] ?? o.payment_status}

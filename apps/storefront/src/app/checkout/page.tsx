@@ -128,7 +128,7 @@ export default async function CheckoutPage({ searchParams }: Props) {
           {!view.cart.ready && (
             <p
               role="alert"
-              className="rounded-[var(--sf-radius)] border border-sale p-4 text-sm text-sale"
+              className="rounded-[var(--sf-box-radius)] border border-sale p-4 text-sm text-sale"
             >
               Some items can’t be bought right now.{" "}
               <Link href="/cart" className="sf-link">
@@ -140,7 +140,7 @@ export default async function CheckoutPage({ searchParams }: Props) {
           {closed && (
             <div
               role="alert"
-              className="rounded-[var(--sf-radius)] border border-line p-4 text-sm"
+              className="rounded-[var(--sf-box-radius)] border border-line p-4 text-sm"
               data-testid="checkout-closed"
             >
               <p className="font-semibold">{closed}</p>

@@ -26,7 +26,7 @@ function useKeep(action: (fd: FormData) => void) {
 function Notice({ state }: { state: FormState }) {
   if (!state.message) return null;
   return state.done ? (
-    <p role="status" className="rounded-[var(--sf-radius)] border border-line p-3 text-sm">
+    <p role="status" className="rounded-[var(--sf-box-radius)] border border-line p-3 text-sm">
       {state.message}
     </p>
   ) : (

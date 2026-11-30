@@ -92,11 +92,11 @@ export function ShippingStep({ view, locale }: { view: CheckoutView; locale?: st
       <fieldset aria-describedby={err ? "ship-err" : undefined}>
         <legend className="mb-3 text-xl font-semibold">Shipping method</legend>
         {view.shipping_options.length === 0 ? (
-          <p className="rounded-[var(--sf-radius)] border border-line p-4 text-sm text-muted">
+          <p className="rounded-[var(--sf-box-radius)] border border-line p-4 text-sm text-muted">
             We can’t ship to this address yet. Please use a different address.
           </p>
         ) : (
-          <div className="divide-y divide-line rounded-[var(--sf-radius)] border border-line">
+          <div className="divide-y divide-line rounded-[var(--sf-box-radius)] border border-line">
             {view.shipping_options.map((o) => (
               <label
                 key={o.id}
@@ -174,11 +174,11 @@ export function PaymentStep({
           All transactions are secure. No card details are collected here.
         </p>
         {view.payment_options.length === 0 ? (
-          <p className="rounded-[var(--sf-radius)] border border-line p-4 text-sm text-muted">
+          <p className="rounded-[var(--sf-box-radius)] border border-line p-4 text-sm text-muted">
             This store isn’t accepting orders right now.
           </p>
         ) : (
-          <div className="divide-y divide-line rounded-[var(--sf-radius)] border border-line">
+          <div className="divide-y divide-line rounded-[var(--sf-box-radius)] border border-line">
             {view.payment_options.map((p) => (
               <label
                 key={p.key}
@@ -205,7 +205,7 @@ export function PaymentStep({
       {view.shipping_required && (
         <fieldset>
           <legend className="mb-3 text-xl font-semibold">Billing address</legend>
-          <div className="divide-y divide-line rounded-[var(--sf-radius)] border border-line">
+          <div className="divide-y divide-line rounded-[var(--sf-box-radius)] border border-line">
             {[
               ["same", "Same as shipping address"],
               ["different", "Use a different billing address"],

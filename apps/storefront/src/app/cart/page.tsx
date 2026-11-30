@@ -58,7 +58,7 @@ async function CartContent({ searchParams, heading }: Props & { heading: string 
         {error && (
           <p
             role="alert"
-            className="rounded-[var(--sf-radius)] border border-sale p-4 text-sm text-sale"
+            className="rounded-[var(--sf-box-radius)] border border-sale p-4 text-sm text-sale"
           >
             {error}
           </p>
@@ -147,7 +147,7 @@ async function CartContent({ searchParams, heading }: Props & { heading: string 
 
         <aside
           aria-labelledby="summary-heading"
-          className="h-fit rounded-[var(--sf-radius)] bg-surface p-6 lg:sticky lg:top-28"
+          className="h-fit rounded-[var(--sf-box-radius)] bg-surface p-6 lg:sticky lg:top-28"
         >
           <h2 id="summary-heading" className="font-body text-lg font-semibold">
             Order summary

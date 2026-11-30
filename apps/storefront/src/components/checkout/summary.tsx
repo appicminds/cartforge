@@ -7,7 +7,7 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
   const t = view.totals;
   const rate = t.tax_rate_bps ? ` (${(t.tax_rate_bps / 100).toLocaleString(locale)}%)` : "";
   return (
-    <section aria-labelledby="summary-h" className="rounded-[var(--sf-radius)] bg-surface p-6">
+    <section aria-labelledby="summary-h" className="rounded-[var(--sf-box-radius)] bg-surface p-6">
       <h2 id="summary-h" className="font-body text-lg font-semibold">
         Order summary
       </h2>
@@ -77,7 +77,10 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
         <div className="flex items-baseline justify-between border-t border-line pt-3 text-base">
           <dt className="font-semibold">Total</dt>
           <dd className="text-xl font-semibold" data-testid="checkout-total">
-            <span className="mr-1 text-xs font-normal text-muted">{view.cart.currency}</span>
+            {/* The code clarifies "$"-style symbols; skip it when the price already shows it. */}
+            {!money(t.total_minor).includes(view.cart.currency) && (
+              <span className="mr-1 text-xs font-normal text-muted">{view.cart.currency}</span>
+            )}
             {money(t.total_minor)}
           </dd>
         </div>

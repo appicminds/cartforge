@@ -113,6 +113,9 @@
     color: var(--sf-text);
     padding: 0.5rem 0.75rem;
   }
+  textarea.sf-field {
+    border-radius: var(--sf-box-radius);
+  }
   .sf-select {
     appearance: none;
     padding-right: 2.5rem;

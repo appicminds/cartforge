@@ -5,7 +5,7 @@ export function CartNotices({ notices }: { notices: CartNotice[] }) {
   return (
     <div
       role="status"
-      className="rounded-[var(--sf-radius)] border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+      className="rounded-[var(--sf-box-radius)] border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
     >
       <p className="font-semibold">Your cart was updated</p>
       <ul className="mt-1 list-disc space-y-1 pl-5">
