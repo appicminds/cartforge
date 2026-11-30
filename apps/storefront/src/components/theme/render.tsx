@@ -27,6 +27,7 @@ import {
 } from "./products";
 import { Shell, type SectionCtx } from "./shared";
 import {
+  Comparison,
   Faq,
   ImageWithText,
   Multicolumn,
@@ -64,6 +65,7 @@ const COMPONENTS: Record<string, (p: Props) => ReactNode | Promise<ReactNode>> =
   trust_badges: TrustBadges,
   testimonials: Testimonials,
   faq: Faq,
+  comparison: Comparison,
   video: Video,
   spacer: Spacer,
   announcement_bar: AnnouncementBar,

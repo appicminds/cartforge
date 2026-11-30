@@ -15,7 +15,17 @@ theme editor.
     band, collection rows, services, reasons to buy, visit us, reviews, a two-column FAQ and
     promises. Collection pages use the centered layout: title, a two-line description
     with "Read more", then breadcrumbs, a small "Sort by" and the product count above
-    the grid (Product grid section → Heading layout). Comes with sample products (below).
+    the grid (Product grid section → Heading layout). Product pages: spaced capital title
+    with its product code after it, price with a short note, "Paired with its sheila",
+    pill sizes and lengths with a size guide link, Add to cart and Buy it now, "Speak to a
+    stylist", four tabs (The piece, Size & fit, Fabric & care, Delivery & returns),
+    "Complete your look" cards, reviews, a comparison table, "You may also like" /
+    "Recently viewed" tabs, FAQ and promises. Comes with sample products (below).
+  - Product information blocks added for any theme: Badge, Steps, Contact link, Complete the
+    look; options on Title (spaced style, product code after the name), Price (note),
+    Variant picker (size guide link), Buy buttons (hide quantity or stock, "Buy it now") and
+    Description (as a collapsible tab). New "Comparison table" section; "Related products"
+    can add a "Recently viewed" tab (remembered on the shopper's device only).
   - **Bazaar**: bold fashion look with a slideshow, uppercase headings, blush and gold.
   - **Minimal**: one typeface, lots of white space, pill buttons.
 - Each theme can be **customized, previewed, renamed, duplicated and published**. A theme that

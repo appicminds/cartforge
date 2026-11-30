@@ -289,3 +289,57 @@ export function Spacer({ section }: { section: SectionInstance; ctx: SectionCtx 
     </Shell>
   );
 }
+
+export function Comparison({ section }: { section: SectionInstance; ctx: SectionCtx }) {
+  const s = section.settings;
+  const rows = section.blocks.filter((b) => !b.disabled);
+  if (!rows.length) return null;
+  return (
+    <Shell section={section} as="section" label={str(s, "heading") || "Comparison"}>
+      <div className="sf-section sf-container max-w-3xl">
+        {str(s, "heading") && (
+          <div className="mb-8 text-center">
+            <h2 className="text-2xl uppercase tracking-[0.15em] md:text-3xl">
+              {str(s, "heading")}
+            </h2>
+            {str(s, "subheading") && (
+              <p className="mt-2 text-sm text-muted">{str(s, "subheading")}</p>
+            )}
+          </div>
+        )}
+        <table className="w-full overflow-hidden rounded-[var(--sf-box-radius)] text-left text-sm">
+          <thead>
+            <tr className="text-xs uppercase tracking-wider">
+              <th scope="col" className="w-1/2 bg-bg px-4 py-3 font-medium">
+                {str(s, "us_label")}
+              </th>
+              <th scope="col" className="w-1/2 bg-surface px-4 py-3 font-medium text-muted">
+                {str(s, "them_label")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((b) => (
+              <tr key={b.id} data-cf-block={b.id} className="border-t border-line">
+                <td className="bg-bg px-4 py-3 align-top">
+                  <span className="flex gap-2">
+                    <span aria-hidden className="text-sale">
+                      ✓
+                    </span>
+                    {str(b.settings, "us")}
+                  </span>
+                </td>
+                <td className="bg-surface px-4 py-3 align-top text-muted">
+                  <span className="flex gap-2">
+                    <span aria-hidden>×</span>
+                    {str(b.settings, "them")}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Shell>
+  );
+}

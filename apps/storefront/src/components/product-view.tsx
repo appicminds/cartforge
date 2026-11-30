@@ -132,6 +132,7 @@ export function ProductView({
   blocks = DEFAULT_BLOCKS,
   galleryRight = false,
   stickyInfo = true,
+  related = {},
 }: {
   product: StorefrontProduct;
   locale?: string;
@@ -141,6 +142,8 @@ export function ProductView({
   blocks?: InfoBlock[];
   galleryRight?: boolean;
   stickyInfo?: boolean;
+  /** Products chosen in "Complete the look" blocks, by block id (loaded on the server). */
+  related?: Record<string, StorefrontProduct[]>;
 }) {
   const { variants, options, currency } = product;
   /** Markets: the merchant doesn't sell this product in the shopper's country. */
@@ -169,6 +172,11 @@ export function ProductView({
       if (v.image_index !== null) setImageIndex(v.image_index);
     }
   }, [variants]);
+
+  // "Recently viewed" (product recommendations): remembered on this device only.
+  useEffect(() => {
+    rememberViewed(product, locale);
+  }, [product, locale]);
 
   const pick = (option: string, value: string) => {
     const next = choose(variants, selection, option, value);
@@ -207,6 +215,20 @@ export function ProductView({
       )}
     </div>
   );
+  const priceWithNote = (b: InfoBlock) =>
+    text(b, "note") ? (
+      <div className="flex flex-wrap items-center gap-3">
+        {priceBlock}
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg px-3 py-1 text-xs">
+          <span aria-hidden className="tracking-tight">
+            ★★★★★
+          </span>
+          {text(b, "note")}
+        </span>
+      </div>
+    ) : (
+      priceBlock
+    );
   const picker = (b: InfoBlock) =>
     hasOptions &&
     options.map((opt) =>
@@ -238,9 +260,19 @@ export function ProductView({
         </div>
       ) : (
         <fieldset key={opt.name}>
-          <legend className="mb-2 text-sm">
-            {opt.name}: <span className="font-semibold">{selection[opt.name]}</span>
-          </legend>
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <legend className="text-sm">
+              {opt.name}: <span className="font-semibold">{selection[opt.name]}</span>
+            </legend>
+            {opt === options[0] && text(b, "size_guide_label") && text(b, "size_guide_link") && (
+              <Link
+                href={text(b, "size_guide_link")}
+                className="text-xs uppercase tracking-wider underline-offset-4 hover:underline"
+              >
+                {text(b, "size_guide_label")}
+              </Link>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2">
             {opt.values.map((value) => {
               const state = valueState(variants, selection, opt.name, value);
@@ -277,67 +309,151 @@ export function ProductView({
         return product.vendor ? (
           <p className="text-xs uppercase tracking-wider text-muted">{product.vendor}</p>
         ) : null;
-      case "title":
-        return <h1 className="text-3xl md:text-4xl">{product.title}</h1>;
+      case "badge":
+        return text(b, "text") ? (
+          <span
+            className={`inline-block rounded-full px-3 py-1 text-xs ${b.settings.style === "solid" ? "bg-ink text-bg" : "bg-sale/10 text-sale"}`}
+          >
+            {text(b, "text")}
+          </span>
+        ) : null;
+      case "title": {
+        const [name, code] =
+          b.settings.split_code === true ? splitCode(product.title) : [product.title, ""];
+        return b.settings.style === "spaced" ? (
+          <h1 className="font-body text-base font-medium uppercase tracking-[0.25em] md:text-lg">
+            {name}
+            {code && (
+              <span className="ml-3 align-middle text-xs normal-case tracking-normal text-muted">
+                {code}
+              </span>
+            )}
+          </h1>
+        ) : (
+          <h1 className="text-3xl md:text-4xl">
+            {name}
+            {code && <span className="ml-3 align-middle text-base text-muted">{code}</span>}
+          </h1>
+        );
+      }
       case "price":
-        return priceBlock;
-      case "variant_picker":
-        return hasOptions ? <div className="flex flex-col gap-5">{picker(b)}</div> : null;
-      case "buy_buttons":
+        return priceWithNote(b);
+      case "steps": {
+        const steps = ["step_1", "step_2", "step_3", "step_4"]
+          .map((k) => text(b, k))
+          .filter(Boolean);
         return (
-          <div className="flex flex-col gap-4">
-            <p className="flex items-center gap-2 text-sm" aria-live="polite">
+          <div className="rounded-[var(--sf-box-radius)] bg-surface p-4">
+            {text(b, "heading") && <p className="mb-4 text-sm font-medium">{text(b, "heading")}</p>}
+            <ol
+              className="relative grid text-center text-xs text-muted"
+              style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}
+            >
               <span
                 aria-hidden
-                className={`inline-block h-2.5 w-2.5 rounded-full ${available ? "bg-emerald-600" : "bg-muted"}`}
+                className="absolute left-[12.5%] right-[12.5%] top-[5px] h-px bg-line"
               />
-              {available ? "In stock" : "Sold out"}
-            </p>
+              {steps.map((st, i) => (
+                <li key={i} className="relative flex flex-col items-center gap-2 px-1">
+                  <span
+                    aria-hidden
+                    className={`h-[11px] w-[11px] rounded-full border border-sale ${i === 0 ? "bg-sale" : "bg-surface"}`}
+                  />
+                  <span className={i === 0 ? "text-ink" : ""}>{st}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        );
+      }
+      case "contact":
+        return text(b, "label") && text(b, "link") ? (
+          <p className="text-center text-sm">
+            <Link
+              href={text(b, "link")}
+              className="inline-flex items-center gap-2 underline underline-offset-4"
+            >
+              <Icon name={text(b, "icon") || "chat"} className="h-4 w-4" />
+              {text(b, "label")}
+            </Link>
+          </p>
+        ) : null;
+      case "complementary": {
+        const list = related[b.id] ?? [];
+        if (!list.length) return null;
+        return (
+          <div className="flex flex-col gap-3">
+            {text(b, "heading") && <p className="text-sm font-medium">{text(b, "heading")}</p>}
+            <ul className="flex snap-x gap-3 overflow-x-auto pb-1">
+              {list.map((p) => (
+                <CompleteLook key={p.id} product={p} locale={locale} canBuy={canBuy} />
+              ))}
+            </ul>
+          </div>
+        );
+      }
+      case "variant_picker":
+        return hasOptions ? <div className="flex flex-col gap-5">{picker(b)}</div> : null;
+      case "buy_buttons": {
+        const showQty = b.settings.show_quantity !== false;
+        const disabled =
+          !canBuy || !inMarket || !available || !variant || price === null || pending;
+        return (
+          <div className="flex flex-col gap-4">
+            {b.settings.show_stock !== false && (
+              <p className="flex items-center gap-2 text-sm" aria-live="polite">
+                <span
+                  aria-hidden
+                  className={`inline-block h-2.5 w-2.5 rounded-full ${available ? "bg-emerald-600" : "bg-muted"}`}
+                />
+                {available ? "In stock" : "Sold out"}
+              </p>
+            )}
 
             <div className="flex flex-wrap items-end gap-3">
-              <div>
-                <label htmlFor={qtyId} className="mb-2 block text-sm">
-                  Quantity
-                </label>
-                <div className="flex h-12 items-center rounded-[var(--sf-radius)] border border-line">
-                  <button
-                    type="button"
-                    className="h-full w-11 text-lg disabled:opacity-40"
-                    onClick={() => setQty((q) => Math.max(1, q - 1))}
-                    disabled={qty <= 1}
-                    aria-label="Decrease quantity"
-                  >
-                    −
-                  </button>
-                  <input
-                    id={qtyId}
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={99}
-                    value={qty}
-                    onChange={(e) =>
-                      setQty(Math.min(99, Math.max(1, Number.parseInt(e.target.value, 10) || 1)))
-                    }
-                    className="h-full w-12 border-x border-line bg-transparent text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-                  />
-                  <button
-                    type="button"
-                    className="h-full w-11 text-lg disabled:opacity-40"
-                    onClick={() => setQty((q) => Math.min(99, q + 1))}
-                    disabled={qty >= 99}
-                    aria-label="Increase quantity"
-                  >
-                    +
-                  </button>
+              {showQty && (
+                <div>
+                  <label htmlFor={qtyId} className="mb-2 block text-sm">
+                    Quantity
+                  </label>
+                  <div className="flex h-12 items-center rounded-[var(--sf-radius)] border border-line">
+                    <button
+                      type="button"
+                      className="h-full w-11 text-lg disabled:opacity-40"
+                      onClick={() => setQty((q) => Math.max(1, q - 1))}
+                      disabled={qty <= 1}
+                      aria-label="Decrease quantity"
+                    >
+                      −
+                    </button>
+                    <input
+                      id={qtyId}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={99}
+                      value={qty}
+                      onChange={(e) =>
+                        setQty(Math.min(99, Math.max(1, Number.parseInt(e.target.value, 10) || 1)))
+                      }
+                      className="h-full w-12 border-x border-line bg-transparent text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                    <button
+                      type="button"
+                      className="h-full w-11 text-lg disabled:opacity-40"
+                      onClick={() => setQty((q) => Math.min(99, q + 1))}
+                      disabled={qty >= 99}
+                      aria-label="Increase quantity"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
               <button
                 type="button"
                 className="sf-button min-w-56 flex-1"
-                disabled={
-                  !canBuy || !inMarket || !available || !variant || price === null || pending
-                }
+                disabled={disabled}
                 aria-busy={pending}
                 onClick={() => {
                   if (!variant) return;
@@ -357,6 +473,25 @@ export function ProductView({
                       ? "Adding…"
                       : "Add to cart"}
               </button>
+              {b.settings.show_buy_now === true && inMarket && available && (
+                <button
+                  type="button"
+                  className="sf-button w-full"
+                  data-variant="outline"
+                  disabled={disabled}
+                  onClick={() => {
+                    if (!variant) return;
+                    setAdded(null);
+                    startTransition(async () => {
+                      const r = await addToCart(variant.id, qty);
+                      if (r.ok) router.push("/checkout");
+                      else setAdded({ ok: false, message: r.message });
+                    });
+                  }}
+                >
+                  Buy it now
+                </button>
+              )}
             </div>
             {!inMarket && (
               <p role="note" className="-mt-2 text-sm text-muted" data-testid="not-in-market">
@@ -364,7 +499,7 @@ export function ProductView({
                 the page if you&apos;re shopping for somewhere else.
               </p>
             )}
-            <div aria-live="polite" className="-mt-2 min-h-6 text-sm">
+            <div aria-live="polite" className="-mt-2 min-h-6 text-sm empty:-mt-4 empty:min-h-0">
               {added && (
                 <p className={added.ok ? "flex flex-wrap items-center gap-x-3" : "text-sale"}>
                   <span>{added.message}</span>
@@ -378,7 +513,15 @@ export function ProductView({
             </div>
           </div>
         );
+      }
       case "description":
+        if (product.description_html && b.settings.collapsible === true)
+          return (
+            <Collapsible
+              heading={text(b, "heading") || "Description"}
+              html={product.description_html}
+            />
+          );
         return product.description_html ? (
           <div
             className="sf-prose border-t border-line pt-6"
@@ -392,26 +535,11 @@ export function ProductView({
         ) : null;
       case "collapsible":
         return (
-          <details className="group border-y border-line">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 font-medium [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-2">
-                {text(b, "icon") && text(b, "icon") !== "none" && (
-                  <Icon name={text(b, "icon")} className="h-5 w-5" />
-                )}
-                {text(b, "heading")}
-              </span>
-              <span
-                aria-hidden
-                className="text-xl leading-none transition-transform group-open:rotate-45"
-              >
-                +
-              </span>
-            </summary>
-            <div
-              className="sf-prose pb-4 text-muted"
-              dangerouslySetInnerHTML={{ __html: text(b, "content") }}
-            />
-          </details>
+          <Collapsible
+            heading={text(b, "heading")}
+            icon={text(b, "icon")}
+            html={text(b, "content")}
+          />
         );
       case "icon_text":
         return (
@@ -428,7 +556,7 @@ export function ProductView({
   };
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16">
       <div className={galleryRight ? "lg:order-2" : undefined}>
         <Gallery
           images={product.images}
@@ -441,10 +569,17 @@ export function ProductView({
       <div
         className={`flex flex-col gap-6 ${stickyInfo ? "lg:sticky lg:top-28 lg:self-start" : ""}`}
       >
-        {blocks.map((b) => {
+        {blocks.map((b, i) => {
           const el = renderBlock(b);
+          // Collapsible tabs next to each other form one list (no gap, shared rules).
+          const prev = blocks[i - 1];
+          const joined = prev && isTab(prev) && isTab(b);
           return el ? (
-            <div key={b.id} data-cf-block={b.id}>
+            <div
+              key={b.id}
+              data-cf-block={b.id}
+              className={joined ? "-mt-6 [&_details]:border-t-0" : undefined}
+            >
               {el}
             </div>
           ) : null;
@@ -453,6 +588,143 @@ export function ProductView({
       </div>
     </div>
   );
+}
+
+const isTab = (b: InfoBlock) =>
+  b.type === "collapsible" || (b.type === "description" && b.settings.collapsible === true);
+
+/** "C 3007 Black Dantel Abaya" → ["Black Dantel Abaya", "C 3007"]. */
+export function splitCode(title: string): [string, string] {
+  const m = /^([A-Z]{1,4}(?: [A-Z]{2,4})? \d[\w/-]*)\s+(\S.*)$/.exec(title);
+  return m ? [m[2]!, m[1]!] : [title, ""];
+}
+
+function Collapsible({ heading, icon, html }: { heading: string; icon?: string; html: string }) {
+  return (
+    <details className="group border-y border-line">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 font-medium [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2">
+          {icon && icon !== "none" && <Icon name={icon} className="h-5 w-5" />}
+          {heading}
+        </span>
+        <span
+          aria-hidden
+          className="text-xl leading-none transition-transform group-open:rotate-45"
+        >
+          +
+        </span>
+      </summary>
+      <div
+        className="sf-prose pb-4 text-muted"
+        // Sanitized by the API against an allow-list when saved.
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    </details>
+  );
+}
+
+/** A small card with "Quick add" (one variant) or a link to choose options. */
+function CompleteLook({
+  product,
+  locale,
+  canBuy,
+}: {
+  product: StorefrontProduct;
+  locale?: string;
+  canBuy: boolean;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState("");
+  const img = product.images[0];
+  const buyable = product.variants.filter((v) => v.available);
+  const single = product.variants.length === 1 ? buyable[0] : undefined;
+  const price = product.price_min_minor;
+  return (
+    <li className="flex w-[85%] shrink-0 snap-start items-center gap-3 rounded-[var(--sf-box-radius)] bg-surface p-3 only:w-full">
+      <div className="h-20 w-16 shrink-0 overflow-hidden bg-bg">
+        {img && (
+          <img
+            src={img.thumb_url ?? img.url}
+            alt=""
+            loading="lazy"
+            className="h-full w-full object-cover"
+          />
+        )}
+      </div>
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="line-clamp-2 font-medium leading-snug">
+          <Link href={`/products/${product.handle}`} className="hover:underline">
+            {product.title}
+          </Link>
+        </p>
+        {price !== null && (
+          <p className="mt-1 text-xs text-muted">{formatMoney(price, product.currency, locale)}</p>
+        )}
+        <div className="mt-2">
+          {!product.available ? (
+            <span className="text-xs text-muted">Sold out</span>
+          ) : single ? (
+            <button
+              type="button"
+              className="sf-button min-h-0 px-4 py-1.5 text-xs"
+              data-variant="outline"
+              disabled={!canBuy || pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await addToCart(single.id, 1);
+                  setMsg(r.message);
+                  if (r.ok) router.refresh();
+                })
+              }
+            >
+              {pending ? "Adding…" : "Quick add"}
+            </button>
+          ) : (
+            <Link
+              href={`/products/${product.handle}`}
+              className="sf-button min-h-0 px-4 py-1.5 text-xs"
+              data-variant="outline"
+            >
+              Choose options
+            </Link>
+          )}
+          {msg && (
+            <span className="ml-2 text-xs" aria-live="polite">
+              {msg}
+            </span>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+export interface ViewedProduct {
+  handle: string;
+  title: string;
+  image: string | null;
+  price: string | null;
+  available: boolean;
+}
+export const VIEWED_KEY = "sf-recently-viewed";
+
+/** Keeps the last 12 products this shopper opened, newest first (this device only). */
+function rememberViewed(p: StorefrontProduct, locale?: string) {
+  try {
+    const item: ViewedProduct = {
+      handle: p.handle,
+      title: p.title,
+      image: p.images[0]?.medium_url ?? p.images[0]?.url ?? null,
+      price: p.price_min_minor === null ? null : formatMoney(p.price_min_minor, p.currency, locale),
+      available: p.available,
+    };
+    const list = JSON.parse(localStorage.getItem(VIEWED_KEY) ?? "[]") as ViewedProduct[];
+    const next = [item, ...list.filter((x) => x.handle !== p.handle)].slice(0, 12);
+    localStorage.setItem(VIEWED_KEY, JSON.stringify(next));
+  } catch {
+    // Private mode or storage blocked: nothing to remember.
+  }
 }
 
 function ShareLinks({ title }: { title: string }) {

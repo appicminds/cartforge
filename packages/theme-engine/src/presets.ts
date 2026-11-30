@@ -525,6 +525,183 @@ export const PRESETS: Preset[] = [
           ],
           ...standardPages(),
           collection: [sec("main_collection", "main", { layout: "centered" })],
+          product: [
+            sec("main_product", "main", { show_breadcrumbs: false }, [
+              ["title", { style: "spaced", split_code: true }],
+              ["price", { note: "Loved by our customers" }],
+              ["icon_text", { icon: "gift", text: "Paired with its sheila" }],
+              [
+                "variant_picker",
+                { size_guide_label: "Size guide", size_guide_link: "/pages/size-guide" },
+              ],
+              ["buy_buttons", { show_quantity: false, show_stock: false, show_buy_now: true }],
+              ["contact", { label: "Speak to a stylist", link: "/pages/contact", icon: "chat" }],
+              ["description", { collapsible: true, heading: "The piece" }],
+              [
+                "collapsible",
+                {
+                  heading: "Size & fit",
+                  content:
+                    "<p>Relaxed fit with an open front. Choose your usual size and your length from shoulder to floor without shoes. Not sure? Speak to us and we'll help you choose.</p>",
+                },
+              ],
+              [
+                "collapsible",
+                {
+                  heading: "Fabric & care",
+                  content:
+                    "<p>Dry clean, or hand wash cold and hang to dry. Iron on low heat, inside out.</p>",
+                },
+              ],
+              [
+                "collapsible",
+                {
+                  heading: "Delivery & returns",
+                  content:
+                    "<p>Made-to-measure pieces are ready in 10–12 working days. Ready-to-wear pieces ship in 1–2 working days and can be exchanged within 7 days if unworn.</p>",
+                },
+              ],
+              [
+                "complementary",
+                {
+                  heading: "Complete your look",
+                  products: [
+                    "c-2510-139-pistachio-dust-lace-abaya",
+                    "c-2555-02-dark-orange-stripe-printed-abaya",
+                    "c-2595-black-embroidered-flowers-abaya",
+                  ],
+                },
+              ],
+            ]),
+            sec("testimonials", "reviews", { heading: "Loved by our customers", columns: 3 }, [
+              [
+                "quote",
+                {
+                  quote: "The fit is perfect at my length, and the sheila matches beautifully.",
+                  author: "Mariam A.",
+                  detail: "Dubai",
+                  rating: 5,
+                },
+              ],
+              [
+                "quote",
+                {
+                  quote: "Beautiful lace work and very neat stitching. My third order this year.",
+                  author: "Fatima S.",
+                  detail: "Abu Dhabi",
+                  rating: 5,
+                },
+              ],
+              [
+                "quote",
+                {
+                  quote:
+                    "Ordered a made-to-measure abaya for my mother and it arrived exactly right.",
+                  author: "Zainab H.",
+                  detail: "Sharjah",
+                  rating: 5,
+                },
+              ],
+            ]),
+            sec(
+              "comparison",
+              "why-us",
+              {
+                heading: "Why choose us",
+                subheading: "What sets our abayas apart",
+                us_label: "Us",
+                them_label: "Others",
+              },
+              [
+                [
+                  "row",
+                  {
+                    us: "Made to your measurements, at no extra cost",
+                    them: "Customisation charged as an extra",
+                  },
+                ],
+                [
+                  "row",
+                  { us: "Fine fabrics, chosen piece by piece", them: "Mass-produced fabrics" },
+                ],
+                [
+                  "row",
+                  { us: "Personal help from our stylists", them: "Little help once you've paid" },
+                ],
+                [
+                  "row",
+                  { us: "New designs every week", them: "The same designs season after season" },
+                ],
+                [
+                  "row",
+                  {
+                    us: "Made to order, so nothing goes to waste",
+                    them: "Fast fashion and overstock",
+                  },
+                ],
+                [
+                  "row",
+                  { us: "Pay by card, wallet or cash on delivery", them: "Card payment only" },
+                ],
+              ],
+            ),
+            sec("product_recommendations", "related", { show_recently_viewed: true, columns: 4 }),
+            sec("faq", "faq", { heading: "Questions, answered" }, [
+              [
+                "row",
+                {
+                  question: "Does every abaya come with a sheila?",
+                  answer:
+                    "<p>Yes. Each abaya comes with a matching sheila in the same or a coordinating fabric.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "How do I choose my length?",
+                  answer:
+                    "<p>Measure from the top of your shoulder to the floor, without shoes. Most customers choose between 54 and 58 inches.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "How long do made-to-measure orders take?",
+                  answer: "<p>Made-to-measure abayas are ready in 10–12 working days.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "Can I exchange my order?",
+                  answer:
+                    "<p>Ready-to-wear pieces can be exchanged within 7 days if unworn and with tags. Made-to-measure pieces can't be exchanged.</p>",
+                },
+              ],
+            ]),
+            sec("trust_badges", "promises", { color_scheme: "scheme-2" }, [
+              [
+                "item",
+                { icon: "truck", title: "Free shipping", text: "On orders over a set amount" },
+              ],
+              [
+                "item",
+                {
+                  icon: "shield",
+                  title: "Quality guarantee",
+                  text: "Premium fabrics, checked by hand",
+                },
+              ],
+              [
+                "item",
+                {
+                  icon: "sparkle",
+                  title: "Hand-finished",
+                  text: "Every piece pressed and finished in the studio",
+                },
+              ],
+            ]),
+          ],
         },
       ),
   },

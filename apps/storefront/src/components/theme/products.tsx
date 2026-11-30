@@ -3,6 +3,7 @@ import type { StorefrontProduct } from "@cartforge/types";
 import Link from "next/link";
 import { storefront } from "@/lib/api";
 import { ProductGrid } from "../product-card";
+import { RecommendationTabs } from "./recommendation-tabs";
 import { bool, LG_COLS, MD_COLS, num, SectionHeading, Shell, str, type SectionCtx } from "./shared";
 
 const RATIO: Record<string, string> = {
@@ -118,6 +119,22 @@ export async function ProductRecommendations({
   if (list.filter((x) => x.id !== p.id).length < 2)
     list = (await storefront.products({ sort: "newest", page_size: limit + 1 })).data;
   const others = list.filter((x) => x.id !== p.id).slice(0, limit);
+  if (bool(s, "show_recently_viewed")) {
+    const columns = num(s, "columns", 4);
+    return (
+      <Shell section={section} as="section" label={str(s, "heading") || "You may also like"}>
+        <div className="sf-section sf-container">
+          <RecommendationTabs heading={str(s, "heading")} current={p.handle} columns={columns}>
+            {others.length ? (
+              <ProductGrid products={others} locale={ctx.store.locale} columns={columns} />
+            ) : (
+              <p className="text-center text-muted">More products coming soon.</p>
+            )}
+          </RecommendationTabs>
+        </div>
+      </Shell>
+    );
+  }
   if (!others.length) return null;
   return <Grid section={section} ctx={ctx} title={str(s, "heading")} products={others} />;
 }
