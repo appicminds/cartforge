@@ -13,6 +13,8 @@ export interface StoreMembershipSummary {
    * without a domain yet. Not a public shop address: the storefront marks it as a preview.
    */
   store_preview_url: string | null;
+  /** Where the theme editor previews the store (its platform address when it has one). */
+  store_editor_url: string | null;
   role_key: string;
   role_name: string;
   permissions: Permission[];

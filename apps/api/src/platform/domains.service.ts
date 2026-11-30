@@ -329,6 +329,21 @@ export class DomainsService {
     return (await this.resolve(host)) !== null;
   }
 
+  /**
+   * Where the theme editor shows the store: its platform address
+   * (<handle>.PLATFORM_DOMAIN), the same site as the admin, so the preview's
+   * cookie works in the editor's frame in every browser. Otherwise the store's
+   * primary address or the shared preview.
+   */
+  editorUrl(
+    domains: { hostname: string; is_primary: boolean; status: string; kind: string }[],
+    handle: string,
+  ): string | null {
+    const platform = domains.find((d) => d.kind === "platform" && d.status === "active");
+    if (platform) return this.originOf(platform.hostname);
+    return this.primaryUrl(domains) ?? this.previewUrl(handle);
+  }
+
   primaryUrl(domains: { hostname: string; is_primary: boolean; status: string }[]): string | null {
     const p = domains.find((d) => d.is_primary && d.status === "active");
     return p ? this.originOf(p.hostname) : null;

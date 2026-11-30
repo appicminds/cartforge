@@ -74,7 +74,7 @@ import {
   usePages,
   useSaveTheme,
   useUploadThemeThumbnail,
-  useStorefrontBase,
+  useEditorPreviewBase,
   useThemeAction,
   useThemePreviewLink,
   useThemeVersions,
@@ -166,7 +166,7 @@ export function ThemeEditor({
   const action = useThemeAction();
   const previewLink = useThemePreviewLink();
   const uploadThumb = useUploadThemeThumbnail(theme.id);
-  const base = useStorefrontBase();
+  const base = useEditorPreviewBase();
   const [images, setImages] = useState<Record<string, ThemeImage>>(theme.images);
   const [template, setTemplate] = useState<TemplateKey>("home");
   /** An alternate template of `template` being edited (null = the default one). */

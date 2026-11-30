@@ -123,6 +123,15 @@ export function useStorefrontBase(): string | null {
   return store?.store_url ?? store?.store_preview_url ?? null;
 }
 
+/**
+ * Where the theme editor shows the store: its .shopsyard.com address, the same
+ * site as the admin, so the preview works inside the editor in every browser.
+ */
+export function useEditorPreviewBase(): string | null {
+  const { store } = useSession();
+  return store?.store_editor_url ?? store?.store_url ?? store?.store_preview_url ?? null;
+}
+
 /** `base` + path + extra query, keeping a `?store=<handle>` preview parameter. */
 export function storefrontUrl(base: string, path: string, query: Record<string, string> = {}) {
   const b = new URL(

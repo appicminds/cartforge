@@ -241,6 +241,12 @@ describe("platform / SaaS edition (P1)", () => {
       const g = api(app, grace, graceStore.store_id);
       const list = (await g.post(`/domains/${domainId}/primary`).expect(200)).body.data;
       expect(list[0]).toMatchObject({ hostname: host, is_primary: true });
+      // The shop's address is its own domain; the theme editor still previews on
+      // the platform address (same site as the admin, so its cookie works in a frame).
+      const me = (await http().get("/api/v1/auth/me").set("Cookie", grace.cookies)).body.data;
+      const mine = me.stores.find((x: { store_id: string }) => x.store_id === graceStore.store_id);
+      expect(mine.store_url).toBe(`https://${host}`);
+      expect(mine.store_editor_url).toBe(`https://${handle("grace")}.${PLATFORM}`);
       for (const h of [
         host,
         `www.${host}`,

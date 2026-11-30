@@ -179,7 +179,13 @@ export class AuthService {
         memberships: {
           where: { status: "active" },
           include: {
-            store: { include: { domains: { where: { is_primary: true, status: "active" } } } },
+            store: {
+              include: {
+                domains: {
+                  where: { status: "active", OR: [{ is_primary: true }, { kind: "platform" }] },
+                },
+              },
+            },
             role: true,
           },
           orderBy: { store: { name: "asc" } },
@@ -201,6 +207,7 @@ export class AuthService {
         store_status: m.store.status,
         store_url: this.domains.primaryUrl(m.store.domains),
         store_preview_url: this.domains.previewUrl(m.store.handle),
+        store_editor_url: this.domains.editorUrl(m.store.domains, m.store.handle),
         role_key: m.role.key,
         role_name: m.role.name,
         permissions: m.role.permissions.filter(isPermission),
