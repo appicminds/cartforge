@@ -1409,6 +1409,16 @@ export const SECTION_DEFS: SectionDef[] = [
     main: "collection",
     enabled_on: { templates: ["collection"] },
     settings: [
+      {
+        id: "layout",
+        type: "select",
+        label: "Heading layout",
+        options: o(
+          ["classic", "Title on the left"],
+          ["centered", "Centered title, short description with “Read more”"],
+        ),
+        default: "classic",
+      },
       { id: "show_description", type: "checkbox", label: "Show the description", default: true },
       { id: "show_sort", type: "checkbox", label: "Show sorting", default: true },
       {

@@ -524,6 +524,7 @@ export const PRESETS: Preset[] = [
             ]),
           ],
           ...standardPages(),
+          collection: [sec("main_collection", "main", { layout: "centered" })],
         },
       ),
   },

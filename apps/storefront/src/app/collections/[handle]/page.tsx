@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { ListingHeader } from "@/components/listing-header";
 import { gridSettings, parseListParams, ProductListing } from "@/components/product-listing";
 import { mainSection, TemplateSections } from "@/components/theme/render";
 import { lastSegment, PRODUCT_SORTS, storefront } from "@/lib/api";
@@ -49,6 +50,11 @@ export default async function CollectionPage({ params, searchParams }: Props) {
     page,
     page_size: g.perPage,
   });
+  const crumbs = [
+    { name: "Home", href: "/" },
+    { name: "Collections", href: "/collections" },
+    { name: c.title },
+  ];
   return (
     <TemplateSections
       template="collection"
@@ -59,22 +65,13 @@ export default async function CollectionPage({ params, searchParams }: Props) {
       }}
       main={() => (
         <div className="sf-container py-10 md:py-14">
-          <Breadcrumbs
-            items={[
-              { name: "Home", href: "/" },
-              { name: "Collections", href: "/collections" },
-              { name: c.title },
-            ]}
+          <ListingHeader
+            layout={g.layout}
+            crumbs={crumbs}
+            title={c.title}
+            description={g.showDescription ? c.description_html : null}
           />
-          <h1 className="mt-4 text-3xl md:text-5xl">{c.title}</h1>
-          {g.showDescription && c.description_html && (
-            <div
-              className="sf-prose mt-4 max-w-2xl text-muted"
-              // Sanitized by the API against an allow-list when saved.
-              dangerouslySetInnerHTML={{ __html: c.description_html }}
-            />
-          )}
-          <div className="mt-10">
+          <div>
             <ProductListing
               result={result}
               sort={sort}
@@ -83,6 +80,7 @@ export default async function CollectionPage({ params, searchParams }: Props) {
               sorts={PRODUCT_SORTS}
               columns={g.columns}
               showSort={g.showSort}
+              toolbarStart={g.layout === "centered" ? <Breadcrumbs items={crumbs} /> : undefined}
               empty={<p>This collection is empty right now.</p>}
             />
           </div>

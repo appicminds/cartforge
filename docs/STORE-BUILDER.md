@@ -13,7 +13,9 @@ theme editor.
     with centered names. A campaign banner with a best-sellers list beside it ("Banner with
     product list"), round collection pictures (featured and by fabric), a "Featured in"
     band, collection rows, services, reasons to buy, visit us, reviews, a two-column FAQ and
-    promises. Comes with sample products (below).
+    promises. Collection pages use the centered layout: title, a two-line description
+    with "Read more", then breadcrumbs, a small "Sort by" and the product count above
+    the grid (Product grid section → Heading layout). Comes with sample products (below).
   - **Bazaar**: bold fashion look with a slideshow, uppercase headings, blush and gold.
   - **Minimal**: one typeface, lots of white space, pill buttons.
 - Each theme can be **customized, previewed, renamed, duplicated and published**. A theme that

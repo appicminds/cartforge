@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { ListingHeader } from "@/components/listing-header";
 import { gridSettings, parseListParams, ProductListing } from "@/components/product-listing";
 import { mainSection, TemplateSections } from "@/components/theme/render";
 import { storefront } from "@/lib/api";
@@ -77,37 +78,37 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               ),
             }}
           />
-          <Breadcrumbs items={crumbs} />
-          <h1 className="mt-4 text-3xl md:text-5xl">{c.name}</h1>
-          {g.showDescription && c.description_html && (
-            <div
-              className="sf-prose mt-4 max-w-2xl text-muted"
-              dangerouslySetInnerHTML={{ __html: c.description_html }}
-            />
-          )}
-          {c.children.length > 0 && (
-            <nav aria-label="Subcategories" className="mt-6">
-              <ul className="flex flex-wrap gap-2">
-                {c.children.map((ch) => (
-                  <li key={ch.handle}>
-                    <Link
-                      href={`/categories/${ch.handle}`}
-                      className="inline-flex min-h-10 items-center rounded-full border border-line px-4 text-sm hover:bg-surface"
-                    >
-                      {ch.name}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
-          <div className="mt-10">
+          <ListingHeader
+            layout={g.layout}
+            crumbs={crumbs}
+            title={c.name}
+            description={g.showDescription ? c.description_html : null}
+          >
+            {c.children.length > 0 && (
+              <nav aria-label="Subcategories">
+                <ul className="flex flex-wrap gap-2">
+                  {c.children.map((ch) => (
+                    <li key={ch.handle}>
+                      <Link
+                        href={`/categories/${ch.handle}`}
+                        className="inline-flex min-h-10 items-center rounded-full border border-line px-4 text-sm hover:bg-surface"
+                      >
+                        {ch.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+          </ListingHeader>
+          <div>
             <ProductListing
               result={result}
               sort={sort}
               basePath={`/categories/${c.handle}`}
               locale={store.locale}
               columns={g.columns}
+              toolbarStart={g.layout === "centered" ? <Breadcrumbs items={crumbs} /> : undefined}
               showSort={g.showSort}
               empty={<p>No products in this category yet.</p>}
             />
