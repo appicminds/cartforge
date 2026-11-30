@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { publicUrl } from "./lib/public-url";
 import {
   NO_STORE_HEADER,
   PREVIEW_COOKIE,
@@ -144,12 +145,9 @@ async function startOrEndPreview(
   handle: string | null | undefined,
   themeToken: string | null,
 ): Promise<NextResponse> {
-  const url = req.nextUrl.clone();
+  const url = publicUrl(req.nextUrl, publicHost, req.headers.get("x-forwarded-proto"));
   url.searchParams.delete(PREVIEW_PARAM);
   url.searchParams.delete(THEME_PREVIEW_PARAM);
-  if (publicHost) url.host = publicHost;
-  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  if (proto === "http" || proto === "https") url.protocol = `${proto}:`;
   const res = NextResponse.redirect(url, 307);
   res.headers.set("Cache-Control", "no-store");
   if (themeToken !== null) {
