@@ -141,20 +141,21 @@ export const PRESETS: Preset[] = [
     key: "noor",
     name: "Noor",
     description:
-      "Modest fashion: warm stone, black and soft gold, portrait product rows and a calm, premium feel.",
+      "Modest fashion: warm stone and black, a banner with best sellers, round collection pictures and tall product photos.",
     build: () =>
       theme(
         {
-          primary_color: "#141210",
-          // Its own warm stone, ivory and black-and-gold palette.
+          primary_color: "#0b0b0b",
+          // Its own warm stone, sand and black palette.
           auto_schemes: false,
           sale_color: "#9b2c2c",
           heading_font: "montserrat",
           body_font: "montserrat",
           heading_weight: "500",
-          heading_case: "uppercase",
-          button_radius: 8,
-          card_image_ratio: "portrait",
+          heading_case: "normal",
+          button_radius: 40,
+          card_image_ratio: "tall",
+          card_text_align: "center",
           card_second_image: true,
           max_width: 1440,
         },
@@ -163,47 +164,44 @@ export const PRESETS: Preset[] = [
             id: "scheme-1",
             name: "Stone",
             background: "#f0eee9",
-            surface: "#e7e3da",
-            text: "#141210",
+            surface: "#e7e4e1",
+            text: "#0b0b0b",
             muted: "#55504a",
-            accent: "#141210",
+            accent: "#0b0b0b",
             accent_text: "#ffffff",
             border: "#dcd7cc",
           },
           {
             id: "scheme-2",
-            name: "Ivory",
-            background: "#faf8f4",
+            name: "Sand",
+            background: "#e7e4e1",
             surface: "#f0eee9",
-            text: "#141210",
+            text: "#0b0b0b",
             muted: "#55504a",
-            accent: "#141210",
+            accent: "#0b0b0b",
             accent_text: "#ffffff",
-            border: "#e6e1d7",
+            border: "#d6d1c8",
           },
           {
             id: "scheme-3",
-            name: "Black and gold",
-            background: "#141210",
-            surface: "#221f1b",
+            name: "Black",
+            background: "#0b0b0b",
+            surface: "#1c1b19",
             text: "#ffffff",
             muted: "#cfc8bc",
-            accent: "#d9b98c",
-            accent_text: "#141210",
+            accent: "#ffffff",
+            accent_text: "#0b0b0b",
             border: "#38332c",
           },
         ],
         [
           sec("announcement_bar", "announcement", { color_scheme: "scheme-3" }, [
-            ["announcement", { text: "Free delivery on orders over Rs 15,000", link: "/products" }],
-            ["announcement", { text: "Custom sizes and lengths at no extra cost" }],
+            ["announcement", { text: "Made to your size and length, at no extra cost" }],
             [
               "announcement",
-              {
-                text: "Ready to wear ships in 1–2 working days",
-                link: "/collections/ready-to-wear",
-              },
+              { text: "New in: the Oud & Coffee collection", link: "/collections/oud-and-coffee" },
             ],
+            ["announcement", { text: "Every abaya comes with a matching sheila" }],
           ]),
           sec("header", "header", { layout: "center" }),
         ],
@@ -212,7 +210,7 @@ export const PRESETS: Preset[] = [
             [
               "brand",
               {
-                text: "<p>Abayas, dresses and hijabs, cut and finished in our own studio. Every abaya comes with a matching hijab.</p>",
+                text: "<p>Abayas cut, stitched and finished in our own studio, made to your size and length. Every abaya comes with a matching sheila.</p>",
               },
             ],
             ["menu", { heading: "Shop", menu: "main-menu" }],
@@ -221,64 +219,214 @@ export const PRESETS: Preset[] = [
         ],
         {
           home: [
-            sec("slideshow", "slideshow", { height: "large", color_scheme: "scheme-3" }, [
-              [
-                "slide",
-                {
-                  heading: "The velvet edit",
-                  subheading: "Soft velvet and fine lace, finished by hand for winter evenings.",
-                  button_label: "Shop velvet",
-                  button_link: "/collections/velvet-and-lace",
-                },
-              ],
-              [
-                "slide",
-                {
-                  heading: "Ready to wear",
-                  subheading: "Linen and crepe abayas in stock, shipped in 1–2 working days.",
-                  button_label: "Shop ready to wear",
-                  button_link: "/collections/ready-to-wear",
-                },
-              ],
-            ]),
-            sec("featured_collection", "bestsellers", {
-              heading: "Best sellers",
+            sec("hero_products", "hero", {
+              button_label: "",
+              button_link: "/collections/oud-and-coffee",
+              list_heading: "Best sellers",
               collection: "best-sellers",
+              limit: 12,
+              height: "large",
+            }),
+            sec("featured_collection", "oud-and-coffee", {
+              heading: "Oud & Coffee Collection",
+              collection: "oud-and-coffee",
               limit: 8,
               columns: 4,
+              view_all_label: "Browse",
             }),
-            sec("collection_list", "shop-by", {
-              heading: "Shop by style",
+            sec("collection_list", "featured", {
+              heading: "Explore our featured abaya collection",
               collections: [
                 "new-in",
                 "black-abayas",
                 "printed-abayas",
                 "premium-abayas",
-                "dresses",
-                "hijabs",
+                "best-sellers",
+                "oud-and-coffee",
               ],
-              columns: 3,
-              image_ratio: "portrait",
-              color_scheme: "scheme-2",
+              columns: 6,
+              image_ratio: "circle",
             }),
-            sec("testimonials", "press", { heading: "Loved by our customers", columns: 3 }, [
+            sec("rich_text", "featured-in", { color_scheme: "scheme-2", width: "wide" }, [
+              ["heading", { heading: "Featured in", size: "small" }],
               [
-                "quote",
+                "text",
                 {
-                  quote:
-                    "The crepe is so light I forget I'm wearing it. Fits perfectly at my usual length.",
-                  author: "Mariam A.",
-                  detail: "Karachi",
-                  rating: 5,
+                  text: "<p><em>“Elegant abayas that bring together tradition and modern style, each one made to measure in the studio.”</em></p><p>— Style Weekly</p>",
                 },
               ],
+            ]),
+            sec("collection_list", "fabrics", {
+              heading: "Explore our abaya collection by fabric",
+              collections: [
+                "nada-abayas",
+                "jacquard-abayas",
+                "crepe-abayas",
+                "dantel-abayas",
+                "satin-abayas",
+                "linen-abayas",
+              ],
+              columns: 6,
+              image_ratio: "circle",
+            }),
+            ...(
+              [
+                ["new-in", "New in", "new-in"],
+                ["premium", "Premium abayas", "premium-abayas"],
+                ["printed", "Printed abayas", "printed-abayas"],
+                ["dantel", "Dantel abayas", "dantel-abayas"],
+                ["black", "Black abayas", "black-abayas"],
+              ] as const
+            ).map(([id, title, handle]) =>
+              sec("featured_collection", id, {
+                heading: title,
+                collection: handle,
+                limit: 8,
+                columns: 4,
+                view_all_label: "Shop now",
+              }),
+            ),
+            sec("rich_text", "about", { width: "wide" }, [
+              ["heading", { heading: "Abayas, made for you", size: "small" }],
+              [
+                "text",
+                {
+                  text: "<p>From everyday nada to hand-finished dantel lace and Turkish cupro, every abaya in our studio is cut to your size and length and paired with a matching sheila. Browse new arrivals, timeless black abayas and printed pieces for every day, then tell us your measurements: we'll make the rest.</p>",
+                },
+              ],
+            ]),
+            sec("image_with_text", "story", { image_position: "left", color_scheme: "scheme-2" }, [
+              ["heading", { heading: "Explore our abaya collection", size: "medium" }],
+              [
+                "text",
+                {
+                  text: "<p>Choose your size from XS to 2XL and your length from 52 to 60 inches. Pockets, side zips and nursing-friendly buttons can be added on request.</p>",
+                },
+              ],
+              ["buttons", { label: "Shop all abayas", link: "/products" }],
+            ]),
+            sec(
+              "multicolumn",
+              "services",
+              { heading: "", columns: 3, image_ratio: "portrait", alignment: "center" },
+              [
+                [
+                  "column",
+                  {
+                    title: "Ready to wear",
+                    text: "<p>In stock and shipped in 1–2 working days.</p>",
+                    link_label: "Shop now",
+                    link: "/collections/new-in",
+                  },
+                ],
+                [
+                  "column",
+                  {
+                    title: "Made to measure",
+                    text: "<p>Your size, your length, ready in 10–12 days.</p>",
+                    link_label: "Shop now",
+                    link: "/products",
+                  },
+                ],
+                [
+                  "column",
+                  {
+                    title: "Size guide",
+                    text: "<p>How to measure, step by step.</p>",
+                    link_label: "Read the guide",
+                    link: "/pages/size-guide",
+                  },
+                ],
+              ],
+            ),
+            sec(
+              "trust_badges",
+              "why-us",
+              { heading: "Why choose us", layout: "grid", color_scheme: "scheme-1" },
+              [
+                [
+                  "item",
+                  {
+                    icon: "tag",
+                    title: "Fair prices",
+                    text: "Occasion pieces without the occasion markup",
+                  },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "sparkle",
+                    title: "Variety of styles",
+                    text: "Black, printed, lace, velvet and more",
+                  },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "star",
+                    title: "Premium fabrics",
+                    text: "Nada, cupro, dantel, satin and jacquard",
+                  },
+                ],
+                [
+                  "item",
+                  { icon: "truck", title: "Free delivery", text: "On orders over a set amount" },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "return",
+                    title: "Easy exchanges",
+                    text: "Ready-to-wear pieces within 7 days",
+                  },
+                ],
+                [
+                  "item",
+                  { icon: "chat", title: "Help online", text: "Ask us about sizes and fabrics" },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "card",
+                    title: "Flexible payment",
+                    text: "Card, wallet or cash on delivery",
+                  },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "leaf",
+                    title: "Made to order",
+                    text: "Less waste: we make what you order",
+                  },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "heart",
+                    title: "Giving back",
+                    text: "A share of every order goes to charity",
+                  },
+                ],
+              ],
+            ),
+            sec("image_with_text", "visit", { image_position: "right" }, [
+              ["heading", { heading: "Visit our studio", size: "medium" }],
+              [
+                "text",
+                {
+                  text: "<p>Try abayas on, feel the fabrics and get measured by our tailors.</p><p><strong>Open every day</strong><br>11 am – 10 pm</p>",
+                },
+              ],
+              ["buttons", { label: "Need help? Contact us", link: "/pages/contact" }],
+            ]),
+            sec("testimonials", "reviews", { heading: "Loved by our customers", columns: 3 }, [
               [
                 "quote",
                 {
-                  quote:
-                    "Ordered a custom length for my mother and it arrived exactly right, with a hijab to match.",
-                  author: "Zainab H.",
-                  detail: "Lahore",
+                  quote: "The fit is perfect at my length, and the sheila matches beautifully.",
+                  author: "Mariam A.",
+                  detail: "Dubai",
                   rating: 5,
                 },
               ],
@@ -287,97 +435,28 @@ export const PRESETS: Preset[] = [
                 {
                   quote: "Beautiful lace work and very neat stitching. My third order this year.",
                   author: "Fatima S.",
-                  detail: "Islamabad",
+                  detail: "Abu Dhabi",
+                  rating: 5,
+                },
+              ],
+              [
+                "quote",
+                {
+                  quote:
+                    "Ordered a made-to-measure abaya for my mother and it arrived exactly right.",
+                  author: "Zainab H.",
+                  detail: "Sharjah",
                   rating: 5,
                 },
               ],
             ]),
-            sec("featured_collection", "new-in", {
-              heading: "New in",
-              collection: "new-in",
-              limit: 8,
-              columns: 4,
-            }),
-            sec("featured_collection", "premium", {
-              heading: "Premium abayas",
-              collection: "premium-abayas",
-              limit: 4,
-              columns: 4,
-              color_scheme: "scheme-2",
-            }),
-            sec("featured_collection", "printed", {
-              heading: "Printed abayas",
-              collection: "printed-abayas",
-              limit: 4,
-              columns: 4,
-            }),
-            sec("image_with_text", "story", { image_position: "right", color_scheme: "scheme-2" }, [
-              ["heading", { heading: "Made in our studio", size: "medium" }],
-              [
-                "text",
-                {
-                  text: "<p>Every abaya is cut, stitched and pressed by our own tailors. Choose your size from XS to 3XL and your length from 52 to 60 inches. Pockets, side zips and nursing-friendly buttons are added free on request.</p>",
-                },
-              ],
-              ["buttons", { label: "Read the size guide", link: "/pages/size-guide" }],
-            ]),
-            sec(
-              "multicolumn",
-              "why-us",
-              { heading: "Why shop with us", columns: 4, image_ratio: "square" },
-              [
-                [
-                  "column",
-                  {
-                    title: "Fair prices",
-                    text: "<p>Everyday abayas from Rs 8,500 and occasion pieces up to Rs 28,000.</p>",
-                  },
-                ],
-                [
-                  "column",
-                  {
-                    title: "Fabrics that last",
-                    text: "<p>Crepe, nida, linen, satin, jacquard and velvet, chosen for comfort.</p>",
-                  },
-                ],
-                [
-                  "column",
-                  {
-                    title: "Made to your size",
-                    text: "<p>Custom sizes and lengths at no extra cost, ready in 10–12 days.</p>",
-                  },
-                ],
-                [
-                  "column",
-                  {
-                    title: "Help on WhatsApp",
-                    text: "<p>Not sure about your size? Message us and we'll help you choose.</p>",
-                  },
-                ],
-              ],
-            ),
-            sec("trust_badges", "badges", { color_scheme: "scheme-1" }, [
-              ["item", { icon: "truck", title: "Free delivery", text: "On orders over Rs 15,000" }],
-              [
-                "item",
-                { icon: "cash", title: "Cash on delivery", text: "Pay when your parcel arrives" },
-              ],
-              [
-                "item",
-                { icon: "clock", title: "Ready to wear", text: "Ships in 1–2 working days" },
-              ],
-              [
-                "item",
-                { icon: "chat", title: "WhatsApp support", text: "Every day, 11 am to 9 pm" },
-              ],
-            ]),
-            sec("faq", "faq", { heading: "Questions, answered", open_first: true }, [
+            sec("faq", "faq", { heading: "Frequently asked questions", columns: "2" }, [
               [
                 "row",
                 {
-                  question: "Does every abaya come with a hijab?",
+                  question: "Does every abaya come with a sheila?",
                   answer:
-                    "<p>Yes. Each abaya comes with a matching hijab in the same or a coordinating fabric.</p>",
+                    "<p>Yes. Each abaya comes with a matching sheila in the same or a coordinating fabric.</p>",
                 },
               ],
               [
@@ -391,9 +470,9 @@ export const PRESETS: Preset[] = [
               [
                 "row",
                 {
-                  question: "How long do custom orders take?",
+                  question: "How long do made-to-measure orders take?",
                   answer:
-                    "<p>Custom sizes and lengths are made to order and ship in 10–12 working days. Ready-to-wear pieces ship in 1–2 working days.</p>",
+                    "<p>Made-to-measure abayas are ready in 10–12 working days. Ready-to-wear pieces ship in 1–2 working days.</p>",
                 },
               ],
               [
@@ -401,7 +480,45 @@ export const PRESETS: Preset[] = [
                 {
                   question: "Can I exchange my order?",
                   answer:
-                    "<p>Ready-to-wear pieces can be exchanged within 7 days if unworn and with tags. Custom orders can't be exchanged.</p>",
+                    "<p>Ready-to-wear pieces can be exchanged within 7 days if unworn and with tags. Made-to-measure pieces can't be exchanged.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "Which fabrics do you use?",
+                  answer:
+                    "<p>Nada, crepe, Turkish cupro, satin, jacquard, dantel lace and velvet, chosen for comfort and drape.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "How do I care for my abaya?",
+                  answer:
+                    "<p>Dry clean, or hand wash cold and hang to dry. Iron on low heat, inside out.</p>",
+                },
+              ],
+            ]),
+            sec("trust_badges", "promises", { color_scheme: "scheme-2" }, [
+              [
+                "item",
+                { icon: "truck", title: "Free shipping", text: "On orders over a set amount" },
+              ],
+              [
+                "item",
+                {
+                  icon: "shield",
+                  title: "Quality guarantee",
+                  text: "Premium fabrics, checked by hand",
+                },
+              ],
+              [
+                "item",
+                {
+                  icon: "sparkle",
+                  title: "Hand-finished",
+                  text: "Every piece pressed and finished in the studio",
                 },
               ],
             ]),

@@ -124,7 +124,12 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
         id: "card_image_ratio",
         type: "select",
         label: "Image shape",
-        options: o(["square", "Square"], ["portrait", "Portrait"], ["landscape", "Landscape"]),
+        options: o(
+          ["square", "Square"],
+          ["portrait", "Portrait"],
+          ["tall", "Tall"],
+          ["landscape", "Landscape"],
+        ),
         default: "portrait",
       },
       {
@@ -139,6 +144,13 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
         type: "checkbox",
         label: "Show the second image on hover",
         default: true,
+      },
+      {
+        id: "card_text_align",
+        type: "select",
+        label: "Text alignment",
+        options: o(["left", "Left"], ["center", "Center"]),
+        default: "left",
       },
       { id: "card_show_vendor", type: "checkbox", label: "Show vendor", default: false },
       { id: "card_sale_badge", type: "checkbox", label: "Show “Sale” badge", default: true },

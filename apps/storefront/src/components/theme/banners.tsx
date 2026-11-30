@@ -1,4 +1,7 @@
 import type { SectionInstance } from "@cartforge/theme-engine";
+import Link from "next/link";
+import { storefront } from "@/lib/api";
+import { Price } from "../price";
 import { ContentBlocks } from "./content-blocks";
 import { Slideshow } from "./slideshow";
 import { ALIGN, bool, num, Shell, str, ThemeImg, ThemeLink, type SectionCtx } from "./shared";
@@ -154,6 +157,171 @@ export function Hero({ section, ctx }: { section: SectionInstance; ctx: SectionC
           <ThemeLink href={str(s, "button_link")} className="sf-button">
             {str(s, "button_label")}
           </ThemeLink>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+const HERO_HEIGHT: Record<string, string> = {
+  medium: "md:min-h-[34rem]",
+  large: "md:min-h-[44rem]",
+  full: "md:min-h-[calc(100svh-6rem)]",
+};
+
+/**
+ * A full-width picture with a product list beside it: a dark, see-through
+ * panel on the right on larger screens, a scrolling row under the picture on
+ * phones.
+ */
+export async function HeroProducts({
+  section,
+  ctx,
+}: {
+  section: SectionInstance;
+  ctx: SectionCtx;
+}) {
+  const s = section.settings;
+  const hasImage = typeof s.image === "string" && !!ctx.theme.images[s.image as string];
+  const all = await storefront.collections();
+  const col = str(s, "collection")
+    ? all.find((c) => c.handle === str(s, "collection"))
+    : all.find((c) => c.product_count > 0);
+  const products = col
+    ? (await storefront.products({ collection: col.handle, page_size: num(s, "limit", 8) })).data
+    : [];
+  const Heading = ctx.first ? "h1" : "h2";
+  const heading = str(s, "heading");
+  const listHeading = str(s, "list_heading");
+  const listId = `l-${section.id}`;
+  const link = str(s, "button_link");
+  return (
+    <Shell section={section} as="section" label={heading || listHeading || "Banner"}>
+      <div
+        className={`relative flex flex-col md:block ${HERO_HEIGHT[str(s, "height")] ?? HERO_HEIGHT.large}`}
+      >
+        <div className="relative aspect-[4/3] md:absolute md:inset-0 md:aspect-auto">
+          {s.mobile_image ? (
+            <>
+              <ThemeImg
+                ctx={ctx}
+                id={s.mobile_image}
+                sizes="100vw"
+                eager={ctx.first}
+                className="h-full w-full object-cover md:hidden"
+              />
+              <ThemeImg
+                ctx={ctx}
+                id={s.image}
+                sizes="100vw"
+                eager={ctx.first}
+                className="hidden h-full w-full object-cover md:block"
+              />
+            </>
+          ) : (
+            <ThemeImg
+              ctx={ctx}
+              id={s.image}
+              sizes="100vw"
+              eager={ctx.first}
+              className="h-full w-full object-cover"
+            />
+          )}
+          {hasImage && (
+            <div
+              aria-hidden
+              className="absolute inset-0 bg-black"
+              style={{ opacity: num(s, "overlay", 10) / 100 }}
+            />
+          )}
+          {/* The whole picture links to the campaign when there's no button. */}
+          {link && !str(s, "button_label") && (
+            <ThemeLink href={link} className="absolute inset-0 z-[1]">
+              <span className="sr-only">{heading || "Shop the collection"}</span>
+            </ThemeLink>
+          )}
+          {(heading || str(s, "subheading") || str(s, "button_label")) && (
+            <div className="absolute inset-0 z-[2] flex flex-col items-center justify-end gap-3 p-6 pb-10 text-center text-white md:right-[22rem] md:pb-16">
+              {heading && (
+                <Heading className="max-w-2xl text-3xl leading-tight md:text-5xl">
+                  {heading}
+                </Heading>
+              )}
+              {str(s, "subheading") && (
+                <p className="max-w-xl md:text-lg">{str(s, "subheading")}</p>
+              )}
+              {str(s, "button_label") && link && (
+                <ThemeLink href={link} className="sf-button">
+                  {str(s, "button_label")}
+                </ThemeLink>
+              )}
+            </div>
+          )}
+        </div>
+        {products.length > 0 && (
+          <div
+            aria-labelledby={listHeading ? listId : undefined}
+            className="relative z-[3] bg-bg/95 p-5 text-ink md:absolute md:bottom-6 md:right-6 md:top-6 md:flex md:w-80 md:flex-col md:bg-bg/80 md:backdrop-blur-md"
+          >
+            {listHeading && (
+              <p id={listId} className="mb-4 text-xs font-medium uppercase tracking-[0.2em]">
+                {listHeading}
+              </p>
+            )}
+            <ul className="-mx-5 flex snap-x scroll-px-5 gap-4 overflow-x-auto px-5 md:mx-0 md:flex-1 md:flex-col md:gap-0 md:overflow-y-auto md:px-0">
+              {products.map((p) => {
+                const img = p.images[0];
+                return (
+                  <li
+                    key={p.id}
+                    className="relative flex w-56 shrink-0 snap-start items-center gap-3 md:w-auto md:border-b md:border-line/40 md:py-3"
+                  >
+                    <div className="h-16 w-12 shrink-0 overflow-hidden bg-surface">
+                      {img && (
+                        <img
+                          src={img.thumb_url ?? img.medium_url ?? img.url}
+                          alt=""
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 text-xs">
+                      <p className="line-clamp-2 font-medium leading-snug">
+                        <Link
+                          href={`/products/${p.handle}`}
+                          className="after:absolute after:inset-0 hover:underline"
+                        >
+                          {p.title}
+                        </Link>
+                      </p>
+                      <div className="mt-1 opacity-80 [&_p]:text-xs">
+                        {p.available ? (
+                          <Price product={p} currency={p.currency} locale={ctx.store.locale} />
+                        ) : (
+                          <p>Sold out</p>
+                        )}
+                      </div>
+                    </div>
+                    <span
+                      aria-hidden
+                      className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-full border border-current text-sm md:flex"
+                    >
+                      ›
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            {col && (
+              <Link
+                href={`/collections/${col.handle}`}
+                className="sf-link mt-4 inline-block text-xs uppercase tracking-[0.2em]"
+              >
+                {str(s, "view_all_label") || "View all"}
+              </Link>
+            )}
+          </div>
         )}
       </div>
     </Shell>

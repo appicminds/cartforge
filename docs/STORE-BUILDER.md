@@ -9,23 +9,25 @@ theme editor.
   others are unpublished, for working on a new look.
 - **Add a theme** from a preset:
   - **Foundry**: classic, serif headings, soft neutrals.
-  - **Noor**: modest fashion. Warm stone, ivory, black and soft gold; Montserrat in capitals;
-    portrait product rows; best sellers, shop by style, reviews, collection rows, a studio
-    story, reasons to buy, icons and FAQ. Comes with sample products (below).
+  - **Noor**: modest fashion. Warm stone, sand and black; Montserrat; tall product photos
+    with centered names. A campaign banner with a best-sellers list beside it ("Banner with
+    product list"), round collection pictures (featured and by fabric), a "Featured in"
+    band, collection rows, services, reasons to buy, visit us, reviews, a two-column FAQ and
+    promises. Comes with sample products (below).
   - **Bazaar**: bold fashion look with a slideshow, uppercase headings, blush and gold.
   - **Minimal**: one typeface, lots of white space, pill buttons.
 - Each theme can be **customized, previewed, renamed, duplicated and published**. A theme that
   isn't live can be deleted.
-- **Sample products** (Noor): "Add sample products" on the theme adds 9 collections (Best
-  sellers, New in, Black, Printed, Premium, Velvet and lace, Ready to wear, Dresses, Hijabs)
-  and 25 products: abayas in 6 sizes × 5 lengths, dresses, hijabs. Each has two drawn pictures
-  (full view and close-up), prices in the store's currency (rupees, converted for other
-  currencies) and stock not tracked. Products are published and tagged `sample`. Banner
-  pictures go into the theme's empty slideshow and story slots. Everything is original
-  (names, copy, drawings); nothing is copied from another store.
+- **Sample products** (Noor): "Add sample products" on the theme adds 12 collections (Best
+  sellers, New in, Oud & Coffee, Black, Printed, Premium, and six fabrics: Nada, Jacquard,
+  Crepe, Dantel, Satin, Linen), each with its own picture, and 51 abayas from the Noor design
+  (used with the brand's permission), each with its studio photo, sizes XS–2XL × lengths
+  52"–60", prices in dirhams converted to the store's currency, and three shown as sold out.
+  Products are published and tagged `sample`. The campaign photo and product photos go into
+  the theme's empty banner, image-with-text and column pictures.
   - It runs in steps of about 15 seconds (the admin repeats until done) and skips anything
     already there by handle, so it can be run again safely.
-  - Code: `apps/api/src/online-store/sample/` (`noor-kit.ts` data, `art.ts` drawings).
+  - Code: `apps/api/src/online-store/sample/` (`noor-kit.ts` data); photos in `apps/api/assets/noor/`.
 - **Thumbnails**: the theme library shows a picture of each theme's home page.
   - **Your changes**: a few seconds after the editor saves (and once when a theme without a
     picture is opened), the editor opens the home page at desktop width in a hidden frame,

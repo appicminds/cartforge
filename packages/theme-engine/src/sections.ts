@@ -630,6 +630,49 @@ export const SECTION_DEFS: SectionDef[] = [
     ],
   },
 
+  {
+    type: "hero_products",
+    name: "Banner with product list",
+    category: "banner",
+    enabled_on: { templates: "*" },
+    settings: [
+      { id: "image", type: "image", label: "Image" },
+      { id: "mobile_image", type: "image", label: "Mobile image", info: "Optional, for phones." },
+      heading(""),
+      { id: "subheading", type: "textarea", label: "Subheading", default: "", max: 240 },
+      { id: "button_label", type: "text", label: "Button label", default: "", max: 40 },
+      { id: "button_link", type: "link", label: "Button link", default: "/products" },
+      {
+        id: "height",
+        type: "select",
+        label: "Height",
+        options: o(["medium", "Medium"], ["large", "Large"], ["full", "Full screen"]),
+        default: "large",
+      },
+      {
+        id: "overlay",
+        type: "range",
+        label: "Image overlay",
+        min: 0,
+        max: 90,
+        step: 10,
+        unit: "%",
+        default: 10,
+      },
+      { type: "header", label: "Product list" },
+      { id: "list_heading", type: "text", label: "List heading", default: "Best sellers", max: 60 },
+      {
+        id: "collection",
+        type: "collection",
+        label: "Collection",
+        info: "Empty: your first collection with products.",
+      },
+      { id: "limit", type: "range", label: "Products to show", min: 3, max: 12, default: 8 },
+      { id: "view_all_label", type: "text", label: "Link label", default: "View all", max: 40 },
+      scheme("scheme-3"),
+    ],
+  },
+
   // ───────────── Products and collections ─────────────
   {
     type: "featured_collection",
@@ -647,6 +690,13 @@ export const SECTION_DEFS: SectionDef[] = [
       { id: "limit", type: "range", label: "Products to show", min: 2, max: 12, default: 4 },
       columns(4),
       { id: "show_view_all", type: "checkbox", label: "Show “View all”", default: true },
+      {
+        id: "view_all_label",
+        type: "text",
+        label: "“View all” label",
+        default: "View all",
+        max: 40,
+      },
       scheme(),
     ],
   },
@@ -688,13 +738,19 @@ export const SECTION_DEFS: SectionDef[] = [
         max: 12,
         info: "Empty: collections with products.",
       },
-      columns(3),
+      columns(3, 2, 6),
       {
         id: "image_ratio",
         type: "select",
         label: "Image shape",
-        options: o(["square", "Square"], ["portrait", "Portrait"], ["landscape", "Landscape"]),
+        options: o(
+          ["square", "Square"],
+          ["portrait", "Portrait"],
+          ["landscape", "Landscape"],
+          ["circle", "Circle"],
+        ),
         default: "landscape",
+        info: "Circle: the name sits on the picture, without a product count.",
       },
       scheme(),
     ],
@@ -832,8 +888,9 @@ export const SECTION_DEFS: SectionDef[] = [
     name: "Icons with text",
     category: "text",
     enabled_on: { templates: "*" },
-    max_blocks: 6,
+    max_blocks: 12,
     settings: [
+      heading(""),
       {
         id: "layout",
         type: "select",
@@ -917,6 +974,13 @@ export const SECTION_DEFS: SectionDef[] = [
     settings: [
       heading("Frequently asked questions"),
       { id: "open_first", type: "checkbox", label: "Open the first row", default: false },
+      {
+        id: "columns",
+        type: "select",
+        label: "Columns on desktop",
+        options: o(["1", "One"], ["2", "Two"]),
+        default: "1",
+      },
       scheme(),
     ],
     blocks: [

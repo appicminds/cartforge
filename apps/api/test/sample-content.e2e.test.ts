@@ -41,60 +41,71 @@ describe("theme sample content", () => {
 
   it("adds the collections, products and banner pictures, in steps, and only once", async () => {
     const before = (await owner.get(`/themes/${themeId}/sample-content`).expect(200)).body.data;
-    expect(before).toMatchObject({ done: false, products_added: 0, products_total: 25 });
+    expect(before).toMatchObject({ done: false, products_added: 0, products_total: 51 });
 
     let progress = before;
-    for (let i = 0; i < 10 && !progress.done; i++)
+    for (let i = 0; i < 40 && !progress.done; i++)
       progress = (await owner.post(`/themes/${themeId}/sample-content`, {}).expect(200)).body.data;
-    expect(progress).toMatchObject({ done: true, products_added: 25 });
+    expect(progress).toMatchObject({ done: true, products_added: 51 });
 
     const products = await prisma.product.findMany({
       where: { store_id: storeId, deleted_at: null },
       include: { variants: { where: { deleted_at: null } }, media: true },
     });
-    expect(products).toHaveLength(25);
-    const nida = products.find((p) => p.handle === "classic-black-nida-abaya")!;
-    expect(nida).toMatchObject({ status: "active", product_type: "variable" });
-    expect(nida.variants).toHaveLength(30);
-    expect(nida.variants.every((v) => v.price_minor === 8_500n && !v.inventory_tracking)).toBe(
+    expect(products).toHaveLength(51);
+    const dantel = products.find((p) => p.handle === "c-3007-black-dantel-abaya")!;
+    expect(dantel).toMatchObject({
+      status: "active",
+      product_type: "variable",
+      title: "C 3007 Black Dantel Abaya",
+    });
+    expect(dantel.variants).toHaveLength(30);
+    // AED 550 in rupees.
+    expect(dantel.variants.every((v) => v.price_minor === 41_800n && !v.inventory_tracking)).toBe(
       true,
     );
-    expect(nida.media).toHaveLength(2);
-    const hijab = products.find((p) => p.handle === "premium-chiffon-hijab-black")!;
-    expect(hijab.variants).toHaveLength(1);
-    const sale = products.find((p) => p.handle === "teal-crepe-abaya")!;
-    expect(sale.variants[0]!.compare_at_minor).toBe(12_000n);
+    expect(dantel.media).toHaveLength(1);
+    // Sold out in the design: stock is tracked and there is none.
+    const soldOut = products.find((p) => p.handle === "c-2812-royal-berry-tweed-abaya")!;
+    expect(soldOut.variants.every((v) => v.inventory_tracking)).toBe(true);
 
     const best = await prisma.collection.findFirstOrThrow({
       where: { store_id: storeId, handle: "best-sellers" },
       include: { products: true },
     });
     expect(best.status).toBe("active");
-    expect(best.products.length).toBeGreaterThanOrEqual(8);
+    expect(best.products).toHaveLength(12);
+    expect(best.image_asset_id).toBeTruthy();
 
-    // Banners went into the theme's empty picture slots.
+    // Banners and column pictures went into the theme's empty picture slots.
     const theme = (await owner.get(`/themes/${themeId}`).expect(200)).body.data;
     const home = theme.data.templates.home;
-    const slides = home.find((s: { type: string }) => s.type === "slideshow").blocks;
-    expect(slides.every((b: { settings: { image: string | null } }) => b.settings.image)).toBe(
-      true,
-    );
+    const find = (type: string) => home.find((s: { type: string }) => s.type === type);
+    expect(find("hero_products").settings.image).toBeTruthy();
+    expect(find("image_with_text").settings.image).toBeTruthy();
     expect(
-      home.find((s: { type: string }) => s.type === "image_with_text").settings.image,
-    ).toBeTruthy();
+      find("multicolumn").blocks.every(
+        (b: { settings: { image: string | null } }) => b.settings.image,
+      ),
+    ).toBe(true);
 
-    // The storefront shows them.
+    // The storefront shows them, sold-out ones as unavailable.
     const listed = await http()
-      .get("/api/v1/storefront/collections/best-sellers")
+      .get("/api/v1/storefront/products?collection=best-sellers&page_size=24")
       .set("X-Store-Id", storeId)
       .expect(200);
-    expect(JSON.stringify(listed.body)).toContain("Classic Black Nida Abaya");
+    expect(JSON.stringify(listed.body)).toContain("C 2895 Black Sequins Tweed Abaya");
+    const berry = await http()
+      .get("/api/v1/storefront/products/c-2812-royal-berry-tweed-abaya")
+      .set("X-Store-Id", storeId)
+      .expect(200);
+    expect(berry.body.data.available).toBe(false);
 
     // Running it again changes nothing.
     const again = (await owner.post(`/themes/${themeId}/sample-content`, {}).expect(200)).body.data;
-    expect(again).toMatchObject({ done: true, products_added: 25 });
-    expect(await prisma.product.count({ where: { store_id: storeId, deleted_at: null } })).toBe(25);
-  }, 240_000);
+    expect(again).toMatchObject({ done: true, products_added: 51 });
+    expect(await prisma.product.count({ where: { store_id: storeId, deleted_at: null } })).toBe(51);
+  }, 600_000);
 
   it("is only offered by themes that have sample content", async () => {
     const minimal = (await owner.post("/themes", { preset: "minimal" }).expect(201)).body.data.id;

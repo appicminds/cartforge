@@ -172,6 +172,7 @@ async function Block({ b, ctx, h1 }: { b: BlockInstance; ctx: SectionCtx; h1: bo
               show_vendor: t.card_show_vendor === true,
               show_sale_badge: t.card_sale_badge !== false,
               second_image: t.card_second_image === true,
+              center: t.card_text_align === "center",
             }}
           />
         </ul>

@@ -8,6 +8,7 @@ export interface CardOptions {
   show_vendor: boolean;
   show_sale_badge: boolean;
   second_image: boolean;
+  center: boolean;
 }
 
 export function ProductCard({
@@ -79,7 +80,7 @@ export function ProductCard({
         )}
         <div className="absolute left-2 top-2 flex gap-1">
           {!product.available && (
-            <span className="rounded-full bg-bg px-2.5 py-1 text-xs font-medium text-ink">
+            <span className="rounded-full bg-ink px-2.5 py-1 text-xs font-medium text-bg">
               Sold out
             </span>
           )}
@@ -90,7 +91,7 @@ export function ProductCard({
           )}
         </div>
       </div>
-      <div className="mt-3 flex flex-col gap-1">
+      <div className={`mt-3 flex flex-col gap-1 ${card.center ? "items-center text-center" : ""}`}>
         {card.show_vendor && product.vendor && (
           <p className="text-xs uppercase tracking-wider text-muted">{product.vendor}</p>
         )}
@@ -124,6 +125,7 @@ export async function ProductGrid({
     show_vendor: s.card_show_vendor === true,
     show_sale_badge: s.card_sale_badge !== false,
     second_image: s.card_second_image === true,
+    center: s.card_text_align === "center",
   };
   return (
     <ul

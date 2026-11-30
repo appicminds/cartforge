@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
 import type { SampleContentProgress } from "@cartforge/types";
 import {
@@ -13,9 +15,12 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { ProductsService } from "../../products/products.service";
 import { VariantsService } from "../../products/variants.service";
 import { ThemesService } from "../themes.service";
-import { bannerImage, productImages } from "./art";
 import { SAMPLE_KITS, hasSampleContent } from "./kits";
-import { NOOR_BANNERS, localPrice, type SampleCollection, type SampleProduct } from "./noor-kit";
+import { NOOR_HERO, localPrice, type SampleCollection, type SampleProduct } from "./noor-kit";
+
+/** apps/api/assets/noor, from both src/ (tests) and dist/ (server). */
+const ASSETS = join(__dirname, "..", "..", "..", "assets", "noor");
+const asset = (...parts: string[]) => readFile(join(ASSETS, ...parts));
 
 export interface SampleActor {
   store_id: string;
@@ -31,7 +36,7 @@ export const SAMPLE_TAG = "sample";
 
 /**
  * "Add sample products" for a theme: creates the theme's sample collections and
- * products (with drawn pictures) in the store, then fills the theme's empty
+ * products (with their photos) in the store, then fills the theme's empty
  * banner pictures. Safe to repeat: anything already there (same handle) is
  * skipped, and work is done in short steps to stay within request time limits.
  */
@@ -133,6 +138,13 @@ export class SampleContentService {
     const ids = new Map(rows.map((r) => [r.handle, r.id]));
     for (const c of list) {
       if (ids.has(c.handle)) continue;
+      const image = c.image
+        ? await this.media.upload(
+            { buffer: await asset("collections", c.image), originalname: c.image },
+            c.title,
+            actor,
+          )
+        : null;
       const created = await this.collections.create(
         collectionCreateSchema.parse({
           title: c.title,
@@ -140,6 +152,7 @@ export class SampleContentService {
           description_html: `<p>${c.description}</p>`,
           status: "active",
           sort_order: "manual",
+          ...(image ? { image_asset_id: image.id } : {}),
         }),
         actor,
       );
@@ -154,11 +167,11 @@ export class SampleContentService {
     currency: string,
     actor: SampleActor,
   ) {
-    const [front, detail] = await productImages(p.look);
-    const upload = (buffer: Buffer, name: string, alt: string) =>
-      this.media.upload({ buffer, originalname: name }, alt, actor);
-    const a = await upload(front, `${p.handle}.png`, p.title);
-    const b = await upload(detail, `${p.handle}-detail.png`, `${p.title}, close-up`);
+    const photo = await this.media.upload(
+      { buffer: await asset("products", p.photo), originalname: p.photo },
+      p.title,
+      actor,
+    );
     const minor = (v: number) => Math.round(v * 10 ** currencyExponent(currency));
     const product = await this.products.create(
       productCreateSchema.parse({
@@ -168,33 +181,41 @@ export class SampleContentService {
         product_type: "simple",
         status: "active",
         price_minor: minor(localPrice(p.price, currency)),
-        compare_at_minor: p.compare_at ? minor(localPrice(p.compare_at, currency)) : null,
-        inventory_tracking: false,
+        // Sold out: stock is tracked and there is none (variants copy this).
+        inventory_tracking: !!p.sold_out,
+        ...(p.sold_out ? { inventory_quantity: 0 } : {}),
         collection_ids: p.collections.map((h) => collectionIds.get(h)!).filter(Boolean),
         tags: [...p.tags, SAMPLE_TAG],
-        media: [
-          { media_asset_id: a.id, alt_text: p.title },
-          { media_asset_id: b.id, alt_text: `${p.title}, close-up` },
-        ],
+        media: [{ media_asset_id: photo.id, alt_text: p.title }],
       }),
       actor,
     );
     if (p.options.length) await this.variants.apply(product.id, { options: p.options }, actor);
   }
 
-  /** Slideshow and image-with-text sections that still have no picture. */
+  /**
+   * Home page pictures that are still empty: banners get the campaign photo,
+   * image-with-text and column pictures get product photos.
+   */
   private emptySlots(data: ThemeData) {
-    const slots: {
-      section: { settings: Record<string, unknown> };
-      key: string;
-      kind: "slide" | "story";
-    }[] = [];
+    const slots: { target: { settings: Record<string, unknown> }; file: string[]; alt: string }[] =
+      [];
+    const photos = SAMPLE_KITS.noor!.products.map((p) => p.photo);
+    let next = 0;
+    const photo = () => ["products", photos[(next++ * 7) % photos.length]!];
+    const banner = ["", NOOR_HERO];
     for (const s of data.templates.home) {
       if (s.type === "slideshow")
         for (const b of s.blocks)
-          if (!b.settings.image) slots.push({ section: b, key: "image", kind: "slide" });
+          if (!b.settings.image) slots.push({ target: b, file: banner, alt: "Abayas" });
+      if ((s.type === "hero_products" || s.type === "image_banner") && !s.settings.image)
+        slots.push({ target: s, file: banner, alt: "Abayas" });
       if (s.type === "image_with_text" && !s.settings.image)
-        slots.push({ section: s, key: "image", kind: "story" });
+        slots.push({ target: s, file: photo(), alt: "An abaya from the collection" });
+      if (s.type === "multicolumn")
+        for (const b of s.blocks)
+          if (!b.settings.image)
+            slots.push({ target: b, file: photo(), alt: "An abaya from the collection" });
     }
     return slots;
   }
@@ -205,19 +226,22 @@ export class SampleContentService {
 
   private async fillBanners(themeId: string, data: ThemeData, actor: SampleActor) {
     const next = structuredClone(data);
-    const slots = this.emptySlots(next);
-    for (const [i, slot] of slots.entries()) {
-      const looks = NOOR_BANNERS[slot.kind === "story" ? 2 : i % 2]!;
-      const story = slot.kind === "story";
-      const image = story
-        ? await bannerImage(looks, "light", 1200, 1000)
-        : await bannerImage(looks, "dark");
-      const asset = await this.media.upload(
-        { buffer: image, originalname: `noor-banner-${i + 1}.png` },
-        story ? "Abayas and a dress on a clothing rail" : "Abayas on a clothing rail",
-        actor,
-      );
-      slot.section.settings[slot.key] = asset.id;
+    const uploaded = new Map<string, string>();
+    for (const slot of this.emptySlots(next)) {
+      const key = slot.file.join("/");
+      let id = uploaded.get(key);
+      if (!id) {
+        const name = slot.file[slot.file.length - 1]!;
+        id = (
+          await this.media.upload(
+            { buffer: await asset(...slot.file.filter(Boolean)), originalname: `noor-${name}` },
+            slot.alt,
+            actor,
+          )
+        ).id;
+        uploaded.set(key, id);
+      }
+      slot.target.settings.image = id;
     }
     await this.themes.save(actor.store_id, themeId, next);
     this.log.log(`Sample banners added to theme ${themeId}`);

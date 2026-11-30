@@ -4,7 +4,7 @@ import { SCHEME_ID } from "./fields";
 import type { ColorScheme } from "./settings";
 import type { ThemeData } from "./theme";
 
-const RATIOS = { square: "1 / 1", portrait: "4 / 5", landscape: "4 / 3" } as const;
+const RATIOS = { square: "1 / 1", portrait: "4 / 5", tall: "2 / 3", landscape: "4 / 3" } as const;
 const SECTION_SPACE = { compact: "2.5rem", comfortable: "4rem", spacious: "6rem" } as const;
 
 const schemeVars = (c: ColorScheme) =>

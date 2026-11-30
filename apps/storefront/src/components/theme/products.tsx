@@ -16,19 +16,21 @@ function Grid({
   ctx,
   title,
   href,
+  linkLabel,
   products,
 }: {
   section: SectionInstance;
   ctx: SectionCtx;
   title: string;
   href?: string;
+  linkLabel?: string;
   products: StorefrontProduct[];
 }) {
   const id = `h-${section.id}`;
   return (
     <Shell section={section} as="section" label={title || undefined}>
       <div className="sf-section sf-container">
-        {title && <SectionHeading id={id} title={title} href={href} />}
+        {title && <SectionHeading id={id} title={title} href={href} linkLabel={linkLabel} />}
         <ProductGrid
           products={products}
           locale={ctx.store.locale}
@@ -61,6 +63,7 @@ export async function FeaturedCollection({
       ctx={ctx}
       title={str(s, "heading") || col.title}
       href={bool(s, "show_view_all") ? `/collections/${col.handle}` : undefined}
+      linkLabel={str(s, "view_all_label") || undefined}
       products={res.data}
     />
   );
@@ -136,7 +139,40 @@ function Tiles({
   }[];
   ratio: string;
 }) {
-  const cols = Math.min(5, Math.max(1, num(section.settings, "columns", 3)));
+  const cols = Math.min(6, Math.max(1, num(section.settings, "columns", 3)));
+  if (ratio === "circle")
+    return (
+      <Shell section={section} as="section" label={title || undefined}>
+        <div className="sf-section sf-container">
+          {title && <SectionHeading title={title} centered />}
+          <ul
+            className={`grid grid-cols-3 gap-3 sm:gap-5 ${MD_COLS[cols]} ${LG_COLS[cols]} lg:gap-6`}
+          >
+            {tiles.map((t) => (
+              <li
+                key={t.key}
+                className="group relative aspect-square overflow-hidden rounded-full bg-surface"
+              >
+                {t.image && (
+                  <img
+                    src={t.image.medium_url ?? t.image.url}
+                    alt=""
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
+                  />
+                )}
+                <div aria-hidden className="absolute inset-0 bg-black/30" />
+                <h3 className="absolute inset-0 flex items-center justify-center p-2 text-center font-body text-xs font-medium text-white sm:text-sm md:text-base">
+                  <Link href={t.href} className="after:absolute after:inset-0">
+                    {t.name}
+                  </Link>
+                </h3>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Shell>
+    );
   return (
     <Shell section={section} as="section" label={title || undefined}>
       <div className="sf-section sf-container">

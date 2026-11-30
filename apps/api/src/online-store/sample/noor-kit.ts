@@ -1,28 +1,31 @@
-import type { Look } from "./art";
-
 /**
- * Sample catalog for the Noor theme: an original modest-wear range (names,
- * copy and pictures written for ShopsYard). Prices are in Pakistani rupees and
- * converted for stores in other currencies.
+ * Sample catalog for the Noor theme, from the theme's design: abayas with their
+ * studio photos (assets/noor), priced in UAE dirhams and converted for stores
+ * in other currencies. Collections that the home page shows as round pictures
+ * carry their own photo.
  */
 
 export interface SampleCollection {
   handle: string;
   title: string;
   description: string;
+  /** File in assets/noor/collections. */
+  image?: string;
 }
 
 export interface SampleProduct {
   handle: string;
   title: string;
-  /** Whole rupees. */
+  /** Whole dirhams. */
   price: number;
-  compare_at?: number;
   collections: string[];
   tags: string[];
-  look: Look;
+  /** File in assets/noor/products. */
+  photo: string;
   description: string;
   options: { name: string; values: string[] }[];
+  /** Shown as sold out: stock is tracked and zero. */
+  sold_out?: boolean;
 }
 
 export const NOOR_COLLECTIONS: SampleCollection[] = [
@@ -30,378 +33,397 @@ export const NOOR_COLLECTIONS: SampleCollection[] = [
     handle: "best-sellers",
     title: "Best sellers",
     description: "The pieces our customers order again and again.",
+    image: "featured-dress.jpg",
   },
-  { handle: "new-in", title: "New in", description: "Fresh from the studio this month." },
+  {
+    handle: "new-in",
+    title: "New in",
+    description: "Fresh from the studio this month.",
+    image: "featured-new-in.jpg",
+  },
+  {
+    handle: "oud-and-coffee",
+    title: "Oud & Coffee Collection",
+    description: "Warm plum, coffee and smoked blue, for evenings together.",
+    image: "featured-sheila.jpg",
+  },
   {
     handle: "black-abayas",
-    title: "Black abayas",
-    description: "Everyday and occasion abayas in black.",
+    title: "Black",
+    description:
+      "Black abayas for every day and every occasion: velvet, lace and hand-finished details.",
+    image: "featured-black.jpg",
   },
   {
     handle: "printed-abayas",
-    title: "Printed abayas",
+    title: "Printed",
     description: "Stripes, florals and soft prints for every day.",
+    image: "featured-printed.jpg",
   },
   {
     handle: "premium-abayas",
-    title: "Premium abayas",
-    description: "Cupro, jacquard and hand-finished occasion pieces.",
+    title: "Premium",
+    description: "Turkish cupro, silk and occasion pieces, finished by hand.",
+    image: "featured-premium.jpg",
   },
   {
-    handle: "velvet-and-lace",
-    title: "Velvet and lace",
-    description: "Winter velvet and fine lace details.",
+    handle: "dantel-abayas",
+    title: "Dantel",
+    description: "Fine dantel lace, from subtle borders to all-over florals.",
+    image: "fabric-dantel.jpg",
   },
   {
-    handle: "ready-to-wear",
-    title: "Ready to wear",
-    description: "In stock and shipped in 1–2 working days.",
+    handle: "nada-abayas",
+    title: "Nada",
+    description: "Soft, matte nada: light, breathable and easy to wear.",
+    image: "fabric-nada.jpg",
   },
   {
-    handle: "dresses",
-    title: "Dresses",
-    description: "Inner dresses and slips to wear under your abaya.",
+    handle: "jacquard-abayas",
+    title: "Jacquard",
+    description: "Woven texture, tweed and beading for special days.",
+    image: "fabric-jacquard.jpg",
   },
-  { handle: "hijabs", title: "Hijabs", description: "Chiffon, jersey, crepe and satin hijabs." },
+  {
+    handle: "crepe-abayas",
+    title: "Crepe",
+    description: "Fluid crepe and velvet with a graceful drape.",
+    image: "fabric-crepe.jpg",
+  },
+  {
+    handle: "satin-abayas",
+    title: "Satin",
+    description: "Cupro and silk with a soft sheen.",
+    image: "fabric-satin.jpg",
+  },
+  {
+    handle: "linen-abayas",
+    title: "Linen",
+    description: "Printed and striped pieces in airy fabrics.",
+    image: "fabric-linen.jpg",
+  },
 ];
 
 const ABAYA_OPTIONS = [
   { name: "Size", values: ["XS", "S", "M", "L", "XL", "2XL"] },
   { name: "Length", values: ['52"', '54"', '56"', '58"', '60"'] },
 ];
-const DRESS_OPTIONS = [{ name: "Size", values: ["XS", "S", "M", "L", "XL"] }];
 
-const abayaCopy = (
-  lead: string,
-  fabric: string,
-  care = "Dry clean, or hand wash cold and hang to dry.",
-) =>
-  `<p>${lead}</p><ul><li>Fabric: ${fabric}</li><li>Comes with a matching hijab</li><li>Relaxed fit with a front opening and inside snap</li><li>Choose your length from 52 to 60 inches</li></ul><p><strong>Care:</strong> ${care}</p>`;
-
-type Def = Omit<SampleProduct, "options" | "description"> & {
-  lead: string;
-  fabric: string;
-  care?: string;
+const FABRIC: Record<string, string> = {
+  "dantel-abayas": "dantel lace",
+  "nada-abayas": "nada",
+  "jacquard-abayas": "jacquard",
+  "crepe-abayas": "crepe and velvet",
+  "satin-abayas": "cupro satin",
+  "linen-abayas": "printed linen blend",
 };
 
-const abayas: Def[] = [
-  {
-    handle: "classic-black-nida-abaya",
-    title: "Classic Black Nida Abaya",
-    price: 8500,
-    collections: ["black-abayas", "ready-to-wear", "best-sellers"],
-    tags: ["nida", "black", "everyday"],
-    look: { garment: "abaya", color: "#151515", finish: "plain" },
-    lead: "Our everyday essential in soft, matte nida that drapes without clinging.",
-    fabric: "Nida",
-  },
-  {
-    handle: "black-crepe-piped-abaya",
-    title: "Black Crepe Piped Abaya",
-    price: 9500,
-    collections: ["black-abayas", "best-sellers"],
-    tags: ["crepe", "black"],
-    look: { garment: "abaya", color: "#1a1a1a", finish: "trim", detail: "#3b3b3b" },
-    lead: "Light crepe with fine satin piping along the opening and hem.",
-    fabric: "Crepe with satin piping",
-  },
-  {
-    handle: "black-lace-cuff-abaya",
-    title: "Black Lace Cuff Abaya",
-    price: 12500,
-    collections: ["black-abayas", "velvet-and-lace", "new-in"],
-    tags: ["lace", "black"],
-    look: { garment: "abaya", color: "#161616", finish: "lace", detail: "#5c5c5c" },
-    lead: "A clean black abaya finished with French-style lace at the cuffs and hem.",
-    fabric: "Crepe with lace trim",
-  },
-  {
-    handle: "midnight-velvet-abaya",
-    title: "Midnight Velvet Abaya",
-    price: 18500,
-    collections: ["velvet-and-lace", "premium-abayas", "new-in"],
-    tags: ["velvet", "navy", "winter"],
-    look: { garment: "abaya", color: "#1b1f3b", finish: "velvet" },
-    lead: "Deep navy velvet with a soft sheen, made for winter evenings.",
-    fabric: "Stretch velvet",
-    care: "Dry clean only.",
-  },
-  {
-    handle: "black-velvet-rose-abaya",
-    title: "Black Velvet Rose Abaya",
-    price: 17500,
-    collections: ["velvet-and-lace", "black-abayas", "new-in"],
-    tags: ["velvet", "embroidery", "black"],
-    look: { garment: "abaya", color: "#141414", finish: "embroidery", detail: "#8c2f39" },
-    lead: "Black velvet with a trail of rose-red embroidery down the front.",
-    fabric: "Velvet with thread embroidery",
-    care: "Dry clean only.",
-  },
-  {
-    handle: "charcoal-cupro-abaya",
-    title: "Charcoal Cupro Abaya",
-    price: 16000,
-    collections: ["premium-abayas", "best-sellers"],
-    tags: ["cupro", "grey"],
-    look: { garment: "abaya", color: "#3a3a3c", finish: "sheen" },
-    lead: "Silky cupro that breathes like cotton and falls beautifully.",
-    fabric: "Cupro",
-  },
-  {
-    handle: "navy-cupro-abaya",
-    title: "Navy Cupro Abaya",
-    price: 16000,
-    collections: ["premium-abayas"],
-    tags: ["cupro", "navy"],
-    look: { garment: "abaya", color: "#1f2a44", finish: "sheen" },
-    lead: "Our cupro abaya in a rich navy, easy to dress up or down.",
-    fabric: "Cupro",
-  },
-  {
-    handle: "mocha-linen-abaya",
-    title: "Mocha Linen Abaya",
-    price: 10500,
-    collections: ["new-in", "ready-to-wear"],
-    tags: ["linen", "brown", "summer"],
-    look: { garment: "abaya", color: "#7a5c48", finish: "plain" },
-    lead: "Washed linen blend in a warm mocha, cool enough for summer.",
-    fabric: "Linen blend",
-    care: "Machine wash cold on a gentle cycle.",
-  },
-  {
-    handle: "sand-linen-kimono-abaya",
-    title: "Sand Linen Kimono Abaya",
-    price: 10500,
-    collections: ["new-in", "best-sellers", "ready-to-wear"],
-    tags: ["linen", "beige", "kimono"],
-    look: { garment: "abaya", color: "#cdb79a", finish: "trim", detail: "#7a5c48" },
-    lead: "A kimono-sleeve cut in sand linen with a contrast front band.",
-    fabric: "Linen blend",
-    care: "Machine wash cold on a gentle cycle.",
-  },
-  {
-    handle: "olive-satin-abaya",
-    title: "Olive Satin Abaya",
-    price: 13500,
-    collections: ["new-in"],
-    tags: ["satin", "green"],
-    look: { garment: "abaya", color: "#4b5a3c", finish: "sheen" },
-    lead: "Fluid satin in a muted olive with a gentle shine.",
-    fabric: "Satin",
-  },
-  {
-    handle: "plum-jacquard-abaya",
-    title: "Plum Jacquard Abaya",
-    price: 15500,
-    collections: ["premium-abayas"],
-    tags: ["jacquard", "purple"],
-    look: { garment: "abaya", color: "#4a2340", finish: "jacquard", detail: "#b98aa8" },
-    lead: "Woven jacquard with a small diamond motif in deep plum.",
-    fabric: "Jacquard",
-  },
-  {
-    handle: "black-gold-beaded-abaya",
-    title: "Black Gold-Beaded Abaya",
-    price: 22000,
-    collections: ["premium-abayas", "black-abayas", "best-sellers"],
-    tags: ["beaded", "occasion", "black"],
-    look: { garment: "abaya", color: "#121212", finish: "beaded" },
-    lead: "Hand-set gold beads line the front, cuffs and hem. Our favourite for Eid and weddings.",
-    fabric: "Crepe with hand beading",
-    care: "Dry clean only.",
-  },
-  {
-    handle: "ivory-embroidered-eid-abaya",
-    title: "Ivory Embroidered Eid Abaya",
-    price: 24000,
-    collections: ["premium-abayas", "new-in"],
-    tags: ["embroidery", "ivory", "occasion"],
-    look: { garment: "abaya", color: "#efe6d6", finish: "embroidery", detail: "#a7803f" },
-    lead: "Soft ivory with gold thread embroidery, made for celebrations.",
-    fabric: "Crepe with zari embroidery",
-    care: "Dry clean only.",
-  },
-  {
-    handle: "rust-stripe-printed-abaya",
-    title: "Rust Stripe Printed Abaya",
-    price: 11500,
-    collections: ["printed-abayas", "best-sellers"],
-    tags: ["printed", "stripes", "orange"],
-    look: { garment: "abaya", color: "#8a3b1e", finish: "stripes", detail: "#e0b58a" },
-    lead: "Bold rust and sand stripes on a light, easy fabric.",
-    fabric: "Printed crepe",
-  },
-  {
-    handle: "grey-marble-print-abaya",
-    title: "Grey Marble Print Abaya",
-    price: 11500,
-    collections: ["printed-abayas"],
-    tags: ["printed", "grey"],
-    look: { garment: "abaya", color: "#8d8a86", finish: "marble", detail: "#4e4b47" },
-    lead: "A soft marble print in stone grey that goes with everything.",
-    fabric: "Printed crepe",
-  },
-  {
-    handle: "lilac-floral-printed-abaya",
-    title: "Lilac Floral Printed Abaya",
-    price: 11500,
-    collections: ["printed-abayas", "new-in"],
-    tags: ["printed", "floral", "purple"],
-    look: { garment: "abaya", color: "#8c7aa8", finish: "floral", detail: "#f2e6f0" },
-    lead: "Small white blossoms scattered over a gentle lilac.",
-    fabric: "Printed chiffon with inner lining",
-  },
-  {
-    handle: "black-floral-print-abaya",
-    title: "Black Floral Print Abaya",
-    price: 11000,
-    collections: ["printed-abayas", "black-abayas"],
-    tags: ["printed", "floral", "black"],
-    look: { garment: "abaya", color: "#141414", finish: "floral", detail: "#c9b08a" },
-    lead: "A quiet gold floral print on black for everyday elegance.",
-    fabric: "Printed crepe",
-  },
-  {
-    handle: "teal-crepe-abaya",
-    title: "Teal Crepe Abaya",
-    price: 9500,
-    compare_at: 12000,
-    collections: ["ready-to-wear"],
-    tags: ["crepe", "green", "sale"],
-    look: { garment: "abaya", color: "#1f5f5b", finish: "plain" },
-    lead: "A deep teal crepe abaya, now at a special price while stock lasts.",
-    fabric: "Crepe",
-  },
-];
-
-const dresses: Def[] = [
-  {
-    handle: "black-slip-dress",
-    title: "Black Slip Dress",
-    price: 4500,
-    collections: ["dresses", "best-sellers"],
-    tags: ["dress", "black"],
-    look: { garment: "dress", color: "#141414", finish: "sheen" },
-    lead: "A smooth inner dress that lets your abaya glide.",
-    fabric: "Satin-back crepe",
-  },
-  {
-    handle: "champagne-satin-slip-dress",
-    title: "Champagne Satin Slip Dress",
-    price: 5500,
-    collections: ["dresses", "new-in"],
-    tags: ["dress", "satin", "beige"],
-    look: { garment: "dress", color: "#d9c3a0", finish: "sheen" },
-    lead: "Champagne satin with a soft waist seam, lovely under open abayas.",
-    fabric: "Satin",
-  },
-  {
-    handle: "navy-inner-maxi-dress",
-    title: "Navy Inner Maxi Dress",
-    price: 4500,
-    collections: ["dresses"],
-    tags: ["dress", "navy"],
-    look: { garment: "dress", color: "#1f2a44", finish: "plain" },
-    lead: "Breathable jersey maxi in navy for all-day comfort.",
-    fabric: "Cotton jersey",
-  },
-];
-
-const hijabs: Def[] = [
-  {
-    handle: "premium-chiffon-hijab-black",
-    title: "Premium Chiffon Hijab, Black",
-    price: 1800,
-    collections: ["hijabs", "best-sellers"],
-    tags: ["hijab", "chiffon", "black"],
-    look: { garment: "hijab", color: "#161616", finish: "sheen" },
-    lead: "Light, non-slip chiffon that holds its shape all day.",
-    fabric: "Georgette chiffon, 180 × 70 cm",
-  },
-  {
-    handle: "modal-jersey-hijab-taupe",
-    title: "Modal Jersey Hijab, Taupe",
-    price: 1500,
-    collections: ["hijabs"],
-    tags: ["hijab", "jersey", "beige"],
-    look: { garment: "hijab", color: "#a08b78", finish: "plain" },
-    lead: "Stretchy, breathable modal jersey that needs no pins.",
-    fabric: "Modal jersey, 180 × 80 cm",
-  },
-  {
-    handle: "crinkle-crepe-hijab-dusty-rose",
-    title: "Crinkle Crepe Hijab, Dusty Rose",
-    price: 1600,
-    collections: ["hijabs", "new-in"],
-    tags: ["hijab", "crepe", "pink"],
-    look: { garment: "hijab", color: "#c9a0a0", finish: "plain" },
-    lead: "Textured crinkle crepe in a soft dusty rose.",
-    fabric: "Crinkle crepe, 180 × 75 cm",
-  },
-  {
-    handle: "satin-silk-hijab-champagne",
-    title: "Satin Silk Hijab, Champagne",
-    price: 2200,
-    collections: ["hijabs"],
-    tags: ["hijab", "satin", "occasion"],
-    look: { garment: "hijab", color: "#d8c4a2", finish: "sheen" },
-    lead: "A glossy satin hijab for weddings and Eid.",
-    fabric: "Satin silk, 180 × 70 cm",
-  },
-];
-
-export const NOOR_PRODUCTS: SampleProduct[] = [
-  ...abayas.map(({ lead, fabric, care, ...p }) => ({
-    ...p,
-    description: abayaCopy(lead, fabric, care),
-    options: ABAYA_OPTIONS,
-  })),
-  ...dresses.map(({ lead, fabric, care: _care, ...p }) => ({
-    ...p,
-    description: `<p>${lead}</p><ul><li>Fabric: ${fabric}</li><li>Ankle length, sleeveless</li></ul>`,
-    options: DRESS_OPTIONS,
-  })),
-  ...hijabs.map(({ lead, fabric, care: _care, ...p }) => ({
-    ...p,
-    description: `<p>${lead}</p><ul><li>${fabric}</li></ul>`,
-    options: [],
-  })),
-];
-
-/** Banner pictures for the theme's slideshow and story section. */
-export const NOOR_BANNERS: Look[][] = [
+/** Handle, title, price in AED, collections, sold out. */
+const CATALOG: [
+  handle: string,
+  title: string,
+  aed: number,
+  collections: string[],
+  soldOut?: true,
+][] = [
   [
-    { garment: "abaya", color: "#1b1f3b", finish: "velvet" },
-    { garment: "abaya", color: "#141414", finish: "embroidery", detail: "#8c2f39" },
-    { garment: "abaya", color: "#161616", finish: "lace", detail: "#5c5c5c" },
+    "c-2895-black-sequins-tweed-abaya",
+    "C 2895 Black Sequins Tweed Abaya",
+    550,
+    ["best-sellers", "jacquard-abayas"],
   ],
   [
-    { garment: "abaya", color: "#7a5c48", finish: "plain" },
-    { garment: "abaya", color: "#cdb79a", finish: "trim", detail: "#7a5c48" },
-    { garment: "abaya", color: "#1f5f5b", finish: "plain" },
+    "c-2812-royal-berry-tweed-abaya",
+    "C 2812 Royal Berry Tweed Abaya",
+    550,
+    ["best-sellers", "jacquard-abayas"],
+    true,
   ],
   [
-    { garment: "abaya", color: "#cdb79a", finish: "trim", detail: "#7a5c48" },
-    { garment: "abaya", color: "#8c7aa8", finish: "floral", detail: "#f2e6f0" },
+    "c-2736-black-butterfly-dantel-abaya",
+    "C 2736 Black Butterfly Dantel Abaya",
+    500,
+    ["best-sellers", "dantel-abayas"],
+  ],
+  [
+    "c-2774-premium-turkish-cupro-plum-prism-abaya",
+    "C 2774 Premium Turkish Cupro Plum Prism Abaya",
+    650,
+    ["best-sellers", "satin-abayas"],
+  ],
+  [
+    "c-2773-premium-turkish-cupro-noir-checker-abaya",
+    "C 2773 Premium Turkish Cupro Noir Checker Abaya",
+    700,
+    ["best-sellers", "satin-abayas"],
+  ],
+  [
+    "c-2740-premium-black-beaded-abaya",
+    "C 2740 Premium Black Beaded Abaya",
+    650,
+    ["best-sellers", "jacquard-abayas"],
+  ],
+  ["c-2101-black-floral-abaya", "C 2101 Black Floral Abaya", 500, ["best-sellers", "nada-abayas"]],
+  ["c-1729-black-lace-abaya", "C 1729 Black Lace Abaya", 560, ["best-sellers", "dantel-abayas"]],
+  ["c-2272-black-floral-abaya", "C 2272 Black Floral Abaya", 500, ["best-sellers", "nada-abayas"]],
+  [
+    "c-2454-black-striped-abaya",
+    "C 2454 Black Striped Abaya",
+    450,
+    ["best-sellers", "linen-abayas"],
+  ],
+  [
+    "c-2595-black-embroidered-flowers-abaya",
+    "C 2595 Black Embroidered Flowers Abaya",
+    550,
+    ["best-sellers", "jacquard-abayas"],
+  ],
+  [
+    "c-2510-139-pistachio-dust-lace-abaya",
+    "C 2510/139 Pistachio Dust Lace Abaya",
+    550,
+    ["best-sellers", "dantel-abayas"],
+  ],
+  [
+    "c-2940-02-black-heritage-abaya",
+    "C 2940-02 Black Heritage Abaya",
+    550,
+    ["new-in", "black-abayas", "nada-abayas"],
+  ],
+  [
+    "c-2555-02-dark-orange-stripe-printed-abaya",
+    "C 2555-02 Dark Orange Stripe Printed Abaya",
+    500,
+    ["new-in", "printed-abayas", "linen-abayas"],
+  ],
+  [
+    "c-3046-black-velvet-rose-lace-abaya",
+    "C 3046 Black Velvet Rose Lace Abaya",
+    550,
+    ["new-in", "black-abayas", "dantel-abayas"],
+  ],
+  [
+    "c-3045-black-velvet-patches-abaya",
+    "C 3045 Black Velvet Patches Abaya",
+    550,
+    ["new-in", "black-abayas", "crepe-abayas"],
+  ],
+  [
+    "c-3044-black-velvet-lace-abaya",
+    "C 3044 Black Velvet Lace Abaya",
+    550,
+    ["new-in", "black-abayas", "dantel-abayas"],
+  ],
+  [
+    "c-3043-black-velvet-lace-abaya",
+    "C 3043 Black Velvet Lace Abaya",
+    550,
+    ["new-in", "black-abayas", "dantel-abayas"],
+  ],
+  [
+    "c-3042-black-velvet-lace-abaya",
+    "C 3042 Black Velvet Lace Abaya",
+    550,
+    ["new-in", "black-abayas", "dantel-abayas"],
+  ],
+  [
+    "c-3041-black-floral-velvet-lace-abaya",
+    "C 3041 Black Floral Velvet Lace Abaya",
+    550,
+    ["new-in", "black-abayas", "dantel-abayas"],
+  ],
+  [
+    "c-2851-premium-bakhoor-mist-abaya",
+    "C 2851 Premium Bakhoor Mist Abaya",
+    650,
+    ["oud-and-coffee", "nada-abayas"],
+  ],
+  [
+    "c-2845-premium-powdered-rose-abaya",
+    "C 2845 Premium Powdered Rose Abaya",
+    650,
+    ["oud-and-coffee", "nada-abayas"],
+  ],
+  [
+    "c-2841-premium-midnight-muse-abaya",
+    "C 2841 Premium Midnight Muse Abaya",
+    650,
+    ["oud-and-coffee", "nada-abayas"],
+  ],
+  ["c-2858-emerald-oud-abaya", "C 2858 Emerald Oud Abaya", 550, ["oud-and-coffee", "nada-abayas"]],
+  [
+    "c-2855-patchouli-oud-abaya",
+    "C 2855 Patchouli Oud Abaya",
+    550,
+    ["oud-and-coffee", "nada-abayas"],
+  ],
+  [
+    "c-2849-premium-silk-noir-abaya",
+    "C 2849 Premium Silk Noir Abaya",
+    650,
+    ["oud-and-coffee", "satin-abayas"],
+  ],
+  [
+    "c-2857-smoked-sapphire-abaya",
+    "C 2857 Smoked Sapphire Abaya",
+    550,
+    ["oud-and-coffee", "nada-abayas"],
+  ],
+  [
+    "c-2850-premium-ink-musk-abaya",
+    "C 2850 Premium Ink Musk Abaya",
+    650,
+    ["oud-and-coffee", "nada-abayas"],
+  ],
+  [
+    "c-3025-3-premium-black-turkish-cupro-abaya",
+    "C 3025-3 Premium Black Turkish Cupro Abaya",
+    650,
+    ["premium-abayas", "satin-abayas"],
+  ],
+  [
+    "c-3025-2-premium-navy-blue-turkish-cupro-abaya",
+    "C 3025-2 Premium Navy Blue Turkish Cupro Abaya",
+    650,
+    ["premium-abayas", "satin-abayas"],
+  ],
+  [
+    "c-3025-1-premium-charcoal-turkish-cupro-abaya",
+    "C 3025-1 Premium Charcoal Turkish Cupro Abaya",
+    650,
+    ["premium-abayas", "satin-abayas"],
+  ],
+  [
+    "c-3021-premium-midnight-blue-turkish-cupro-abaya",
+    "C 3021 Premium Midnight Blue Turkish Cupro Abaya",
+    650,
+    ["premium-abayas", "satin-abayas"],
+  ],
+  [
+    "c-rtw-1707-02-amira-abaya",
+    "C RTW 1707-02 Amira Abaya",
+    550,
+    ["premium-abayas", "nada-abayas"],
+  ],
+  [
+    "c-rtw-2739-01-black-paris-silk-abaya",
+    "C RTW 2739-01 Black Paris Silk Abaya",
+    550,
+    ["premium-abayas", "satin-abayas"],
+    true,
+  ],
+  [
+    "c-2845-05-premium-black-abaya",
+    "C 2845-05 Premium Black Abaya",
+    650,
+    ["premium-abayas", "nada-abayas"],
+  ],
+  [
+    "c-2987-black-deer-printed-velvet-abaya",
+    "C 2987 Black Deer Printed Velvet Abaya",
+    550,
+    ["printed-abayas", "crepe-abayas"],
+  ],
+  [
+    "c-2986-black-printed-velvet-abaya",
+    "C 2986 Black Printed Velvet Abaya",
+    550,
+    ["printed-abayas", "crepe-abayas"],
+  ],
+  [
+    "c-2973-grey-marble-lace-abaya",
+    "C 2973 Grey Marble Lace Abaya",
+    550,
+    ["printed-abayas", "dantel-abayas"],
+  ],
+  [
+    "c-2968-brown-deer-velvet-abaya",
+    "C 2968 Brown Deer Velvet Abaya",
+    550,
+    ["printed-abayas", "crepe-abayas"],
+  ],
+  [
+    "c-rtw-2819-charcoal-beige-striped-printed-abaya",
+    "C RTW 2819 Charcoal Beige Striped Printed Abaya",
+    500,
+    ["printed-abayas", "linen-abayas"],
+    true,
+  ],
+  [
+    "c-2928-03-orange-lilac-blend-printed-abaya",
+    "C 2928-03 Orange Lilac Blend Printed Abaya",
+    500,
+    ["printed-abayas", "linen-abayas"],
+  ],
+  [
+    "c-2928-02-dark-purple-blend-printed-abaya",
+    "C 2928-02 Dark Purple Blend Printed Abaya",
+    500,
+    ["printed-abayas", "linen-abayas"],
+  ],
+  ["c-3039-black-dantel-abaya", "C 3039 Black Dantel Abaya", 550, ["dantel-abayas"]],
+  ["c-3013-black-floral-dantel-abaya", "C 3013 Black Floral Dantel Abaya", 550, ["dantel-abayas"]],
+  ["c-3011-black-floral-dantel-abaya", "C 3011 Black Floral Dantel Abaya", 550, ["dantel-abayas"]],
+  ["c-3010-black-floral-dantel-abaya", "C 3010 Black Floral Dantel Abaya", 550, ["dantel-abayas"]],
+  [
+    "c-3008-black-crystal-dantel-abaya",
+    "C 3008 Black Crystal Dantel Abaya",
+    550,
+    ["dantel-abayas"],
+  ],
+  ["c-3007-black-dantel-abaya", "C 3007 Black Dantel Abaya", 550, ["dantel-abayas"]],
+  ["c-3006-black-floral-dantel-abaya", "C 3006 Black Floral Dantel Abaya", 550, ["dantel-abayas"]],
+  [
+    "c-3005-black-crystal-floral-dantel-abaya",
+    "C 3005 Black Crystal Floral Dantel Abaya",
+    550,
+    ["dantel-abayas"],
+  ],
+  [
+    "c-3040-black-floral-velvet-lace-abaya",
+    "C 3040 Black Floral Velvet Lace Abaya",
+    550,
+    ["black-abayas", "dantel-abayas"],
   ],
 ];
 
-/** Rupees → this store's currency (rough, rounded to friendly prices). */
-export function localPrice(rupees: number, currency: string): number {
+export const NOOR_PRODUCTS: SampleProduct[] = CATALOG.map(
+  ([handle, title, price, collections, soldOut]) => {
+    const fabric = collections.map((c) => FABRIC[c]).find(Boolean) ?? "nada";
+    const name = title.replace(/^C (RTW )?[\d/-]+ /, "");
+    return {
+      handle,
+      title,
+      price,
+      collections,
+      tags: ["abaya", fabric.split(" ")[0]!],
+      photo: `${handle}.jpg`,
+      description: `<p>The ${name}: a relaxed, flowing abaya in ${fabric}, made to your size and length and paired with a matching sheila.</p><ul><li>Fabric: ${fabric}</li><li>Comes with a matching sheila</li><li>Open front with an inside snap</li><li>Choose your length from 52 to 60 inches</li></ul><p><strong>Care:</strong> Dry clean, or hand wash cold and hang to dry.</p>`,
+      options: ABAYA_OPTIONS,
+      ...(soldOut ? { sold_out: true } : {}),
+    };
+  },
+);
+
+/** Pictures for the theme's banners: assets/noor. */
+export const NOOR_HERO = "hero.jpg";
+
+/** Dirhams to the store's currency, rounded to a price that looks natural there. */
+export function localPrice(aed: number, currency: string): number {
   switch (currency) {
-    case "PKR":
-      return rupees;
-    case "INR":
-      return Math.round((rupees * 0.3) / 50) * 50 - 1;
     case "AED":
     case "SAR":
     case "QAR":
-      return Math.max(5, Math.round(rupees / 76 / 5) * 5);
+      return aed;
+    case "PKR":
+      return Math.round((aed * 76) / 100) * 100;
+    case "INR":
+      return Math.round((aed * 23) / 50) * 50 - 1;
     case "GBP":
-      return Math.max(1, Math.round(rupees / 355)) - 0.01;
+      return Math.max(1, Math.round(aed / 4.7)) - 0.01;
     case "EUR":
-      return Math.max(1, Math.round(rupees / 300)) - 0.01;
+      return Math.max(1, Math.round(aed / 4)) - 0.01;
     default:
-      return Math.max(1, Math.round(rupees / 280)) - 0.01;
+      return Math.max(1, Math.round(aed / 3.67)) - 0.01;
   }
 }

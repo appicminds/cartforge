@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/money";
 import type { ReactNode } from "react";
 import { storefront } from "@/lib/api";
 import { getTheme } from "@/lib/theme";
-import { Hero, ImageBanner, SlideshowSection } from "./banners";
+import { Hero, HeroProducts, ImageBanner, SlideshowSection } from "./banners";
 import { FeaturedBlog } from "./blog";
 import { CustomCode } from "./code";
 import { CustomSection, EmbedSection } from "./custom";
@@ -51,6 +51,7 @@ const COMPONENTS: Record<string, (p: Props) => ReactNode | Promise<ReactNode>> =
   custom_code: CustomCode,
   slideshow: SlideshowSection,
   hero: Hero,
+  hero_products: HeroProducts,
   featured_collection: FeaturedCollection,
   featured_products: FeaturedProducts,
   new_arrivals: NewArrivals,
