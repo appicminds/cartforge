@@ -302,6 +302,7 @@ export class CheckoutService {
           order_id: order.id,
           variant_id: line.variant_id,
           quantity: line.quantity,
+          properties: line.properties,
           tax_minor: t.tax_minor,
           discount_minor: t.discount_minor,
         });

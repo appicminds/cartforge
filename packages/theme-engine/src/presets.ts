@@ -534,6 +534,7 @@ export const PRESETS: Preset[] = [
                 "variant_picker",
                 { size_guide_label: "Size guide", size_guide_link: "/pages/size-guide" },
               ],
+              ["choice", {}],
               ["buy_buttons", { show_quantity: false, show_stock: false, show_buy_now: true }],
               ["contact", { label: "Speak to a stylist", link: "/pages/contact", icon: "chat" }],
               ["description", { collapsible: true, heading: "The piece" }],

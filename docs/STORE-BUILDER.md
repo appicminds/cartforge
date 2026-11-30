@@ -21,6 +21,12 @@ theme editor.
     stylist", four tabs (The piece, Size & fit, Fabric & care, Delivery & returns),
     "Complete your look" cards, reviews, a comparison table, "You may also like" /
     "Recently viewed" tabs, FAQ and promises. Comes with sample products (below).
+  - **Choice** block (Noor: "Choose sheila", Standard / Customized): the shopper picks one
+    option; it's saved with the item (cart line `properties`, e.g. `Sheila: Standard`) and
+    copied to the order item. The same product with another choice is a separate cart line;
+    stock is shared across those lines. Shown in the cart, checkout, order page, admin order
+    page and order emails. API: `POST /storefront/cart/lines` takes `properties`
+    (up to 5 `{ name, value }`, names unique, value ≤ 200 characters).
   - Product information blocks added for any theme: Badge, Steps, Contact link, Complete the
     look; options on Title (spaced style, product code after the name), Price (note),
     Variant picker (size guide link), Buy buttons (hide quantity or stock, "Buy it now") and

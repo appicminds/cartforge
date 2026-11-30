@@ -25,14 +25,20 @@ const qty = (v: unknown, fallback = 1) => {
 };
 
 /** Adds a variant, creating the cart on first use (or after it expired). */
-export async function addToCart(variantId: string, quantity: number): Promise<AddResult> {
+export async function addToCart(
+  variantId: string,
+  quantity: number,
+  properties: { name: string; value: string }[] = [],
+): Promise<AddResult> {
   let token = await cartToken();
-  let res = token ? await commerce.addLine(token, variantId, Math.max(1, qty(quantity))) : null;
+  let res = token
+    ? await commerce.addLine(token, variantId, Math.max(1, qty(quantity)), properties)
+    : null;
   if (!token || (res && !res.ok && res.code === "CART_NOT_FOUND")) {
     const created = await commerce.createCart();
     if (!created.ok) return { ok: false, message: created.message, count: 0, notices: [] };
     token = created.data.token;
-    res = await commerce.addLine(token, variantId, Math.max(1, qty(quantity)));
+    res = await commerce.addLine(token, variantId, Math.max(1, qty(quantity)), properties);
   }
   if (!res!.ok) {
     const f = res as ApiFailure;

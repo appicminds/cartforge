@@ -8,6 +8,8 @@
 export interface EmailItem {
   title: string;
   quantity: number;
+  /** Shopper choices, already joined ("Sheila: Standard"). */
+  detail?: string;
   /** Already formatted ("PKR 4,799"); omitted on emails that don't show prices. */
   amount?: string;
   /** Full https address of a small product picture. */
@@ -97,7 +99,7 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
                     }</td>`
                   : ""
               }
-              <td style="padding:12px 0;border-bottom:1px solid ${LINE};font:15px/1.5 ${FONT};color:${INK};vertical-align:top">${esc(i.title)}<br><span style="color:${MUTED};font-size:13px">Qty ${i.quantity}</span></td>
+              <td style="padding:12px 0;border-bottom:1px solid ${LINE};font:15px/1.5 ${FONT};color:${INK};vertical-align:top">${esc(i.title)}${i.detail ? `<br><span style="color:${MUTED};font-size:13px">${esc(i.detail)}</span>` : ""}<br><span style="color:${MUTED};font-size:13px">Qty ${i.quantity}</span></td>
               <td align="right" style="padding:12px 0;border-bottom:1px solid ${LINE};font:15px/1.5 ${FONT};color:${INK};white-space:nowrap;vertical-align:top">${i.amount ? esc(i.amount) : ""}</td>
             </tr>`,
           )
@@ -171,7 +173,10 @@ ${c.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0
     c.heading,
     "",
     ...(c.paragraphs ?? []).flatMap((s) => [s, ""]),
-    ...(c.items ?? []).map((i) => `${i.quantity} × ${i.title}${i.amount ? ` — ${i.amount}` : ""}`),
+    ...(c.items ?? []).map(
+      (i) =>
+        `${i.quantity} × ${i.title}${i.detail ? ` (${i.detail})` : ""}${i.amount ? ` — ${i.amount}` : ""}`,
+    ),
     ...(c.items?.length ? [""] : []),
     ...(c.totals ?? []).map(([l, v]) => `${l}: ${v}`),
     ...(c.totals?.length ? [""] : []),

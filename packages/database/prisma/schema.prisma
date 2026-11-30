@@ -1031,13 +1031,17 @@ model CartLine {
   quantity         Int
   /// Price the shopper last saw; a different current price is flagged, then adopted.
   seen_price_minor BigInt?
+  /// Shopper choices, [{ name, value }] (e.g. Sheila: Standard). Copied to the order item.
+  properties       Json     @default("[]")
+  /// sha256 of the choices ("" without any): the same variant with other choices is another line.
+  properties_key   String   @default("") @db.Char(64)
   created_at       DateTime @default(now()) @db.Timestamptz(3)
   updated_at       DateTime @updatedAt @db.Timestamptz(3)
 
   cart    Cart           @relation(fields: [cart_id], references: [id], onDelete: Cascade)
   variant ProductVariant @relation(fields: [variant_id], references: [id], onDelete: Cascade)
 
-  @@unique([cart_id, variant_id])
+  @@unique([cart_id, variant_id, properties_key])
   @@map("cart_lines")
 }
 
@@ -1233,6 +1237,8 @@ model OrderItem {
   variant_title    String   @db.VarChar(255)
   sku              String?  @db.VarChar(100)
   option_values    Json     @default("[]")
+  /// Shopper choices from the cart line, [{ name, value }].
+  properties       Json     @default("[]")
   quantity         Int
   unit_price_minor BigInt
   tax_minor        BigInt   @default(0)

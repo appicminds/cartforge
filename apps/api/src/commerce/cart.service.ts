@@ -6,7 +6,7 @@ import {
   type CartNotice,
   type CartView,
 } from "@cartforge/types";
-import { MAX_LINE_QUANTITY } from "@cartforge/validation";
+import { MAX_LINE_QUANTITY, type LineProperty } from "@cartforge/validation";
 import { generateToken, sha256 } from "../auth/tokens";
 import { AppException } from "../common/app-exception";
 import { formatMinor } from "./format";
@@ -48,6 +48,22 @@ const unavailable = () =>
     "This item is no longer available.",
     HttpStatus.UNPROCESSABLE_ENTITY,
   );
+
+/** Stable key for a set of choices: the same variant with other choices is another line. */
+export function propertiesKey(props: LineProperty[]): string {
+  if (!props.length) return "";
+  return sha256(JSON.stringify(props.map((p) => [p.name, p.value])));
+}
+
+/** Choices as stored (JSON) → a clean list; anything malformed is dropped. */
+export function readProperties(json: unknown): { name: string; value: string }[] {
+  if (!Array.isArray(json)) return [];
+  return json.flatMap((p) =>
+    p && typeof p === "object" && typeof p.name === "string" && typeof p.value === "string"
+      ? [{ name: p.name, value: p.value }]
+      : [],
+  );
+}
 
 export function purchasable(v: LineRow["variant"]): boolean {
   return (
@@ -144,7 +160,13 @@ export class CartService {
     return cart;
   }
 
-  async addLine(cart: Cart, variantId: string, quantity: number): Promise<CartView> {
+  async addLine(
+    cart: Cart,
+    variantId: string,
+    quantity: number,
+    properties: LineProperty[] = [],
+  ): Promise<CartView> {
+    const key = propertiesKey(properties);
     return this.prisma.$transaction(async (tx) => {
       const v = await tx.productVariant.findFirst({
         where: { id: variantId, store_id: cart.store_id },
@@ -168,19 +190,39 @@ export class CartService {
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       }
-      const existing = await tx.cartLine.findUnique({
-        where: { cart_id_variant_id: { cart_id: cart.id, variant_id: v.id } },
+      const unique = {
+        cart_id_variant_id_properties_key: {
+          cart_id: cart.id,
+          variant_id: v.id,
+          properties_key: key,
+        },
+      };
+      const existing = await tx.cartLine.findUnique({ where: unique });
+      // Stock is shared by every line of this variant (with other choices).
+      const others = await tx.cartLine.aggregate({
+        where: { cart_id: cart.id, variant_id: v.id, NOT: { properties_key: key } },
+        _sum: { quantity: true },
       });
+      const room = Math.max(0, max - (others._sum.quantity ?? 0));
+      if (room <= 0) {
+        throw new AppException(
+          COMMERCE_ERROR_CODES.INSUFFICIENT_STOCK,
+          `You already have all available stock of ${v.product.title} in your cart.`,
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
       const wanted = (existing?.quantity ?? 0) + quantity;
-      const next = Math.min(wanted, max);
+      const next = Math.min(wanted, room);
       await tx.cartLine.upsert({
-        where: { cart_id_variant_id: { cart_id: cart.id, variant_id: v.id } },
+        where: unique,
         create: {
           cart_id: cart.id,
           store_id: cart.store_id,
           variant_id: v.id,
           quantity: next,
           seen_price_minor: marketPrice,
+          properties,
+          properties_key: key,
         },
         update: { quantity: next, seen_price_minor: marketPrice },
       });
@@ -192,7 +234,7 @@ export class CartService {
           line_id: null,
           title: v.product.title,
           message:
-            existing && existing.quantity >= max
+            existing && existing.quantity >= room
               ? `You already have all available stock of ${v.product.title} in your cart.`
               : `Only ${max} of ${v.product.title} available — your cart has ${next}.`,
         });
@@ -254,6 +296,8 @@ export class CartService {
     const held = await this.ownHeld(tx, cart.id);
     const notices: CartNotice[] = [];
     const lines: CartLineView[] = [];
+    /** Quantity already counted per variant (several lines can share one, with other choices). */
+    const used = new Map<string, number>();
     for (const row of rows) {
       const v = row.variant;
       const title = v.product.title;
@@ -271,7 +315,8 @@ export class CartService {
         continue;
       }
       const price = prices.get(v.id)!.price_minor!;
-      const max = maxQuantity(v, held.get(v.id) ?? 0);
+      const variantMax = maxQuantity(v, held.get(v.id) ?? 0);
+      const max = variantMax === null ? null : Math.max(0, variantMax - (used.get(v.id) ?? 0));
       let quantity = row.quantity;
       const patch: Prisma.CartLineUpdateInput = {};
       if (max !== null && max > 0 && quantity > max) {
@@ -304,6 +349,7 @@ export class CartService {
         patch.seen_price_minor = BigInt(price);
       if (Object.keys(patch).length)
         await tx.cartLine.update({ where: { id: row.id }, data: patch });
+      used.set(v.id, (used.get(v.id) ?? 0) + (max === 0 ? 0 : quantity));
       lines.push(this.toLine(row, quantity, price, max));
     }
     const subtotal = lines.reduce((a, l) => a + l.line_total_minor, 0);
@@ -345,6 +391,7 @@ export class CartService {
       options: [...v.option_values]
         .sort((a, b) => a.option_value.option.position - b.option_value.option.position)
         .map((ov) => ({ option: ov.option_value.option.name, value: ov.option_value.value })),
+      properties: readProperties(row.properties),
       image: thumb ? { url: thumb, alt: media?.alt_text ?? asset?.alt_text ?? null } : null,
       quantity,
       unit_price_minor: price,

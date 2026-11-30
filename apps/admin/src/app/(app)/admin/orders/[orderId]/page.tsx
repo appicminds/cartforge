@@ -284,6 +284,11 @@ export default function OrderPage({ params }: { params: Promise<{ orderId: strin
                         <span className="font-medium">{l.product_title}</span>
                       )}
                       {l.variant_title && <p className="text-fg-muted">{l.variant_title}</p>}
+                      {l.properties?.map((p) => (
+                        <p key={p.name} className="text-fg-muted">
+                          <span className="font-medium text-fg">{p.name}:</span> {p.value}
+                        </p>
+                      ))}
                       {l.sku && <p className="text-xs text-fg-subtle">SKU {l.sku}</p>}
                     </div>
                     <div className="whitespace-nowrap text-right text-fg-muted tabular-nums">

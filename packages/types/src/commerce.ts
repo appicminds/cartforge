@@ -63,6 +63,8 @@ export interface CartLineView {
   /** "" for simple products. */
   variant_title: string;
   options: { option: string; value: string }[];
+  /** Shopper choices for this line (e.g. Sheila: Standard). */
+  properties: { name: string; value: string }[];
   image: { url: string; alt: string | null } | null;
   quantity: number;
   unit_price_minor: number;
@@ -195,6 +197,8 @@ export interface OrderLineView {
   variant_title: string;
   sku: string | null;
   options: { option: string; value: string }[];
+  /** Shopper choices from the cart (e.g. Sheila: Standard). */
+  properties: { name: string; value: string }[];
   quantity: number;
   unit_price_minor: number;
   discount_minor: number;

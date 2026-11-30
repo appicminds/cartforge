@@ -96,6 +96,11 @@ async function CartContent({ searchParams, heading }: Props & { heading: string 
                         {l.options.map((o) => `${o.option}: ${o.value}`).join(" · ")}
                       </p>
                     )}
+                    {l.properties?.map((p) => (
+                      <p key={p.name} className="text-sm text-muted">
+                        {p.name}: {p.value}
+                      </p>
+                    ))}
                     <p className="mt-1 text-sm">{money(l.unit_price_minor)}</p>
                     {!l.available && <p className="mt-1 text-sm font-medium text-sale">Sold out</p>}
                   </div>

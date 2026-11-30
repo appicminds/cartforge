@@ -148,7 +148,7 @@ export class StorefrontCommerceController {
     const cart = await this.cart(req, res);
     await this.reservations.sweep(cart.store_id); // a stock decision: never use stale holds
     return {
-      data: await this.carts.addLine(cart, body.variant_id, body.quantity),
+      data: await this.carts.addLine(cart, body.variant_id, body.quantity, body.properties),
       request_id: String(req.id),
     };
   }

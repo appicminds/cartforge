@@ -1,3 +1,4 @@
+import { readProperties } from "./cart.service";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { API_ENV, type ApiEnv } from "../config/env";
 import { formatMoney } from "../common/money";
@@ -11,6 +12,12 @@ const itemTitle = (i: { product_title: string; variant_title: string }) =>
   i.variant_title && i.variant_title !== "Default"
     ? `${i.product_title} — ${i.variant_title}`
     : i.product_title;
+
+/** "Sheila: Standard · Note: …", from the shopper's choices on the line. */
+const itemDetail = (i: { properties?: unknown }) =>
+  readProperties(i.properties)
+    .map((p) => `${p.name}: ${p.value}`)
+    .join(" · ") || undefined;
 
 interface Message {
   to: string;
@@ -124,6 +131,7 @@ export class OrderMailer {
           ],
           items: o.items.map((i) => ({
             title: itemTitle(i),
+            detail: itemDetail(i),
             quantity: i.quantity,
             amount: money(i.unit_price_minor * BigInt(i.quantity)),
             image: pics.get(i.id),
@@ -157,6 +165,7 @@ export class OrderMailer {
           ],
           items: o.items.map((i) => ({
             title: itemTitle(i),
+            detail: itemDetail(i),
             quantity: i.quantity,
             amount: money(i.unit_price_minor * BigInt(i.quantity)),
             image: pics.get(i.id),

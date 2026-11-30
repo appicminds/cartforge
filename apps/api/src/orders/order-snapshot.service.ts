@@ -22,6 +22,8 @@ export class OrderSnapshotService {
       quantity: number;
       tax_minor?: number;
       discount_minor?: number;
+      /** Shopper choices from the cart line (their own words, shown as given). */
+      properties?: { name: string; value: string }[];
     },
   ): Promise<OrderItem> {
     const v = await tx.productVariant.findFirst({
@@ -61,6 +63,7 @@ export class OrderSnapshotService {
         option_values: [...v.option_values]
           .sort((a, b) => a.option_value.option.position - b.option_value.option.position)
           .map((ov) => ({ option: ov.option_value.option.name, value: ov.option_value.value })),
+        properties: args.properties ?? [],
         quantity: args.quantity,
         unit_price_minor: v.price_minor,
         tax_minor: BigInt(args.tax_minor ?? 0),

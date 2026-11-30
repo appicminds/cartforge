@@ -155,6 +155,14 @@ export function ProductView({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [added, setAdded] = useState<{ ok: boolean; message: string } | null>(null);
+  /** "Choice" blocks: the option picked in each (block id → option title). */
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const choiceBlocks = blocks.filter((b) => b.type === "choice");
+  const properties = choiceBlocks.flatMap((b) => {
+    const value = choices[b.id] ?? choiceOptions(b)[0]?.title;
+    const name = typeof b.settings.name === "string" ? b.settings.name.trim() : "";
+    return name && value ? [{ name, value }] : [];
+  });
 
   const variant = useMemo(
     () => variants.find((v) => v.id === variantId) ?? variants[0],
@@ -366,6 +374,45 @@ export function ProductView({
           </div>
         );
       }
+      case "choice": {
+        const opts = choiceOptions(b);
+        if (!opts.length) return null;
+        const picked = choices[b.id] ?? opts[0]!.title;
+        return (
+          <fieldset>
+            {text(b, "heading") && (
+              <legend className="mb-3 text-sm font-medium">{text(b, "heading")}</legend>
+            )}
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              {opts.map((o) => {
+                const checked = picked === o.title;
+                return (
+                  <label
+                    key={o.title}
+                    className={`relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--sf-box-radius)] border px-3 py-4 text-center text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${checked ? "border-ink bg-bg ring-1 ring-ink" : "border-line bg-surface text-muted hover:border-ink"}`}
+                  >
+                    <input
+                      type="radio"
+                      name={`choice-${b.id}`}
+                      value={o.title}
+                      checked={checked}
+                      onChange={() => setChoices((c) => ({ ...c, [b.id]: o.title }))}
+                      className="sr-only"
+                    />
+                    {o.tag && (
+                      <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-ink px-2.5 py-0.5 text-[0.7rem] text-bg">
+                        {o.tag}
+                      </span>
+                    )}
+                    <span className={checked ? "text-ink" : ""}>{o.title}</span>
+                    {o.text && <span className="text-xs text-muted">{o.text}</span>}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        );
+      }
       case "contact":
         return text(b, "label") && text(b, "link") ? (
           <p className="text-center text-sm">
@@ -459,7 +506,7 @@ export function ProductView({
                   if (!variant) return;
                   setAdded(null);
                   startTransition(async () => {
-                    const r = await addToCart(variant.id, qty);
+                    const r = await addToCart(variant.id, qty, properties);
                     setAdded({ ok: r.ok, message: r.message });
                     if (r.ok) router.refresh(); // header count
                   });
@@ -483,7 +530,7 @@ export function ProductView({
                     if (!variant) return;
                     setAdded(null);
                     startTransition(async () => {
-                      const r = await addToCart(variant.id, qty);
+                      const r = await addToCart(variant.id, qty, properties);
                       if (r.ok) router.push("/checkout");
                       else setAdded({ ok: false, message: r.message });
                     });
@@ -587,6 +634,17 @@ export function ProductView({
         {!blocks.some((b) => b.type === "title") && <h1 className="sr-only">{product.title}</h1>}
       </div>
     </div>
+  );
+}
+
+/** A Choice block's options (empty titles are left out). */
+function choiceOptions(b: InfoBlock) {
+  const t = (k: string) =>
+    typeof b.settings[k] === "string" ? (b.settings[k] as string).trim() : "";
+  return [1, 2, 3].flatMap((n) =>
+    t(`option_${n}`)
+      ? [{ title: t(`option_${n}`), text: t(`option_${n}_text`), tag: t(`option_${n}_tag`) }]
+      : [],
   );
 }
 

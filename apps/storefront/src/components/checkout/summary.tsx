@@ -30,6 +30,11 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
             <div className="min-w-0 flex-1 text-sm">
               <p className="font-medium">{l.product_title}</p>
               {l.variant_title && <p className="text-muted">{l.variant_title}</p>}
+              {l.properties?.map((p) => (
+                <p key={p.name} className="text-muted">
+                  {p.name}: {p.value}
+                </p>
+              ))}
             </div>
             <p className="text-sm">{money(l.line_total_minor)}</p>
           </li>

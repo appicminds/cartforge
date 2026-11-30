@@ -1,3 +1,4 @@
+import { readProperties } from "./cart.service";
 import { HttpStatus, Injectable } from "@nestjs/common";
 import type { Prisma } from "@cartforge/database";
 import {
@@ -238,6 +239,7 @@ export class OrdersService {
         variant_title: i.variant_title,
         sku: i.sku,
         options: (i.option_values ?? []) as { option: string; value: string }[],
+        properties: readProperties(i.properties),
         quantity: i.quantity,
         unit_price_minor: n(i.unit_price_minor),
         discount_minor: n(i.discount_minor),

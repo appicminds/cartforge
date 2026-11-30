@@ -199,6 +199,11 @@ export function OrderView({
                 <div>
                   <p className="font-medium">{l.product_title}</p>
                   {l.variant_title && <p className="text-muted">{l.variant_title}</p>}
+                  {l.properties?.map((p) => (
+                    <p key={p.name} className="text-muted">
+                      {p.name}: {p.value}
+                    </p>
+                  ))}
                   <p className="text-muted">
                     {l.quantity} × {money(l.unit_price_minor)}
                   </p>

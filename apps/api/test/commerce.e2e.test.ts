@@ -380,6 +380,88 @@ describe("cart and checkout (Next 4)", () => {
       await expect(prisma.order.delete({ where: { id: order.order_id } })).rejects.toThrow();
     });
 
+    it("keeps shopper choices per line (e.g. sheila) and copies them to the order", async () => {
+      const p = await product("Abaya", { price_minor: 5000, inventory_quantity: 5 });
+      const s = shop();
+      await s.start();
+      const sheila = (value: string) => [{ name: "Sheila", value }];
+      await s
+        .post("/cart/lines", {
+          variant_id: p.variant_id,
+          quantity: 2,
+          properties: sheila("Standard"),
+        })
+        .expect(201);
+      await s
+        .post("/cart/lines", {
+          variant_id: p.variant_id,
+          quantity: 2,
+          properties: sheila("Customized"),
+        })
+        .expect(201);
+      // The same choice merges into its line.
+      let cart = (
+        await s
+          .post("/cart/lines", { variant_id: p.variant_id, properties: sheila("Standard") })
+          .expect(201)
+      ).body.data;
+      expect(
+        cart.lines.map((l: { quantity: number; properties: unknown }) => [
+          l.quantity,
+          l.properties,
+        ]),
+      ).toEqual([
+        [3, [{ name: "Sheila", value: "Standard" }]],
+        [2, [{ name: "Sheila", value: "Customized" }]],
+      ]);
+      // Stock (5) is shared by both lines: nothing more fits, and the shopper is told.
+      const full = (
+        await s
+          .post("/cart/lines", { variant_id: p.variant_id, properties: sheila("Customized") })
+          .expect(201)
+      ).body.data;
+      expect(full.item_count).toBe(5);
+      expect(full.notices[0]).toMatchObject({ kind: "quantity_reduced" });
+      // Choices are checked: unique names, short values, at most five.
+      await s
+        .post("/cart/lines", {
+          variant_id: p.variant_id,
+          properties: [...sheila("A"), ...sheila("B")],
+        })
+        .expect(422);
+      await s
+        .post("/cart/lines", { variant_id: p.variant_id, properties: sheila("x".repeat(201)) })
+        .expect(422);
+      cart = (await s.get("/cart").expect(200)).body.data;
+      expect(cart.item_count).toBe(5);
+
+      await s.post("/checkout").expect(200);
+      const ready = await s
+        .patch("/checkout", {
+          email: "sheila@example.com",
+          shipping_address: US,
+          shipping_method_id: standard.id,
+          payment_method: "cod",
+          custom_fields: { delivery: "Morning" },
+          terms_accepted: true,
+        })
+        .expect(200);
+      const total = ready.body.data.totals.total_minor;
+      const order = (await s.complete(`sheila-${RUN}`, { expected_total_minor: total }).expect(201))
+        .body.data;
+      const detail = (await owner.get(`/orders/${order.order_id}`).expect(200)).body.data;
+      expect(
+        detail.lines.map((l: { quantity: number; properties: unknown }) => [
+          l.quantity,
+          l.properties,
+        ]),
+      ).toEqual([
+        [3, [{ name: "Sheila", value: "Standard" }]],
+        [2, [{ name: "Sheila", value: "Customized" }]],
+      ]);
+      expect((await level(p.variant_id)).on_hand).toBe(0);
+    });
+
     it("applies free-shipping thresholds and drops a method that no longer fits", async () => {
       const p = await product("Chair", { price_minor: 6000 });
       const s = shop();

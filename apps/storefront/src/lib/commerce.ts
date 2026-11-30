@@ -115,8 +115,12 @@ export const commerce = {
   /** Re-price the cart in another market (the shopper changed country). */
   setCartMarket: (token: string, marketId: string) =>
     call<CartView>("PUT", "/cart/market", { token, body: { market_id: marketId } }),
-  addLine: (token: string, variant_id: string, quantity: number) =>
-    call<CartView>("POST", "/cart/lines", { token, body: { variant_id, quantity } }),
+  addLine: (
+    token: string,
+    variant_id: string,
+    quantity: number,
+    properties: { name: string; value: string }[] = [],
+  ) => call<CartView>("POST", "/cart/lines", { token, body: { variant_id, quantity, properties } }),
   updateLine: (token: string, id: string, quantity: number) =>
     call<CartView>("PATCH", `/cart/lines/${encodeURIComponent(id)}`, { token, body: { quantity } }),
   removeLine: (token: string, id: string) =>

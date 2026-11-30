@@ -4,10 +4,28 @@ import { paginationQuerySchema, uuidSchema } from "./common.js";
 
 export const MAX_LINE_QUANTITY = 99;
 
+/** A shopper's choice on a line, e.g. { name: "Sheila", value: "Standard" }. */
+export const linePropertySchema = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    value: z.string().trim().min(1).max(200),
+  })
+  .strict();
+export type LineProperty = z.output<typeof linePropertySchema>;
+
 export const cartLineAddSchema = z
   .object({
     variant_id: uuidSchema,
     quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY).default(1),
+    /** At most 5, names unique (case-insensitive). */
+    properties: z
+      .array(linePropertySchema)
+      .max(5)
+      .refine(
+        (list) => new Set(list.map((p) => p.name.toLowerCase())).size === list.length,
+        "Each choice can only be given once",
+      )
+      .default([]),
   })
   .strict();
 export type CartLineAdd = z.output<typeof cartLineAddSchema>;
