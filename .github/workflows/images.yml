@@ -10,6 +10,8 @@ on:
       - "packages/**"
       - "infrastructure/docker/**"
       - "pnpm-lock.yaml"
+      - "turbo.json"
+      - "package.json"
       - ".github/workflows/images.yml"
   workflow_dispatch:
 
