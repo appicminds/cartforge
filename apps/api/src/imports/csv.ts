@@ -9,8 +9,8 @@
 export function decodeCsv(bytes: Buffer | Uint8Array): string {
   const buf = Buffer.from(bytes);
   const utf8 = new TextDecoder("utf-8", { fatal: false }).decode(buf);
-  const text = utf8.includes("�") ? new TextDecoder("windows-1252").decode(buf) : utf8;
-  return text.replace(/^\uFEFF/, "");
+  const text = utf8.includes("\uFFFD") ? new TextDecoder("windows-1252").decode(buf) : utf8;
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
 /** The separator used in the header line (outside quotes): , ; or tab. */
@@ -103,5 +103,5 @@ function cellOut(v: unknown): string {
 /** Rows → CSV text with a UTF-8 BOM (so Excel shows Urdu, Arabic and accents correctly). */
 export function toCsv(headers: string[], rows: unknown[][]): string {
   const lines = [headers, ...rows].map((r) => r.map(cellOut).join(","));
-  return `\uFEFF${lines.join("\r\n")}\r\n`;
+  return `${String.fromCharCode(0xfeff)}${lines.join("\r\n")}\r\n`;
 }

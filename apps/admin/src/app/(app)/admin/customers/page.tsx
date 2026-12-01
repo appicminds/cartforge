@@ -1,5 +1,11 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { PERMISSIONS } from "@cartforge/types";
+import { useSession } from "@/lib/session";
+import { ExportButton } from "@/components/csv/export-button";
+import { ImportButton } from "@/components/csv/import-button";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Contact, Search } from "lucide-react";
@@ -27,6 +33,8 @@ import { useDebounced } from "@/lib/use-debounced";
 
 /** Admin: everyone who ordered or signed up (Next 7). */
 export default function CustomersPage() {
+  const { can } = useSession();
+  const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim(), 300);
   const [sort, setSort] = useState<CustomerListParams["sort"]>("created_at");
@@ -41,6 +49,14 @@ export default function CustomersPage() {
       <PageHeader
         title="Customers"
         description="Everyone who has ordered from your store or created an account."
+        secondaryActions={
+          <>
+            {can(PERMISSIONS.CUSTOMERS_WRITE) && (
+              <ImportButton kind="customers" onDone={() => void qc.invalidateQueries()} />
+            )}
+            <ExportButton path="/exports/customers.csv" />
+          </>
+        }
       />
       <Card>
         <div className="flex flex-col gap-3 border-b border-border p-3 sm:flex-row sm:items-center">

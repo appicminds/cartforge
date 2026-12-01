@@ -1,5 +1,9 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { ExportButton } from "@/components/csv/export-button";
+import { ImportButton } from "@/components/csv/import-button";
+
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -136,6 +140,7 @@ function useListParams() {
 
 function ProductsPageInner() {
   const { can } = useSession();
+  const qc = useQueryClient();
   const router = useRouter();
   const toast = useToast();
   const { params, update } = useListParams();
@@ -292,6 +297,14 @@ function ProductsPageInner() {
       <PageHeader
         title="Products"
         description="Manage your catalog, pricing, inventory, and product visibility."
+        secondaryActions={
+          <>
+            {canWrite && (
+              <ImportButton kind="products" onDone={() => void qc.invalidateQueries()} />
+            )}
+            <ExportButton path="/exports/products.csv" />
+          </>
+        }
         primaryAction={
           canWrite && (
             <Button asChild>

@@ -1,5 +1,9 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { ExportButton } from "@/components/csv/export-button";
+import { ImportButton } from "@/components/csv/import-button";
+
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -42,6 +46,7 @@ const label = (r: InventoryRow) =>
 
 function InventoryInner() {
   const { can } = useSession();
+  const qc = useQueryClient();
   const canAdjust = can(PERMISSIONS.INVENTORY_ADJUST);
   const sp = useSearchParams();
   const router = useRouter();
@@ -85,6 +90,14 @@ function InventoryInner() {
       <PageHeader
         title="Inventory"
         description="Stock levels at your main location. Every change is recorded with a reason."
+        secondaryActions={
+          <>
+            {can(PERMISSIONS.INVENTORY_ADJUST) && (
+              <ImportButton kind="inventory" onDone={() => void qc.invalidateQueries()} />
+            )}
+            <ExportButton path="/exports/inventory.csv" />
+          </>
+        }
       />
       <Card>
         <div className="flex flex-col gap-2 border-b border-border p-2 sm:flex-row sm:items-center">

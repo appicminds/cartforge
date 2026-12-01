@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportButton } from "@/components/csv/export-button";
+
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -79,7 +81,17 @@ function OrdersInner() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Orders" description="Orders placed on your storefront, newest first." />
+      <PageHeader
+        title="Orders"
+        description="Orders placed on your storefront, newest first."
+        secondaryActions={
+          <ExportButton
+            path="/exports/orders.csv"
+            label={params.q || tab !== "all" ? "Export these orders" : "Export"}
+            query={{ q: params.q, payment_status: params.payment_status, to_ship: params.to_ship }}
+          />
+        }
+      />
       <Card>
         <div className="flex flex-col gap-2 border-b border-border p-2 sm:flex-row sm:items-center">
           <Tabs<Tab>

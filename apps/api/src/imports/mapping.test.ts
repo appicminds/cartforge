@@ -23,7 +23,9 @@ describe("CSV reading", () => {
       ["name", "price"],
       ["Abaya", "12,50"],
     ]);
-    expect(decodeCsv(Buffer.from("\uFEFFTitle\nCafé", "utf8"))).toBe("Title\nCafé");
+    expect(decodeCsv(Buffer.from(`${String.fromCharCode(0xfeff)}Title\nCafé`, "utf8"))).toBe(
+      "Title\nCafé",
+    );
     expect(decodeCsv(Buffer.from([0x43, 0x61, 0x66, 0xe9]))).toBe("Café"); // latin-1 é
   });
 
@@ -35,7 +37,7 @@ describe("CSV reading", () => {
         [-5, null],
       ],
     );
-    expect(out).toBe('\uFEFFA,B\r\n\'=1+1,"say ""hi"", ok"\r\n-5,\r\n');
+    expect(out).toBe(`${String.fromCharCode(0xfeff)}A,B\r\n'=1+1,"say ""hi"", ok"\r\n-5,\r\n`);
   });
 
   it("reads amounts written many ways", () => {

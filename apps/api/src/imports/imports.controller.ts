@@ -12,7 +12,15 @@ import {
   Res,
   UseInterceptors,
 } from "@nestjs/common";
-import { ApiConsumes, ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
+import {
+  ApiBody,
+  ApiConsumes,
+  ApiCookieAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiTags,
+} from "@nestjs/swagger";
+import { ApiZodBody } from "../common/openapi";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import {
@@ -39,6 +47,15 @@ const KIND_PERMISSION: Record<ImportKind, Permission> = {
   inventory: PERMISSIONS.INVENTORY_ADJUST,
 };
 const startSchema = z.object({ update_existing: z.boolean().default(false) }).strict();
+const CSV_BODY: Parameters<typeof ApiBody>[0] = {
+  schema: {
+    type: "object",
+    required: ["file"],
+    properties: {
+      file: { type: "string", format: "binary", description: "CSV file, up to 15 MB" },
+    },
+  },
+};
 const jobId = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Import") });
 
 @ApiTags("imports")
@@ -84,6 +101,7 @@ export class ImportsController {
   @RequirePermissions(PERMISSIONS.PRODUCTS_WRITE)
   @UseInterceptors(CsvUploadInterceptor)
   @ApiConsumes("multipart/form-data")
+  @ApiBody(CSV_BODY)
   @ApiOperation({
     summary: "Read a products CSV (Shopify, WooCommerce or any sheet); nothing is saved yet",
   })
@@ -99,6 +117,7 @@ export class ImportsController {
   @RequirePermissions(PERMISSIONS.CUSTOMERS_WRITE)
   @UseInterceptors(CsvUploadInterceptor)
   @ApiConsumes("multipart/form-data")
+  @ApiBody(CSV_BODY)
   @ApiOperation({ summary: "Read a customers CSV; nothing is saved yet" })
   previewCustomers(
     @CurrentAuth() auth: AuthContext,
@@ -112,6 +131,7 @@ export class ImportsController {
   @RequirePermissions(PERMISSIONS.INVENTORY_ADJUST)
   @UseInterceptors(CsvUploadInterceptor)
   @ApiConsumes("multipart/form-data")
+  @ApiBody(CSV_BODY)
   @ApiOperation({ summary: "Read a stock counts CSV (by SKU or handle); nothing is saved yet" })
   previewInventory(
     @CurrentAuth() auth: AuthContext,
@@ -138,6 +158,7 @@ export class ImportsController {
   @HttpCode(HttpStatus.OK)
   @RequirePermissions(PERMISSIONS.STORE_READ)
   @ApiOperation({ summary: "Start a previewed import (then call /step until it's done)" })
+  @ApiZodBody(startSchema)
   async start(
     @CurrentAuth() auth: AuthContext,
     @CurrentStore() store: StoreContext,
