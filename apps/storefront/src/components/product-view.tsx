@@ -158,6 +158,20 @@ export function ProductView({
   /** "Choice" blocks: the option picked in each (block id → option title). */
   const [choices, setChoices] = useState<Record<string, string>>({});
   const choiceBlocks = blocks.filter((b) => b.type === "choice");
+  /** Add-ons (Products → Add-ons): the option picked per group (group id → option id). */
+  const addonGroups = useMemo(() => product.addons ?? [], [product.addons]);
+  const [addonPicks, setAddonPicks] = useState<Record<string, string>>({});
+  const pickedAddons = addonGroups.flatMap((g) => {
+    const o =
+      g.options.find((x) => x.id === addonPicks[g.id]) ??
+      g.options.find((x) => x.is_default && x.available) ??
+      g.options.find((x) => x.available) ??
+      g.options[0];
+    return o ? [{ group: g, option: o }] : [];
+  });
+  const addonIds = pickedAddons.map((p) => p.option.id);
+  const addonExtra = pickedAddons.reduce((a, p) => a + p.option.price_minor, 0);
+  const addonBlocked = pickedAddons.some((p) => !p.option.available);
   const properties = choiceBlocks.flatMap((b) => {
     const value = choices[b.id] ?? choiceOptions(b)[0]?.title;
     const name = typeof b.settings.name === "string" ? b.settings.name.trim() : "";
@@ -196,8 +210,9 @@ export function ProductView({
     window.history.replaceState(null, "", url);
   };
 
-  const price = variant?.price_minor ?? null;
-  const compare = variant?.compare_at_minor ?? null;
+  // The shown price includes the chosen add-ons (the server prices them the same way).
+  const price = variant?.price_minor == null ? null : variant.price_minor + addonExtra;
+  const compare = variant?.compare_at_minor == null ? null : variant.compare_at_minor + addonExtra;
   const onSale = price !== null && compare !== null && compare > price;
   const available = variant?.available ?? false;
 
@@ -223,20 +238,142 @@ export function ProductView({
       )}
     </div>
   );
-  const priceWithNote = (b: InfoBlock) =>
-    text(b, "note") ? (
-      <div className="flex flex-wrap items-center gap-3">
-        {priceBlock}
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg px-3 py-1 text-xs">
-          <span aria-hidden className="tracking-tight">
-            ★★★★★
+  const paidAddons = pickedAddons.filter((p) => p.option.price_minor > 0);
+  const addonNote = paidAddons.length ? (
+    <p className="-mt-1 text-xs text-muted" data-testid="addon-note">
+      Includes{" "}
+      {paidAddons
+        .map((p) => `${p.option.label} (+${formatMoney(p.option.price_minor, currency, locale)})`)
+        .join(", ")}
+    </p>
+  ) : null;
+  const priceWithNote = (b: InfoBlock) => (
+    <div className="flex flex-col gap-2">
+      {text(b, "note") ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {priceBlock}
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg px-3 py-1 text-xs">
+            <span aria-hidden className="tracking-tight">
+              ★★★★★
+            </span>
+            {text(b, "note")}
           </span>
-          {text(b, "note")}
-        </span>
+        </div>
+      ) : (
+        priceBlock
+      )}
+      {addonNote}
+    </div>
+  );
+  const addonPrice = (minor: number, kind: "fixed" | "product") =>
+    minor === 0
+      ? kind === "fixed"
+        ? "Included"
+        : "Free"
+      : `+${formatMoney(minor, currency, locale)}`;
+  const addonsBlock = (b: InfoBlock) => {
+    if (!addonGroups.length) return null;
+    const showPrices = b.settings.show_prices !== false;
+    return (
+      <div className="flex flex-col gap-6">
+        {addonGroups.map((g) => {
+          const picked = pickedAddons.find((p) => p.group.id === g.id)?.option.id;
+          return (
+            <fieldset key={g.id} data-testid="addon-group">
+              <legend className="mb-3 text-sm font-medium">{g.heading || g.name}</legend>
+              <div
+                className={
+                  g.style === "list" ? "flex flex-col gap-2" : "grid grid-cols-2 gap-3 pt-2"
+                }
+              >
+                {g.options.map((o) => {
+                  const checked = picked === o.id;
+                  const input = (
+                    <input
+                      type="radio"
+                      name={`addon-${g.id}`}
+                      value={o.id}
+                      checked={checked}
+                      disabled={!o.available}
+                      onChange={() => setAddonPicks((c) => ({ ...c, [g.id]: o.id }))}
+                      className="sr-only"
+                    />
+                  );
+                  const ring = `has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${checked ? "border-ink bg-bg ring-1 ring-ink" : "border-line bg-surface text-muted hover:border-ink"} ${o.available ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`;
+                  const priceText = !o.available
+                    ? "Sold out"
+                    : showPrices
+                      ? addonPrice(o.price_minor, o.kind)
+                      : "";
+                  if (g.style === "list")
+                    return (
+                      <label
+                        key={o.id}
+                        className={`flex items-center gap-3 rounded-[var(--sf-box-radius)] border px-4 py-3 text-sm transition-colors ${ring}`}
+                      >
+                        {input}
+                        <span
+                          aria-hidden
+                          className={`h-4 w-4 shrink-0 rounded-full border ${checked ? "border-[5px] border-ink" : "border-line"}`}
+                        />
+                        {o.image && (
+                          <img
+                            src={o.image.url}
+                            alt=""
+                            className="h-10 w-10 shrink-0 rounded object-cover"
+                          />
+                        )}
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className={checked ? "text-ink" : ""}>
+                            {o.label}
+                            {o.tag && (
+                              <span className="ml-2 rounded-full bg-ink px-2 py-0.5 text-[0.7rem] text-bg">
+                                {o.tag}
+                              </span>
+                            )}
+                          </span>
+                          {o.description && (
+                            <span className="text-xs text-muted">{o.description}</span>
+                          )}
+                        </span>
+                        {priceText && (
+                          <span className="whitespace-nowrap text-sm text-ink">{priceText}</span>
+                        )}
+                      </label>
+                    );
+                  return (
+                    <label
+                      key={o.id}
+                      className={`relative flex flex-col items-center justify-center gap-1 rounded-[var(--sf-box-radius)] border px-3 py-4 text-center text-sm transition-colors ${ring}`}
+                    >
+                      {input}
+                      {o.tag && (
+                        <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-ink px-2.5 py-0.5 text-[0.7rem] text-bg">
+                          {o.tag}
+                        </span>
+                      )}
+                      {o.image && (
+                        <img
+                          src={o.image.url}
+                          alt=""
+                          className="mb-1 h-12 w-12 rounded object-cover"
+                        />
+                      )}
+                      <span className={checked ? "text-ink" : ""}>{o.label}</span>
+                      {o.description && <span className="text-xs text-muted">{o.description}</span>}
+                      {priceText && (
+                        <span className="text-xs font-medium text-ink">{priceText}</span>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          );
+        })}
       </div>
-    ) : (
-      priceBlock
     );
+  };
   const picker = (b: InfoBlock) =>
     hasOptions &&
     options.map((opt) =>
@@ -374,6 +511,8 @@ export function ProductView({
           </div>
         );
       }
+      case "addons":
+        return addonsBlock(b);
       case "choice": {
         const opts = choiceOptions(b);
         if (!opts.length) return null;
@@ -444,7 +583,13 @@ export function ProductView({
       case "buy_buttons": {
         const showQty = b.settings.show_quantity !== false;
         const disabled =
-          !canBuy || !inMarket || !available || !variant || price === null || pending;
+          !canBuy ||
+          !inMarket ||
+          !available ||
+          !variant ||
+          price === null ||
+          pending ||
+          addonBlocked;
         return (
           <div className="flex flex-col gap-4">
             {b.settings.show_stock !== false && (
@@ -506,7 +651,7 @@ export function ProductView({
                   if (!variant) return;
                   setAdded(null);
                   startTransition(async () => {
-                    const r = await addToCart(variant.id, qty, properties);
+                    const r = await addToCart(variant.id, qty, properties, addonIds);
                     setAdded({ ok: r.ok, message: r.message });
                     if (r.ok) router.refresh(); // header count
                   });
@@ -530,7 +675,7 @@ export function ProductView({
                     if (!variant) return;
                     setAdded(null);
                     startTransition(async () => {
-                      const r = await addToCart(variant.id, qty, properties);
+                      const r = await addToCart(variant.id, qty, properties, addonIds);
                       if (r.ok) router.push("/checkout");
                       else setAdded({ ok: false, message: r.message });
                     });
@@ -602,6 +747,16 @@ export function ProductView({
     }
   };
 
+  // Add-ons show on every theme: a theme without the block gets them above its buy buttons.
+  const shown =
+    addonGroups.length && !blocks.some((b) => b.type === "addons")
+      ? (() => {
+          const auto: InfoBlock = { id: "addons-auto", type: "addons", settings: {} };
+          const at = blocks.findIndex((b) => b.type === "buy_buttons");
+          return at < 0 ? [...blocks, auto] : [...blocks.slice(0, at), auto, ...blocks.slice(at)];
+        })()
+      : blocks;
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16">
       <div className={galleryRight ? "lg:order-2" : undefined}>
@@ -616,10 +771,10 @@ export function ProductView({
       <div
         className={`flex flex-col gap-6 ${stickyInfo ? "lg:sticky lg:top-28 lg:self-start" : ""}`}
       >
-        {blocks.map((b, i) => {
+        {shown.map((b, i) => {
           const el = renderBlock(b);
           // Collapsible tabs next to each other form one list (no gap, shared rules).
-          const prev = blocks[i - 1];
+          const prev = shown[i - 1];
           const joined = prev && isTab(prev) && isTab(b);
           return el ? (
             <div

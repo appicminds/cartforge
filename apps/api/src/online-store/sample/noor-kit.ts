@@ -408,6 +408,25 @@ export const NOOR_PRODUCTS: SampleProduct[] = CATALOG.map(
 /** Pictures for the theme's banners: assets/noor. */
 export const NOOR_HERO = "hero.jpg";
 
+/** A sample add-on group (Products → Add-ons); prices in AED, converted like product prices. */
+export interface SampleAddon {
+  name: string;
+  heading: string;
+  options: { label: string; description: string; tag: string; price: number }[];
+}
+
+/** Every Noor abaya comes with a sheila: the standard one, or made to measure for a little more. */
+export const NOOR_ADDONS: SampleAddon[] = [
+  {
+    name: "Sheila",
+    heading: "Choose your sheila",
+    options: [
+      { label: "Standard sheila", description: "2.25 yards", tag: "Complimentary", price: 0 },
+      { label: "Customized sheila", description: "Your custom size", tag: "", price: 50 },
+    ],
+  },
+];
+
 /** Dirhams to the store's currency, rounded to a price that looks natural there. */
 export function localPrice(aed: number, currency: string): number {
   switch (currency) {

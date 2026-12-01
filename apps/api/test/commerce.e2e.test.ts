@@ -476,7 +476,12 @@ describe("cart and checkout (Next 4)", () => {
             options: [
               { label: "Standard sheila", tag: "Complimentary", price_minor: 0, is_default: true },
               { label: "Customized sheila", price_minor: 700 },
-              { label: "Silk sheila", kind: "product", price_minor: null, linked_variant_id: silk.variant_id },
+              {
+                label: "Silk sheila",
+                kind: "product",
+                price_minor: null,
+                linked_variant_id: silk.variant_id,
+              },
             ],
           })
           .expect(201)
@@ -506,7 +511,9 @@ describe("cart and checkout (Next 4)", () => {
       // Nothing chosen → the default (included) option, recorded on the line.
       await s.post("/cart/lines", { variant_id: abaya.variant_id }).expect(201);
       // An upgrade costs more and is its own line.
-      await s.post("/cart/lines", { variant_id: abaya.variant_id, addons: [custom.id] }).expect(201);
+      await s
+        .post("/cart/lines", { variant_id: abaya.variant_id, addons: [custom.id] })
+        .expect(201);
       // A linked product becomes a second line that follows the abaya.
       let cart = (
         await s
@@ -514,12 +521,12 @@ describe("cart and checkout (Next 4)", () => {
           .expect(201)
       ).body.data;
       const rows = cart.lines.map(
-        (l: { unit_price_minor: number; quantity: number; properties: unknown; parent_line_id: string | null }) => [
-          l.unit_price_minor,
-          l.quantity,
-          l.properties,
-          !!l.parent_line_id,
-        ],
+        (l: {
+          unit_price_minor: number;
+          quantity: number;
+          properties: unknown;
+          parent_line_id: string | null;
+        }) => [l.unit_price_minor, l.quantity, l.properties, !!l.parent_line_id],
       );
       expect(rows).toEqual([
         [5000, 1, [{ name: "Sheila", value: "Standard sheila" }], false],
@@ -556,7 +563,13 @@ describe("cart and checkout (Next 4)", () => {
           options: [
             { id: standardOpt.id, label: "Standard sheila", price_minor: 0, is_default: true },
             { id: custom.id, label: "Customized sheila", price_minor: 900 },
-            { id: linked.id, label: "Silk sheila", kind: "product", price_minor: null, linked_variant_id: silk.variant_id },
+            {
+              id: linked.id,
+              label: "Silk sheila",
+              kind: "product",
+              price_minor: null,
+              linked_variant_id: silk.variant_id,
+            },
           ],
         })
         .expect(200);
@@ -580,22 +593,29 @@ describe("cart and checkout (Next 4)", () => {
         .body.data;
       const detail = (await owner.get(`/orders/${order.order_id}`).expect(200)).body.data;
       expect(detail.totals.subtotal_minor).toBe(5000 + 5900 + 5000 + 1500);
-      const silkItem = detail.lines.find((l: { variant_id: string }) => l.variant_id === silk.variant_id);
+      const silkItem = detail.lines.find(
+        (l: { variant_id: string }) => l.variant_id === silk.variant_id,
+      );
       const abayaItem = detail.lines.find(
         (l: { variant_id: string; unit_price_minor: number; properties: unknown[] }) =>
           l.variant_id === abaya.variant_id && l.properties.length === 0,
       );
       expect(silkItem.parent_item_id).toBe(abayaItem.id);
       expect(
-        detail.lines.find((l: { unit_price_minor: number }) => l.unit_price_minor === 5900).properties,
+        detail.lines.find((l: { unit_price_minor: number }) => l.unit_price_minor === 5900)
+          .properties,
       ).toEqual([{ name: "Sheila", value: "Customized sheila", price_minor: 900 }]);
       expect((await level(silk.variant_id)).on_hand).toBe(2);
 
       // Product page switch: off for this product, then the add-on is gone from its page.
       const off = (
-        await owner.put(`/addons/products/${abaya.id}`, { group_id: group.id, enabled: false }).expect(200)
+        await owner
+          .put(`/addons/products/${abaya.id}`, { group_id: group.id, enabled: false })
+          .expect(200)
       ).body.data;
-      expect(off.find((g: { group: { id: string } }) => g.group.id === group.id).enabled).toBe(false);
+      expect(off.find((g: { group: { id: string } }) => g.group.id === group.id).enabled).toBe(
+        false,
+      );
       await owner.delete(`/addons/${group.id}`).expect(200);
       // Old orders keep what was bought.
       const after = (await owner.get(`/orders/${order.order_id}`).expect(200)).body.data;

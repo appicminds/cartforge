@@ -73,8 +73,14 @@ async function CartContent({ searchParams, heading }: Props & { heading: string 
           </h2>
           <ul className="divide-y divide-line border-y border-line">
             {cart.lines.map((l) => (
-              <li key={l.id} className="flex gap-4 py-6">
-                <div className="h-24 w-20 shrink-0 overflow-hidden rounded-[var(--sf-card-radius)] bg-surface sm:h-32 sm:w-28">
+              <li
+                key={l.id}
+                className={`flex gap-4 ${l.parent_line_id ? "!border-t-0 pb-6 pl-8 pt-0 sm:pl-12" : "py-6"}`}
+                data-testid={l.parent_line_id ? "addon-line" : undefined}
+              >
+                <div
+                  className={`shrink-0 overflow-hidden rounded-[var(--sf-card-radius)] bg-surface ${l.parent_line_id ? "h-16 w-14" : "h-24 w-20 sm:h-32 sm:w-28"}`}
+                >
                   {l.image && (
                     <img
                       src={l.image.url}
@@ -86,6 +92,9 @@ async function CartContent({ searchParams, heading }: Props & { heading: string 
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:justify-between">
                   <div className="min-w-0">
+                    {l.parent_line_id && (
+                      <p className="text-xs uppercase tracking-wide text-muted">Add-on</p>
+                    )}
                     <h3 className="font-body text-base font-medium">
                       <Link href={`/products/${l.product_handle}`} className="hover:underline">
                         {l.product_title}
@@ -99,51 +108,59 @@ async function CartContent({ searchParams, heading }: Props & { heading: string 
                     {l.properties?.map((p) => (
                       <p key={p.name} className="text-sm text-muted">
                         {p.name}: {p.value}
+                        {p.price_minor ? ` (+${money(p.price_minor)})` : ""}
                       </p>
                     ))}
                     <p className="mt-1 text-sm">{money(l.unit_price_minor)}</p>
                     {!l.available && <p className="mt-1 text-sm font-medium text-sale">Sold out</p>}
                   </div>
-                  <div className="flex items-center gap-4 sm:flex-col sm:items-end">
-                    <form
-                      action={updateLine}
-                      className="flex items-center rounded-[var(--sf-radius)] border border-line"
-                    >
-                      <input type="hidden" name="line_id" value={l.id} />
-                      <button
-                        type="submit"
-                        name="quantity"
-                        value={l.quantity - 1}
-                        className="h-10 w-10 text-lg"
-                        aria-label={`Decrease quantity of ${l.product_title}`}
+                  {l.parent_line_id ? (
+                    <div className="flex items-center gap-4 sm:flex-col sm:items-end">
+                      <p className="text-sm text-muted">× {l.quantity}</p>
+                      <p className="font-medium sm:text-right">{money(l.line_total_minor)}</p>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-4 sm:flex-col sm:items-end">
+                      <form
+                        action={updateLine}
+                        className="flex items-center rounded-[var(--sf-radius)] border border-line"
                       >
-                        −
-                      </button>
-                      <span
-                        className="w-8 text-center"
-                        aria-label={`Quantity of ${l.product_title}`}
-                      >
-                        {l.quantity}
-                      </span>
-                      <button
-                        type="submit"
-                        name="quantity"
-                        value={l.quantity + 1}
-                        disabled={l.max_quantity !== null && l.quantity >= l.max_quantity}
-                        className="h-10 w-10 text-lg disabled:opacity-40"
-                        aria-label={`Increase quantity of ${l.product_title}`}
-                      >
-                        +
-                      </button>
-                    </form>
-                    <p className="font-medium sm:text-right">{money(l.line_total_minor)}</p>
-                    <form action={removeLine}>
-                      <input type="hidden" name="line_id" value={l.id} />
-                      <button type="submit" className="sf-link text-sm text-muted hover:text-ink">
-                        Remove<span className="sr-only"> {l.product_title}</span>
-                      </button>
-                    </form>
-                  </div>
+                        <input type="hidden" name="line_id" value={l.id} />
+                        <button
+                          type="submit"
+                          name="quantity"
+                          value={l.quantity - 1}
+                          className="h-10 w-10 text-lg"
+                          aria-label={`Decrease quantity of ${l.product_title}`}
+                        >
+                          −
+                        </button>
+                        <span
+                          className="w-8 text-center"
+                          aria-label={`Quantity of ${l.product_title}`}
+                        >
+                          {l.quantity}
+                        </span>
+                        <button
+                          type="submit"
+                          name="quantity"
+                          value={l.quantity + 1}
+                          disabled={l.max_quantity !== null && l.quantity >= l.max_quantity}
+                          className="h-10 w-10 text-lg disabled:opacity-40"
+                          aria-label={`Increase quantity of ${l.product_title}`}
+                        >
+                          +
+                        </button>
+                      </form>
+                      <p className="font-medium sm:text-right">{money(l.line_total_minor)}</p>
+                      <form action={removeLine}>
+                        <input type="hidden" name="line_id" value={l.id} />
+                        <button type="submit" className="sf-link text-sm text-muted hover:text-ink">
+                          Remove<span className="sr-only"> {l.product_title}</span>
+                        </button>
+                      </form>
+                    </div>
+                  )}
                 </div>
               </li>
             ))}

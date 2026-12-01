@@ -194,23 +194,33 @@ export function OrderView({
             Items
           </h2>
           <ul className="mt-3 divide-y divide-line border-y border-line">
-            {o.lines.map((l) => (
-              <li key={l.id} className="flex justify-between gap-4 py-4 text-sm">
-                <div>
-                  <p className="font-medium">{l.product_title}</p>
-                  {l.variant_title && <p className="text-muted">{l.variant_title}</p>}
-                  {l.properties?.map((p) => (
-                    <p key={p.name} className="text-muted">
-                      {p.name}: {p.value}
+            {o.lines
+              .filter((l) => !l.parent_item_id || !o.lines.some((x) => x.id === l.parent_item_id))
+              .flatMap((l) => [l, ...o.lines.filter((c) => c.parent_item_id === l.id)])
+              .map((l) => (
+                <li
+                  key={l.id}
+                  className={`flex justify-between gap-4 py-4 text-sm ${l.parent_item_id ? "!border-t-0 pl-6 pt-0" : ""}`}
+                >
+                  <div>
+                    {l.parent_item_id && (
+                      <p className="text-xs uppercase tracking-wide text-muted">Add-on</p>
+                    )}
+                    <p className="font-medium">{l.product_title}</p>
+                    {l.variant_title && <p className="text-muted">{l.variant_title}</p>}
+                    {l.properties?.map((p) => (
+                      <p key={p.name} className="text-muted">
+                        {p.name}: {p.value}
+                        {p.price_minor ? ` (+${money(p.price_minor)})` : ""}
+                      </p>
+                    ))}
+                    <p className="text-muted">
+                      {l.quantity} × {money(l.unit_price_minor)}
                     </p>
-                  ))}
-                  <p className="text-muted">
-                    {l.quantity} × {money(l.unit_price_minor)}
-                  </p>
-                </div>
-                <p>{money(l.line_total_minor)}</p>
-              </li>
-            ))}
+                  </div>
+                  <p>{money(l.line_total_minor)}</p>
+                </li>
+              ))}
           </ul>
           <dl className="mt-4 space-y-2 text-sm">
             <div className="flex justify-between">

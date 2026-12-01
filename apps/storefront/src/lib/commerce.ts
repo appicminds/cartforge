@@ -120,7 +120,12 @@ export const commerce = {
     variant_id: string,
     quantity: number,
     properties: { name: string; value: string }[] = [],
-  ) => call<CartView>("POST", "/cart/lines", { token, body: { variant_id, quantity, properties } }),
+    addons: string[] = [],
+  ) =>
+    call<CartView>("POST", "/cart/lines", {
+      token,
+      body: { variant_id, quantity, properties, addons },
+    }),
   updateLine: (token: string, id: string, quantity: number) =>
     call<CartView>("PATCH", `/cart/lines/${encodeURIComponent(id)}`, { token, body: { quantity } }),
   removeLine: (token: string, id: string) =>

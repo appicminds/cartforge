@@ -440,7 +440,7 @@ export function AddonEditor({ group }: { group: AddonGroupView | null }) {
                       <Input
                         id={id}
                         value={o.tag}
-                        placeholder="Complimentary"
+                        placeholder="Optional"
                         onChange={(ev) => patch(o.key, { tag: ev.target.value })}
                       />
                     )}

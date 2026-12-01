@@ -1451,14 +1451,27 @@ export const SECTION_DEFS: SectionDef[] = [
         ],
       },
       {
+        type: "addons",
+        name: "Add-ons",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "Shows the add-ons that apply to this product (Products → Add-ons), with their prices. Without this block they appear above the buy button.",
+          },
+          { id: "show_prices", type: "checkbox", label: "Show prices", default: true },
+        ],
+      },
+      {
         type: "choice",
-        name: "Choice",
+        name: "Choice (no price)",
         limit: 3,
         settings: [
           {
             type: "paragraph",
             label:
-              "Shoppers pick one option; it's saved with the item in the cart and on the order (for example Sheila: Standard).",
+              "Older, simpler version of Add-ons: options are set here, for every product using this template, and can't change the price. Prefer Products → Add-ons.",
           },
           { id: "heading", type: "text", label: "Heading", default: "Choose sheila", max: 60 },
           {

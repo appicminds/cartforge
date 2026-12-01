@@ -70,7 +70,10 @@ export function addonKey(props: StoredProperty[], linkedOptionIds: string[]): st
   // Plain choices only (no add-ons): same key as before add-ons existed.
   if (!linkedOptionIds.length && props.every((p) => !p.option_id)) return propertiesKey(props);
   return sha256(
-    JSON.stringify([props.map((p) => [p.name, p.value, p.option_id ?? ""]), [...linkedOptionIds].sort()]),
+    JSON.stringify([
+      props.map((p) => [p.name, p.value, p.option_id ?? ""]),
+      [...linkedOptionIds].sort(),
+    ]),
   );
 }
 
@@ -237,7 +240,10 @@ export class CartService {
           .map((p) => ({ name: p.group, value: p.option.label, option_id: p.option.id })),
       ];
       const linked = picks.filter((p) => p.option.kind === "product");
-      const key = addonKey(stored, linked.map((p) => p.option.id));
+      const key = addonKey(
+        stored,
+        linked.map((p) => p.option.id),
+      );
 
       const held = await this.ownHeld(tx, cart.id);
       const max = maxQuantity(v, held.get(v.id) ?? 0) ?? MAX_LINE_QUANTITY;
@@ -283,7 +289,10 @@ export class CartService {
           _sum: { quantity: true },
         });
         const lroom = Math.max(0, lmax - (lothers._sum.quantity ?? 0));
-        if (lroom <= 0) throw addonError(`${p.option.label} is sold out. Choose another ${p.group.toLowerCase()}.`);
+        if (lroom <= 0)
+          throw addonError(
+            `${p.option.label} is sold out. Choose another ${p.group.toLowerCase()}.`,
+          );
         if (lroom < room) {
           room = lroom;
           limitedBy = p.option.label;
@@ -361,7 +370,8 @@ export class CartService {
     const known = new Set(groups.flatMap((g) => g.options.map((o) => o.id)));
     if (ids.some((id) => !known.has(id)))
       throw addonError("That option isn't available for this item any more. Please choose again.");
-    const picks: { group: string; option: AddonOptionRow; variant: LineRow["variant"] | null }[] = [];
+    const picks: { group: string; option: AddonOptionRow; variant: LineRow["variant"] | null }[] =
+      [];
     for (const g of groups) {
       const inGroup = g.options.filter((o) => chosen.has(o.id));
       if (inGroup.length > 1) throw addonError(`Choose one ${g.name.toLowerCase()}.`);
@@ -373,7 +383,9 @@ export class CartService {
           include: LINE_INCLUDE.variant.include,
         });
         if (!variant || !purchasable(variant))
-          throw addonError(`${option.label} isn't available right now. Choose another ${g.name.toLowerCase()}.`);
+          throw addonError(
+            `${option.label} isn't available right now. Choose another ${g.name.toLowerCase()}.`,
+          );
       }
       picks.push({ group: g.name, option, variant });
     }
@@ -388,7 +400,8 @@ export class CartService {
     v: { id: string; price_minor: bigint | null; compare_at_minor: bigint | null },
   ): Promise<number> {
     const { market, prices } = await this.pricing(tx, cart, [v]);
-    if (option.price_minor !== null) return convertPrice(Number(option.price_minor), market.pricing);
+    if (option.price_minor !== null)
+      return convertPrice(Number(option.price_minor), market.pricing);
     return prices.get(v.id)!.price_minor ?? 0;
   }
 
@@ -397,7 +410,8 @@ export class CartService {
       const line = await tx.cartLine.findFirst({ where: { id: lineId, cart_id: cart.id } });
       if (!line) throw this.lineNotFound();
       if (line.parent_line_id) throw this.followsParent();
-      if (quantity === 0) await tx.cartLine.delete({ where: { id: line.id } }); // add-ons go with it
+      if (quantity === 0)
+        await tx.cartLine.delete({ where: { id: line.id } }); // add-ons go with it
       else {
         await tx.cartLine.update({ where: { id: line.id }, data: { quantity } });
         await tx.cartLine.updateMany({ where: { parent_line_id: line.id }, data: { quantity } });
@@ -455,7 +469,9 @@ export class CartService {
     const options = await this.addons.options(
       tx,
       cart.store_id,
-      rows.flatMap((r) => readProperties(r.properties).flatMap((p) => (p.option_id ? [p.option_id] : []))),
+      rows.flatMap((r) =>
+        readProperties(r.properties).flatMap((p) => (p.option_id ? [p.option_id] : [])),
+      ),
     );
     const held = await this.ownHeld(tx, cart.id);
     const notices: CartNotice[] = [];
@@ -522,7 +538,8 @@ export class CartService {
       let price = prices.get(v.id)!.price_minor! + extra;
       if (row.parent_line_id) {
         const o = options.get(props.find((p) => p.option_id)?.option_id ?? "");
-        if (o && o.price_minor !== null) price = convertPrice(Number(o.price_minor), market.pricing);
+        if (o && o.price_minor !== null)
+          price = convertPrice(Number(o.price_minor), market.pricing);
       }
       const variantMax = maxQuantity(v, held.get(v.id) ?? 0);
       const max = variantMax === null ? null : Math.max(0, variantMax - (used.get(v.id) ?? 0));

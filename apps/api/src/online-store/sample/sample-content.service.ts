@@ -15,8 +15,15 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { ProductsService } from "../../products/products.service";
 import { VariantsService } from "../../products/variants.service";
 import { ThemesService } from "../themes.service";
+import { AddonsService } from "../../catalog/addons.service";
 import { SAMPLE_KITS, hasSampleContent } from "./kits";
-import { NOOR_HERO, localPrice, type SampleCollection, type SampleProduct } from "./noor-kit";
+import {
+  NOOR_HERO,
+  localPrice,
+  type SampleAddon,
+  type SampleCollection,
+  type SampleProduct,
+} from "./noor-kit";
 
 /** apps/api/assets/noor, from both src/ (tests) and dist/ (server). */
 const ASSETS = join(__dirname, "..", "..", "..", "assets", "noor");
@@ -51,6 +58,7 @@ export class SampleContentService {
     private readonly variants: VariantsService,
     private readonly collections: CollectionsService,
     private readonly media: MediaService,
+    private readonly addons: AddonsService,
   ) {}
 
   async status(storeId: string, themeId: string): Promise<SampleContentProgress> {
@@ -79,6 +87,7 @@ export class SampleContentService {
     });
 
     const collectionIds = await this.ensureCollections(kit.collections, actor);
+    await this.ensureAddons(kit.addons, [...collectionIds.values()], store.currency, actor);
     const existing = await this.existingProducts(actor.store_id, kit.products);
     for (const p of kit.products) {
       if (existing.has(p.handle)) continue;
@@ -101,6 +110,53 @@ export class SampleContentService {
   }
 
   // ───────────── Steps ─────────────
+
+  /**
+   * Sample add-ons (e.g. Sheila), shown on the sample collections' products.
+   * Skipped when the store already has a group with that name.
+   */
+  private async ensureAddons(
+    list: SampleAddon[],
+    collectionIds: string[],
+    currency: string,
+    actor: SampleActor,
+  ) {
+    if (!list.length || !collectionIds.length) return;
+    const have = await this.prisma.addonGroup.findMany({
+      where: { store_id: actor.store_id, name: { in: list.map((a) => a.name) } },
+      select: { name: true },
+    });
+    const minor = (v: number) => Math.round(v * 10 ** currencyExponent(currency));
+    for (const a of list) {
+      if (have.some((h) => h.name === a.name)) continue;
+      await this.addons.create(
+        {
+          name: a.name,
+          heading: a.heading,
+          style: "cards",
+          applies_to: "collections",
+          collection_ids: collectionIds,
+          product_ids: [],
+          excluded_product_ids: [],
+          active: true,
+          options: a.options.map((o, i) => ({
+            label: o.label,
+            description: o.description,
+            tag: o.tag,
+            kind: "fixed",
+            price_minor: minor(localPrice(o.price, currency)),
+            linked_variant_id: null,
+            is_default: i === 0,
+          })),
+        },
+        {
+          store_id: actor.store_id,
+          user_id: actor.user_id,
+          request_id: actor.request_id ?? "sample",
+        },
+      );
+    }
+  }
 
   private async theme(storeId: string, id: string) {
     const t = await this.prisma.theme.findFirst({

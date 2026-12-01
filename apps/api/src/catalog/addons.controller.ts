@@ -85,7 +85,10 @@ export class AddonsController {
     @Body(new ZodValidationPipe(addonOrderSchema)) body: { ids: string[] },
     @Req() req: Request,
   ): Promise<{ data: AddonGroupView[]; request_id: string }> {
-    return { data: await this.addons.reorder(store.store_id, body.ids), request_id: String(req.id) };
+    return {
+      data: await this.addons.reorder(store.store_id, body.ids),
+      request_id: String(req.id),
+    };
   }
 
   @Get("products/:productId")

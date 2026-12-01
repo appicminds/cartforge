@@ -21,12 +21,26 @@ theme editor.
     stylist", four tabs (The piece, Size & fit, Fabric & care, Delivery & returns),
     "Complete your look" cards, reviews, a comparison table, "You may also like" /
     "Recently viewed" tabs, FAQ and promises. Comes with sample products (below).
-  - **Choice** block (Noor: "Choose sheila", Standard / Customized): the shopper picks one
-    option; it's saved with the item (cart line `properties`, e.g. `Sheila: Standard`) and
-    copied to the order item. The same product with another choice is a separate cart line;
-    stock is shared across those lines. Shown in the cart, checkout, order page, admin order
-    page and order emails. API: `POST /storefront/cart/lines` takes `properties`
-    (up to 5 `{ name, value }`, names unique, value ≤ 200 characters).
+  - **Add-ons** (Products → Add-ons, for every theme): a choice on product pages, e.g.
+    Sheila: "Standard sheila" (included, the default) or "Customized sheila" (+AED 50).
+    Set up once per store and shown on all products, chosen collections or chosen
+    products; each product page in the admin can switch a group off (or on just there).
+    The shopper picks one option per group. Two kinds of option:
+    - **Extra price**: added to the item's own price (0 = included). The cart line shows
+      `Sheila: Customized sheila (+AED 50.00)`.
+    - **A product**: another product (e.g. "Silk sheila", with its own stock and photo) is
+      added as its own cart line under the item. Its price is the product's price, or a
+      price set on the option. It follows the item's quantity and goes when the item is
+      removed; it can't be changed on its own. Not enough stock blocks checkout.
+      Prices are always worked out by the server from the option ids the shopper sends
+      (`POST /storefront/cart/lines` `addons: [optionId]`; a group left out gets its default),
+      converted for the shopper's market, re-checked on every cart read (a changed price is
+      shown as a notice) and copied to the order item. Old orders keep what was bought.
+      The product page shows the price with the chosen add-ons. Themes show add-ons with the
+      **Add-ons** block (Noor has it); a theme without the block shows them above the buy
+      button. Noor's "Add sample products" creates the Sheila group for its collections.
+  - **Choice (no price)** block: the older, theme-only version (options set in the block,
+    saved as `properties` such as `Sheila: Standard`, no price). Still works; prefer Add-ons.
   - Product information blocks added for any theme: Badge, Steps, Contact link, Complete the
     look; options on Title (spaced style, product code after the name), Price (note),
     Variant picker (size guide link), Buy buttons (hide quantity or stock, "Buy it now") and

@@ -29,16 +29,18 @@ export async function addToCart(
   variantId: string,
   quantity: number,
   properties: { name: string; value: string }[] = [],
+  /** Chosen add-on option ids (one per group; the server prices them). */
+  addons: string[] = [],
 ): Promise<AddResult> {
   let token = await cartToken();
   let res = token
-    ? await commerce.addLine(token, variantId, Math.max(1, qty(quantity)), properties)
+    ? await commerce.addLine(token, variantId, Math.max(1, qty(quantity)), properties, addons)
     : null;
   if (!token || (res && !res.ok && res.code === "CART_NOT_FOUND")) {
     const created = await commerce.createCart();
     if (!created.ok) return { ok: false, message: created.message, count: 0, notices: [] };
     token = created.data.token;
-    res = await commerce.addLine(token, variantId, Math.max(1, qty(quantity)), properties);
+    res = await commerce.addLine(token, variantId, Math.max(1, qty(quantity)), properties, addons);
   }
   if (!res!.ok) {
     const f = res as ApiFailure;

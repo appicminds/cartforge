@@ -112,7 +112,11 @@ export class AddonsService {
         _max: { position: true },
       });
       const g = await tx.addonGroup.create({
-        data: { store_id: actor.store_id, ...this.groupData(input), position: (last._max.position ?? -1) + 1 },
+        data: {
+          store_id: actor.store_id,
+          ...this.groupData(input),
+          position: (last._max.position ?? -1) + 1,
+        },
       });
       await this.saveOptions(tx, actor.store_id, g.id, input);
       await this.record(tx, "addon_group.created", g.id, actor);
@@ -175,7 +179,11 @@ export class AddonsService {
       const without = (list: string[]) => list.filter((x) => x !== productId);
       let product_ids = without(g.product_ids);
       let excluded = without(g.excluded_product_ids);
-      const inherited = appliesVia({ ...g, product_ids, excluded_product_ids: [] }, productId, collections);
+      const inherited = appliesVia(
+        { ...g, product_ids, excluded_product_ids: [] },
+        productId,
+        collections,
+      );
       if (input.enabled && !inherited) product_ids = [...product_ids, productId];
       if (!input.enabled && inherited) excluded = [...excluded, productId];
       await tx.addonGroup.update({
@@ -205,11 +213,18 @@ export class AddonsService {
   }
 
   /** Options by id (any group of the store), for re-pricing cart lines. */
-  async options(client: Client, storeId: string, ids: string[]): Promise<Map<string, AddonOptionRow & { group: { name: string; active: boolean } }>> {
+  async options(
+    client: Client,
+    storeId: string,
+    ids: string[],
+  ): Promise<Map<string, AddonOptionRow & { group: { name: string; active: boolean } }>> {
     if (!ids.length) return new Map();
     const rows = await client.addonOption.findMany({
       where: { id: { in: ids }, store_id: storeId },
-      include: { ...GROUP_INCLUDE.options.include, group: { select: { name: true, active: true } } },
+      include: {
+        ...GROUP_INCLUDE.options.include,
+        group: { select: { name: true, active: true } },
+      },
     });
     return new Map(rows.map((r) => [r.id, r]));
   }
@@ -219,7 +234,9 @@ export class AddonsService {
     storeId: string,
     productId: string,
     market: ResolvedMarket,
-    variantPrices: (ids: { id: string; price_minor: number | null }[]) => Promise<Map<string, number | null>>,
+    variantPrices: (
+      ids: { id: string; price_minor: number | null }[],
+    ) => Promise<Map<string, number | null>>,
   ): Promise<StorefrontAddonGroup[]> {
     const groups = await this.applicable(this.prisma, storeId, productId);
     // Linked products without a price override use their market price (fixed or converted).
@@ -230,7 +247,9 @@ export class AddonsService {
           : [],
       ),
     );
-    const linkedPrices = linked.length ? await variantPrices(linked) : new Map<string, number | null>();
+    const linkedPrices = linked.length
+      ? await variantPrices(linked)
+      : new Map<string, number | null>();
     return groups.map((g) => ({
       id: g.id,
       name: g.name,
@@ -345,7 +364,10 @@ export class AddonsService {
     const keep = new Set(input.options.flatMap((o) => (o.id && known.has(o.id) ? [o.id] : [])));
     await tx.addonOption.deleteMany({ where: { group_id: groupId, id: { notIn: [...keep] } } });
     // No default chosen: the first option is the default.
-    const defaultIndex = Math.max(0, input.options.findIndex((o) => o.is_default));
+    const defaultIndex = Math.max(
+      0,
+      input.options.findIndex((o) => o.is_default),
+    );
     for (const [position, o] of input.options.entries()) {
       const data = {
         label: o.label,
@@ -380,7 +402,8 @@ export class AddonsService {
       name: g.name,
       heading: g.heading,
       style: g.style === "list" ? "list" : "cards",
-      applies_to: (["all", "collections", "products"] as const).find((a) => a === g.applies_to) ?? "all",
+      applies_to:
+        (["all", "collections", "products"] as const).find((a) => a === g.applies_to) ?? "all",
       collection_ids: g.collection_ids,
       product_ids: g.product_ids,
       excluded_product_ids: g.excluded_product_ids,

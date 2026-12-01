@@ -100,6 +100,17 @@ describe("theme sample content", () => {
       .set("X-Store-Id", storeId)
       .expect(200);
     expect(berry.body.data.available).toBe(false);
+    // The sample Sheila add-on: included standard, customized for AED 50 (in rupees).
+    expect(berry.body.data.addons).toHaveLength(1);
+    expect(
+      berry.body.data.addons[0].options.map((o: { label: string; price_minor: number }) => [
+        o.label,
+        o.price_minor,
+      ]),
+    ).toEqual([
+      ["Standard sheila", 0],
+      ["Customized sheila", 3800],
+    ]);
 
     // Running it again changes nothing.
     const again = (await owner.post(`/themes/${themeId}/sample-content`, {}).expect(200)).body.data;
