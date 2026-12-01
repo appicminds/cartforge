@@ -19,6 +19,7 @@ import {
   TBody,
   THead,
   Table,
+  Select,
   Tabs,
   Td,
   Th,
@@ -43,24 +44,35 @@ function OrdersInner() {
   const pathname = usePathname();
   const view = sp.get("view");
   const tab: Tab = view === "pending" || view === "paid" || view === "to_ship" ? view : "all";
+  const channel = sp.get("channel");
   const params: OrderListParams = useMemo(() => {
     const size = Number(sp.get("page_size"));
     return {
       q: sp.get("q") ?? undefined,
       payment_status: tab === "pending" || tab === "paid" ? (tab as PaymentStatus) : undefined,
       to_ship: tab === "to_ship" ? "true" : undefined,
+      source: channel === "pos" || channel === "storefront" ? channel : undefined,
       page: Math.max(1, Number(sp.get("page")) || 1),
       page_size: PAGE_SIZES.includes(size) ? size : 25,
     };
-  }, [sp, tab]);
-  const update = (patch: { q?: string; tab?: Tab; page?: number; page_size?: number }) => {
+  }, [sp, tab, channel]);
+  const update = (patch: {
+    q?: string;
+    tab?: Tab;
+    page?: number;
+    page_size?: number;
+    channel?: string;
+  }) => {
     const qs = new URLSearchParams();
     const q = "q" in patch ? patch.q : params.q;
     const t = patch.tab ?? tab;
-    const page = patch.page ?? (patch.q !== undefined || patch.tab ? 1 : params.page);
+    const ch = "channel" in patch ? patch.channel : (params.source ?? "");
+    const page =
+      patch.page ?? (patch.q !== undefined || patch.tab || "channel" in patch ? 1 : params.page);
     const size = patch.page_size ?? params.page_size;
     if (q) qs.set("q", q);
     if (t !== "all") qs.set("view", t);
+    if (ch) qs.set("channel", ch);
     if (page > 1) qs.set("page", String(page));
     if (size !== 25) qs.set("page_size", String(size));
     const s = qs.toString();
@@ -75,11 +87,14 @@ function OrdersInner() {
 
   const list = useOrderList(params);
   const data = list.data;
-  const filtered = Boolean(params.q || tab !== "all");
+  const filtered = Boolean(params.q || tab !== "all" || params.source);
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Orders" description="Orders placed on your storefront, newest first." />
+      <PageHeader
+        title="Orders"
+        description="Orders from your online store and your shops' registers, newest first."
+      />
       <Card>
         <div className="flex flex-col gap-2 border-b border-border p-2 sm:flex-row sm:items-center">
           <Tabs<Tab>
@@ -94,6 +109,16 @@ function OrdersInner() {
               { value: "paid", label: "Paid" },
             ]}
           />
+          <Select
+            aria-label="Sales channel"
+            className="sm:w-44"
+            value={params.source ?? ""}
+            onChange={(e) => update({ channel: e.target.value })}
+          >
+            <option value="">All channels</option>
+            <option value="storefront">Online store</option>
+            <option value="pos">Point of Sale</option>
+          </Select>
           <div className="relative flex-1 sm:ml-auto sm:max-w-80" role="search">
             <Search
               aria-hidden
@@ -188,6 +213,9 @@ function OrdersInner() {
                           </Td>
                           <Td className="whitespace-nowrap text-fg-muted">
                             {formatDateTime(o.placed_at)}
+                            {o.source === "pos" && (
+                              <span className="block text-xs">Point of Sale</span>
+                            )}
                           </Td>
                           <Td className="max-w-64">
                             <span className="block truncate">{o.customer_name ?? "—"}</span>

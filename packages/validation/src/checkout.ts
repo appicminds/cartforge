@@ -89,6 +89,8 @@ export const orderListQuerySchema = paginationQuerySchema.extend({
     .optional(),
   /** Next 7: one customer's orders. */
   customer_id: z.string().uuid().optional(),
+  /** Where the order was placed: the online store or a POS register. */
+  source: z.enum(["storefront", "pos"]).optional(),
   /** "true": orders with items still to ship (not canceled). */
   to_ship: z
     .enum(["true", "false"])

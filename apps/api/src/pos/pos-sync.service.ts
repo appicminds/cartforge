@@ -251,7 +251,7 @@ export class PosSyncService {
       const manual = s.discount_minor
         ? [
             {
-              id: null,
+              id: "manual",
               title: "Discount at the register",
               code: null,
               kind: "manual",

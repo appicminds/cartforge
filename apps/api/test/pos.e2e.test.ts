@@ -263,6 +263,21 @@ describe("point of sale (POS-1)", () => {
       expect(order.items[0]).toMatchObject({ quantity: 2, unit_price_minor: 500n });
       expect(order.fulfillments).toHaveLength(1);
 
+      // The admin sees where, by whom and how it was paid.
+      const detail = (await admin.get(`/orders/${order.id}`).expect(200)).body.data;
+      expect(detail).toMatchObject({
+        source: "pos",
+        pos: {
+          register: { id: registerId },
+          location: { id: shopId },
+          staff: "Adam Admin",
+          receipt_number: cash.data.receipt_number,
+        },
+        payments: [expect.objectContaining({ provider: "pos_cash", change_minor: 1000 })],
+      });
+      const listed = await admin.get(`/orders?source=pos&q=${number}`).expect(200);
+      expect(listed.body.data).toEqual([expect.objectContaining({ number, source: "pos" })]);
+
       const splitOrder = await prisma.order.findFirstOrThrow({
         where: { store_id: MAIN, client_id: split.data.client_id },
         include: { payments: { orderBy: { amount_minor: "asc" } } },

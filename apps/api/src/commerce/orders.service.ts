@@ -22,6 +22,8 @@ const DETAIL_INCLUDE = {
   payments: { orderBy: { created_at: "asc" } },
   fulfillments: { orderBy: { shipped_at: "asc" }, include: { items: true } },
   refunds: { orderBy: { created_at: "asc" }, include: { items: true } },
+  pos_register: { select: { id: true, name: true } },
+  location: { select: { id: true, name: true } },
 } as const satisfies Prisma.OrderInclude;
 type Row = Prisma.OrderGetPayload<{ include: typeof DETAIL_INCLUDE }>;
 
@@ -48,6 +50,7 @@ export class OrdersService {
       ...(q.status && { status: q.status }),
       ...(q.payment_status && { payment_status: q.payment_status }),
       ...(q.customer_id && { customer_id: q.customer_id }),
+      ...(q.source && { source: q.source }),
       ...(q.to_ship && {
         fulfillment_status: { in: ["unfulfilled", "partially_fulfilled"] },
         canceled_at: null,
@@ -85,6 +88,7 @@ export class OrdersService {
           item_count: o.items.reduce((s, i) => s + i.quantity, 0),
           total_minor: n(o.total_minor),
           currency: o.currency,
+          source: o.source,
         };
       }),
       meta: {
@@ -105,6 +109,7 @@ export class OrdersService {
     const actorIds = [
       ...o.events.map((e) => e.actor_id),
       ...o.refunds.map((r) => r.created_by),
+      o.staff_id,
     ].filter((x): x is string => !!x);
     const names = new Map(
       (
@@ -159,6 +164,16 @@ export class OrdersService {
         : [],
       terms_accepted_at: o.terms_accepted_at?.toISOString() ?? null,
       source: o.source,
+      pos:
+        o.source === "pos"
+          ? {
+              register: o.pos_register,
+              location: o.location,
+              staff: o.staff_id ? (names.get(o.staff_id) ?? null) : null,
+              receipt_number: o.receipt_number,
+              sold_at: o.sold_at?.toISOString() ?? null,
+            }
+          : null,
       events: o.events.map((e) => ({
         id: e.id,
         type: e.type,
@@ -175,6 +190,7 @@ export class OrdersService {
         mode: p.mode,
         provider_reference: p.provider_reference,
         failure_reason: p.failure_reason,
+        change_minor: n(p.change_minor),
       })),
     };
   }

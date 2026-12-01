@@ -28,6 +28,12 @@ import {
 } from "@/lib/commerce";
 import { formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
+
+const TENDER_LABEL: Record<string, string> = {
+  pos_cash: "Cash",
+  pos_card: "Card",
+  pos_wallet: "Wallet / Raast",
+};
 import {
   CancelDialog,
   FulfillDialog,
@@ -236,7 +242,11 @@ export default function OrderPage({ params }: { params: Promise<{ orderId: strin
           </div>
           <p className="mt-1 text-sm text-fg-muted">
             Placed {formatDateTime(o.placed_at)} ·{" "}
-            {o.source === "storefront" ? "Online store" : o.source}
+            {o.source === "storefront"
+              ? "Online store"
+              : o.source === "pos"
+                ? `Point of Sale${o.pos?.location ? ` · ${o.pos.location.name}` : ""}`
+                : o.source}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap justify-end gap-2">
@@ -436,6 +446,50 @@ export default function OrderPage({ params }: { params: Promise<{ orderId: strin
           </Card>
         </div>
         <div className="flex flex-col gap-6">
+          {o.pos && (
+            <Card>
+              <CardHeader title="Point of Sale" />
+              <CardBody>
+                <dl className="space-y-1.5 text-sm" data-testid="order-pos">
+                  {[
+                    ["Register", o.pos.register?.name],
+                    ["Shop", o.pos.location?.name],
+                    ["Cashier", o.pos.staff],
+                    ["Receipt", o.pos.receipt_number],
+                    ["Sold", o.pos.sold_at && formatDateTime(o.pos.sold_at)],
+                  ]
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => (
+                      <div key={k} className="flex justify-between gap-3">
+                        <dt className="text-fg-muted">{k}</dt>
+                        <dd className="text-right">{v}</dd>
+                      </div>
+                    ))}
+                </dl>
+                <h3 className="mb-1 mt-4 text-xs font-medium uppercase tracking-wide text-fg-muted">
+                  Paid with
+                </h3>
+                <ul className="space-y-1 text-sm" aria-label="Tenders">
+                  {o.payments.map((p) => (
+                    <li key={p.id} className="flex justify-between gap-3">
+                      <span>
+                        {TENDER_LABEL[p.provider] ?? p.provider}
+                        {p.provider_reference && (
+                          <span className="text-fg-muted"> · {p.provider_reference}</span>
+                        )}
+                        {p.change_minor > 0 && (
+                          <span className="block text-xs text-fg-muted">
+                            Change given {money(p.change_minor)}
+                          </span>
+                        )}
+                      </span>
+                      <span className="tabular-nums">{money(p.amount_minor)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardBody>
+            </Card>
+          )}
           <Card>
             <CardHeader title="Customer" />
             <CardBody className="space-y-1 text-sm">

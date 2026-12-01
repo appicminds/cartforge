@@ -27,6 +27,7 @@ export interface OrderListParams {
   q?: string;
   payment_status?: PaymentStatus;
   to_ship?: "true";
+  source?: "storefront" | "pos";
   page: number;
   page_size: number;
 }

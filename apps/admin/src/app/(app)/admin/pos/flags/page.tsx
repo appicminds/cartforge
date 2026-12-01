@@ -1,0 +1,142 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { CheckCircle2 } from "lucide-react";
+import type { PosFlag } from "@cartforge/types";
+import { formatMoney } from "@cartforge/validation";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  PageHeader,
+  Skeleton,
+  Tabs,
+  useToast,
+} from "@cartforge/ui";
+import { ApiError } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/format";
+import { usePosFlags, useResolveFlag } from "@/lib/pos";
+import { useStoreSettings } from "@/lib/store";
+
+const KIND_LABEL: Record<PosFlag["kind"], string> = {
+  negative_stock: "Oversold",
+  price_changed: "Old price",
+  total_mismatch: "Total differs",
+  unknown_item: "Deleted item",
+};
+
+/** What a register reported that differs from the server, in plain words. */
+function detail(f: PosFlag, money: (m: number) => string): string | null {
+  const d = f.details as Record<string, unknown>;
+  if (f.kind === "negative_stock")
+    return `${String(d.title)}: stock is now ${String(d.on_hand_after)} at the shop.`;
+  if (f.kind === "price_changed")
+    return `${String(d.title)}: charged ${money(Number(d.charged_minor))}, current price ${money(Number(d.current_minor))}.`;
+  if (f.kind === "total_mismatch") {
+    const r = d.register as { total_minor: number };
+    const s = d.server as { total_minor: number };
+    return `Register ${money(r.total_minor)}, server ${money(s.total_minor)}. The order keeps what was charged.`;
+  }
+  if (f.kind === "unknown_item") return `${String(d.title)} was deleted before the sale synced.`;
+  return null;
+}
+
+/**
+ * Point of Sale → Sync flags (docs/POS.md §4): sales made offline are always recorded;
+ * anything that didn't match (stock, prices, totals) is listed here for a manager.
+ */
+export default function PosFlagsPage() {
+  const [tab, setTab] = useState<"open" | "resolved">("open");
+  const flags = usePosFlags(tab);
+  const resolve = useResolveFlag();
+  const toast = useToast();
+  const currency = useStoreSettings().data?.currency ?? "USD";
+  const money = (m: number) => formatMoney(m, currency);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Sync flags"
+        description="Sales from registers that need a look: sold beyond stock, at an old price, or with a total that doesn't add up."
+      />
+      <Card>
+        <div className="border-b border-border p-2">
+          <Tabs<"open" | "resolved">
+            label="Flag views"
+            controls="flags-panel"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: "open", label: "To review" },
+              { value: "resolved", label: "Reviewed" },
+            ]}
+          />
+        </div>
+        <div id="flags-panel" role="tabpanel" aria-label="Sync flags">
+          {flags.isError ? (
+            <div className="p-4">
+              <Alert tone="danger" title="Couldn't load flags">
+                {flags.error.message}
+              </Alert>
+            </div>
+          ) : !flags.data ? (
+            <Skeleton className="m-4 h-20" />
+          ) : flags.data.length === 0 ? (
+            <EmptyState
+              icon={<CheckCircle2 />}
+              title={tab === "open" ? "Nothing to review" : "Nothing reviewed yet"}
+              description="Register sales that need a look appear here after they sync."
+            />
+          ) : (
+            <ul className="divide-y divide-border" aria-label="Flags">
+              {flags.data.map((f) => (
+                <li key={f.id} className="flex flex-wrap items-start gap-3 px-4 py-3 text-sm">
+                  <Badge tone={f.kind === "total_mismatch" ? "danger" : "warning"}>
+                    {KIND_LABEL[f.kind] ?? f.kind}
+                  </Badge>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{f.message}</p>
+                    <p className="text-fg-muted">{detail(f, money)}</p>
+                    <p className="text-xs text-fg-subtle">
+                      {formatDateTime(f.created_at)}
+                      {f.register && <> · {f.register.name}</>}
+                      {f.order && (
+                        <>
+                          {" · "}
+                          <Link href={`/admin/orders/${f.order.id}`} className="underline">
+                            Order #{f.order.number}
+                          </Link>
+                          {f.order.receipt_number && <> (receipt {f.order.receipt_number})</>}
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  {!f.resolved_at && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={resolve.isPending && resolve.variables === f.id}
+                      onClick={async () => {
+                        try {
+                          await resolve.mutateAsync(f.id);
+                          toast.success("Marked as reviewed");
+                        } catch (err) {
+                          toast.error(err instanceof ApiError ? err.message : "Couldn't update.");
+                        }
+                      }}
+                    >
+                      Mark reviewed
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}

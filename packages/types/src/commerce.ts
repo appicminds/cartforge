@@ -271,6 +271,8 @@ export interface OrderListItem {
   item_count: number;
   total_minor: number;
   currency: string;
+  /** "storefront" or "pos". */
+  source: string;
 }
 
 export interface OrderEventView {
@@ -299,6 +301,15 @@ export interface OrderDetail extends OrderConfirmation {
   custom_fields: { key: string; label: string; value: string | boolean }[];
   terms_accepted_at: string | null;
   source: string;
+  /** Sold at a register (source "pos"). */
+  pos: {
+    register: { id: string; name: string } | null;
+    location: { id: string; name: string } | null;
+    staff: string | null;
+    receipt_number: string | null;
+    /** The register's clock when the sale was made. */
+    sold_at: string | null;
+  } | null;
   cancel_reason: string | null;
   /** Markets: the order's value in the store currency, when it was paid in another. */
   store_value: { currency: string; total_minor: number; rate: number } | null;
@@ -316,6 +327,8 @@ export interface OrderDetail extends OrderConfirmation {
     mode: string | null;
     provider_reference: string | null;
     failure_reason: string | null;
+    /** POS cash: change handed back. */
+    change_minor: number;
   }[];
 }
 
