@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient } from "@cartforge/database";
 import { SEED_PASSWORD, SEED_STORES } from "@cartforge/database/seed";
 import { DNS_RESOLVER } from "../src/platform/domain-provider";
-import { api, createTestApp, login, RUN, type Session } from "./app";
+import { api, createTestApp, login, RUN, useEnv, type Session } from "./app";
 import { TEST_ENV } from "./test-env";
 
 const PLATFORM = "shops.test";
@@ -52,11 +52,13 @@ describe("platform / SaaS edition (P1)", () => {
     };
   };
 
+  useEnv({
+    CARTFORGE_EDITION: "saas",
+    PLATFORM_DOMAIN: PLATFORM,
+    PLATFORM_IP: "203.0.113.10",
+    STOREFRONT_URL: "https://shared.example.test",
+  });
   beforeAll(async () => {
-    process.env.CARTFORGE_EDITION = "saas";
-    process.env.PLATFORM_DOMAIN = PLATFORM;
-    process.env.PLATFORM_IP = "203.0.113.10";
-    process.env.STOREFRONT_URL = "https://shared.example.test";
     app = await createTestApp([{ provide: DNS_RESOLVER, useValue: fakeDns }]);
   });
   afterAll(async () => {

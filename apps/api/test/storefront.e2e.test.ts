@@ -4,7 +4,7 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SEED_STORES } from "@cartforge/database/seed";
-import { api, createTestApp, login, RUN } from "./app";
+import { api, createTestApp, login, useEnv, RUN } from "./app";
 
 const MAIN = SEED_STORES.main.id;
 const SECOND = SEED_STORES.second.id;
@@ -39,12 +39,16 @@ describe("storefront foundation (Next 2)", () => {
   const pub = (path: string, store: string = MAIN) =>
     request(app.getHttpServer()).get(`/api/v1/storefront${path}`).set("X-Store-Id", store);
 
+  useEnv({
+    // Replaced with the capture server's address in beforeAll below.
+    STOREFRONT_REVALIDATE_URL: "http://127.0.0.1:9/unused",
+    STOREFRONT_REVALIDATE_SECRET: SECRET,
+    STOREFRONT_URL: "https://shop.example.test/",
+  });
   beforeAll(async () => {
     capture = await captureServer();
-    // Env is read when the app module is built; this file runs in its own worker.
+    // Env is read when the app module is built; restored after this file.
     process.env.STOREFRONT_REVALIDATE_URL = capture.url;
-    process.env.STOREFRONT_REVALIDATE_SECRET = SECRET;
-    process.env.STOREFRONT_URL = "https://shop.example.test/";
     app = await createTestApp();
     catalog = api(app, await login(app, "catalog@cartforge.test"), MAIN);
     otherStore = api(app, await login(app, "other@cartforge.test"), SECOND);

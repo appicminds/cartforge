@@ -4,7 +4,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient } from "@cartforge/database";
 import { Mailer, type Email } from "../src/mail/mailer";
-import { api, createTestApp, login, RUN, type Session } from "./app";
+import { api, createTestApp, login, RUN, useEnv, type Session } from "./app";
 import { TEST_ENV } from "./test-env";
 
 const ADDRESS = {
@@ -66,6 +66,8 @@ describe("order processing (Next 6)", () => {
   };
   const detail = async (id: string) => (await owner.get(`/orders/${id}`).expect(200)).body.data;
 
+  // Customer emails link to the order on the storefront.
+  useEnv({ STOREFRONT_URL: "https://shop.example.test" });
   beforeAll(async () => {
     app = await createTestApp([
       {

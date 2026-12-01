@@ -3,7 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SEED_STORES } from "@cartforge/database/seed";
 import { Mailer, type Email } from "../src/mail/mailer";
-import { api, createTestApp, login, RUN, type Session } from "./app";
+import { api, createTestApp, login, RUN, useEnv, type Session } from "./app";
 
 /** Next 7 — customers: created by orders, stats, search, staff edits, permissions. */
 describe("customers (Next 7)", () => {
@@ -50,6 +50,8 @@ describe("customers (Next 7)", () => {
     return done.body.data.order_id as string;
   };
 
+  // Account emails (reset / set password) link to the storefront.
+  useEnv({ STOREFRONT_URL: "https://shop.example.test" });
   beforeAll(async () => {
     app = await createTestApp([
       {

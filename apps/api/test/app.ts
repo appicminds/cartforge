@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { Test } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
+import { afterAll, beforeAll } from "vitest";
 import { SEED_PASSWORD } from "@cartforge/database/seed";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/bootstrap";
@@ -61,6 +62,28 @@ export function api(app: INestApplication, s: Session, storeId: string) {
     put: (path: string, body: object) => unsafe(srv().put(`/api/v1${path}`)).send(body),
     delete: (path: string) => unsafe(srv().delete(`/api/v1${path}`)),
   };
+}
+
+/**
+ * Sets environment variables for one test file and puts the old values back afterwards.
+ * Call at the top of a describe block, before the beforeAll that builds the app (the app
+ * reads its env when it's built). Without the restore, one file's settings leak into the
+ * next file run by the same worker, and tests pass or fail depending on file order.
+ */
+export function useEnv(vars: Record<string, string>) {
+  const saved: Record<string, string | undefined> = {};
+  beforeAll(() => {
+    for (const [k, v] of Object.entries(vars)) {
+      saved[k] = process.env[k];
+      process.env[k] = v;
+    }
+  });
+  afterAll(() => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
 }
 
 /** Unique tag per test run so tests never depend on an empty database. */
