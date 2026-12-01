@@ -71,6 +71,19 @@ export interface ReturnRecord {
   reason: string | null;
 }
 
+/** A sale put aside to serve someone else (POS-2); only on this device. */
+export interface HeldRecord {
+  key: `held:${string}`;
+  id: string;
+  held_at: string;
+  staff_name: string;
+  /** The cart as it was (see lib/cart.ts). */
+  cart: unknown;
+  items: number;
+  total_minor: number;
+  label: string | null;
+}
+
 /** A customer the register knows (found online, or added here and created at sync). */
 export interface CustomerRef {
   id?: string;
@@ -91,7 +104,7 @@ export interface OutboxRecord {
 
 interface PosDB extends DBSchema {
   device: { key: "device"; value: DeviceRecord };
-  meta: { key: string; value: ShiftRecord | { key: string; value: number } };
+  meta: { key: string; value: ShiftRecord | HeldRecord | { key: string; value: number } };
   catalog: {
     key: string;
     value: PosCatalogItem;
@@ -161,7 +174,7 @@ export async function pendingCount(): Promise<number> {
 
 export async function getShift(): Promise<ShiftRecord | null> {
   const row = await (await db()).get("meta", "shift");
-  return row && "client_id" in row ? row : null;
+  return row && "client_id" in row && "opening_float_minor" in row ? row : null;
 }
 
 /** Next receipt number for this device: "<register code>-<device>-000123". */

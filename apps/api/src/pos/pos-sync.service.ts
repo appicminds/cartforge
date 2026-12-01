@@ -3,6 +3,7 @@ import { Prisma, type PosShift } from "@cartforge/database";
 import { computeTotals } from "@cartforge/checkout-engine";
 import type { PosFlagKind, PosSyncEventResult, PosSyncResult } from "@cartforge/types";
 import type {
+  PosAuditInput,
   PosReturnInput,
   PosCashMovementInput,
   PosSaleInput,
@@ -78,6 +79,8 @@ export class PosSyncService {
         return this.closeShift(ctx, event.data);
       case "return":
         return this.returnSale(ctx, event.data);
+      case "audit":
+        return this.audit(ctx, event.data);
     }
   }
 
@@ -489,6 +492,38 @@ export class PosSyncService {
       return order;
     }, TX_OPTIONS);
     return { ...result, status: "ok", order_number: order.number };
+  }
+
+  // ───────────── Voids and approvals (POS-2) ─────────────
+
+  /** Kept in the store's audit log; the register's id for it makes it stored once. */
+  private async audit(ctx: PosDeviceContext, a: PosAuditInput): Promise<PosSyncEventResult> {
+    const result = { client_id: a.client_id, type: "audit" as const };
+    const requestId = `pos:${a.client_id}`;
+    const seen = await this.prisma.auditLog.count({
+      where: { store_id: ctx.store_id, request_id: requestId },
+    });
+    if (seen) return { ...result, status: "duplicate" };
+    await this.prisma.auditLog.create({
+      data: {
+        store_id: ctx.store_id,
+        actor_user_id: await this.member(ctx.store_id, a.staff_id),
+        action: `pos.${a.action}`,
+        resource_type: "pos_register",
+        resource_id: ctx.register_id,
+        request_id: requestId,
+        created_at: notAfterNow(a.occurred_at),
+        metadata: {
+          device_id: ctx.device_id,
+          approved_by: a.approved_by ? await this.member(ctx.store_id, a.approved_by) : null,
+          reason: a.reason ?? null,
+          amount_minor: a.amount_minor ?? null,
+          receipt_number: a.receipt_number ?? null,
+          items: a.items ?? null,
+        },
+      },
+    });
+    return { ...result, status: "ok" };
   }
 
   // ───────────── Returns (POS-2) ─────────────

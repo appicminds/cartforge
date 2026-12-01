@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
-import type { PosFlag } from "@cartforge/types";
+import type { PosActivity, PosFlag } from "@cartforge/types";
 import { formatMoney } from "@cartforge/validation";
 import {
   Alert,
@@ -18,7 +18,7 @@ import {
 } from "@cartforge/ui";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
-import { usePosFlags, useResolveFlag } from "@/lib/pos";
+import { usePosActivity, usePosFlags, useResolveFlag } from "@/lib/pos";
 import { useStoreSettings } from "@/lib/store";
 
 const KIND_LABEL: Record<PosFlag["kind"], string> = {
@@ -57,8 +57,9 @@ function detail(f: PosFlag, money: (m: number) => string): string | null {
  * anything that didn't match (stock, prices, totals) is listed here for a manager.
  */
 export default function PosFlagsPage() {
-  const [tab, setTab] = useState<"open" | "resolved">("open");
-  const flags = usePosFlags(tab);
+  const [tab, setTab] = useState<"open" | "resolved" | "activity">("open");
+  const flags = usePosFlags(tab === "activity" ? "open" : tab);
+  const activity = usePosActivity(tab === "activity");
   const resolve = useResolveFlag();
   const toast = useToast();
   const currency = useStoreSettings().data?.currency ?? "USD";
@@ -72,7 +73,7 @@ export default function PosFlagsPage() {
       />
       <Card>
         <div className="border-b border-border p-2">
-          <Tabs<"open" | "resolved">
+          <Tabs<"open" | "resolved" | "activity">
             label="Flag views"
             controls="flags-panel"
             value={tab}
@@ -80,11 +81,14 @@ export default function PosFlagsPage() {
             items={[
               { value: "open", label: "To review" },
               { value: "resolved", label: "Reviewed" },
+              { value: "activity", label: "Voids & approvals" },
             ]}
           />
         </div>
         <div id="flags-panel" role="tabpanel" aria-label="Sync flags">
-          {flags.isError ? (
+          {tab === "activity" ? (
+            <ActivityList rows={activity.data} loading={activity.isPending} money={money} />
+          ) : flags.isError ? (
             <div className="p-4">
               <Alert tone="danger" title="Couldn't load flags">
                 {flags.error.message}
@@ -146,5 +150,57 @@ export default function PosFlagsPage() {
         </div>
       </Card>
     </div>
+  );
+}
+
+const ACTION_LABEL: Record<PosActivity["action"], string> = {
+  void_sale: "Sale voided",
+  discount_approved: "Discount approved",
+  return_approved: "Return approved",
+};
+
+/** Voided sales and what managers approved with their PIN at the till. */
+function ActivityList({
+  rows,
+  loading,
+  money,
+}: {
+  rows: PosActivity[] | undefined;
+  loading: boolean;
+  money: (m: number) => string;
+}) {
+  if (loading || !rows) return <Skeleton className="m-4 h-20" />;
+  if (!rows.length)
+    return (
+      <EmptyState
+        icon={<CheckCircle2 />}
+        title="Nothing yet"
+        description="Voided sales and manager approvals at your registers appear here."
+      />
+    );
+  return (
+    <ul className="divide-y divide-border" aria-label="Voids and approvals">
+      {rows.map((a) => (
+        <li key={a.id} className="flex flex-wrap items-start gap-3 px-4 py-3 text-sm">
+          <Badge tone={a.action === "void_sale" ? "warning" : "info"}>
+            {ACTION_LABEL[a.action]}
+          </Badge>
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">
+              {a.staff ?? "Someone"}
+              {a.approved_by && <> · approved by {a.approved_by}</>}
+              {a.amount_minor !== null && <> · {money(a.amount_minor)}</>}
+              {a.items !== null && <> · {a.items} items</>}
+            </p>
+            {a.reason && <p className="text-fg-muted">{a.reason}</p>}
+            <p className="text-xs text-fg-subtle">
+              {formatDateTime(a.occurred_at)}
+              {a.register && <> · {a.register.name}</>}
+              {a.receipt_number && <> · receipt {a.receipt_number}</>}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

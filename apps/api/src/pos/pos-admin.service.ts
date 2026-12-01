@@ -4,6 +4,7 @@ import { Prisma, storeScoped, type PosDevice } from "@cartforge/database";
 import {
   PERMISSIONS,
   POS_ERROR_CODES,
+  type PosActivity,
   type PosDeviceSummary,
   type PosFlag,
   type PosFlagKind,
@@ -385,6 +386,52 @@ export class PosAdminService {
         );
       }
     }
+  }
+
+  // ───────────── Voids and approvals (POS-2) ─────────────
+
+  async activity(storeId: string): Promise<PosActivity[]> {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { store_id: storeId, resource_type: "pos_register", action: { startsWith: "pos." } },
+      orderBy: { created_at: "desc" },
+      take: 200,
+    });
+    const meta = (r: (typeof rows)[number]) => (r.metadata ?? {}) as Record<string, unknown>;
+    const userIds = [
+      ...new Set(
+        rows
+          .flatMap((r) => [r.actor_user_id, meta(r).approved_by as string | null])
+          .filter(Boolean),
+      ),
+    ] as string[];
+    const regIds = [...new Set(rows.map((r) => r.resource_id).filter(Boolean))] as string[];
+    const [users, regs] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.posRegister.findMany({
+        where: { id: { in: regIds } },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const name = new Map(users.map((u) => [u.id, u.name]));
+    const reg = new Map(regs.map((r) => [r.id, r]));
+    return rows.map((r) => {
+      const m = meta(r);
+      return {
+        id: r.id,
+        action: r.action.replace(/^pos\./, "") as PosActivity["action"],
+        register: (r.resource_id && reg.get(r.resource_id)) || null,
+        staff: (r.actor_user_id && name.get(r.actor_user_id)) || null,
+        approved_by: (typeof m.approved_by === "string" && name.get(m.approved_by)) || null,
+        reason: (m.reason as string | null) ?? null,
+        amount_minor: (m.amount_minor as number | null) ?? null,
+        receipt_number: (m.receipt_number as string | null) ?? null,
+        items: (m.items as number | null) ?? null,
+        occurred_at: r.created_at.toISOString(),
+      };
+    });
   }
 
   // ───────────── Helpers ─────────────

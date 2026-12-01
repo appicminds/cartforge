@@ -335,4 +335,48 @@ describe("point of sale: customers and returns (POS-2)", () => {
       expect(boot2.discounts.map((x: { id: string }) => x.id)).not.toContain(d.body.data.id);
     });
   });
+
+  describe("voids and approvals", () => {
+    it("keeps a voided sale and a manager approval in the activity list, once", async () => {
+      const voided = {
+        type: "audit",
+        data: {
+          client_id: randomUUID(),
+          staff_id: staffId,
+          action: "void_sale",
+          reason: "Customer changed their mind",
+          amount_minor: 1200,
+          items: 3,
+          occurred_at: new Date().toISOString(),
+        },
+      };
+      const approved = {
+        type: "audit",
+        data: {
+          client_id: randomUUID(),
+          staff_id: staffId,
+          action: "discount_approved",
+          approved_by: staffId,
+          amount_minor: 500,
+          occurred_at: new Date().toISOString(),
+        },
+      };
+      expect((await sync([voided, approved])).map((r) => r.status)).toEqual(["ok", "ok"]);
+      expect((await sync([voided]))[0]!.status).toBe("duplicate");
+      const list = (await admin.get("/pos/activity").expect(200)).body.data;
+      expect(list).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            action: "void_sale",
+            staff: "Adam Admin",
+            reason: "Customer changed their mind",
+            amount_minor: 1200,
+            items: 3,
+            register: expect.objectContaining({ name: `Returns ${RUN}` }),
+          }),
+          expect.objectContaining({ action: "discount_approved", approved_by: "Adam Admin" }),
+        ]),
+      );
+    });
+  });
 });

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   DetailResponse,
+  PosActivity,
   PosFlag,
   PosPairingCode,
   PosRegisterSummary,
@@ -45,6 +46,16 @@ export function usePosStaff() {
     enabled: Boolean(storeId),
     queryFn: ({ signal }) =>
       apiRequest<{ data: PosStaffRow[] }>("/pos/staff", { storeId, signal }).then((r) => r.data),
+  });
+}
+
+export function usePosActivity(enabled: boolean) {
+  const storeId = useStoreId();
+  return useQuery({
+    queryKey: storeKey(storeId, "pos", "activity"),
+    enabled: Boolean(storeId) && enabled,
+    queryFn: ({ signal }) =>
+      apiRequest<{ data: PosActivity[] }>("/pos/activity", { storeId, signal }).then((r) => r.data),
   });
 }
 

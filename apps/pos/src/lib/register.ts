@@ -12,11 +12,13 @@ import type {
   PosSyncEventInput as PosSyncEvent,
   PosTenderRequest as PosTenderInput,
   PosCustomerRequest,
+  PosAuditRequest,
 } from "@cartforge/validation";
 import { lookupFromSale, refundAmount } from "./returns";
 import { ApiError, OfflineError, deviceFetch } from "./api";
-import { type Cart, priceCart } from "./cart";
+import { type Cart, itemCount, priceCart } from "./cart";
 import {
+  type HeldRecord,
   type CashMoveRecord,
   type CustomerRef,
   type ReturnRecord,
@@ -54,6 +56,8 @@ export interface RegisterState {
   sync_error: string | null;
   /** The report of the shift just closed, until someone taps Done. */
   report: ShiftReport | null;
+  /** Sales put aside on this device. */
+  held: HeldRecord[];
 }
 
 export interface ShiftReport {
@@ -97,6 +101,7 @@ export class Register {
     last_sync: null,
     sync_error: null,
     report: null,
+    held: [],
   };
   private listeners = new Set<Listener>();
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -125,6 +130,7 @@ export class Register {
       shift: await getShift(),
       catalog: device ? await d.getAll("catalog") : [],
       pending: await d.count("outbox"),
+      held: device ? await this.heldSales() : [],
     });
     window.addEventListener("online", this.onOnline);
     window.addEventListener("offline", this.onOffline);
@@ -562,6 +568,57 @@ export class Register {
     this.set({ catalog: this.state.catalog.map((c) => touched.get(c.variant_id) ?? c) });
     await this.afterWrite();
     return rec;
+  }
+
+  // ───────────── Held sales, voids, approvals (POS-2) ─────────────
+
+  /** Puts the sale aside (this device only) to serve someone else. */
+  async hold(cart: Cart, label?: string): Promise<void> {
+    const staff = this.requireStaff();
+    const id = uuid();
+    const row: HeldRecord = {
+      key: `held:${id}`,
+      id,
+      held_at: nowIso(),
+      staff_name: staff.name,
+      cart,
+      items: itemCount(cart),
+      total_minor: priceCart(cart, this.state.device!.bootstrap).totals.total_minor,
+      label: label?.trim() || cart.customer?.name || cart.customer?.phone || null,
+    };
+    await (await db()).put("meta", row);
+    this.set({ held: await this.heldSales() });
+  }
+
+  async heldSales(): Promise<HeldRecord[]> {
+    const d = await db();
+    const rows = await d.getAll("meta", IDBKeyRange.bound("held:", "held:\uffff"));
+    return (rows as HeldRecord[]).sort((a, b) => a.held_at.localeCompare(b.held_at));
+  }
+
+  /** Takes a held sale back (and off the held list). */
+  async resume(id: string): Promise<Cart | null> {
+    const d = await db();
+    const row = (await d.get("meta", `held:${id}`)) as HeldRecord | undefined;
+    if (!row) return null;
+    await d.delete("meta", `held:${id}`);
+    this.set({ held: await this.heldSales() });
+    return row.cart as Cart;
+  }
+
+  /** A void or a manager's approval, sent to the store's audit log. */
+  async recordAudit(a: Omit<PosAuditRequest, "client_id" | "staff_id" | "occurred_at">) {
+    const staff = this.requireStaff();
+    await (
+      await db()
+    ).add(
+      "outbox",
+      this.outboxRow({
+        type: "audit",
+        data: { ...a, client_id: uuid(), staff_id: staff.id, occurred_at: nowIso() },
+      }),
+    );
+    await this.afterWrite();
   }
 
   async lastSale(): Promise<SaleRecord | null> {

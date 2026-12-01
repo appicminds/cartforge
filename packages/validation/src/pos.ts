@@ -316,6 +316,29 @@ export const posReturnSchema = z
   });
 export type PosReturnInput = z.output<typeof posReturnSchema>;
 
+/**
+ * Something done at the till that a manager may want to see later (POS-2): a sale voided,
+ * or an action a manager approved with their PIN.
+ */
+export const POS_AUDIT_ACTIONS = ["void_sale", "discount_approved", "return_approved"] as const;
+export const posAuditSchema = z
+  .object({
+    client_id: uuidSchema,
+    staff_id: uuidSchema,
+    action: z.enum(POS_AUDIT_ACTIONS),
+    /** The manager who typed their PIN, for approvals. */
+    approved_by: uuidSchema.optional(),
+    reason: optionalText(500),
+    /** e.g. the sale's total, the discount given, the receipt. */
+    amount_minor: money.optional(),
+    receipt_number: optionalText(40),
+    items: z.number().int().min(0).max(100_000).optional(),
+    occurred_at: deviceTime,
+  })
+  .strict();
+export type PosAuditInput = z.output<typeof posAuditSchema>;
+export type PosAuditRequest = z.input<typeof posAuditSchema>;
+
 export const posOrderLookupSchema = z.object({
   /** A receipt number ("C1-1-000042") or an order number ("1042" or "#1042"). */
   receipt: z.string().trim().min(1).max(40),
@@ -328,6 +351,7 @@ export const posSyncEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cash_movement"), data: posCashMovementSchema }).strict(),
   z.object({ type: z.literal("shift_close"), data: posShiftCloseSchema }).strict(),
   z.object({ type: z.literal("return"), data: posReturnSchema }).strict(),
+  z.object({ type: z.literal("audit"), data: posAuditSchema }).strict(),
 ]);
 export type PosSyncEvent = z.output<typeof posSyncEventSchema>;
 /** What a register sends (optional fields may be left out). */

@@ -17,7 +17,11 @@ export async function adminApi(request: APIRequestContext) {
   const cookies = await request.storageState();
   const csrf = cookies.cookies.find((c) => c.name === "cf_csrf")!.value;
   const headers = { "X-Store-Id": storeId, "X-CSRF-Token": csrf };
-  const call = async (method: "get" | "post" | "put" | "patch", path: string, data?: object) => {
+  const call = async (
+    method: "get" | "post" | "put" | "patch" | "delete",
+    path: string,
+    data?: object,
+  ) => {
     const res = await request[method](`${ADMIN}/api/v1${path}`, { headers, data });
     expect(res.ok(), `${method} ${path}: ${res.status()} ${await res.text()}`).toBe(true);
     return res.status() === 204 ? null : (await res.json()).data;
@@ -66,6 +70,7 @@ export async function pairAndOpen(
   shopId: string,
   code: string,
   float = "1000",
+  staff: { name: string; pin: string } = { name: "Adam Admin", pin: PIN },
 ) {
   const reg = await call("post", "/pos/registers", {
     name: `Till ${code}`,
@@ -76,8 +81,8 @@ export async function pairAndOpen(
   await page.goto(`${ADMIN}/pos`);
   await page.getByLabel("Pairing code").fill(pairing.code);
   await page.getByRole("button", { name: "Pair this device" }).click();
-  await page.getByRole("listitem").filter({ hasText: "Adam Admin" }).click();
-  await page.getByLabel("PIN", { exact: true }).fill(PIN);
+  await page.getByRole("listitem").filter({ hasText: staff.name }).click();
+  await page.getByLabel("PIN", { exact: true }).fill(staff.pin);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel(/Cash in the drawer/).fill(float);
   await page.getByRole("button", { name: "Open shift" }).click();

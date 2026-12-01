@@ -22,6 +22,7 @@ import {
   POS_DEVICE_HEADER,
   POS_ERROR_CODES,
   type DetailResponse,
+  type PosActivity,
   type PosBootstrap,
   type PosCatalog,
   type PosCustomer,
@@ -238,6 +239,16 @@ export class PosAdminController {
     @Req() req: Request,
   ): Promise<{ data: PosFlag[]; request_id: string }> {
     return { data: await this.pos.listFlags(store.store_id, q.status), request_id: String(req.id) };
+  }
+
+  @Get("activity")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Voided sales and manager approvals at registers, newest first" })
+  async activity(
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+  ): Promise<{ data: PosActivity[]; request_id: string }> {
+    return { data: await this.pos.activity(store.store_id), request_id: String(req.id) };
   }
 
   @Post("flags/:id/resolve")

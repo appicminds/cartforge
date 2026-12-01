@@ -7,6 +7,7 @@ import {
   ImageIcon,
   Lock,
   Minus,
+  PauseCircle,
   Plus,
   Printer,
   ReceiptText,
@@ -39,6 +40,7 @@ import type { ReturnRecord, SaleRecord } from "@/lib/db";
 import { moneyFor, quickCash, type Money } from "@/lib/money";
 import type { ShiftReport } from "@/lib/register";
 import { useRegister } from "@/lib/use-register";
+import { ApproveDialog } from "./approve-dialog";
 import { CustomerDialog } from "./customer-dialog";
 import { Receipt, printNow } from "./receipt";
 import { ReturnDialog, ReturnReceipt } from "./returns";
@@ -90,6 +92,40 @@ export function SellScreen() {
   const t = priced.totals;
   const [tab, setTab] = useState("all");
   const [picking, setPicking] = useState<PosCatalogItem[] | null>(null);
+  const [approval, setApproval] = useState<{
+    what: string;
+    then: (managerId: string) => void;
+  } | null>(null);
+  const [voiding, setVoiding] = useState(false);
+  const [showHeld, setShowHeld] = useState(false);
+  const [returnApprover, setReturnApprover] = useState<string | null>(null);
+
+  /** Manual discounts (lines + sale), in minor units. */
+  const manualOf = (c: Cart) =>
+    c.lines.reduce((n, l) => n + l.discount_minor, 0) + c.discount_minor;
+  /**
+   * Applies a cart change. A bigger manual discount than this person may give alone (none
+   * without pos.discount; above the register's limit otherwise) waits for a manager's PIN.
+   */
+  const changeCart = (next: Cart) => {
+    const before = manualOf(cart);
+    const after = manualOf(next);
+    const subtotal = next.lines.reduce((n, l) => n + l.unit_price_minor * l.quantity, 0);
+    const limit = Math.floor((subtotal * boot.register.max_discount_bps) / 10_000);
+    const needs = after > before && (!staff.can_discount || after > limit) && !staff.can_approve;
+    if (!needs) return setCart(next);
+    setApproval({
+      what: `A discount of ${m.format(after)}`,
+      then: (managerId) => {
+        setCart(next);
+        void register.recordAudit({
+          action: "discount_approved",
+          approved_by: managerId,
+          amount_minor: after,
+        });
+      },
+    });
+  };
 
   // One tile per product; products with options open a picker.
   const results = useMemo(() => {
@@ -181,11 +217,29 @@ export function SellScreen() {
               >
                 <ReceiptText aria-hidden /> Last receipt
               </Button>
-              {staff.can_refund && (
-                <Button variant="ghost" size="sm" onClick={() => setReturning(true)}>
-                  <Undo2 aria-hidden /> Return
+              {state.held.length > 0 && (
+                <Button variant="ghost" size="sm" onClick={() => setShowHeld(true)}>
+                  <PauseCircle aria-hidden /> Held ({state.held.length})
                 </Button>
               )}
+              {
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    if (staff.can_refund) return setReturning(true);
+                    setApproval({
+                      what: "A return",
+                      then: (managerId) => {
+                        setReturnApprover(managerId);
+                        setReturning(true);
+                      },
+                    });
+                  }}
+                >
+                  <Undo2 aria-hidden /> Return
+                </Button>
+              }
               {staff.can_cash_drawer && (
                 <Button variant="ghost" size="sm" onClick={() => setCashMove(true)}>
                   <Banknote aria-hidden /> Cash in/out
@@ -369,7 +423,19 @@ export function SellScreen() {
                 </span>
               </Button>
               {cart.lines.length > 0 && (
-                <Button variant="ghost" size="sm" onClick={() => setCart(EMPTY_CART)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    await register.hold(cart);
+                    setCart(EMPTY_CART);
+                  }}
+                >
+                  <PauseCircle aria-hidden /> Hold
+                </Button>
+              )}
+              {cart.lines.length > 0 && (
+                <Button variant="ghost" size="sm" onClick={() => setVoiding(true)}>
                   <X aria-hidden /> Clear
                 </Button>
               )}
@@ -489,18 +555,76 @@ export function SellScreen() {
         cart={cart}
         index={lineIndex}
         m={m}
-        canDiscount={staff.can_discount}
-        onChange={setCart}
+        canDiscount
+        onChange={changeCart}
         onClose={() => setLineIndex(null)}
       />
       <SaleDiscountDialog
         open={discounting}
         cart={cart}
         m={m}
-        canDiscount={staff.can_discount}
-        onChange={setCart}
+        canDiscount
+        onChange={changeCart}
         onClose={() => setDiscounting(false)}
       />
+      <ApproveDialog
+        open={Boolean(approval)}
+        what={approval?.what ?? ""}
+        onClose={() => {
+          setApproval(null);
+          setReturnApprover(null);
+        }}
+        onApproved={(manager) => {
+          const a = approval;
+          setApproval(null);
+          a?.then(manager.id);
+        }}
+      />
+      <VoidDialog
+        open={voiding}
+        onClose={() => setVoiding(false)}
+        onVoid={(reason) => {
+          void register.recordAudit({
+            action: "void_sale",
+            reason,
+            amount_minor: t.total_minor,
+            items: itemCount(cart),
+          });
+          setCart(EMPTY_CART);
+          setVoiding(false);
+        }}
+      />
+      <Dialog open={showHeld} onClose={() => setShowHeld(false)} title="Held sales">
+        <ul className="divide-y divide-border" aria-label="Held sales">
+          {state.held.map((h) => (
+            <li key={h.id} className="flex items-center gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">
+                  {h.label ?? `${h.items} ${h.items === 1 ? "item" : "items"}`}
+                </p>
+                <p className="text-xs text-fg-muted">
+                  {m.format(h.total_minor)} · {new Date(h.held_at).toLocaleTimeString()} ·{" "}
+                  {h.staff_name}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                disabled={cart.lines.length > 0}
+                onClick={async () => {
+                  const c = await register.resume(h.id);
+                  if (c) setCart(c);
+                  setShowHeld(false);
+                }}
+              >
+                Resume
+              </Button>
+            </li>
+          ))}
+        </ul>
+        {cart.lines.length > 0 && (
+          <p className="mt-2 text-xs text-fg-muted">Hold or finish the current sale first.</p>
+        )}
+      </Dialog>
       <VariantPicker
         group={picking}
         m={m}
@@ -553,6 +677,15 @@ export function SellScreen() {
         onDone={(r) => {
           setReturning(false);
           setReturned(r);
+          if (returnApprover) {
+            void register.recordAudit({
+              action: "return_approved",
+              approved_by: returnApprover,
+              amount_minor: r.amount_minor,
+              receipt_number: r.receipt_number,
+            });
+            setReturnApprover(null);
+          }
           if (boot.register.auto_print) setPrinting(<ReturnReceipt ret={r} boot={boot} m={m} />);
         }}
       />
@@ -798,6 +931,70 @@ function SaleDiscountDialog({
             m={m}
           />
         )}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Clearing a sale that has items: a reason, kept for managers. */
+function VoidDialog({
+  open,
+  onClose,
+  onVoid,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onVoid: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  useEffect(() => {
+    if (open) setReason("");
+  }, [open]);
+  const reasons = ["Customer changed their mind", "Wrong items scanned", "Customer couldn't pay"];
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Void this sale?"
+      description="Its items are cleared. Managers can see voided sales in the admin."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Keep the sale
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={!reason.trim()}
+            onClick={() => onVoid(reason.trim())}
+          >
+            Void sale
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-2">
+          {reasons.map((r) => (
+            <Button
+              key={r}
+              size="sm"
+              variant={reason === r ? "primary" : "secondary"}
+              onClick={() => setReason(r)}
+            >
+              {r}
+            </Button>
+          ))}
+        </div>
+        <Field label="Reason">
+          {({ id }) => (
+            <Input
+              id={id}
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+        </Field>
       </div>
     </Dialog>
   );

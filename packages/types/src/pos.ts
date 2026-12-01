@@ -63,6 +63,20 @@ export interface PosPairingCode {
   expires_at: string;
 }
 
+/** A void or an approval at a register, for managers (POS-2). */
+export interface PosActivity {
+  id: string;
+  action: "void_sale" | "discount_approved" | "return_approved";
+  register: { id: string; name: string } | null;
+  staff: string | null;
+  approved_by: string | null;
+  reason: string | null;
+  amount_minor: number | null;
+  receipt_number: string | null;
+  items: number | null;
+  occurred_at: string;
+}
+
 export interface PosStaffRow {
   user_id: string;
   name: string;
@@ -237,7 +251,7 @@ export interface PosOrderLookup {
 
 export interface PosSyncEventResult {
   client_id: string;
-  type: "shift_open" | "sale" | "cash_movement" | "shift_close" | "return";
+  type: "shift_open" | "sale" | "cash_movement" | "shift_close" | "return" | "audit";
   /** "ok" stored now; "duplicate" stored before (safe to drop); "rejected" not stored (see error; a return waiting for its sale is retried). */
   status: "ok" | "duplicate" | "rejected";
   order_number?: string;
