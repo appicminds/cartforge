@@ -7,6 +7,7 @@ test("Settings: own menu, General page saves and shows the order ID format", asy
   await expect(page).toHaveURL(/\/admin\/settings\/general$/);
   const menu = page.getByRole("navigation", { name: "Settings" });
   await expect(menu.getByRole("link")).toHaveText([
+    "Back",
     "General",
     "Checkout",
     "Payments",
@@ -33,4 +34,10 @@ test("Settings: own menu, General page saves and shows the order ID format", asy
 
   await menu.getByRole("link", { name: "Checkout" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
+  // Back leaves Settings: the full menu returns.
+  await menu.getByRole("link", { name: "Back" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(
+    page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Products" }),
+  ).toBeVisible();
 });
