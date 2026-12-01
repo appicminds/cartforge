@@ -1,0 +1,310 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
+import type { Request } from "express";
+import { z } from "zod";
+import {
+  PERMISSIONS,
+  POS_DEVICE_HEADER,
+  POS_ERROR_CODES,
+  type DetailResponse,
+  type PosBootstrap,
+  type PosCatalog,
+  type PosFlag,
+  type PosPairResult,
+  type PosPairingCode,
+  type PosRegisterSummary,
+  type PosStaffRow,
+  type PosSyncResult,
+} from "@cartforge/types";
+import {
+  catalogQuerySchema,
+  pairSchema,
+  posFlagListQuerySchema,
+  posStaffSetSchema,
+  posSyncSchema,
+  registerCreateSchema,
+  registerUpdateSchema,
+  type CatalogQuery,
+  type PairInput,
+  type PosFlagListQuery,
+  type PosStaffSet,
+  type PosSyncInput,
+  type RegisterCreate,
+  type RegisterUpdate,
+} from "@cartforge/validation";
+import { CurrentAuth, CurrentStore, Public, RequirePermissions } from "../auth/decorators";
+import { AppException } from "../common/app-exception";
+import { ApiZodBody } from "../common/openapi";
+import type { AuthContext, StoreContext } from "../common/request-context";
+import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import type { InventoryActor } from "../inventory/inventory.service";
+import { PosDeviceGuard } from "./device.guard";
+import { PosAdminService } from "./pos-admin.service";
+import { PosDeviceService } from "./pos-device.service";
+import { PosSyncService } from "./pos-sync.service";
+
+const uuid = (code: string, message: string) =>
+  new ParseUUIDPipe({
+    exceptionFactory: () => new AppException(code, message, HttpStatus.NOT_FOUND),
+  });
+const registerId = uuid(POS_ERROR_CODES.REGISTER_NOT_FOUND, "Register not found.");
+const anyId = uuid("NOT_FOUND", "Not found.");
+
+const listQuery = z.object({
+  include_archived: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+});
+
+const actorOf = (auth: AuthContext, store: StoreContext, req: Request): InventoryActor => ({
+  store_id: store.store_id,
+  user_id: auth.user_id,
+  request_id: String(req.id),
+});
+
+/** Admin: registers, devices, staff PINs and sync flags (docs/POS.md). */
+@ApiTags("pos")
+@ApiCookieAuth()
+@ApiHeader({ name: "X-Store-Id", required: true, description: "Store scope (UUID)" })
+@Controller("pos")
+export class PosAdminController {
+  constructor(private readonly pos: PosAdminService) {}
+
+  @Get("registers")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Registers with their paired devices" })
+  async registers(
+    @CurrentStore() store: StoreContext,
+    @Query(new ZodValidationPipe(listQuery)) q: z.output<typeof listQuery>,
+    @Req() req: Request,
+  ): Promise<{ data: PosRegisterSummary[]; request_id: string }> {
+    return {
+      data: await this.pos.listRegisters(store.store_id, q.include_archived),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("registers")
+  @HttpCode(201)
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Add a register at a location" })
+  @ApiZodBody(registerCreateSchema)
+  async createRegister(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Body(new ZodValidationPipe(registerCreateSchema)) body: RegisterCreate,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosRegisterSummary>> {
+    const data = await this.pos.createRegister(body, actorOf(auth, store, req));
+    return { data, request_id: String(req.id) };
+  }
+
+  @Get("registers/:id")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "One register" })
+  async register(
+    @CurrentStore() store: StoreContext,
+    @Param("id", registerId) id: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosRegisterSummary>> {
+    return { data: await this.pos.getRegister(store.store_id, id), request_id: String(req.id) };
+  }
+
+  @Patch("registers/:id")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Change a register (paired devices pick it up at their next refresh)" })
+  @ApiZodBody(registerUpdateSchema)
+  async updateRegister(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", registerId) id: string,
+    @Body(new ZodValidationPipe(registerUpdateSchema)) body: RegisterUpdate,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosRegisterSummary>> {
+    const data = await this.pos.updateRegister(id, body, actorOf(auth, store, req));
+    return { data, request_id: String(req.id) };
+  }
+
+  @Post("registers/:id/archive")
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Archive a register and sign out its devices" })
+  async archiveRegister(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", registerId) id: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosRegisterSummary>> {
+    const data = await this.pos.archiveRegister(id, actorOf(auth, store, req));
+    return { data, request_id: String(req.id) };
+  }
+
+  @Post("registers/:id/pairing-code")
+  @HttpCode(201)
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "One-time code (15 minutes) to pair a device with this register" })
+  async pairingCode(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", registerId) id: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosPairingCode>> {
+    const data = await this.pos.createPairingCode(id, actorOf(auth, store, req));
+    return { data, request_id: String(req.id) };
+  }
+
+  @Post("devices/:id/revoke")
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Sign a device out for good (lost or replaced)" })
+  async revoke(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", anyId) id: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.pos.revokeDevice(id, actorOf(auth, store, req));
+  }
+
+  @Get("staff")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Team members and their POS PINs" })
+  async staff(
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+  ): Promise<{ data: PosStaffRow[]; request_id: string }> {
+    return { data: await this.pos.listStaff(store.store_id), request_id: String(req.id) };
+  }
+
+  @Put("staff")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Set someone's POS PIN and the registers they may use" })
+  @ApiZodBody(posStaffSetSchema)
+  async setStaff(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Body(new ZodValidationPipe(posStaffSetSchema)) body: PosStaffSet,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosStaffRow>> {
+    const data = await this.pos.setStaff(body, actorOf(auth, store, req));
+    return { data, request_id: String(req.id) };
+  }
+
+  @Delete("staff/:userId")
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Remove someone's POS PIN" })
+  async removeStaff(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("userId", anyId) userId: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.pos.removeStaff(userId, actorOf(auth, store, req));
+  }
+
+  @Get("flags")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Offline sales a manager should look at (status=open|resolved)" })
+  async flags(
+    @CurrentStore() store: StoreContext,
+    @Query(new ZodValidationPipe(posFlagListQuerySchema)) q: PosFlagListQuery,
+    @Req() req: Request,
+  ): Promise<{ data: PosFlag[]; request_id: string }> {
+    return { data: await this.pos.listFlags(store.store_id, q.status), request_id: String(req.id) };
+  }
+
+  @Post("flags/:id/resolve")
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Mark a sync flag as looked at" })
+  async resolve(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", anyId) id: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.pos.resolveFlag(id, actorOf(auth, store, req));
+  }
+}
+
+/**
+ * The register app's endpoints. No session cookie: a paired device sends its token in
+ * the X-Pos-Device-Token header (pairing itself only needs the one-time code).
+ */
+@ApiTags("pos-device")
+@ApiHeader({ name: POS_DEVICE_HEADER, required: false, description: "Device token" })
+@Controller("pos/device")
+export class PosDeviceController {
+  constructor(
+    private readonly devices: PosDeviceService,
+    private readonly syncer: PosSyncService,
+  ) {}
+
+  @Post("pair")
+  @Public()
+  @HttpCode(201)
+  @ApiOperation({ summary: "Pair this device with a register using a one-time code" })
+  @ApiZodBody(pairSchema)
+  async pair(
+    @Body(new ZodValidationPipe(pairSchema)) body: PairInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosPairResult>> {
+    const data = await this.devices.pair(body, { ip: req.ip, user_agent: req.get("user-agent") });
+    return { data, request_id: String(req.id) };
+  }
+
+  @Get("bootstrap")
+  @Public()
+  @UseGuards(PosDeviceGuard)
+  @ApiOperation({ summary: "Register, shop, store, tax and staff for offline selling" })
+  async bootstrap(@Req() req: Request): Promise<DetailResponse<PosBootstrap>> {
+    return { data: await this.devices.bootstrap(req.posDevice!), request_id: String(req.id) };
+  }
+
+  @Get("catalog")
+  @Public()
+  @UseGuards(PosDeviceGuard)
+  @ApiOperation({ summary: "Products for sale with stock at this shop (since=… for changes)" })
+  async catalog(
+    @Query(new ZodValidationPipe(catalogQuerySchema)) q: CatalogQuery,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosCatalog>> {
+    return {
+      data: await this.devices.catalog(req.posDevice!, q.since),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("sync")
+  @Public()
+  @UseGuards(PosDeviceGuard)
+  @HttpCode(200)
+  @ApiOperation({ summary: "Send shifts, sales and cash movements made on the register" })
+  @ApiZodBody(posSyncSchema)
+  async sync(
+    @Body(new ZodValidationPipe(posSyncSchema)) body: PosSyncInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosSyncResult>> {
+    return {
+      data: await this.syncer.sync(req.posDevice!, body.events),
+      request_id: String(req.id),
+    };
+  }
+}

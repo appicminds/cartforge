@@ -1740,6 +1740,8 @@ model PosRegister {
   /// Wallet/Raast QR details: {jazzcash, easypaisa, raast_id, iban, account_title}
   wallet_details      Json              @default("{}")
   default_float_minor BigInt            @default(0)
+  /// Devices paired so far (numbers each device's receipt prefix).
+  devices_paired      Int               @default(0)
   status              PosRegisterStatus @default(active)
   created_at          DateTime          @default(now()) @db.Timestamptz(3)
   updated_at          DateTime          @updatedAt @db.Timestamptz(3)
@@ -1758,17 +1760,19 @@ model PosRegister {
 
 /// A paired tablet/computer. Only the hash of its long-lived token is stored.
 model PosDevice {
-  id           String    @id @default(uuid()) @db.Uuid
-  store_id     String    @db.Uuid
-  register_id  String    @db.Uuid
-  token_hash   String    @unique @db.Char(64)
-  label        String    @db.VarChar(80)
-  user_agent   String?   @db.VarChar(300)
-  app_version  String?   @db.VarChar(40)
-  paired_by    String?   @db.Uuid
-  paired_at    DateTime  @default(now()) @db.Timestamptz(3)
-  last_seen_at DateTime? @db.Timestamptz(3)
-  revoked_at   DateTime? @db.Timestamptz(3)
+  id             String    @id @default(uuid()) @db.Uuid
+  store_id       String    @db.Uuid
+  register_id    String    @db.Uuid
+  token_hash     String    @unique @db.Char(64)
+  label          String    @db.VarChar(80)
+  /// Receipt numbers printed by this device start with it ("C1-2"), so devices never clash.
+  receipt_prefix String    @db.VarChar(20)
+  user_agent     String?   @db.VarChar(300)
+  app_version    String?   @db.VarChar(40)
+  paired_by      String?   @db.Uuid
+  paired_at      DateTime  @default(now()) @db.Timestamptz(3)
+  last_seen_at   DateTime? @db.Timestamptz(3)
+  revoked_at     DateTime? @db.Timestamptz(3)
 
   register PosRegister @relation(fields: [register_id], references: [id], onDelete: Cascade)
 

@@ -1,0 +1,245 @@
+import { HttpStatus, Injectable } from "@nestjs/common";
+import { Prisma } from "@cartforge/database";
+import { resolveTax } from "@cartforge/checkout-engine";
+import {
+  PERMISSIONS,
+  POS_ERROR_CODES,
+  type PosBootstrap,
+  type PosCatalog,
+  type PosCatalogItem,
+  type PosPairResult,
+  type PosTenderKind,
+  type PosWalletDetails,
+} from "@cartforge/types";
+import type { PairInput } from "@cartforge/validation";
+import { AuditService } from "../audit/audit.service";
+import { RateLimitService } from "../auth/rate-limit.service";
+import { generateToken, sha256 } from "../auth/tokens";
+import { AppException } from "../common/app-exception";
+import { CommerceSettingsService } from "../commerce/settings.service";
+import { PrismaService } from "../prisma/prisma.service";
+import type { PosDeviceContext } from "./device.guard";
+
+/** The register's side: pairing, what it needs to start, and the catalog it sells from. */
+@Injectable()
+export class PosDeviceService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: CommerceSettingsService,
+    private readonly rateLimit: RateLimitService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** Trades a pairing code for a long-lived device token (shown to the device once). */
+  async pair(input: PairInput, meta: { ip?: string; user_agent?: string }): Promise<PosPairResult> {
+    await this.rateLimit.hit(`pos-pair:${meta.ip ?? "unknown"}`, 20, 15 * 60);
+    const token = generateToken(32);
+    const ctx = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM pos_pairing_codes
+        WHERE code_hash = ${sha256(input.code)} AND used_at IS NULL AND expires_at > now()
+        FOR UPDATE`;
+      const code = rows[0]
+        ? await tx.posPairingCode.findUnique({
+            where: { id: rows[0].id },
+            include: { register: { include: { location: true } } },
+          })
+        : null;
+      if (
+        !code ||
+        code.register.status !== "active" ||
+        code.register.location.status !== "active"
+      ) {
+        throw new AppException(
+          POS_ERROR_CODES.PAIRING_CODE_INVALID,
+          "That code didn't work. Codes last 15 minutes and work once; create a new one in the admin.",
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          [{ path: "code", message: "Check the code or create a new one.", code: "invalid" }],
+        );
+      }
+      await tx.posPairingCode.update({ where: { id: code.id }, data: { used_at: new Date() } });
+      const reg = await tx.posRegister.update({
+        where: { id: code.register_id },
+        data: { devices_paired: { increment: 1 } },
+      });
+      const device = await tx.posDevice.create({
+        data: {
+          store_id: code.store_id,
+          register_id: code.register_id,
+          token_hash: sha256(token),
+          label: input.label ?? `${reg.name} device ${reg.devices_paired}`,
+          receipt_prefix: `${reg.code}-${reg.devices_paired}`,
+          user_agent: meta.user_agent?.slice(0, 300) ?? null,
+          app_version: input.app_version ?? null,
+          paired_by: code.created_by,
+          last_seen_at: new Date(),
+        },
+      });
+      await this.audit.recordIn(tx, {
+        action: "pos_device.paired",
+        resource_type: "pos_device",
+        resource_id: device.id,
+        store_id: code.store_id,
+        actor_user_id: code.created_by,
+        metadata: { register_id: reg.id, label: device.label },
+        ip: meta.ip,
+      });
+      return {
+        device_id: device.id,
+        store_id: code.store_id,
+        register_id: reg.id,
+        location_id: reg.location_id,
+      } satisfies PosDeviceContext;
+    });
+    return { token, bootstrap: await this.bootstrap(ctx) };
+  }
+
+  /** Everything a register needs to sell offline, apart from the catalog. */
+  async bootstrap(ctx: PosDeviceContext): Promise<PosBootstrap> {
+    const [device, register, store, settings, staff] = await Promise.all([
+      this.prisma.posDevice.findUniqueOrThrow({ where: { id: ctx.device_id } }),
+      this.prisma.posRegister.findUniqueOrThrow({
+        where: { id: ctx.register_id },
+        include: { location: true },
+      }),
+      this.prisma.store.findUniqueOrThrow({ where: { id: ctx.store_id } }),
+      this.settings.get(ctx.store_id),
+      this.prisma.posStaff.findMany({
+        where: {
+          store_id: ctx.store_id,
+          disabled_at: null,
+          OR: [{ register_ids: { isEmpty: true } }, { register_ids: { has: ctx.register_id } }],
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              memberships: {
+                where: { store_id: ctx.store_id, status: "active" },
+                include: { role: { select: { permissions: true } } },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+    const address = register.location.address as Record<string, string> | null;
+    // Sold in the shop: taxed where the shop is.
+    const tax = resolveTax(settings, address);
+    const now = Date.now();
+    return {
+      device: { id: device.id, label: device.label, receipt_prefix: device.receipt_prefix },
+      register: {
+        id: register.id,
+        name: register.name,
+        code: register.code,
+        tenders: register.tenders as PosTenderKind[],
+        wallet_details: register.wallet_details as PosWalletDetails,
+        receipt_header: register.receipt_header,
+        receipt_footer: register.receipt_footer,
+        default_float_minor: Number(register.default_float_minor),
+      },
+      location: { id: register.location.id, name: register.location.name, address },
+      store: {
+        id: store.id,
+        name: store.name,
+        currency: store.currency,
+        locale: store.locale,
+        timezone: store.timezone,
+      },
+      tax: {
+        rate_bps: tax.rate_bps,
+        label: tax.label,
+        prices_include_tax: settings.prices_include_tax,
+      },
+      // Only people whose role still lets them sell, and who aren't locked out.
+      staff: staff.flatMap((s) => {
+        const perms = s.user.memberships[0]?.role.permissions ?? [];
+        if (s.user.status !== "active" || !perms.includes(PERMISSIONS.POS_SELL)) return [];
+        if (s.locked_until && s.locked_until.getTime() > now) return [];
+        return [
+          {
+            id: s.user.id,
+            name: s.user.name,
+            pin_hash: s.pin_hash,
+            can_discount: perms.includes(PERMISSIONS.POS_DISCOUNT),
+            can_cash_drawer: perms.includes(PERMISSIONS.POS_CASH_DRAWER),
+          },
+        ];
+      }),
+      server_time: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Active, priced products with stock at the register's shop. With `since`, only what
+   * changed (product, variant or stock) plus the ids that stopped being for sale.
+   */
+  async catalog(ctx: PosDeviceContext, since?: string): Promise<PosCatalog> {
+    // Read the clock first so nothing changed during the query is missed next time.
+    const serverTime = new Date();
+    const sinceDate = since ? new Date(since) : null;
+    const changed = sinceDate
+      ? Prisma.sql`AND (v.updated_at > ${sinceDate} OR p.updated_at > ${sinceDate} OR l.updated_at > ${sinceDate})`
+      : Prisma.empty;
+    const rows = await this.prisma.$queryRaw<
+      {
+        variant_id: string;
+        product_id: string;
+        product_title: string;
+        variant_title: string;
+        product_type: string;
+        sku: string | null;
+        barcode: string | null;
+        price_minor: bigint | null;
+        tracked: boolean;
+        continue_selling: boolean;
+        on_hand: number | null;
+        reserved: number | null;
+        sellable: boolean;
+        image_url: string | null;
+      }[]
+    >`
+      SELECT v.id AS variant_id, p.id AS product_id, p.title AS product_title, v.title AS variant_title,
+             p.product_type::text AS product_type, v.sku, v.barcode, v.price_minor,
+             v.inventory_tracking AS tracked, v.continue_selling,
+             l.on_hand, l.reserved,
+             (p.status = 'active' AND p.deleted_at IS NULL AND v.deleted_at IS NULL
+               AND v.price_minor IS NOT NULL) AS sellable,
+             (SELECT COALESCE(d.url, a.url) FROM media_assets a
+                LEFT JOIN media_derivatives d ON d.media_asset_id = a.id AND d.name = 'thumb'
+                WHERE a.id = COALESCE(v.media_asset_id,
+                  (SELECT pm.media_asset_id FROM product_media pm WHERE pm.product_id = p.id AND pm.is_primary LIMIT 1))
+             ) AS image_url
+      FROM product_variants v
+      JOIN products p ON p.id = v.product_id
+      LEFT JOIN inventory_levels l ON l.variant_id = v.id AND l.location_id = ${ctx.location_id}::uuid
+      WHERE v.store_id = ${ctx.store_id}::uuid ${changed}
+      ORDER BY p.title, v.position
+      LIMIT 50000`;
+    const items: PosCatalogItem[] = [];
+    const removed: string[] = [];
+    for (const r of rows) {
+      if (!r.sellable) {
+        if (sinceDate) removed.push(r.variant_id);
+        continue;
+      }
+      items.push({
+        variant_id: r.variant_id,
+        product_id: r.product_id,
+        product_title: r.product_title,
+        variant_title: r.product_type === "simple" ? "" : r.variant_title,
+        sku: r.sku,
+        barcode: r.barcode,
+        price_minor: Number(r.price_minor),
+        image_url: r.image_url,
+        tracked: r.tracked,
+        continue_selling: r.continue_selling,
+        available: r.tracked ? (r.on_hand ?? 0) - (r.reserved ?? 0) : null,
+      });
+    }
+    return { items, removed, full: !sinceDate, server_time: serverTime.toISOString() };
+  }
+}

@@ -1,0 +1,164 @@
+/** Point of Sale (docs/POS.md). Amounts are integer minor units of the store currency. */
+
+/** Registers authenticate with this header (never cookies). */
+export const POS_DEVICE_HEADER = "X-Pos-Device-Token";
+
+export type PosTenderKind = "cash" | "card" | "wallet";
+
+export interface PosWalletDetails {
+  account_title?: string;
+  jazzcash?: string;
+  easypaisa?: string;
+  raast_id?: string;
+  iban?: string;
+}
+
+export const POS_ERROR_CODES = {
+  REGISTER_NOT_FOUND: "POS_REGISTER_NOT_FOUND",
+  REGISTER_CODE_TAKEN: "POS_REGISTER_CODE_TAKEN",
+  /** The location is archived or isn't in this store. */
+  REGISTER_LOCATION_INVALID: "POS_REGISTER_LOCATION_INVALID",
+  PAIRING_CODE_INVALID: "POS_PAIRING_CODE_INVALID",
+  /** Missing, unknown or revoked device token, or the register/store is no longer active. */
+  DEVICE_UNAUTHORIZED: "POS_DEVICE_UNAUTHORIZED",
+  STAFF_NOT_MEMBER: "POS_STAFF_NOT_MEMBER",
+  FLAG_NOT_FOUND: "POS_FLAG_NOT_FOUND",
+} as const;
+
+// ───────────── Admin ─────────────
+
+export interface PosRegisterSummary {
+  id: string;
+  name: string;
+  code: string;
+  location: { id: string; name: string };
+  receipt_header: string | null;
+  receipt_footer: string | null;
+  tenders: PosTenderKind[];
+  wallet_details: PosWalletDetails;
+  default_float_minor: number;
+  status: "active" | "archived";
+  /** Paired devices that haven't been revoked. */
+  devices: PosDeviceSummary[];
+  created_at: string;
+}
+
+export interface PosDeviceSummary {
+  id: string;
+  label: string;
+  /** Receipt numbers from this device start with it ("C1-2"). */
+  receipt_prefix: string;
+  app_version: string | null;
+  paired_at: string;
+  last_seen_at: string | null;
+  revoked_at: string | null;
+}
+
+/** Shown once in the admin; only its hash is stored. */
+export interface PosPairingCode {
+  code: string;
+  expires_at: string;
+}
+
+export interface PosStaffRow {
+  user_id: string;
+  name: string;
+  email: string;
+  role_name: string;
+  /** The member's role allows selling at a register. */
+  can_sell: boolean;
+  has_pin: boolean;
+  pin_set_at: string | null;
+  /** Empty = every register. */
+  register_ids: string[];
+  locked: boolean;
+}
+
+export type PosFlagKind = "negative_stock" | "price_changed" | "total_mismatch" | "unknown_item";
+
+export interface PosFlag {
+  id: string;
+  kind: PosFlagKind;
+  message: string;
+  details: Record<string, unknown>;
+  order: { id: string; number: string; receipt_number: string | null } | null;
+  register: { id: string; name: string } | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+// ───────────── Device ─────────────
+
+export interface PosStaffAccess {
+  /** The staff member's user id. */
+  id: string;
+  name: string;
+  /** "pbkdf2-sha256$<iterations>$<salt b64>$<hash b64>", checked on the device. */
+  pin_hash: string;
+  can_discount: boolean;
+  can_cash_drawer: boolean;
+}
+
+export interface PosBootstrap {
+  device: { id: string; label: string; receipt_prefix: string };
+  register: {
+    id: string;
+    name: string;
+    code: string;
+    tenders: PosTenderKind[];
+    wallet_details: PosWalletDetails;
+    receipt_header: string | null;
+    receipt_footer: string | null;
+    default_float_minor: number;
+  };
+  location: { id: string; name: string; address: Record<string, string> | null };
+  store: { id: string; name: string; currency: string; locale: string; timezone: string };
+  tax: { rate_bps: number; label: string; prices_include_tax: boolean };
+  staff: PosStaffAccess[];
+  server_time: string;
+}
+
+export interface PosCatalogItem {
+  variant_id: string;
+  product_id: string;
+  product_title: string;
+  /** "" for products without options. */
+  variant_title: string;
+  sku: string | null;
+  barcode: string | null;
+  price_minor: number;
+  image_url: string | null;
+  tracked: boolean;
+  /** Sell when out of stock. */
+  continue_selling: boolean;
+  /** At the register's location; null when not tracked. */
+  available: number | null;
+}
+
+export interface PosCatalog {
+  items: PosCatalogItem[];
+  /** Variants no longer for sale since `since`. */
+  removed: string[];
+  /** true when `items` is the whole catalog (replace, don't merge). */
+  full: boolean;
+  /** Pass back as `since` next time. */
+  server_time: string;
+}
+
+export interface PosPairResult {
+  token: string;
+  bootstrap: PosBootstrap;
+}
+
+export interface PosSyncEventResult {
+  client_id: string;
+  type: "shift_open" | "sale" | "cash_movement" | "shift_close";
+  /** "ok" stored now; "duplicate" stored before (safe to drop); "rejected" won't ever be stored. */
+  status: "ok" | "duplicate" | "rejected";
+  order_number?: string;
+  error?: string;
+}
+
+export interface PosSyncResult {
+  results: PosSyncEventResult[];
+}

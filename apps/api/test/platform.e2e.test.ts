@@ -69,6 +69,10 @@ describe("platform", () => {
       "post /api/v1/inventory/locations/{id}/archive",
       "post /api/v1/inventory/locations/{id}/restore",
       "post /api/v1/inventory/locations/{id}/make-default",
+      "post /api/v1/pos/registers/{id}/archive",
+      "post /api/v1/pos/registers/{id}/pairing-code",
+      "post /api/v1/pos/devices/{id}/revoke",
+      "post /api/v1/pos/flags/{id}/resolve",
     ]);
     const missing: string[] = [];
     for (const [path, ops] of Object.entries(
