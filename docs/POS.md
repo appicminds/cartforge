@@ -194,7 +194,7 @@ Locations become first-class in the admin, and the groundwork the register needs
 - **Still to check by hand:** the gate on a real Android tablet with a USB scanner and an 80 mm
   thermal printer.
 
-### POS-2 — Shop operations (≈2–3 weeks)
+### POS-2 — Shop operations ✅ (done 2026-12-02)
 
 - Store discount codes and automatic discounts at the register (same engine as checkout; usage
   limits counted at sync), variant picker and collection tabs, store logo and receipt barcode.
@@ -206,6 +206,31 @@ Locations become first-class in the admin, and the groundwork the register needs
 - Manager overrides: price override, discount above limit, no-sale drawer open — PIN of a manager.
 - **Gate:** a returned item restocks the shop and refunds correctly in the shift's cash; manager
   override is recorded in the audit log.
+- **Decisions (2026-12-01):** refunds go back in cash or by the original method (store credit waits
+  for gift cards, POS-5); returns work online for any receipt and offline for the register's own
+  sales; receipts by WhatsApp, email and SMS; customers can be phone-only.
+- **As built:**
+  - Customers: email is optional for customers added at a register; found by phone digits
+    ("0300-1234567" = "03001234567"), email or name; added offline with the sale and created when
+    it syncs. Admin customer search matches phone digits too.
+  - Returns: scan the receipt barcode or type the receipt/order number; pick quantities, back on
+    the shelf or damaged; refund in cash (out of the shift's drawer) or by the original card/wallet;
+    return slip. Refund = what was paid for the items (after discounts, with added tax). A return
+    larger than what's left is capped and flagged; one whose sale hasn't synced waits and retries.
+    Exchange = a return, then a normal sale.
+  - Store discounts: live automatic discounts and codes (not shipping or once-per-customer ones)
+    applied on the register with the checkout engine, stopping at their end time even offline;
+    uses counted at sync, an over-limit use recorded and flagged. Option picker, collection tabs.
+  - Held sales (on the device), voided sales with a reason, manager approval with their own PIN
+    (checked offline) for a manual discount above the register's limit (default 10%) or by staff
+    without `pos.discount`, and for returns by staff without `pos.refund`. Voids and approvals go
+    to the audit log: admin → Point of Sale → Sync flags → Voids & approvals.
+  - Receipts: logo, Code 128 barcode, gift receipt, auto print; link `/receipt/<sale>?key=…`
+    (the register makes the key); WhatsApp chat link with the number in international form; email
+    and SMS sent by the server after sync (Settings → SMS: Twilio, or test mode).
+- **Not in POS-2:** price overrides and opening the cash drawer without a sale (need the drawer
+  integration in POS-4); store credit (POS-5); purchase history on the register (customer search
+  shows the number of orders only).
 
 ### POS-3 — Reports and multi-shop control (≈2 weeks)
 
