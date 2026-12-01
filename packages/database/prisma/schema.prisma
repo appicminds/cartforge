@@ -170,6 +170,7 @@ model Store {
   blogs               Blog[]
   saved_sections      SavedSection[]
   addon_groups        AddonGroup[]
+  import_jobs         ImportJob[]
   articles            Article[]
   variants            ProductVariant[]
   media               MediaAsset[]
@@ -1721,4 +1722,39 @@ model AddonOption {
 
   @@index([group_id, position])
   @@map("addon_options")
+}
+
+// ───────────── CSV imports ─────────────
+
+/// A CSV import (products, customers or inventory): previewed, then run in short steps.
+model ImportJob {
+  id              String    @id @default(uuid()) @db.Uuid
+  store_id        String    @db.Uuid
+  /// products | customers | inventory
+  kind            String    @db.VarChar(12)
+  /// ready (previewed) | running | done | failed
+  status          String    @default("ready") @db.VarChar(10)
+  file_name       String    @db.VarChar(255)
+  /// shopify | woocommerce | shopsyard | spreadsheet
+  format          String    @db.VarChar(20)
+  update_existing Boolean   @default(false)
+  /// The rows, already read and checked (what each step works through).
+  items           Json
+  /// Problems found while reading and while saving, [{ row, level, message }].
+  issues          Json      @default("[]")
+  total           Int
+  position        Int       @default(0)
+  created         Int       @default(0)
+  updated         Int       @default(0)
+  skipped         Int       @default(0)
+  failed          Int       @default(0)
+  created_by      String?   @db.Uuid
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime  @updatedAt @db.Timestamptz(3)
+  finished_at     DateTime? @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id, created_at])
+  @@map("import_jobs")
 }
