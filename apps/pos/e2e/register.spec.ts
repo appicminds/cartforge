@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { ADMIN, PIN, adminApi, sell } from "./helpers";
 
 /**
  * POS-1 gate (docs/POS.md §7): pair a register from the admin, sign in with a PIN, sell
@@ -6,38 +7,8 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
  * the orders and the shop's stock in the admin. Runs through the admin's address, where
  * /pos and /api share one origin as they do behind Caddy in production.
  */
-const ADMIN = process.env.ADMIN_URL ?? "http://localhost:3000";
 const RUN = `rg${Date.now().toString(36)}`;
 const CODE = `R${RUN.slice(-5).toUpperCase()}`;
-const PIN = "4826";
-
-async function adminApi(request: APIRequestContext) {
-  const login = await request.post(`${ADMIN}/api/v1/auth/login`, {
-    data: { email: "admin@cartforge.test", password: "CartForge!dev1" },
-  });
-  expect(login.ok()).toBe(true);
-  const me = (await login.json()).data;
-  const storeId: string = me.stores.find(
-    (s: { store_name: string }) => s.store_name === "Northwind Goods",
-  ).store_id;
-  const cookies = await request.storageState();
-  const csrf = cookies.cookies.find((c) => c.name === "cf_csrf")!.value;
-  const headers = { "X-Store-Id": storeId, "X-CSRF-Token": csrf };
-  const call = async (method: "get" | "post" | "put", path: string, data?: object) => {
-    const res = await request[method](`${ADMIN}/api/v1${path}`, { headers, data });
-    expect(res.ok(), `${method} ${path}: ${res.status()} ${await res.text()}`).toBe(true);
-    return res.status() === 204 ? null : (await res.json()).data;
-  };
-  return { call, userId: me.id as string };
-}
-
-async function sell(page: Page, sku: string, times = 1) {
-  const search = page.getByRole("searchbox", { name: "Search or scan" });
-  for (let i = 0; i < times; i++) {
-    await search.fill(sku);
-    await search.press("Enter"); // what a barcode scanner does
-  }
-}
 
 test("pair, sign in, sell online and offline, sync to the admin", async ({
   page,

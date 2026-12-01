@@ -22,7 +22,7 @@ export class PosCustomersService {
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT c.id FROM customers c
       WHERE c.store_id = ${storeId}::uuid AND (
-        ${d.length >= 4 ? Prisma.sql`regexp_replace(COALESCE(c.phone, ''), '\\D', '', 'g') LIKE ${`%${d}%`}` : Prisma.sql`false`}
+        ${d.length >= 4 ? Prisma.sql`regexp_replace(COALESCE(c.phone, ''), '[^0-9]', '', 'g') LIKE ${`%${d}%`}` : Prisma.sql`false`}
         OR c.email ILIKE ${like}
         OR (COALESCE(c.first_name, '') || ' ' || COALESCE(c.last_name, '')) ILIKE ${like})
       ORDER BY c.updated_at DESC
@@ -42,7 +42,7 @@ export class PosCustomersService {
       const rows = await client.$queryRaw<{ id: string }[]>`
         SELECT id FROM customers
         WHERE store_id = ${storeId}::uuid
-          AND regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') = ${digits(input.phone)}
+          AND regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g') = ${digits(input.phone)}
         ORDER BY created_at LIMIT 1`;
       if (rows[0]) return client.customer.findUniqueOrThrow({ where: { id: rows[0].id } });
     }

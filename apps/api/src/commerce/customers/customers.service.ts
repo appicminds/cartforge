@@ -92,6 +92,17 @@ export class CustomersService {
     q: CustomerListQuery,
   ): Promise<Omit<ListResponse<CustomerListItem>, "request_id">> {
     const term = q.q;
+    // Phone numbers are typed many ways ("0300-1234567", "0300 1234567"): match on digits.
+    const digits = term?.replace(/\D/g, "") ?? "";
+    const phoneIds =
+      digits.length >= 4
+        ? (
+            await this.prisma.$queryRaw<{ id: string }[]>`
+              SELECT id FROM customers WHERE store_id = ${storeId}::uuid
+                AND regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}
+              LIMIT 500`
+          ).map((r) => r.id)
+        : [];
     const where: Prisma.CustomerWhereInput = {
       store_id: storeId,
       ...(term && {
@@ -101,6 +112,7 @@ export class CustomersService {
           { last_name: { contains: term, mode: "insensitive" as const } },
           { phone: { contains: term } },
           { tags: { has: term } },
+          ...(phoneIds.length ? [{ id: { in: phoneIds } }] : []),
         ],
       }),
     };
@@ -131,7 +143,8 @@ export class CustomersService {
         LEFT JOIN orders o ON o.customer_id = c.id
         WHERE c.store_id = ${storeId}::uuid
           AND (${like}::text IS NULL OR c.email ILIKE ${like} OR c.first_name ILIKE ${like}
-               OR c.last_name ILIKE ${like} OR c.phone ILIKE ${like} OR ${term ?? ""} = ANY(c.tags))
+               OR c.last_name ILIKE ${like} OR c.phone ILIKE ${like} OR ${term ?? ""} = ANY(c.tags)
+               OR c.id = ANY(${phoneIds}::uuid[]))
         GROUP BY c.id
         ORDER BY ${order}, c.id
         OFFSET ${(q.page - 1) * q.page_size} LIMIT ${q.page_size}`;

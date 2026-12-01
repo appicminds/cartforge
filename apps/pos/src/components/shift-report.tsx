@@ -57,6 +57,7 @@ export function ShiftReportView({ report, m }: { report: ShiftReport; m: Money }
   const rows: [string, number][] = [
     ["Opening float", report.shift.opening_float_minor],
     ["Cash sales", report.by_tender.cash],
+    ["Cash refunds", -report.refunds.cash],
     ["Cash in", report.cash_in_minor],
     ["Cash out", -report.cash_out_minor],
     ["Expected cash", report.expected_cash_minor],

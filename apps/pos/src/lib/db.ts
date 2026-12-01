@@ -8,7 +8,7 @@ import type { PosSyncEventInput as PosSyncEvent } from "@cartforge/validation";
  * and the outbox of events waiting to reach the server.
  */
 export const DB_NAME = "shopsyard-pos";
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 /** This device's pairing with a register. */
 export interface DeviceRecord {
@@ -37,6 +37,8 @@ export interface SaleRecord {
   receipt_number: string;
   sold_at: string;
   staff_name: string;
+  /** Shown on the receipt (name, phone or email). */
+  customer?: string | null;
   /** Exactly what was sent to the server. */
   data: Extract<PosSyncEvent, { type: "sale" }>["data"];
   /** Filled in once the server has it. */
@@ -50,6 +52,31 @@ export interface CashMoveRecord {
   amount_minor: number;
   reason: string;
   occurred_at: string;
+}
+
+/** A return made on this device (POS-2), kept for its receipt and for offline returns. */
+export interface ReturnRecord {
+  client_id: string;
+  shift_client_id: string;
+  /** The original sale: the register's id for it, or the server's order id. */
+  order_ref: string;
+  receipt_number: string;
+  /** Receipt of the original sale. */
+  sale_receipt: string | null;
+  returned_at: string;
+  staff_name: string;
+  kind: "cash" | "card" | "wallet";
+  amount_minor: number;
+  lines: { variant_id: string | null; product_title: string; quantity: number; restock: boolean }[];
+  reason: string | null;
+}
+
+/** A customer the register knows (found online, or added here and created at sync). */
+export interface CustomerRef {
+  id?: string;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
 }
 
 /** An event the server hasn't confirmed yet, sent in `seq` order. */
@@ -71,8 +98,13 @@ interface PosDB extends DBSchema {
     indexes: { barcode: string; sku: string };
   };
   outbox: { key: number; value: OutboxRecord; indexes: { client_id: string } };
-  sales: { key: string; value: SaleRecord; indexes: { shift: string; sold_at: string } };
+  sales: {
+    key: string;
+    value: SaleRecord;
+    indexes: { shift: string; sold_at: string; receipt: string };
+  };
   cash: { key: string; value: CashMoveRecord; indexes: { shift: string } };
+  returns: { key: string; value: ReturnRecord; indexes: { shift: string; order: string } };
 }
 
 export type PosDatabase = IDBPDatabase<PosDB>;
@@ -81,7 +113,7 @@ let dbPromise: Promise<PosDatabase> | null = null;
 
 export function db(): Promise<PosDatabase> {
   dbPromise ??= openDB<PosDB>(DB_NAME, DB_VERSION, {
-    upgrade(database, oldVersion) {
+    upgrade(database, oldVersion, _newVersion, tx) {
       // Version 1 (POS-0) had placeholder stores and could never be paired: start fresh.
       if (oldVersion < 2) {
         for (const name of [...database.objectStoreNames]) database.deleteObjectStore(name);
@@ -100,6 +132,13 @@ export function db(): Promise<PosDatabase> {
         sales.createIndex("sold_at", "sold_at");
         const cash = database.createObjectStore("cash", { keyPath: "client_id" });
         cash.createIndex("shift", "shift_client_id");
+      }
+      // Version 3 (POS-2): returns, and finding this device's sales by receipt number.
+      if (oldVersion < 3) {
+        const returns = database.createObjectStore("returns", { keyPath: "client_id" });
+        returns.createIndex("shift", "shift_client_id");
+        returns.createIndex("order", "order_ref");
+        tx.objectStore("sales").createIndex("receipt", "receipt_number");
       }
     },
   });
@@ -139,12 +178,9 @@ export async function nextReceiptNumber(prefix: string): Promise<string> {
 /** Sign-out: the device forgets everything (after a revoke, or to pair elsewhere). */
 export async function wipe(): Promise<void> {
   const d = await db();
-  const tx = d.transaction(["device", "meta", "catalog", "outbox", "sales", "cash"], "readwrite");
-  await Promise.all(
-    (["device", "meta", "catalog", "outbox", "sales", "cash"] as const).map((s) =>
-      tx.objectStore(s).clear(),
-    ),
-  );
+  const stores = ["device", "meta", "catalog", "outbox", "sales", "cash", "returns"] as const;
+  const tx = d.transaction([...stores], "readwrite");
+  await Promise.all(stores.map((s) => tx.objectStore(s).clear()));
   await tx.done;
 }
 

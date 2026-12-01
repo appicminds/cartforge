@@ -2,6 +2,8 @@ import type {
   PosBootstrap,
   PosCatalog,
   PosCatalogItem,
+  PosCustomer,
+  PosOrderLookup,
   PosPairResult,
   PosStaffAccess,
   PosSyncResult,
@@ -9,11 +11,15 @@ import type {
 import type {
   PosSyncEventInput as PosSyncEvent,
   PosTenderRequest as PosTenderInput,
+  PosCustomerRequest,
 } from "@cartforge/validation";
+import { lookupFromSale, refundAmount } from "./returns";
 import { ApiError, OfflineError, deviceFetch } from "./api";
 import { type Cart, totals } from "./cart";
 import {
   type CashMoveRecord,
+  type CustomerRef,
+  type ReturnRecord,
   type DeviceRecord,
   type OutboxRecord,
   type SaleRecord,
@@ -57,6 +63,9 @@ export interface ShiftReport {
   gross_minor: number;
   by_tender: Record<PosTenderInput["kind"], number>;
   change_given_minor: number;
+  /** Money handed back for returns, by method. */
+  refunds: Record<PosTenderInput["kind"], number>;
+  returns_count: number;
   cash_in_minor: number;
   cash_out_minor: number;
   expected_cash_minor: number;
@@ -248,6 +257,9 @@ export class Register {
     const d = await db();
     const sales = await d.getAllFromIndex("sales", "shift", shift.client_id);
     const cash = await d.getAllFromIndex("cash", "shift", shift.client_id);
+    const returns = await d.getAllFromIndex("returns", "shift", shift.client_id);
+    const refunds = { cash: 0, card: 0, wallet: 0 };
+    for (const r of returns) refunds[r.kind] += r.amount_minor;
     const by_tender = { cash: 0, card: 0, wallet: 0 };
     let change = 0;
     for (const s of sales)
@@ -257,7 +269,8 @@ export class Register {
       }
     const sum = (k: CashMoveRecord["kind"]) =>
       cash.filter((c) => c.kind === k).reduce((n, c) => n + c.amount_minor, 0);
-    const expected = shift.opening_float_minor + by_tender.cash + sum("cash_in") - sum("cash_out");
+    const expected =
+      shift.opening_float_minor + by_tender.cash - refunds.cash + sum("cash_in") - sum("cash_out");
     return {
       shift,
       closed_at: nowIso(),
@@ -265,6 +278,8 @@ export class Register {
       gross_minor: sales.reduce((n, s) => n + s.data.total_minor, 0),
       by_tender,
       change_given_minor: change,
+      refunds,
+      returns_count: returns.length,
       cash_in_minor: sum("cash_in"),
       cash_out_minor: sum("cash_out"),
       expected_cash_minor: expected,
@@ -331,6 +346,17 @@ export class Register {
       total_minor: t.total_minor,
       tenders,
       ...(cart.note.trim() && { note: cart.note.trim() }),
+      ...(cart.customer?.id
+        ? { customer_id: cart.customer.id }
+        : cart.customer
+          ? {
+              customer_new: {
+                ...(cart.customer.name && { first_name: cart.customer.name }),
+                ...(cart.customer.phone && { phone: cart.customer.phone }),
+                ...(cart.customer.email && { email: cart.customer.email }),
+              },
+            }
+          : {}),
     };
     const sale: SaleRecord = {
       client_id,
@@ -338,6 +364,9 @@ export class Register {
       receipt_number: receipt,
       sold_at,
       staff_name: staff.name,
+      customer: cart.customer
+        ? (cart.customer.name ?? cart.customer.phone ?? cart.customer.email)
+        : null,
       data,
       order_number: null,
     };
@@ -362,6 +391,175 @@ export class Register {
     });
     await this.afterWrite();
     return sale;
+  }
+
+  // ───────────── Customers (POS-2) ─────────────
+
+  /** Online only: the customer list lives on the server. */
+  async searchCustomers(q: string): Promise<PosCustomer[]> {
+    return deviceFetch<PosCustomer[]>(`/customers?q=${encodeURIComponent(q)}`, {
+      token: this.state.device!.token,
+    });
+  }
+
+  /**
+   * Adds a customer: on the server when online, otherwise kept with the sale and created
+   * when it syncs (found again by the same phone or email, never duplicated).
+   */
+  async addCustomer(input: PosCustomerRequest): Promise<CustomerRef> {
+    try {
+      const c = await deviceFetch<PosCustomer>("/customers", {
+        method: "POST",
+        token: this.state.device!.token,
+        body: input,
+        timeoutMs: 8000,
+      });
+      return { id: c.id, name: c.name, phone: c.phone, email: c.email };
+    } catch (err) {
+      if (!(err instanceof OfflineError)) throw err;
+      const name = [input.first_name, input.last_name].filter(Boolean).join(" ") || null;
+      return { name, phone: input.phone || null, email: input.email || null };
+    }
+  }
+
+  // ───────────── Returns (POS-2) ─────────────
+
+  /**
+   * A past sale by receipt or order number: from the server when online (any register,
+   * online orders too), otherwise this device's own sales.
+   */
+  async findSale(
+    receipt: string,
+  ): Promise<{ lookup: PosOrderLookup; source: "server" | "device" } | null> {
+    const q = receipt.trim();
+    const d = await db();
+    const local = await d.getFromIndex("sales", "receipt", q.toUpperCase());
+    const unsentFor = async (refs: string[]) => {
+      const pending = new Set((await d.getAll("outbox")).map((r) => r.event.data.client_id));
+      const all = (
+        await Promise.all(refs.map((ref) => d.getAllFromIndex("returns", "order", ref)))
+      ).flat();
+      return all.filter((r) => pending.has(r.client_id));
+    };
+    try {
+      const lookup = await deviceFetch<PosOrderLookup>(`/orders?receipt=${encodeURIComponent(q)}`, {
+        token: this.state.device!.token,
+        timeoutMs: 8000,
+      });
+      // Returns made here that haven't reached the server yet still count.
+      const unsent = await unsentFor([
+        lookup.order_id,
+        ...(lookup.client_id ? [lookup.client_id] : []),
+      ]);
+      for (const r of unsent) {
+        lookup.refunded_minor += r.amount_minor;
+        for (const l of r.lines) {
+          let left = l.quantity;
+          for (const line of lookup.lines) {
+            if (left === 0) break;
+            if ((l.variant_id ?? l.product_title) !== (line.variant_id ?? line.product_title))
+              continue;
+            const n = Math.min(left, line.quantity - line.returned);
+            line.returned += n;
+            left -= n;
+          }
+        }
+      }
+      return { lookup, source: "server" };
+    } catch (err) {
+      const fallback =
+        err instanceof OfflineError || (err instanceof ApiError && err.status === 404);
+      if (!fallback) throw err;
+      if (!local) return null;
+      const returns = await d.getAllFromIndex("returns", "order", local.client_id);
+      return {
+        lookup: lookupFromSale(local, this.state.device!.bootstrap, returns),
+        source: "device",
+      };
+    }
+  }
+
+  async recordReturn(
+    lookup: PosOrderLookup,
+    picks: { quantity: number; restock: boolean }[],
+    refund: { kind: PosTenderInput["kind"]; reference?: string },
+    reason?: string,
+  ): Promise<ReturnRecord> {
+    const staff = this.requireStaff();
+    const shift = this.requireShift();
+    const device = this.state.device!;
+    const amount = refundAmount(
+      lookup,
+      picks.map((p) => p.quantity),
+    );
+    const lines = lookup.lines.flatMap((l, i) =>
+      (picks[i]?.quantity ?? 0) > 0
+        ? [
+            {
+              variant_id: l.variant_id,
+              product_title: l.product_title,
+              quantity: picks[i]!.quantity,
+              restock: picks[i]!.restock,
+            },
+          ]
+        : [],
+    );
+    if (!lines.length) throw new Error("Choose what's coming back.");
+    const receipt = await nextReceiptNumber(device.bootstrap.device.receipt_prefix);
+    const order_ref = lookup.client_id ?? lookup.order_id;
+    const rec: ReturnRecord = {
+      client_id: uuid(),
+      shift_client_id: shift.client_id,
+      order_ref,
+      receipt_number: receipt,
+      sale_receipt: lookup.receipt_number ?? (lookup.number ? `#${lookup.number}` : null),
+      returned_at: nowIso(),
+      staff_name: staff.name,
+      kind: refund.kind,
+      amount_minor: amount,
+      lines,
+      reason: reason?.trim() || null,
+    };
+    const d = await db();
+    const tx = d.transaction(["returns", "outbox", "catalog"], "readwrite");
+    await tx.objectStore("returns").put(rec);
+    await tx.objectStore("outbox").add(
+      this.outboxRow({
+        type: "return",
+        data: {
+          client_id: rec.client_id,
+          shift_client_id: shift.client_id,
+          staff_id: staff.id,
+          ...(lookup.client_id
+            ? { order_client_id: lookup.client_id }
+            : { order_id: lookup.order_id }),
+          receipt_number: receipt,
+          returned_at: rec.returned_at,
+          lines,
+          refund: {
+            kind: refund.kind,
+            amount_minor: amount,
+            ...(refund.reference?.trim() && { reference: refund.reference.trim() }),
+          },
+          ...(rec.reason && { reason: rec.reason }),
+        },
+      }),
+    );
+    const catalog = tx.objectStore("catalog");
+    const touched = new Map<string, PosCatalogItem>();
+    for (const l of lines) {
+      if (!l.restock || !l.variant_id) continue;
+      const item = touched.get(l.variant_id) ?? (await catalog.get(l.variant_id));
+      if (item?.tracked) {
+        const next = { ...item, available: (item.available ?? 0) + l.quantity };
+        touched.set(l.variant_id, next);
+        await catalog.put(next);
+      }
+    }
+    await tx.done;
+    this.set({ catalog: this.state.catalog.map((c) => touched.get(c.variant_id) ?? c) });
+    await this.afterWrite();
+    return rec;
   }
 
   async lastSale(): Promise<SaleRecord | null> {
@@ -422,7 +620,8 @@ export class Register {
         }
         throw err;
       }
-      await this.confirm(rows, res);
+      // Nothing went through (e.g. a return waiting for its sale): try again next sync.
+      if ((await this.confirm(rows, res)) === 0) return;
     }
   }
 
@@ -441,7 +640,7 @@ export class Register {
   }
 
   /** Drops confirmed events from the outbox and notes each sale's order number. */
-  private async confirm(rows: OutboxRecord[], res: PosSyncResult) {
+  private async confirm(rows: OutboxRecord[], res: PosSyncResult): Promise<number> {
     const d = await db();
     const tx = d.transaction(["outbox", "sales"], "readwrite");
     for (const [i, r] of res.results.entries()) {
@@ -460,6 +659,7 @@ export class Register {
     }
     await tx.done;
     this.set({ pending: await d.count("outbox") });
+    return res.results.filter((r) => r.status !== "rejected").length;
   }
 
   /**

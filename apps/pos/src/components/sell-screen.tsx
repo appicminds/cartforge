@@ -14,6 +14,8 @@ import {
   Smartphone,
   Tag,
   Trash2,
+  Undo2,
+  UserRound,
   Wallet,
   X,
 } from "lucide-react";
@@ -33,11 +35,13 @@ import {
   totals,
   type Cart,
 } from "@/lib/cart";
-import type { SaleRecord } from "@/lib/db";
+import type { ReturnRecord, SaleRecord } from "@/lib/db";
 import { moneyFor, quickCash, type Money } from "@/lib/money";
 import type { ShiftReport } from "@/lib/register";
 import { useRegister } from "@/lib/use-register";
+import { CustomerDialog } from "./customer-dialog";
 import { Receipt, printNow } from "./receipt";
+import { ReturnDialog, ReturnReceipt } from "./returns";
 import { StatusBar } from "./status-bar";
 
 const MAX_TILES = 60;
@@ -76,6 +80,9 @@ export function SellScreen() {
   const [charging, setCharging] = useState(false);
   const [receipt, setReceipt] = useState<SaleRecord | null>(null);
   const [cashMove, setCashMove] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [returned, setReturned] = useState<ReturnRecord | null>(null);
+  const [choosingCustomer, setChoosingCustomer] = useState(false);
   const [closing, setClosing] = useState(false);
   const [printing, setPrinting] = useState<ReactNode>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -155,6 +162,11 @@ export function SellScreen() {
               >
                 <ReceiptText aria-hidden /> Last receipt
               </Button>
+              {staff.can_refund && (
+                <Button variant="ghost" size="sm" onClick={() => setReturning(true)}>
+                  <Undo2 aria-hidden /> Return
+                </Button>
+              )}
               {staff.can_cash_drawer && (
                 <Button variant="ghost" size="sm" onClick={() => setCashMove(true)}>
                   <Banknote aria-hidden /> Cash in/out
@@ -277,6 +289,24 @@ export function SellScreen() {
           >
             <div className="flex items-center justify-between border-b border-border px-4 py-2">
               <h2 className="font-semibold">Sale</h2>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ml-auto max-w-48"
+                onClick={() => setChoosingCustomer(true)}
+                aria-label={
+                  cart.customer
+                    ? `Customer: ${cart.customer.name ?? cart.customer.phone ?? cart.customer.email}`
+                    : "Add a customer"
+                }
+              >
+                <UserRound aria-hidden />
+                <span className="truncate">
+                  {cart.customer
+                    ? (cart.customer.name ?? cart.customer.phone ?? cart.customer.email)
+                    : "Customer"}
+                </span>
+              </Button>
               {cart.lines.length > 0 && (
                 <Button variant="ghost" size="sm" onClick={() => setCart(EMPTY_CART)}>
                   <X aria-hidden /> Clear
@@ -425,6 +455,47 @@ export function SellScreen() {
         )}
       </Dialog>
       <CashDialog open={cashMove} m={m} onClose={() => setCashMove(false)} />
+      <CustomerDialog
+        open={choosingCustomer}
+        current={cart.customer ?? null}
+        onClose={() => setChoosingCustomer(false)}
+        onPick={(customer) => setCart((c) => ({ ...c, customer }))}
+      />
+      <ReturnDialog
+        open={returning}
+        m={m}
+        onClose={() => setReturning(false)}
+        onDone={(r) => {
+          setReturning(false);
+          setReturned(r);
+          if (boot.register.auto_print) setPrinting(<ReturnReceipt ret={r} boot={boot} m={m} />);
+        }}
+      />
+      <Dialog
+        open={Boolean(returned)}
+        onClose={() => setReturned(null)}
+        title={returned ? `Refund ${m.format(returned.amount_minor)} given` : "Return"}
+        description="For an exchange, ring up the new items as a normal sale."
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                returned && setPrinting(<ReturnReceipt ret={returned} boot={boot} m={m} />)
+              }
+            >
+              <Printer aria-hidden /> Print
+            </Button>
+            <Button onClick={() => setReturned(null)}>Done</Button>
+          </>
+        }
+      >
+        {returned && (
+          <div className="max-h-[60vh] overflow-y-auto rounded-lg bg-white p-2">
+            <ReturnReceipt ret={returned} boot={boot} m={m} />
+          </div>
+        )}
+      </Dialog>
       <CloseShiftDialog
         open={closing}
         m={m}

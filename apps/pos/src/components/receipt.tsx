@@ -29,6 +29,7 @@ export function Receipt({ sale, boot }: { sale: SaleRecord; boot: PosBootstrap }
       <p>
         {when} · {sale.staff_name}
       </p>
+      {sale.customer && <p>Customer: {sale.customer}</p>}
       <hr className="my-1 border-dashed border-black" />
       {s.lines.map((l, i) => (
         <div key={i} className="mb-0.5">

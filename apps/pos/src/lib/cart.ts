@@ -1,5 +1,6 @@
 import { computeTotals, type Totals } from "@cartforge/checkout-engine";
 import type { PosBootstrap, PosCatalogItem } from "@cartforge/types";
+import type { CustomerRef } from "./db";
 
 /**
  * The sale being rung up. Priced with the same engine the server uses
@@ -23,9 +24,11 @@ export interface Cart {
   /** Manual discount on the whole sale, spread over lines. */
   discount_minor: number;
   note: string;
+  /** Who's buying, when the customer gives a phone number or email. */
+  customer?: CustomerRef | null;
 }
 
-export const EMPTY_CART: Cart = { lines: [], discount_minor: 0, note: "" };
+export const EMPTY_CART: Cart = { lines: [], discount_minor: 0, note: "", customer: null };
 
 export function lineTitle(l: Pick<CartLine, "product_title" | "variant_title">): string {
   return l.variant_title ? `${l.product_title} — ${l.variant_title}` : l.product_title;
