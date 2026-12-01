@@ -1,0 +1,226 @@
+# Point of Sale (POS)
+
+ShopsYard POS lets a merchant sell in their physical shop from the same products, stock,
+customers, discounts and orders as their online store. This document is the full plan; the
+development phases and tasks are at the end and in [`TASKS.md`](./TASKS.md) (POS section).
+
+## 1. Decisions (product owner, 2026-12-01)
+
+| Topic        | Decision                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Form factor  | Installable web app (PWA), new `apps/pos`. Runs on Android tablets/phones, iPads, Windows/Mac laptops. No app store |
+| Offline      | Selling works with no internet **from the first release**                                                           |
+| Payments (1) | Cash with change, card on the shop's own terminal (recorded with reference), JazzCash/Easypaisa/Raast QR, split     |
+| Delivery     | Phased: a complete selling MVP first, then operations, reporting, hardware and integrated payments                  |
+| Editions     | Same in SaaS and self-hosted; served by the existing server images                                                  |
+
+## 2. How a merchant uses it
+
+**Setup (once, in the admin):**
+
+1. **Settings → Locations** — add the shop (e.g. "Gulberg shop"). Stock is tracked per location;
+   transfer or receive stock into it.
+2. **Point of Sale → Registers** — add a register ("Counter 1") at that location: receipt header and
+   footer, which payment methods it takes, wallet/Raast details for the QR, cash float default.
+3. **Point of Sale → Staff** — give staff a 4–6 digit POS PIN and a POS role (Cashier, Shop manager).
+4. **Pair a device** — on the tablet open `pos.<platform domain>` (or `<store domain>/pos`), enter the
+   one-time pairing code shown in the admin, then **Install** (Add to Home Screen). The register opens
+   full-screen from then on and downloads the catalog for offline use.
+
+**Every day, at the counter:**
+
+1. Staff enters their PIN → **Open shift** and count the opening float.
+2. Scan barcodes (USB/Bluetooth scanner or camera), search, or tap product tiles. Choose variants.
+3. Optionally attach a customer by phone number, add a discount code or a manual discount
+   (if allowed), add a note.
+4. **Charge** → pick one or more tenders: cash (change due shown), card (amount + terminal
+   reference/last 4), JazzCash/Easypaisa/Raast (QR with amount and receipt number; staff confirms
+   receipt), split across any of these.
+5. Receipt prints on the 80 mm printer (and later: WhatsApp/SMS/email). Next customer.
+6. **Close shift**: count cash, see expected vs counted, print the Z report. Cash in/out (petty cash,
+   bank drops) can be recorded during the shift.
+
+**Returns/exchanges (phase 2):** scan the receipt barcode or search the order, choose items, restock
+to this shop, refund by original tender or cash/store credit.
+
+**Hardware** — nothing to install, no drivers in phase 1:
+
+| Device           | Phase 1                                       | Later                               |
+| ---------------- | --------------------------------------------- | ----------------------------------- |
+| Barcode scanner  | Any USB/Bluetooth scanner in keyboard mode    | Camera scanning on phones           |
+| Receipt printer  | 80 mm thermal printer via the browser's print | ESC/POS direct (WebUSB / Bluetooth) |
+| Cash drawer      | Opened by hand or by the printer              | Kicked by ESC/POS after cash sales  |
+| Card terminal    | The bank's standalone machine; POS records it | Integrated terminal (phase 4)       |
+| Customer display | —                                             | Second screen / tablet (phase 4)    |
+
+## 3. Architecture
+
+```
+apps/pos (Next.js PWA, static shell)          apps/api (NestJS)
+ ├─ Service worker: app shell cache            ├─ pos/ module (new)
+ ├─ IndexedDB: catalog, stock, staff,          │   ├─ devices: pair, revoke, heartbeat
+ │   customers (recent), outbox, receipts      │   ├─ catalog: snapshot + delta (?since=)
+ ├─ @cartforge/checkout-engine (on device)     │   ├─ sales: idempotent sync
+ └─ Sync worker: pull catalog, push outbox  ⇄  │   ├─ shifts + cash movements
+                                               │   └─ admin: registers, staff PINs, flags, reports
+                                               ├─ inventory/ (applyInTx at register's location)
+                                               └─ commerce/ (orders, payments, refunds, customers)
+```
+
+- **Same API, separate auth path.** A paired device holds a long-lived, revocable **device token**
+  (stored hashed, like sessions). Staff act on that device by PIN; every sale records `staff_id`.
+  The admin's cookie session is not used on registers.
+- **Pricing on the device.** `packages/checkout-engine` is pure TypeScript (totals, tax, discounts,
+  currency). The register uses it to price carts offline; the API re-runs the same engine on sync,
+  so device and server agree. No new engine package.
+- **One order per sale.** A POS sale becomes a normal `Order` with `source = "pos"`, so admin lists,
+  customer history, analytics, refunds and exports already include it. Order number comes from the
+  store sequence at sync; the receipt shows a per-register **receipt number** assigned offline
+  (`C1-000123`), stored on the order.
+
+## 4. Offline design
+
+| Concern           | Approach                                                                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| App loads offline | Service worker precaches the app shell; register works from IndexedDB                                                                                                    |
+| Catalog           | Full snapshot on pairing (active products, variants, barcodes, prices, images as small thumbs, tax settings, active discounts, register's stock); delta every 2–5 min    |
+| Staff sign-in     | PIN hashes (Argon2id, high-cost) of staff allowed on this register cached on device; lockout after 5 wrong PINs                                                          |
+| Making a sale     | Client UUID + receipt number; saved to the **outbox** in IndexedDB before printing; stock decremented locally                                                            |
+| Sync              | Outbox pushed in order as soon as online (`POST /pos/sales`, idempotent on the client UUID, batched); retries with backoff; survives app restarts                        |
+| Conflicts         | Server **accepts** a sale already handed to the customer even if stock goes negative, a price changed or a discount expired; records a **sync flag** for review in admin |
+| Shifts / cash     | Shift open/close and cash in/out go through the same outbox                                                                                                              |
+| Security          | Device token revocable in admin (device wipes local data on next contact); local data scoped to one store; outbox items signed with the device token on send             |
+| Visibility        | Status bar: online/offline · N waiting to sync · last sync; warning after 24 h offline; admin shows each register's last contact and unsynced count                      |
+| Not offline       | Customer search beyond cached recent customers; returns of orders not sold on this device; gift cards and integrated card payments (later phases)                        |
+
+Multiple registers in one shop share the location's stock; each keeps its own local count and
+re-syncs counts on every delta, so oversells between registers while offline are possible and are
+surfaced as flags.
+
+## 5. Data model (additions)
+
+| Table / change       | Purpose                                                                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `pos_registers`      | store, location, name, code (`C1`), receipt header/footer, enabled tenders, wallet/Raast details, status                                |
+| `pos_devices`        | register, token hash, label, user agent, paired_at, last_seen_at, revoked_at                                                            |
+| `pos_pairing_codes`  | one-time 8-character codes, 10-minute expiry                                                                                            |
+| `pos_staff`          | store membership → PIN hash, POS role, allowed registers, failed attempts                                                               |
+| `pos_shifts`         | register, opened/closed by, opening float, expected/counted cash, difference, client UUID                                               |
+| `pos_cash_movements` | shift, in/out, amount, reason, staff                                                                                                    |
+| `pos_sync_flags`     | order/shift, kind (`negative_stock`, `price_changed`, `discount_invalid`, `total_mismatch`), resolved                                   |
+| `orders` + columns   | `location_id`, `pos_register_id`, `pos_shift_id`, `staff_id`, `client_id` (unique per store), `receipt_number`, `sold_at` (device time) |
+| `payments`           | one row per tender (split = several rows); providers `pos_cash`, `pos_card`, `pos_wallet`; `change_minor`                               |
+| `stock_movements`    | existing `sale` / `returned` types at the register's location                                                                           |
+| Permissions          | `pos.sell`, `pos.discount`, `pos.refund`, `pos.cash_drawer`, `pos.manage` (registers, staff, reports)                                   |
+
+Existing: `inventory_locations`, `inventory_levels`, `product_variants.barcode` (indexed), customers,
+discounts, refunds, idempotency keys.
+
+## 6. API (under `/api/v1/pos`)
+
+| Endpoint                                                                            | Auth                   | Notes                                               |
+| ----------------------------------------------------------------------------------- | ---------------------- | --------------------------------------------------- |
+| `POST /pos/devices/pair`                                                            | pairing code           | returns device token, register config               |
+| `GET /pos/bootstrap`                                                                | device                 | register, store settings, staff PIN hashes, tenders |
+| `GET /pos/catalog?since=`                                                           | device                 | snapshot or delta (+ tombstones)                    |
+| `GET /pos/stock?since=`                                                             | device                 | location stock levels                               |
+| `POST /pos/sync`                                                                    | device                 | batch: sales, shifts, cash movements; idempotent    |
+| `GET /pos/customers?q=` / `POST /pos/customers`                                     | device                 | online customer lookup/create                       |
+| `GET /pos/orders/:receipt` (phase 2)                                                | device                 | for returns                                         |
+| Admin: `/pos/registers`, `/pos/staff`, `/pos/devices`, `/pos/flags`, `/pos/reports` | session + `pos.manage` |                                                     |
+
+## 7. Development phases
+
+Each phase ends releasable; acceptance gates follow the PRD §27 style.
+
+### POS-0 — Foundations (≈1 week)
+
+Locations become first-class in the admin, and the groundwork the register needs.
+
+- Locations admin: create/rename/archive locations; stock per location on product and inventory pages;
+  **stock transfer** between locations (two movements in one transaction).
+- Permissions `pos.*` and POS roles (Cashier, Shop manager) in `packages/types`.
+- Schema + migration for all POS tables and order columns (section 5).
+- `apps/pos` scaffold (Next.js, PWA manifest, service worker, IndexedDB wrapper), wired into turbo,
+  Docker images, Caddy (`pos.<platform domain>` and `/pos`), CI.
+- **Gate:** merchant creates "Shop" location, transfers stock into it; `apps/pos` installs as a PWA
+  and opens offline showing "Not paired".
+
+### POS-1 — Selling MVP, offline from day one (≈3–4 weeks)
+
+- Admin: Point of Sale section — registers, pairing codes, devices (revoke), staff PINs.
+- API: pairing, device token guard, bootstrap, catalog/stock snapshot + delta, batch sync with
+  idempotency, server re-pricing via checkout-engine, stock at the register's location, sync flags.
+- Register app:
+  - PIN sign-in (offline), lock screen, switch staff.
+  - Sell screen: scanner input, search, product grid by collection, variant picker, quantities,
+    line and cart discounts (permission), discount codes from the cached set, notes.
+  - Tender screen: cash with quick-amount buttons and change, card with reference, wallet/Raast QR,
+    **split** tenders, remaining balance.
+  - Receipt: 80 mm print layout with store logo, receipt number barcode, tax lines, tenders, change;
+    reprint last receipt.
+  - Shifts: open with float, cash in/out, close with count and Z report print.
+  - Outbox + sync status bar; local stock decrement; delta refresh.
+- Admin orders: "POS" source filter, register/staff/receipt number on the order page, sync-flag list.
+- **Gate:** on an Android tablet with scanner and thermal printer, staff sells offline (cash, card,
+  QR, split), goes back online, orders appear in admin with correct totals, tenders and stock at the
+  shop location; a revoked device can no longer sync.
+
+### POS-2 — Shop operations (≈2–3 weeks)
+
+- Returns and exchanges: find by receipt barcode/number or customer; partial returns; restock to this
+  location; refund to original tender, cash or store credit note; exchange = return + new sale.
+- Customers at the counter: search/create by phone, attach to sale, purchase history, walk-in default.
+- Held (parked) carts and resume; void a line/cart with reason (audit).
+- Receipts by WhatsApp link / SMS / email; gift receipts without prices.
+- Manager overrides: price override, discount above limit, no-sale drawer open — PIN of a manager.
+- **Gate:** a returned item restocks the shop and refunds correctly in the shift's cash; manager
+  override is recorded in the audit log.
+
+### POS-3 — Reports and multi-shop control (≈2 weeks)
+
+- Reports: sales by day/location/register/staff/tender/product; shift history with cash differences;
+  tax summary; online vs in-store.
+- Per-location low-stock alerts and reorder list; stock count (cycle count) on the tablet with scanner.
+- Register health in admin: last contact, unsynced count, app version; force refresh.
+- Per-location product availability and per-location price overrides (optional).
+- **Gate:** owner with two shops sees daily totals per shop and per cashier, and cash differences per shift.
+
+### POS-4 — Hardware and integrated payments (≈3 weeks, partly provider-dependent)
+
+- ESC/POS printing over WebUSB/Web Bluetooth (faster, no print dialog), cash-drawer kick after cash.
+- Camera barcode scanning for phones; label printing for barcodes from the admin.
+- Customer-facing display (second tab/tablet showing the cart and QR).
+- Integrated card payments where a provider offers an API-driven terminal or SoftPOS (to be chosen
+  per country; for Pakistan evaluate bank/aggregator terminal APIs); dynamic QR with automatic
+  confirmation where JazzCash/Easypaisa/Raast APIs allow.
+- **Gate:** cash sale opens the drawer and prints without a dialog; one integrated provider
+  confirms a card payment without staff typing a reference.
+
+### POS-5 — Growth (backlog)
+
+Loyalty points, gift cards usable online and in-store, buy online / pick up in store, ship-from-store,
+FBR (Pakistan) sales-tax invoice integration, multi-currency registers.
+
+## 8. Testing
+
+- Unit: checkout-engine parity tests for POS carts (tax incl./excl., discounts, split rounding);
+  outbox/sync logic in `apps/pos` (Vitest + fake IndexedDB).
+- API integration (Vitest, real Postgres): sale decrements stock only at the register's location;
+  replayed sync creates one order; over-stock offline sale is accepted and flagged; split tenders sum
+  to the total; shift expected cash = float + cash sales − change − cash out; revoked device refused;
+  device of store A cannot touch store B.
+- E2E (Playwright): pair → PIN → `context.setOffline(true)` → three sales incl. split → online →
+  orders in admin with source POS and correct stock; close shift Z report.
+- Manual device matrix per release: Android tablet (Chrome), iPad (Safari), Windows laptop (Edge),
+  USB scanner, 80 mm printer.
+
+## 9. Risks
+
+| Risk                                           | Mitigation                                                                                               |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| iOS Safari evicts storage / limits PWAs        | Request persistent storage; re-download catalog on demand; warn on iPad when storage is not persistent   |
+| Oversell across registers while offline        | Accept and flag; short delta interval; per-register warnings when local stock hits 0                     |
+| Lost sales if a device dies offline            | Outbox written before receipt prints; warn after N unsynced sales or 24 h offline                        |
+| Price/discount drift between device and server | Same engine on both sides; server records `total_mismatch` flag, never silently changes a completed sale |
+| Thermal printer variety                        | Browser print first (works with any driver); ESC/POS later with a tested printer list                    |

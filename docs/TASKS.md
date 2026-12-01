@@ -510,19 +510,19 @@ Goal (PRD §11): merchants design their store like Shopify's theme editor. See `
 
 ## Next 3b — Store builder (Round 2)
 
-| ID    | Task                                                                                                                              | Status | Evidence                                       |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------- |
-| SB-08 | Brand color builds the color schemes (WCAG AA for any color); image-only banners, banner slider, image grid                       | ✅     | theme-engine `theme.test`, admin spec          |
-| SB-09 | Custom CSS per section and theme-wide: checked (no url/@import/escapes/“<”) and scoped                                            | ✅     | `custom-css.test`, `online-store.e2e`          |
-| SB-10 | Dynamic values (`{{ product.title }}`…) in text settings, HTML-escaped                                                            | ✅     | `theme.test`, admin spec                       |
-| SB-11 | Alternate templates for products, collections and pages; Theme template card; `?view=` in previews                                | ✅     | `theme.test`, `online-store.e2e`, admin spec   |
-| SB-12 | Blog: blogs, posts (drafts, scheduling, tags, images), storefront pages, templates, section, menus, sitemap                       | ✅     | `online-store.e2e`, admin spec                 |
-| SB-13 | Custom section builder (columns, 12 block types incl. countdown, embed, product/collection cards)                                 | ✅     | `embed.test`, admin spec                       |
-| SB-14 | Embed section: known providers only (Maps, Instagram, TikTok, Facebook, Forms, Typeform, Spotify, SoundCloud)                     | ✅     | `embed.test`, admin spec                       |
-| SB-15 | Saved sections: save, reuse across pages and themes, delete                                                                       | ✅     | `online-store.e2e`, admin spec                 |
-| SB-16 | Custom code section (HTML + CSS only): cleaned HTML on the page, scripts in a sandboxed frame                                     | ✅     | `custom-css.test`, admin spec                  |
+| ID    | Task                                                                                                                                            | Status | Evidence                                       |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------- |
+| SB-08 | Brand color builds the color schemes (WCAG AA for any color); image-only banners, banner slider, image grid                                     | ✅     | theme-engine `theme.test`, admin spec          |
+| SB-09 | Custom CSS per section and theme-wide: checked (no url/@import/escapes/“<”) and scoped                                                          | ✅     | `custom-css.test`, `online-store.e2e`          |
+| SB-10 | Dynamic values (`{{ product.title }}`…) in text settings, HTML-escaped                                                                          | ✅     | `theme.test`, admin spec                       |
+| SB-11 | Alternate templates for products, collections and pages; Theme template card; `?view=` in previews                                              | ✅     | `theme.test`, `online-store.e2e`, admin spec   |
+| SB-12 | Blog: blogs, posts (drafts, scheduling, tags, images), storefront pages, templates, section, menus, sitemap                                     | ✅     | `online-store.e2e`, admin spec                 |
+| SB-13 | Custom section builder (columns, 12 block types incl. countdown, embed, product/collection cards)                                               | ✅     | `embed.test`, admin spec                       |
+| SB-14 | Embed section: known providers only (Maps, Instagram, TikTok, Facebook, Forms, Typeform, Spotify, SoundCloud)                                   | ✅     | `embed.test`, admin spec                       |
+| SB-15 | Saved sections: save, reuse across pages and themes, delete                                                                                     | ✅     | `online-store.e2e`, admin spec                 |
+| SB-16 | Custom code section (HTML + CSS only): cleaned HTML on the page, scripts in a sandboxed frame                                                   | ✅     | `custom-css.test`, admin spec                  |
 | SB-17 | Noor preset (modest fashion, 2nd in the list) with "Add sample products": 12 collections, 51 products with photos from the Noor design, banners | ✅     | `sample-content.e2e`, `theme.test`, admin spec |
-| SB-18 | Theme library pictures: preset pictures, then a picture of your changes taken by the editor after each save                       | ✅     | `theme-thumbnail.e2e`, admin spec              |
+| SB-18 | Theme library pictures: preset pictures, then a picture of your changes taken by the editor after each save                                     | ✅     | `theme-thumbnail.e2e`, admin spec              |
 
 ## Go-live — own server
 
@@ -532,3 +532,30 @@ Goal (PRD §11): merchants design their store like Shopify's theme editor. See `
 | GL-02 | Server image and stack: Caddy (automatic HTTPS, on-demand for stores), API, admin, storefront, Postgres, Redis, backups | ✅     | `DEPLOY-SERVER.md`, local run    |
 | GL-03 | Images built by GitHub Actions to the private registry                                                                  | ✅     | `.github/workflows/images.yml`   |
 | GL-04 | Domains page: `_shopsyard-verify` (old record still accepted), A record for root domains, step-by-step instructions     | ✅     | `platform-saas.e2e`, `saas.spec` |
+
+## POS — Point of Sale (planned 2026-12-01)
+
+Goal: merchants sell in their physical shops from the same products, stock, customers and orders,
+on any device, including with no internet. See `POS.md`. Status: ☐ todo.
+
+| ID     | Phase | Task                                                                                                                              | Status | Evidence |
+| ------ | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------ | -------- |
+| POS-01 | 0     | Locations admin (create, rename, archive), stock per location, stock transfers                                                    | ☐      |          |
+| POS-02 | 0     | `pos.*` permissions and POS roles (Cashier, Shop manager)                                                                         | ☐      |          |
+| POS-03 | 0     | Schema: registers, devices, pairing codes, staff PINs, shifts, cash movements, sync flags; POS columns on orders                  | ☐      |          |
+| POS-04 | 0     | `apps/pos` PWA scaffold (manifest, service worker, IndexedDB), turbo, Docker image, Caddy routes, CI                              | ☐      |          |
+| POS-05 | 1     | Admin Point of Sale: registers, pairing codes, devices (revoke), staff PINs                                                       | ☐      |          |
+| POS-06 | 1     | API: pairing, device-token guard, bootstrap, catalog and stock snapshot + delta                                                   | ☐      |          |
+| POS-07 | 1     | API: idempotent batch sync of sales, shifts, cash; server re-pricing with checkout-engine; stock at register location; sync flags | ☐      |          |
+| POS-08 | 1     | Register: offline PIN sign-in, lock and switch staff                                                                              | ☐      |          |
+| POS-09 | 1     | Register: sell screen (scanner, search, grid, variants, discounts, notes)                                                         | ☐      |          |
+| POS-10 | 1     | Register: tenders (cash + change, card reference, wallet/Raast QR, split)                                                         | ☐      |          |
+| POS-11 | 1     | Register: 80 mm receipt print and reprint; shifts with float, cash in/out, close and Z report                                     | ☐      |          |
+| POS-12 | 1     | Register: outbox, sync status bar, local stock, delta refresh                                                                     | ☐      |          |
+| POS-13 | 1     | Admin orders: POS filter, register/staff/receipt on order page, sync-flag review                                                  | ☐      |          |
+| POS-14 | 2     | Returns and exchanges (receipt lookup, restock, refund by tender or credit note)                                                  | ☐      |          |
+| POS-15 | 2     | Customers at the counter, held carts, voids with reason, receipts by WhatsApp/SMS/email, manager overrides                        | ☐      |          |
+| POS-16 | 3     | Reports (location, register, staff, tender, product, tax, shifts) and register health                                             | ☐      |          |
+| POS-17 | 3     | Per-location low stock, stock counts with scanner, optional per-location availability and prices                                  | ☐      |          |
+| POS-18 | 4     | ESC/POS printing, cash-drawer kick, camera scanning, barcode labels, customer display                                             | ☐      |          |
+| POS-19 | 4     | Integrated card terminal / SoftPOS and auto-confirmed wallet QR (provider to be chosen)                                           | ☐      |          |
