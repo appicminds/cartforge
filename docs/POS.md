@@ -133,7 +133,7 @@ discounts, refunds, idempotency keys.
 
 Each phase ends releasable; acceptance gates follow the PRD §27 style.
 
-### POS-0 — Foundations (≈1 week)
+### POS-0 — Foundations ✅ (done 2026-12-01)
 
 Locations become first-class in the admin, and the groundwork the register needs.
 
@@ -145,6 +145,11 @@ Locations become first-class in the admin, and the groundwork the register needs
   Docker images, Caddy (`pos.<platform domain>` and `/pos`), CI.
 - **Gate:** merchant creates "Shop" location, transfers stock into it; `apps/pos` installs as a PWA
   and opens offline showing "Not paired".
+- **As built:** Settings → Locations (shop/warehouse, code, address, archive only when empty,
+  make default); Inventory → location selector, Transfer stock dialog, Transfers page; stock by
+  location in the stock history. Transfers apply at once (one `transfer_out` + one `transfer_in`
+  movement per item). Online orders still take stock from the default location. The POS tables
+  exist but are unused until POS-1; the register shows "Not paired" with pairing switched off.
 
 ### POS-1 — Selling MVP, offline from day one (≈3–4 weeks)
 

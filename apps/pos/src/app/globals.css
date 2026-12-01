@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@import "@cartforge/ui/tokens.css";
+@source "../../../../packages/ui/src";
+
+html,
+body {
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}

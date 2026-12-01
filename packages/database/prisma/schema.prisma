@@ -44,6 +44,7 @@ model User {
   password_resets     PasswordResetToken[]
   email_verifications EmailVerificationToken[]
   recovery_codes      MfaRecoveryCode[]
+  pos_staff           PosStaff[]
 
   @@map("users")
 }
@@ -160,6 +161,8 @@ model Store {
   variants            ProductVariant[]
   media               MediaAsset[]
   inventory_locations InventoryLocation[]
+  stock_transfers     StockTransfer[]
+  pos_registers       PosRegister[]
   categories          Category[]
   collections         Collection[]
   tags                ProductTag[]
@@ -341,13 +344,14 @@ model ProductVariant {
   updated_at         DateTime  @updatedAt @db.Timestamptz(3)
   deleted_at         DateTime? @db.Timestamptz(3)
 
-  store         Store                       @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  product       Product                     @relation(fields: [product_id], references: [id], onDelete: Cascade)
-  option_values ProductVariantOptionValue[]
-  inventory     InventoryLevel[]
-  movements     StockMovement[]
-  cart_lines    CartLine[]
-  reservations  InventoryReservation[]
+  store          Store                       @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  product        Product                     @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  option_values  ProductVariantOptionValue[]
+  inventory      InventoryLevel[]
+  movements      StockMovement[]
+  transfer_items StockTransferItem[]
+  cart_lines     CartLine[]
+  reservations   InventoryReservation[]
 
   market_prices MarketPrice[]
 
@@ -500,20 +504,36 @@ enum InventoryLocationStatus {
   archived
 }
 
+/// POS-0: a shop sells at the counter (POS registers); a warehouse only holds stock.
+enum InventoryLocationKind {
+  warehouse
+  shop
+}
+
 /// Single default location per store in the first release (PRD §8.4 D).
 model InventoryLocation {
   id         String                  @id @default(uuid()) @db.Uuid
   store_id   String                  @db.Uuid
   name       String                  @db.VarChar(120)
+  /// Default location: online orders take stock from here.
   is_default Boolean                 @default(false)
   status     InventoryLocationStatus @default(active)
+  kind       InventoryLocationKind   @default(warehouse)
+  /// Short code, e.g. "GUL" (receipt numbers later).
+  code       String?                 @db.VarChar(12)
+  /// {line1, line2, city, region, postal_code, country, phone}
+  address    Json?
   created_at DateTime                @default(now()) @db.Timestamptz(3)
   updated_at DateTime                @updatedAt @db.Timestamptz(3)
 
-  store        Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  levels       InventoryLevel[]
-  movements    StockMovement[]
-  reservations InventoryReservation[]
+  store         Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  levels        InventoryLevel[]
+  movements     StockMovement[]
+  reservations  InventoryReservation[]
+  transfers_out StockTransfer[]        @relation("TransferFrom")
+  transfers_in  StockTransfer[]        @relation("TransferTo")
+  pos_registers PosRegister[]
+  orders        Order[]
 
   @@index([store_id])
   @@map("inventory_locations")
@@ -549,6 +569,9 @@ enum StockMovementType {
   other
   /// Stock leaving with an order (Next 4).
   sale
+  /// POS-0: stock moved between locations (one pair per transfer item).
+  transfer_out
+  transfer_in
 }
 
 /// Immutable ledger (PRD §8.8 rule 8, §9 INV-006). UPDATE/DELETE blocked by trigger.
@@ -574,6 +597,43 @@ model StockMovement {
   @@index([variant_id, created_at])
   @@index([store_id, created_at])
   @@map("stock_movements")
+}
+
+/// POS-0: stock moved from one location to another, applied immediately.
+model StockTransfer {
+  id               String   @id @default(uuid()) @db.Uuid
+  store_id         String   @db.Uuid
+  /// Human-facing number, sequential per store ("T1", "T2"…).
+  number           Int
+  from_location_id String   @db.Uuid
+  to_location_id   String   @db.Uuid
+  note             String?  @db.VarChar(500)
+  created_by       String?  @db.Uuid
+  created_at       DateTime @default(now()) @db.Timestamptz(3)
+
+  store         Store               @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  from_location InventoryLocation   @relation("TransferFrom", fields: [from_location_id], references: [id], onDelete: Restrict)
+  to_location   InventoryLocation   @relation("TransferTo", fields: [to_location_id], references: [id], onDelete: Restrict)
+  items         StockTransferItem[]
+
+  @@unique([store_id, number])
+  @@index([store_id, created_at])
+  @@map("stock_transfers")
+}
+
+model StockTransferItem {
+  id          String @id @default(uuid()) @db.Uuid
+  store_id    String @db.Uuid
+  transfer_id String @db.Uuid
+  variant_id  String @db.Uuid
+  quantity    Int
+
+  transfer StockTransfer  @relation(fields: [transfer_id], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variant_id], references: [id], onDelete: Cascade)
+
+  @@index([transfer_id])
+  @@index([variant_id])
+  @@map("stock_transfer_items")
 }
 
 // ───────────────────────────── Organization (PRD §8.6) ─────────────────────────────
@@ -826,19 +886,33 @@ model Order {
   store_currency       String?           @db.Char(3)
   store_total_minor    BigInt?
   refunded_minor       BigInt            @default(0)
+  /// POS (source "pos"): where and by whom it was sold. client_id is the register's own id
+  /// for the sale (idempotent sync); receipt_number is printed offline ("C1-000123").
+  location_id          String?           @db.Uuid
+  pos_register_id      String?           @db.Uuid
+  pos_shift_id         String?           @db.Uuid
+  staff_id             String?           @db.Uuid
+  client_id            String?           @db.Uuid
+  receipt_number       String?           @db.VarChar(40)
+  /// Device time of the sale (placed_at is when the server received it).
+  sold_at              DateTime?         @db.Timestamptz(3)
   created_at           DateTime          @default(now()) @db.Timestamptz(3)
   updated_at           DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
 
+  location     InventoryLocation? @relation(fields: [location_id], references: [id], onDelete: Restrict)
+  pos_register PosRegister?       @relation(fields: [pos_register_id], references: [id], onDelete: Restrict)
   items        OrderItem[]
   events       OrderEvent[]
   payments     Payment[]
   fulfillments Fulfillment[]
   refunds      Refund[]
-  customer     Customer?     @relation(fields: [customer_id], references: [id], onDelete: SetNull)
+  customer     Customer?          @relation(fields: [customer_id], references: [id], onDelete: SetNull)
 
   @@unique([store_id, number])
+  @@unique([store_id, client_id])
   @@index([store_id, placed_at])
   @@index([store_id, status, placed_at])
+  @@index([pos_register_id, placed_at])
   @@index([store_id, email])
   @@map("orders")
 }
@@ -877,6 +951,8 @@ model Payment {
   mode               String?       @db.VarChar(10)
   provider_charge_id String?       @db.VarChar(200)
   failure_reason     String?       @db.VarChar(500)
+  /// POS cash tender: change handed back (amount_minor is what the sale kept).
+  change_minor       BigInt        @default(0)
   paid_at            DateTime?     @db.Timestamptz(3)
   created_at         DateTime      @default(now()) @db.Timestamptz(3)
   updated_at         DateTime      @updatedAt @db.Timestamptz(3)
@@ -1641,4 +1717,174 @@ model SavedSection {
 
   @@index([store_id, created_at])
   @@map("saved_sections")
+}
+
+// ───────────────────────────── Point of Sale (docs/POS.md) ─────────────────────────────
+
+enum PosRegisterStatus {
+  active
+  archived
+}
+
+/// A till in a shop. Tenders: "cash" | "card" | "wallet".
+model PosRegister {
+  id                  String            @id @default(uuid()) @db.Uuid
+  store_id            String            @db.Uuid
+  location_id         String            @db.Uuid
+  name                String            @db.VarChar(80)
+  /// Receipt-number prefix, unique per store ("C1").
+  code                String            @db.VarChar(12)
+  receipt_header      String?           @db.VarChar(500)
+  receipt_footer      String?           @db.VarChar(500)
+  tenders             String[]          @default(["cash", "card", "wallet"])
+  /// Wallet/Raast QR details: {jazzcash, easypaisa, raast_id, iban, account_title}
+  wallet_details      Json              @default("{}")
+  default_float_minor BigInt            @default(0)
+  status              PosRegisterStatus @default(active)
+  created_at          DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at          DateTime          @updatedAt @db.Timestamptz(3)
+
+  store         Store             @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  location      InventoryLocation @relation(fields: [location_id], references: [id], onDelete: Restrict)
+  devices       PosDevice[]
+  pairing_codes PosPairingCode[]
+  shifts        PosShift[]
+  orders        Order[]
+
+  @@unique([store_id, code])
+  @@index([store_id])
+  @@map("pos_registers")
+}
+
+/// A paired tablet/computer. Only the hash of its long-lived token is stored.
+model PosDevice {
+  id           String    @id @default(uuid()) @db.Uuid
+  store_id     String    @db.Uuid
+  register_id  String    @db.Uuid
+  token_hash   String    @unique @db.Char(64)
+  label        String    @db.VarChar(80)
+  user_agent   String?   @db.VarChar(300)
+  app_version  String?   @db.VarChar(40)
+  paired_by    String?   @db.Uuid
+  paired_at    DateTime  @default(now()) @db.Timestamptz(3)
+  last_seen_at DateTime? @db.Timestamptz(3)
+  revoked_at   DateTime? @db.Timestamptz(3)
+
+  register PosRegister @relation(fields: [register_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id])
+  @@index([register_id])
+  @@map("pos_devices")
+}
+
+/// One-time code typed on a device to pair it with a register (short expiry).
+model PosPairingCode {
+  id          String    @id @default(uuid()) @db.Uuid
+  store_id    String    @db.Uuid
+  register_id String    @db.Uuid
+  code_hash   String    @unique @db.Char(64)
+  expires_at  DateTime  @db.Timestamptz(3)
+  used_at     DateTime? @db.Timestamptz(3)
+  created_by  String?   @db.Uuid
+  created_at  DateTime  @default(now()) @db.Timestamptz(3)
+
+  register PosRegister @relation(fields: [register_id], references: [id], onDelete: Cascade)
+
+  @@index([register_id])
+  @@map("pos_pairing_codes")
+}
+
+/// A team member's POS sign-in. Empty register_ids = every register in the store.
+model PosStaff {
+  id              String    @id @default(uuid()) @db.Uuid
+  store_id        String    @db.Uuid
+  user_id         String    @db.Uuid
+  pin_hash        String    @db.VarChar(200)
+  pin_set_at      DateTime  @default(now()) @db.Timestamptz(3)
+  register_ids    String[]  @default([]) @db.Uuid
+  failed_attempts Int       @default(0)
+  locked_until    DateTime? @db.Timestamptz(3)
+  disabled_at     DateTime? @db.Timestamptz(3)
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime  @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, user_id])
+  @@map("pos_staff")
+}
+
+enum PosShiftStatus {
+  open
+  closed
+}
+
+/// A cashier session on a register, from opening float to closing count.
+model PosShift {
+  id                  String         @id @default(uuid()) @db.Uuid
+  store_id            String         @db.Uuid
+  register_id         String         @db.Uuid
+  /// Id the register gave the shift (idempotent sync from offline devices).
+  client_id           String         @db.Uuid
+  status              PosShiftStatus @default(open)
+  opened_by           String?        @db.Uuid
+  closed_by           String?        @db.Uuid
+  opened_at           DateTime       @db.Timestamptz(3)
+  closed_at           DateTime?      @db.Timestamptz(3)
+  opening_float_minor BigInt         @default(0)
+  expected_cash_minor BigInt?
+  counted_cash_minor  BigInt?
+  difference_minor    BigInt?
+  note                String?        @db.VarChar(500)
+  created_at          DateTime       @default(now()) @db.Timestamptz(3)
+  updated_at          DateTime       @updatedAt @db.Timestamptz(3)
+
+  register       PosRegister       @relation(fields: [register_id], references: [id], onDelete: Restrict)
+  cash_movements PosCashMovement[]
+
+  @@unique([store_id, client_id])
+  @@index([register_id, opened_at])
+  @@map("pos_shifts")
+}
+
+enum PosCashMovementKind {
+  cash_in
+  cash_out
+}
+
+/// Petty cash, bank drops and float top-ups during a shift.
+model PosCashMovement {
+  id           String              @id @default(uuid()) @db.Uuid
+  store_id     String              @db.Uuid
+  shift_id     String              @db.Uuid
+  client_id    String              @db.Uuid
+  kind         PosCashMovementKind
+  amount_minor BigInt
+  reason       String              @db.VarChar(200)
+  staff_id     String?             @db.Uuid
+  occurred_at  DateTime            @db.Timestamptz(3)
+  created_at   DateTime            @default(now()) @db.Timestamptz(3)
+
+  shift PosShift @relation(fields: [shift_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, client_id])
+  @@index([shift_id])
+  @@map("pos_cash_movements")
+}
+
+/// Something an offline sale or shift needs a manager to look at after it synced.
+/// kind: "negative_stock" | "price_changed" | "discount_invalid" | "total_mismatch"
+model PosSyncFlag {
+  id          String    @id @default(uuid()) @db.Uuid
+  store_id    String    @db.Uuid
+  order_id    String?   @db.Uuid
+  shift_id    String?   @db.Uuid
+  kind        String    @db.VarChar(40)
+  details     Json      @default("{}")
+  resolved_at DateTime? @db.Timestamptz(3)
+  resolved_by String?   @db.Uuid
+  created_at  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([store_id, resolved_at, created_at])
+  @@map("pos_sync_flags")
 }

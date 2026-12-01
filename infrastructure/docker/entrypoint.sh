@@ -5,6 +5,7 @@
 #   api         the REST API (port 4000)
 #   admin       the website and merchant admin (port 3000)
 #   storefront  every store (port 3100)
+#   pos         the POS register app at /pos (port 3200)
 #   scheduler   timed jobs: starts and ends scheduled sales
 set -euo pipefail
 
@@ -107,6 +108,12 @@ case "$role" in
     load_env
     cd /app/apps/storefront
     as_node node_modules/.bin/next start --port 3100 --hostname 0.0.0.0
+    ;;
+
+  pos)
+    load_env
+    cd /app/apps/pos
+    as_node node_modules/.bin/next start --port 3200 --hostname 0.0.0.0
     ;;
 
   scheduler)

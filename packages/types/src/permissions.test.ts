@@ -18,7 +18,13 @@ describe("permission catalog", () => {
   });
 
   it("gives system-critical permissions only to owner/admin", () => {
-    const limited = ["catalog_manager", "order_manager", "content_designer"] as const;
+    const limited = [
+      "catalog_manager",
+      "order_manager",
+      "content_designer",
+      "pos_cashier",
+      "pos_manager",
+    ] as const;
     for (const key of limited) {
       const perms: readonly string[] = SYSTEM_ROLES[key].permissions;
       for (const critical of SYSTEM_CRITICAL_PERMISSIONS) expect(perms).not.toContain(critical);

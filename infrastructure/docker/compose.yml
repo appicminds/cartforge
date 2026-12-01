@@ -123,6 +123,12 @@ services:
     depends_on:
       api: { condition: service_healthy }
 
+  pos:
+    <<: *app
+    command: ["pos"]
+    depends_on:
+      api: { condition: service_healthy }
+
   scheduler:
     <<: *app
     command: ["scheduler"]

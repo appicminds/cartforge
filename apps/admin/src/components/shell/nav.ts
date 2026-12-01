@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Boxes,
   Building2,
   Contact,
@@ -9,6 +10,7 @@ import {
   Globe,
   Home,
   Layers,
+  MapPin,
   Menu,
   Newspaper,
   Paintbrush,
@@ -76,6 +78,12 @@ export const NAV: NavSection[] = [
             label: "Inventory",
             href: "/admin/inventory",
             icon: Boxes,
+            permission: PERMISSIONS.INVENTORY_READ,
+          },
+          {
+            label: "Transfers",
+            href: "/admin/inventory/transfers",
+            icon: ArrowLeftRight,
             permission: PERMISSIONS.INVENTORY_READ,
           },
         ],
@@ -159,6 +167,12 @@ export const NAV: NavSection[] = [
         href: "/admin/settings/payments",
         icon: Wallet,
         permission: PERMISSIONS.STORE_READ,
+      },
+      {
+        label: "Locations",
+        href: "/admin/settings/locations",
+        icon: MapPin,
+        permission: PERMISSIONS.INVENTORY_READ,
       },
       {
         label: "Domains",

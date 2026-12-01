@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { Boxes, History, ImageIcon, PackagePlus, Search, X } from "lucide-react";
+import { ArrowLeftRight, Boxes, History, ImageIcon, PackagePlus, Search, X } from "lucide-react";
 import { PERMISSIONS, type InventoryRow } from "@cartforge/types";
 import {
   Alert,
@@ -14,6 +14,7 @@ import {
   Input,
   PageHeader,
   Pagination,
+  Select,
   Skeleton,
   TBody,
   THead,
@@ -25,12 +26,14 @@ import {
 } from "@cartforge/ui";
 import { AdjustStockDialog, type AdjustTarget } from "@/components/inventory/adjust-stock-dialog";
 import { MovementsDialog } from "@/components/inventory/movements-dialog";
+import { TransferDialog } from "@/components/inventory/transfer-dialog";
 import {
   STOCK_LABEL,
   STOCK_TONE,
   useInventoryList,
   type InventoryListParams,
 } from "@/lib/inventory";
+import { useLocations } from "@/lib/locations";
 import { useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 
@@ -52,6 +55,7 @@ function InventoryInner() {
     return {
       q: sp.get("q") ?? undefined,
       stock: stock === "low" || stock === "out" ? stock : "all",
+      location_id: sp.get("location") ?? undefined,
       page: Math.max(1, Number(sp.get("page")) || 1),
       page_size: PAGE_SIZES.includes(size) ? size : 25,
     };
@@ -61,6 +65,7 @@ function InventoryInner() {
     const qs = new URLSearchParams();
     if (next.q) qs.set("q", next.q);
     if (next.stock !== "all") qs.set("stock", next.stock);
+    if (next.location_id) qs.set("location", next.location_id);
     if (next.page !== 1) qs.set("page", String(next.page));
     if (next.page_size !== 25) qs.set("page_size", String(next.page_size));
     const s = qs.toString();
@@ -75,6 +80,12 @@ function InventoryInner() {
   }, [debounced]);
 
   const list = useInventoryList(params);
+  const locations = useLocations();
+  const many = (locations.data?.length ?? 0) > 1;
+  const current =
+    locations.data?.find((l) => l.id === params.location_id) ??
+    locations.data?.find((l) => l.is_default);
+  const [transferring, setTransferring] = useState(false);
   const [adjust, setAdjust] = useState<AdjustTarget | null>(null);
   const [history, setHistory] = useState<{ variant_id: string; label: string } | null>(null);
   const data = list.data;
@@ -84,10 +95,46 @@ function InventoryInner() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Inventory"
-        description="Stock levels at your main location. Every change is recorded with a reason."
+        description={
+          many
+            ? "Stock at each of your locations. Every change is recorded with a reason."
+            : "Stock levels at your main location. Every change is recorded with a reason."
+        }
+        primaryAction={
+          many ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" asChild>
+                <Link href="/admin/inventory/transfers">Transfer history</Link>
+              </Button>
+              {canAdjust && (
+                <Button onClick={() => setTransferring(true)}>
+                  <ArrowLeftRight aria-hidden /> Transfer stock
+                </Button>
+              )}
+            </div>
+          ) : undefined
+        }
       />
       <Card>
         <div className="flex flex-col gap-2 border-b border-border p-2 sm:flex-row sm:items-center">
+          {many && current && (
+            <Select
+              aria-label="Location"
+              className="sm:w-56"
+              value={current.id}
+              onChange={(e) => {
+                const loc = locations.data?.find((l) => l.id === e.target.value);
+                update({ location_id: loc && !loc.is_default ? loc.id : undefined });
+              }}
+            >
+              {locations.data?.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                  {l.is_default ? " (default)" : ""}
+                </option>
+              ))}
+            </Select>
+          )}
           <Tabs<StockTab>
             label="Stock views"
             controls="inventory-panel"
@@ -239,6 +286,8 @@ function InventoryInner() {
                                       variant_id: r.variant_id,
                                       label: label(r),
                                       on_hand: r.on_hand,
+                                      location_id: r.location_id,
+                                      ...(many && { location_name: r.location_name }),
                                     })
                                   }
                                   aria-label={`Adjust stock for ${label(r)}`}
@@ -280,6 +329,11 @@ function InventoryInner() {
       </Card>
       <AdjustStockDialog target={adjust} onClose={() => setAdjust(null)} />
       <MovementsDialog target={history} onClose={() => setHistory(null)} />
+      <TransferDialog
+        open={transferring}
+        fromLocationId={current?.id}
+        onClose={() => setTransferring(false)}
+      />
     </div>
   );
 }

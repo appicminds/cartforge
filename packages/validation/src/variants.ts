@@ -145,6 +145,8 @@ export const inventoryListQuerySchema = paginationQuerySchema.extend({
   stock: z.enum(["all", "low", "out"]).default("all"),
   sort: z.enum(["product", "available", "updated_at"]).default("product"),
   order: z.enum(["asc", "desc"]).default("asc"),
+  /** Stock at this location; the default location when omitted. */
+  location_id: uuidSchema.optional(),
 });
 export type InventoryListQuery = z.output<typeof inventoryListQuerySchema>;
 

@@ -98,6 +98,20 @@ test.describe("Accessibility (WCAG 2.1 AA)", () => {
     await expect(page.getByRole("heading", { name: "Collections", level: 1 })).toBeVisible();
     await scan(page, "collections");
   });
+
+  test("locations, location dialog, transfers", async ({ page }) => {
+    await signIn(page, "admin@cartforge.test");
+    await page.goto("/admin/settings/locations");
+    await expect(page.getByRole("list", { name: "Locations" })).toBeVisible();
+    await scan(page, "locations");
+    await page.getByRole("button", { name: "Add location" }).click();
+    await expect(page.getByRole("dialog", { name: "Add location" })).toBeVisible();
+    await scan(page, "add location dialog");
+    await page.keyboard.press("Escape");
+    await page.goto("/admin/inventory/transfers");
+    await expect(page.getByRole("heading", { name: "Transfers", level: 1 })).toBeVisible();
+    await scan(page, "transfers");
+  });
 });
 
 test.describe("Responsive (no horizontal page scroll at phone width)", () => {
@@ -109,6 +123,8 @@ test.describe("Responsive (no horizontal page scroll at phone width)", () => {
     "/admin/inventory",
     "/admin/categories",
     "/admin/collections",
+    "/admin/settings/locations",
+    "/admin/inventory/transfers",
   ]) {
     test(path, async ({ page }) => {
       await signIn(page, "admin@cartforge.test");

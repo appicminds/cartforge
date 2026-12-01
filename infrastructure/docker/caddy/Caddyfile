@@ -1,5 +1,5 @@
 # ShopsYard front door: HTTPS for the platform domain and every store.
-#   {$DOMAIN}            website, merchant admin and API (e.g. shopsyard.com)
+#   {$DOMAIN}            website, merchant admin, API and POS at /pos (e.g. shopsyard.com)
 #   anything else        a store: <handle>.{$DOMAIN} or a merchant's own domain
 # Certificates are issued automatically. For store hosts Caddy first asks the
 # API whether the host belongs to a store, so nobody can make it request
@@ -26,6 +26,10 @@
 	import common
 	handle /api/* {
 		reverse_proxy api:4000
+	}
+	# The POS register app (docs/POS.md), same origin as the API.
+	handle /pos* {
+		reverse_proxy pos:3200
 	}
 	handle {
 		reverse_proxy admin:3000

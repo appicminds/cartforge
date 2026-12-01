@@ -103,6 +103,67 @@ export interface InventoryRow {
   updated_at: string;
 }
 
+/** POS-0: a stock location (docs/POS.md). */
+export type LocationKind = "shop" | "warehouse";
+
+export interface LocationAddressView {
+  line1?: string;
+  line2?: string;
+  city?: string;
+  region?: string;
+  postal_code?: string;
+  country?: string;
+  phone?: string;
+}
+
+export interface InventoryLocationSummary {
+  id: string;
+  name: string;
+  kind: LocationKind;
+  code: string | null;
+  address: LocationAddressView | null;
+  /** Online orders take stock from the default location. */
+  is_default: boolean;
+  status: "active" | "archived";
+  /** Units on hand over all tracked variants. */
+  units_on_hand: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Stock of one variant at every active location. */
+export interface LocationLevel {
+  location_id: string;
+  location_name: string;
+  kind: LocationKind;
+  is_default: boolean;
+  on_hand: number;
+  reserved: number;
+  available: number;
+}
+
+export interface StockTransferItemView {
+  variant_id: string;
+  product_id: string;
+  product_title: string;
+  variant_title: string;
+  sku: string | null;
+  quantity: number;
+}
+
+export interface StockTransferSummary {
+  id: string;
+  /** "T12" */
+  number: string;
+  from_location: { id: string; name: string };
+  to_location: { id: string; name: string };
+  note: string | null;
+  items: StockTransferItemView[];
+  total_units: number;
+  created_by: ActorSummary | null;
+  created_at: string;
+}
+
 export interface StockMovementSummary {
   id: string;
   movement_type: string;
@@ -213,6 +274,15 @@ export const CATALOG_ERROR_CODES = {
   COLLECTION_HANDLE_TAKEN: "COLLECTION_HANDLE_TAKEN",
   INVENTORY_NOT_TRACKED: "INVENTORY_NOT_TRACKED",
   INVENTORY_NO_CHANGE: "INVENTORY_NO_CHANGE",
+  LOCATION_NOT_FOUND: "LOCATION_NOT_FOUND",
+  LOCATION_NAME_TAKEN: "LOCATION_NAME_TAKEN",
+  /** The default location can't be archived; make another location the default first. */
+  LOCATION_IS_DEFAULT: "LOCATION_IS_DEFAULT",
+  /** A location still holding stock can't be archived; transfer it out first. */
+  LOCATION_HAS_STOCK: "LOCATION_HAS_STOCK",
+  LOCATION_ARCHIVED: "LOCATION_ARCHIVED",
+  /** A transfer asked for more than is available at the source location. */
+  TRANSFER_INSUFFICIENT_STOCK: "TRANSFER_INSUFFICIENT_STOCK",
 } as const;
 
 // ───────────── Organization ─────────────

@@ -14,6 +14,7 @@ Self-hosted commerce platform — _Build commerce. Own everything._
 apps/
   admin/       Next.js admin (App Router, TanStack Query, RHF + Zod)
   storefront/  Next.js storefront: server-rendered catalog, default theme, SEO
+  pos/         Point of Sale register app (installable, works offline), served at /pos
   api/         NestJS REST API under /api/v1 (OpenAPI at /api/docs)
   worker/      BullMQ background worker
 packages/
@@ -40,7 +41,7 @@ pnpm install
 pnpm build                    # builds shared packages (and apps)
 pnpm db:migrate               # apply migrations
 pnpm db:seed                  # dev stores + users (refuses in production)
-pnpm dev                      # admin :3000, storefront :3100, API :4000, worker
+pnpm dev                      # admin :3000, storefront :3100, POS :3200 (/pos), API :4000, worker
 ```
 
 Open http://localhost:3000/admin and sign in with a seeded account (the storefront is at

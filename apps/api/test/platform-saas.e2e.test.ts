@@ -105,6 +105,8 @@ describe("platform / SaaS edition (P1)", () => {
       "content_designer",
       "order_manager",
       "owner",
+      "pos_cashier",
+      "pos_manager",
     ]);
     expect(store.inventory_locations).toHaveLength(1);
     expect(store.domains).toEqual([

@@ -66,6 +66,9 @@ describe("platform", () => {
       "post /api/v1/storefront/checkout",
       "post /api/v1/domains/{id}/verify",
       "post /api/v1/domains/{id}/primary",
+      "post /api/v1/inventory/locations/{id}/archive",
+      "post /api/v1/inventory/locations/{id}/restore",
+      "post /api/v1/inventory/locations/{id}/make-default",
     ]);
     const missing: string[] = [];
     for (const [path, ops] of Object.entries(

@@ -21,6 +21,8 @@ export const PERMISSIONS = {
 
   INVENTORY_READ: "inventory.read",
   INVENTORY_ADJUST: "inventory.adjust",
+  /** Add, edit and archive stock locations (shops and warehouses). */
+  LOCATIONS_WRITE: "locations.write",
 
   MEDIA_READ: "media.read",
   MEDIA_WRITE: "media.write",
@@ -35,6 +37,14 @@ export const PERMISSIONS = {
 
   /** Discount codes, automatic discounts and sales (bulk price changes). */
   DISCOUNTS_WRITE: "discounts.write",
+
+  /** Point of Sale (docs/POS.md): sell at a register, give discounts, refund, open the drawer. */
+  POS_SELL: "pos.sell",
+  POS_DISCOUNT: "pos.discount",
+  POS_REFUND: "pos.refund",
+  POS_CASH_DRAWER: "pos.cash_drawer",
+  /** Registers, devices, staff PINs, POS reports and sync flags. */
+  POS_MANAGE: "pos.manage",
 
   CONTENT_WRITE: "content.write",
   THEMES_WRITE: "themes.write",
@@ -115,6 +125,27 @@ export const SYSTEM_ROLES = {
       P.MEDIA_READ,
       P.MEDIA_WRITE,
       P.MEDIA_DELETE,
+    ],
+  },
+  pos_cashier: {
+    name: "POS Cashier",
+    permissions: [P.STORE_READ, P.PRODUCTS_READ, P.INVENTORY_READ, P.CUSTOMERS_READ, P.POS_SELL],
+  },
+  pos_manager: {
+    name: "POS Manager",
+    permissions: [
+      P.STORE_READ,
+      P.PRODUCTS_READ,
+      P.INVENTORY_READ,
+      P.INVENTORY_ADJUST,
+      P.CUSTOMERS_READ,
+      P.CUSTOMERS_WRITE,
+      P.ORDERS_READ,
+      P.POS_SELL,
+      P.POS_DISCOUNT,
+      P.POS_REFUND,
+      P.POS_CASH_DRAWER,
+      P.POS_MANAGE,
     ],
   },
 } as const satisfies Record<string, { name: string; permissions: readonly Permission[] }>;

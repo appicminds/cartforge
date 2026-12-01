@@ -20,6 +20,9 @@ export interface AdjustTarget {
   variant_id: string;
   label: string;
   on_hand: number;
+  /** Adjust stock at this location (the default location when omitted). */
+  location_id?: string;
+  location_name?: string;
 }
 
 type Mode = "delta" | "set";
@@ -70,6 +73,7 @@ export function AdjustStockDialog({
     try {
       await adjust.mutateAsync({
         variant_id: target.variant_id,
+        ...(target.location_id && { location_id: target.location_id }),
         mode,
         quantity: n!,
         reason,
@@ -91,7 +95,11 @@ export function AdjustStockDialog({
       open={Boolean(target)}
       onClose={() => !adjust.isPending && onClose()}
       title="Adjust stock"
-      description={target ? `${target.label} · ${target.on_hand} on hand` : undefined}
+      description={
+        target
+          ? `${target.label} · ${target.on_hand} on hand${target.location_name ? ` at ${target.location_name}` : ""}`
+          : undefined
+      }
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={adjust.isPending}>

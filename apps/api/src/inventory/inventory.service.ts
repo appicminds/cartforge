@@ -199,7 +199,12 @@ export class InventoryService {
         request_id: actor.request_id,
       });
     });
-    const row = (await this.rows(actor.store_id, { variantId: input.variant_id }))[0];
+    const row = (
+      await this.rows(actor.store_id, {
+        variantId: input.variant_id,
+        locationId: input.location_id,
+      })
+    )[0];
     if (!row) throw this.variantNotFound();
     return row;
   }
@@ -227,6 +232,19 @@ export class InventoryService {
     storeId: string,
     q: InventoryListQuery,
   ): Promise<Omit<ListResponse<InventoryRow>, "request_id">> {
+    if (q.location_id) {
+      const loc = await this.prisma.inventoryLocation.findFirst({
+        where: storeScoped(storeId, { id: q.location_id }),
+        select: { id: true },
+      });
+      if (!loc) {
+        throw new AppException(
+          CATALOG_ERROR_CODES.LOCATION_NOT_FOUND,
+          "Location not found.",
+          HttpStatus.NOT_FOUND,
+        );
+      }
+    }
     const filters: Prisma.Sql[] = [];
     if (q.q) {
       const like = `%${q.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -249,8 +267,9 @@ export class InventoryService {
           ? Prisma.sql`COALESCE(l.updated_at, v.updated_at)`
           : Prisma.sql`p.title`;
     const dir = q.order === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
-    const total = await this.count(storeId, filters);
+    const total = await this.count(storeId, filters, q.location_id);
     const rows = await this.rows(storeId, {
+      locationId: q.location_id,
       filters,
       order: Prisma.sql`${order} ${dir}, p.title ASC, v.position ASC, v.id ASC`,
       limit: q.page_size,
@@ -321,20 +340,28 @@ export class InventoryService {
 
   // ───────────── Queries (raw SQL: available = on_hand − reserved needs column arithmetic) ─────────────
 
-  private baseFrom(storeId: string) {
+  /** Rows at one location: the given one, or the default location. */
+  private baseFrom(storeId: string, locationId?: string) {
+    const loc = locationId
+      ? Prisma.sql`loc.store_id = v.store_id AND loc.id = ${locationId}::uuid`
+      : Prisma.sql`loc.store_id = v.store_id AND loc.is_default`;
     return Prisma.sql`
       FROM product_variants v
       JOIN products p ON p.id = v.product_id AND p.deleted_at IS NULL
-      JOIN inventory_locations loc ON loc.store_id = v.store_id AND loc.is_default
+      JOIN inventory_locations loc ON ${loc}
       LEFT JOIN inventory_levels l ON l.variant_id = v.id AND l.location_id = loc.id
       WHERE v.store_id = ${storeId}::uuid AND v.deleted_at IS NULL`;
   }
 
-  private async count(storeId: string, filters: Prisma.Sql[]): Promise<number> {
+  private async count(
+    storeId: string,
+    filters: Prisma.Sql[],
+    locationId?: string,
+  ): Promise<number> {
     const where = filters.length ? Prisma.sql` AND ${Prisma.join(filters, " AND ")}` : Prisma.empty;
     const [r] = await this.prisma.$queryRaw<
       { n: bigint }[]
-    >`SELECT count(*)::bigint AS n ${this.baseFrom(storeId)} ${where}`;
+    >`SELECT count(*)::bigint AS n ${this.baseFrom(storeId, locationId)} ${where}`;
     return Number(r?.n ?? 0);
   }
 
@@ -342,6 +369,7 @@ export class InventoryService {
     storeId: string,
     opts: {
       variantId?: string;
+      locationId?: string;
       filters?: Prisma.Sql[];
       order?: Prisma.Sql;
       limit?: number;
@@ -379,7 +407,7 @@ export class InventoryService {
                 WHERE a.id = COALESCE(v.media_asset_id,
                   (SELECT pm.media_asset_id FROM product_media pm WHERE pm.product_id = p.id AND pm.is_primary LIMIT 1))
              ) AS thumbnail_url
-      ${this.baseFrom(storeId)} ${where}
+      ${this.baseFrom(storeId, opts.locationId)} ${where}
       ORDER BY ${opts.order ?? Prisma.sql`p.title ASC, v.position ASC`}
       ${opts.limit ? Prisma.sql`LIMIT ${opts.limit} OFFSET ${opts.offset ?? 0}` : Prisma.empty}`;
     return raw.map((r) => {

@@ -536,26 +536,26 @@ Goal (PRD §11): merchants design their store like Shopify's theme editor. See `
 ## POS — Point of Sale (planned 2026-12-01)
 
 Goal: merchants sell in their physical shops from the same products, stock, customers and orders,
-on any device, including with no internet. See `POS.md`. Status: ☐ todo.
+on any device, including with no internet. See `POS.md`. Status: ☐ todo · ✅ done.
 
-| ID     | Phase | Task                                                                                                                              | Status | Evidence |
-| ------ | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------ | -------- |
-| POS-01 | 0     | Locations admin (create, rename, archive), stock per location, stock transfers                                                    | ☐      |          |
-| POS-02 | 0     | `pos.*` permissions and POS roles (Cashier, Shop manager)                                                                         | ☐      |          |
-| POS-03 | 0     | Schema: registers, devices, pairing codes, staff PINs, shifts, cash movements, sync flags; POS columns on orders                  | ☐      |          |
-| POS-04 | 0     | `apps/pos` PWA scaffold (manifest, service worker, IndexedDB), turbo, Docker image, Caddy routes, CI                              | ☐      |          |
-| POS-05 | 1     | Admin Point of Sale: registers, pairing codes, devices (revoke), staff PINs                                                       | ☐      |          |
-| POS-06 | 1     | API: pairing, device-token guard, bootstrap, catalog and stock snapshot + delta                                                   | ☐      |          |
-| POS-07 | 1     | API: idempotent batch sync of sales, shifts, cash; server re-pricing with checkout-engine; stock at register location; sync flags | ☐      |          |
-| POS-08 | 1     | Register: offline PIN sign-in, lock and switch staff                                                                              | ☐      |          |
-| POS-09 | 1     | Register: sell screen (scanner, search, grid, variants, discounts, notes)                                                         | ☐      |          |
-| POS-10 | 1     | Register: tenders (cash + change, card reference, wallet/Raast QR, split)                                                         | ☐      |          |
-| POS-11 | 1     | Register: 80 mm receipt print and reprint; shifts with float, cash in/out, close and Z report                                     | ☐      |          |
-| POS-12 | 1     | Register: outbox, sync status bar, local stock, delta refresh                                                                     | ☐      |          |
-| POS-13 | 1     | Admin orders: POS filter, register/staff/receipt on order page, sync-flag review                                                  | ☐      |          |
-| POS-14 | 2     | Returns and exchanges (receipt lookup, restock, refund by tender or credit note)                                                  | ☐      |          |
-| POS-15 | 2     | Customers at the counter, held carts, voids with reason, receipts by WhatsApp/SMS/email, manager overrides                        | ☐      |          |
-| POS-16 | 3     | Reports (location, register, staff, tender, product, tax, shifts) and register health                                             | ☐      |          |
-| POS-17 | 3     | Per-location low stock, stock counts with scanner, optional per-location availability and prices                                  | ☐      |          |
-| POS-18 | 4     | ESC/POS printing, cash-drawer kick, camera scanning, barcode labels, customer display                                             | ☐      |          |
-| POS-19 | 4     | Integrated card terminal / SoftPOS and auto-confirmed wallet QR (provider to be chosen)                                           | ☐      |          |
+| ID     | Phase | Task                                                                                                                              | Status | Evidence                                                       |
+| ------ | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------- |
+| POS-01 | 0     | Locations admin (create, rename, archive), stock per location, stock transfers                                                    | ✅     | `locations-transfers.e2e`, admin `locations.spec`, `a11y.spec` |
+| POS-02 | 0     | `pos.*` permissions and POS roles (Cashier, Shop manager)                                                                         | ✅     | `permissions.test`, migration `20261201100000_pos_foundations` |
+| POS-03 | 0     | Schema: registers, devices, pairing codes, staff PINs, shifts, cash movements, sync flags; POS columns on orders                  | ✅     | migration `20261201100000_pos_foundations`                     |
+| POS-04 | 0     | `apps/pos` PWA scaffold (manifest, service worker, IndexedDB), turbo, Docker image, Caddy routes, CI                              | ✅     | pos `offline.spec`, `db.test`, `pairing.test`                  |
+| POS-05 | 1     | Admin Point of Sale: registers, pairing codes, devices (revoke), staff PINs                                                       | ☐      |                                                                |
+| POS-06 | 1     | API: pairing, device-token guard, bootstrap, catalog and stock snapshot + delta                                                   | ☐      |                                                                |
+| POS-07 | 1     | API: idempotent batch sync of sales, shifts, cash; server re-pricing with checkout-engine; stock at register location; sync flags | ☐      |                                                                |
+| POS-08 | 1     | Register: offline PIN sign-in, lock and switch staff                                                                              | ☐      |                                                                |
+| POS-09 | 1     | Register: sell screen (scanner, search, grid, variants, discounts, notes)                                                         | ☐      |                                                                |
+| POS-10 | 1     | Register: tenders (cash + change, card reference, wallet/Raast QR, split)                                                         | ☐      |                                                                |
+| POS-11 | 1     | Register: 80 mm receipt print and reprint; shifts with float, cash in/out, close and Z report                                     | ☐      |                                                                |
+| POS-12 | 1     | Register: outbox, sync status bar, local stock, delta refresh                                                                     | ☐      |                                                                |
+| POS-13 | 1     | Admin orders: POS filter, register/staff/receipt on order page, sync-flag review                                                  | ☐      |                                                                |
+| POS-14 | 2     | Returns and exchanges (receipt lookup, restock, refund by tender or credit note)                                                  | ☐      |                                                                |
+| POS-15 | 2     | Customers at the counter, held carts, voids with reason, receipts by WhatsApp/SMS/email, manager overrides                        | ☐      |                                                                |
+| POS-16 | 3     | Reports (location, register, staff, tender, product, tax, shifts) and register health                                             | ☐      |                                                                |
+| POS-17 | 3     | Per-location low stock, stock counts with scanner, optional per-location availability and prices                                  | ☐      |                                                                |
+| POS-18 | 4     | ESC/POS printing, cash-drawer kick, camera scanning, barcode labels, customer display                                             | ☐      |                                                                |
+| POS-19 | 4     | Integrated card terminal / SoftPOS and auto-confirmed wallet QR (provider to be chosen)                                           | ☐      |                                                                |

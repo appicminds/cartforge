@@ -22,6 +22,8 @@ import { storeKey, useSession } from "./session";
 export interface InventoryListParams {
   q?: string;
   stock: "all" | "low" | "out";
+  /** Stock at this location; the default location when omitted. */
+  location_id?: string;
   page: number;
   page_size: number;
 }
@@ -158,4 +160,7 @@ export const REASON_LABEL: Record<string, string> = {
   shrinkage: "Shrinkage / theft",
   returned: "Returned",
   other: "Other",
+  sale: "Sold",
+  transfer_out: "Transferred out",
+  transfer_in: "Transferred in",
 };

@@ -8,6 +8,11 @@ const API_URL = process.env.API_URL ?? "http://localhost:4000";
  * the storefront only during a store or theme preview. Read at build time.
  */
 const STOREFRONT_ORIGIN = process.env.STOREFRONT_ORIGIN?.replace(/\/+$/, "");
+/**
+ * Optional: the POS register app's own URL (e.g. http://localhost:3200 in development).
+ * When set, /pos is served from it here, as Caddy does in production. Read at build time.
+ */
+const POS_ORIGIN = process.env.POS_ORIGIN?.replace(/\/+$/, "");
 
 const config: NextConfig = {
   reactStrictMode: true,
@@ -21,6 +26,12 @@ const config: NextConfig = {
       { source: "/api/v1/:path*", destination: `${API_URL}/api/v1/:path*` },
       { source: "/api/docs/:path*", destination: `${API_URL}/api/docs/:path*` },
       { source: "/api/docs", destination: `${API_URL}/api/docs` },
+      ...(POS_ORIGIN
+        ? [
+            { source: "/pos", destination: `${POS_ORIGIN}/pos` },
+            { source: "/pos/:path*", destination: `${POS_ORIGIN}/pos/:path*` },
+          ]
+        : []),
     ];
     if (!STOREFRONT_ORIGIN) return api;
     return {

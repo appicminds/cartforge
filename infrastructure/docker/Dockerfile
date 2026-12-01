@@ -1,5 +1,5 @@
-# ShopsYard application image: the API, the admin (website + merchant admin)
-# and the storefront, built once. infrastructure/docker/compose.yml runs each
+# ShopsYard application image: the API, the admin (website + merchant admin),
+# the storefront and the POS register app, built once. infrastructure/docker/compose.yml runs each
 # part as its own container from this image (see entrypoint.sh for the roles).
 #
 #   docker build -f infrastructure/docker/Dockerfile -t shopsyard-app .
@@ -17,6 +17,7 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/admin/package.json apps/admin/
 COPY apps/storefront/package.json apps/storefront/
+COPY apps/pos/package.json apps/pos/
 COPY apps/worker/package.json apps/worker/
 COPY packages/checkout-engine/package.json packages/checkout-engine/
 COPY packages/config/package.json packages/config/
@@ -40,9 +41,10 @@ ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL NEXT_PUBLIC_LICENSE_URL=$NEXT_PUB
     API_URL=$API_URL ADMIN_URL=$ADMIN_URL
 # Built twice at most: next/font fetches Google Fonts and that occasionally fails.
 RUN build() { pnpm turbo run build \
-      --filter=@cartforge/api --filter=@cartforge/admin --filter=@cartforge/storefront; } \
+      --filter=@cartforge/api --filter=@cartforge/admin --filter=@cartforge/storefront \
+      --filter=@cartforge/pos; } \
   && (build || (echo "Build failed; retrying once" && sleep 20 && build)) \
-  && rm -rf apps/admin/.next/cache apps/storefront/.next/cache
+  && rm -rf apps/admin/.next/cache apps/storefront/.next/cache apps/pos/.next/cache
 
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends openssl \

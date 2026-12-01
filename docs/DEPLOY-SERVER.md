@@ -9,18 +9,19 @@ Images are built by GitHub Actions (`.github/workflows/images.yml`) and publishe
 
 ## What runs
 
-| Container    | Job                                                                           |
-| ------------ | ----------------------------------------------------------------------------- |
-| `caddy`      | HTTPS on 80/443. `DOMAIN` → admin and API; every other host → storefront      |
-| `admin`      | Website, sign-up and the merchant admin                                       |
-| `api`        | REST API; uploaded images live in the `storage` volume                        |
-| `storefront` | All stores, found by host name                                                |
-| `scheduler`  | Starts and ends scheduled sales every 15 minutes                              |
-| `postgres`   | Database (`pgdata` volume)                                                    |
-| `redis`      | Sessions, rate limits                                                         |
-| `backup`     | Nightly `pg_dump` plus the secrets file, kept 14 days in the `backups` volume |
-| `init`       | First start only: creates the server's secrets in the `secrets` volume        |
-| `migrate`    | Every start: database migrations; promotes `PLATFORM_ADMIN_EMAIL`             |
+| Container    | Job                                                                               |
+| ------------ | --------------------------------------------------------------------------------- |
+| `caddy`      | HTTPS on 80/443. `DOMAIN` → admin, API and POS (`/pos`); other hosts → storefront |
+| `admin`      | Website, sign-up and the merchant admin                                           |
+| `api`        | REST API; uploaded images live in the `storage` volume                            |
+| `storefront` | All stores, found by host name                                                    |
+| `pos`        | Point of Sale register app at `https://DOMAIN/pos` (docs/POS.md)                  |
+| `scheduler`  | Starts and ends scheduled sales every 15 minutes                                  |
+| `postgres`   | Database (`pgdata` volume)                                                        |
+| `redis`      | Sessions, rate limits                                                             |
+| `backup`     | Nightly `pg_dump` plus the secrets file, kept 14 days in the `backups` volume     |
+| `init`       | First start only: creates the server's secrets in the `secrets` volume            |
+| `migrate`    | Every start: database migrations; promotes `PLATFORM_ADMIN_EMAIL`                 |
 
 Secrets (`SESSION_SECRET`, `APP_ENCRYPTION_KEY`, the database password…) are generated **on the
 server** the first time and never leave it, except in the backups. **Never change
