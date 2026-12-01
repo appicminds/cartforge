@@ -58,6 +58,12 @@ import { StorefrontCommerceController } from "./storefront-commerce.controller";
     { provide: PAYMENT_HTTP, useValue: fetchHttp },
     ReservationsService,
   ],
-  exports: [ReservationsService, CommerceSettingsService, OrderActionsService, DiscountsService],
+  exports: [
+    OrderMailer,
+    ReservationsService,
+    CommerceSettingsService,
+    OrderActionsService,
+    DiscountsService,
+  ],
 })
 export class CommerceModule {}

@@ -11,6 +11,7 @@ import {
   Home,
   Layers,
   MapPin,
+  MessageSquareText,
   KeyRound,
   Menu,
   MonitorSmartphone,
@@ -202,6 +203,12 @@ export const NAV: NavSection[] = [
         href: "/admin/settings/locations",
         icon: MapPin,
         permission: PERMISSIONS.INVENTORY_READ,
+      },
+      {
+        label: "SMS",
+        href: "/admin/settings/sms",
+        icon: MessageSquareText,
+        permission: PERMISSIONS.STORE_READ,
       },
       {
         label: "Domains",

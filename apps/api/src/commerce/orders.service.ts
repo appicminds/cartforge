@@ -220,6 +220,21 @@ export class OrdersService {
     return this.confirmation(o);
   }
 
+  /** POS-2: the order behind a receipt link (register id + key), for the receipt page. */
+  async receiptOrderId(
+    storeId: string,
+    clientId: string,
+    key: string | undefined,
+  ): Promise<string> {
+    if (!key || key.length > 100) throw notFound();
+    const o = await this.prisma.order.findFirst({
+      where: { store_id: storeId, client_id: clientId },
+      select: { id: true, access_key_hash: true },
+    });
+    if (!o?.access_key_hash || !safeEqual(o.access_key_hash, sha256(key))) throw notFound();
+    return o.id;
+  }
+
   private confirmation(o: Row): OrderConfirmation {
     const payment = o.payments[0];
     const shipping = o.shipping_method as { name: string; price_minor: number } | null;

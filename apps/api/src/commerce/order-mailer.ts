@@ -147,6 +147,40 @@ export class OrderMailer {
     });
   }
 
+  /** A receipt from a POS register (POS-2), to the address the customer gave at the till. */
+  posReceipt(storeId: string, orderId: string, to: string, link: string | null) {
+    return this.send(storeId, orderId, "Receipt", async ({ o, store }) => {
+      const pics = await this.brands.itemImages(storeId, o.items);
+      const money = (v: bigint | number) => formatMoney(v, o.currency, store.locale);
+      const totals: [string, string][] = [["Subtotal", money(o.subtotal_minor)]];
+      if (o.discount_minor > 0n) totals.push(["Discount", `−${money(o.discount_minor)}`]);
+      if (o.tax_minor > 0n) totals.push([o.tax_label ?? "Tax", money(o.tax_minor)]);
+      totals.push(["Total", money(o.total_minor)]);
+      return {
+        to,
+        replyTo: store.contact_email ?? undefined,
+        fromName: store.name,
+        subject: `Your receipt from ${store.name}`,
+        content: {
+          brand: await this.brands.of(storeId, store.name),
+          preheader: `Receipt ${o.receipt_number ?? o.number}, ${money(o.total_minor)}.`,
+          heading: "Thank you for shopping with us",
+          paragraphs: [`Here's your receipt ${o.receipt_number ?? `for order ${o.number}`}.`],
+          items: o.items.map((i) => ({
+            title: itemTitle(i),
+            detail: itemDetail(i),
+            quantity: i.quantity,
+            amount: money(i.unit_price_minor * BigInt(i.quantity)),
+            image: pics.get(i.id),
+          })),
+          totals,
+          ...(link ? { button: { label: "View your receipt", url: link } } : {}),
+          after: ["Keep this email for returns and exchanges."],
+        },
+      };
+    });
+  }
+
   /** To the store: a new order arrived. */
   newOrder(storeId: string, orderId: string) {
     return this.send(storeId, orderId, "New order", async ({ o, store }) => {

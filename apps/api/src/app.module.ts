@@ -18,6 +18,7 @@ import { PlatformModule } from "./platform/platform.module";
 import { OutboxModule } from "./common/outbox.service";
 import { InventoryModule } from "./inventory/inventory.module";
 import { PosModule } from "./pos/pos.module";
+import { NotifyModule } from "./notify/notify.module";
 import { OrdersModule } from "./orders/order-snapshot.service";
 import { MediaModule } from "./media/media.module";
 import { MailModule } from "./mail/mail.module";
@@ -47,6 +48,7 @@ import { StoresModule } from "./stores/stores.module";
     MediaModule,
     InventoryModule,
     PosModule,
+    NotifyModule,
     OutboxModule,
     CatalogModule,
     StorefrontModule,

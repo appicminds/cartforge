@@ -46,6 +46,15 @@ const config: NextConfig = {
         ],
       },
       {
+        // Receipt links from POS registers (POS-2) are just as private.
+        source: "/receipt/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
+      {
         source: "/(cart|checkout)",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },

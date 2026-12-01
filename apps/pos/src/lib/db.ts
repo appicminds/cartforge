@@ -39,6 +39,10 @@ export interface SaleRecord {
   staff_name: string;
   /** Shown on the receipt (name, phone or email). */
   customer?: string | null;
+  /** Where to send the receipt, if the customer gave it. */
+  contact?: { phone: string | null; email: string | null };
+  /** Secret for the receipt link (the server keeps only its hash). */
+  receipt_key?: string;
   /** Exactly what was sent to the server. */
   data: Extract<PosSyncEvent, { type: "sale" }>["data"];
   /** Filled in once the server has it. */

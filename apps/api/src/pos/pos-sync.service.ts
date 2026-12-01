@@ -3,6 +3,7 @@ import { Prisma, type PosShift } from "@cartforge/database";
 import { computeTotals } from "@cartforge/checkout-engine";
 import type { PosFlagKind, PosSyncEventResult, PosSyncResult } from "@cartforge/types";
 import type {
+  PosReceiptSendInput,
   PosAuditInput,
   PosReturnInput,
   PosCashMovementInput,
@@ -14,6 +15,11 @@ import type {
 import { OutboxService } from "../common/outbox.service";
 import { DiscountsService } from "../commerce/discounts/discounts.service";
 import { OrderActionsService } from "../commerce/order-actions.service";
+import { OrderMailer } from "../commerce/order-mailer";
+import { sha256 } from "../auth/tokens";
+import { SmsService } from "../notify/sms.service";
+import { DomainsService } from "../platform/domains.service";
+import { formatMoney } from "../common/money";
 import { InventoryService } from "../inventory/inventory.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { PosDeviceContext } from "./device.guard";
@@ -47,6 +53,9 @@ export class PosSyncService {
     private readonly customers: PosCustomersService,
     private readonly orders: OrderActionsService,
     private readonly discounts: DiscountsService,
+    private readonly mailer: OrderMailer,
+    private readonly sms: SmsService,
+    private readonly domains: DomainsService,
   ) {}
 
   async sync(ctx: PosDeviceContext, events: PosSyncEvent[]): Promise<PosSyncResult> {
@@ -81,6 +90,8 @@ export class PosSyncService {
         return this.returnSale(ctx, event.data);
       case "audit":
         return this.audit(ctx, event.data);
+      case "receipt_send":
+        return this.sendReceipt(ctx, event.data);
     }
   }
 
@@ -338,6 +349,7 @@ export class PosSyncService {
           staff_id: staffId,
           client_id: s.client_id,
           receipt_number: s.receipt_number,
+          access_key_hash: s.receipt_key ? sha256(s.receipt_key) : null,
         },
       });
 
@@ -521,6 +533,66 @@ export class PosSyncService {
           receipt_number: a.receipt_number ?? null,
           items: a.items ?? null,
         },
+      },
+    });
+    return { ...result, status: "ok" };
+  }
+
+  // ───────────── Receipts by email and text (POS-2) ─────────────
+
+  /**
+   * Sends a sale's receipt once the sale is on the server (a request made offline waits in
+   * the register's outbox). Sent at most once per request; not set up = nothing sent.
+   */
+  private async sendReceipt(
+    ctx: PosDeviceContext,
+    r: PosReceiptSendInput,
+  ): Promise<PosSyncEventResult> {
+    const result = { client_id: r.client_id, type: "receipt_send" as const };
+    const requestId = `pos-receipt:${r.client_id}`;
+    if (
+      await this.prisma.auditLog.count({ where: { store_id: ctx.store_id, request_id: requestId } })
+    )
+      return { ...result, status: "duplicate" };
+    const o = await this.prisma.order.findFirst({
+      where: { store_id: ctx.store_id, client_id: r.order_client_id },
+      select: { id: true, total_minor: true, currency: true, receipt_number: true, number: true },
+    });
+    if (!o) return { ...result, status: "rejected", error: "The sale isn't on the server yet." };
+    // The receipt link needs the key, which only the register knows: it's in the request.
+    const store = await this.prisma.store.findUniqueOrThrow({
+      where: { id: ctx.store_id },
+      select: { name: true, locale: true },
+    });
+    // Only this store's own receipt address for this sale goes into the message.
+    const template = await this.domains.storefrontLink(ctx.store_id, "/receipt/__ID__?key=__KEY__");
+    const prefix = template?.replace("__ID__", r.order_client_id).split("__KEY__")[0];
+    const link = prefix && r.link?.startsWith(prefix) ? r.link : null;
+    let sent = true;
+    if (r.channel === "email") {
+      await this.mailer.posReceipt(ctx.store_id, o.id, r.to, link);
+    } else {
+      const money = formatMoney(o.total_minor, o.currency, store.locale);
+      const body = `${store.name}: thank you! Receipt ${o.receipt_number ?? o.number}, total ${money}.${link ? ` ${link}` : ""}`;
+      sent = await this.sms.send(ctx.store_id, r.to, body);
+      await this.prisma.orderEvent.create({
+        data: {
+          store_id: ctx.store_id,
+          order_id: o.id,
+          type: "sms",
+          message: sent ? `Receipt texted to ${r.to}` : "Receipt text not sent (SMS isn't set up)",
+          data: { to: r.to, sent },
+        },
+      });
+    }
+    await this.prisma.auditLog.create({
+      data: {
+        store_id: ctx.store_id,
+        action: `pos.receipt_${r.channel}`,
+        resource_type: "order",
+        resource_id: o.id,
+        request_id: requestId,
+        metadata: { channel: r.channel, sent },
       },
     });
     return { ...result, status: "ok" };

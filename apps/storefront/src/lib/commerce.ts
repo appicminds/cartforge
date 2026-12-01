@@ -137,6 +137,11 @@ export const commerce = {
       headers: { "Idempotency-Key": key, ...(customer ? { "X-Customer-Token": customer } : {}) },
     });
   },
+  /** POS-2: the order behind a register's receipt link. */
+  receipt: (clientId: string, key: string) =>
+    call<{ order_id: string }>("GET", `/receipts/${encodeURIComponent(clientId)}`, {
+      headers: { "X-Order-Key": key },
+    }),
   order: (id: string, key: string) =>
     call<OrderConfirmation>("GET", `/orders/${encodeURIComponent(id)}`, {
       headers: { "X-Order-Key": key },

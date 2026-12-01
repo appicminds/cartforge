@@ -20,6 +20,8 @@ import { AppException } from "../common/app-exception";
 import { DiscountsService } from "../commerce/discounts/discounts.service";
 import { MarketsService } from "../commerce/markets/markets.service";
 import { CommerceSettingsService } from "../commerce/settings.service";
+import { StoreBrand } from "../mail/store-brand";
+import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { PosDeviceContext } from "./device.guard";
 
@@ -33,6 +35,8 @@ export class PosDeviceService {
     private readonly audit: AuditService,
     private readonly discounts: DiscountsService,
     private readonly markets: MarketsService,
+    private readonly brands: StoreBrand,
+    private readonly domains: DomainsService,
   ) {}
 
   /** Trades a pairing code for a long-lived device token (shown to the device once). */
@@ -137,6 +141,10 @@ export class PosDeviceService {
         orderBy: { title: "asc" },
       }),
     ]);
+    const [brand, receiptUrl] = await Promise.all([
+      this.brands.of(store.id, store.name),
+      this.domains.storefrontLink(store.id, "/receipt/__ID__?key=__KEY__"),
+    ]);
     const address = register.location.address as Record<string, string> | null;
     // Sold in the shop: taxed where the shop is.
     const tax = resolveTax(settings, address);
@@ -162,6 +170,8 @@ export class PosDeviceService {
         currency: store.currency,
         locale: store.locale,
         timezone: store.timezone,
+        logo_url: brand.logo?.url ?? null,
+        receipt_url: receiptUrl,
       },
       tax: {
         rate_bps: tax.rate_bps,

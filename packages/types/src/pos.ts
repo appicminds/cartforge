@@ -176,7 +176,20 @@ export interface PosBootstrap {
     auto_print: boolean;
   };
   location: { id: string; name: string; address: Record<string, string> | null };
-  store: { id: string; name: string; currency: string; locale: string; timezone: string };
+  store: {
+    id: string;
+    name: string;
+    currency: string;
+    locale: string;
+    timezone: string;
+    /** For printed receipts; null without a logo in the live theme. */
+    logo_url: string | null;
+    /**
+     * Receipt link with __ID__ (the sale's register id) and __KEY__ to fill in; null when the
+     * store has no public address yet.
+     */
+    receipt_url: string | null;
+  };
   tax: { rate_bps: number; label: string; prices_include_tax: boolean };
   staff: PosStaffAccess[];
   /** Live automatic discounts and codes (POS-2). */
@@ -251,7 +264,14 @@ export interface PosOrderLookup {
 
 export interface PosSyncEventResult {
   client_id: string;
-  type: "shift_open" | "sale" | "cash_movement" | "shift_close" | "return" | "audit";
+  type:
+    | "shift_open"
+    | "sale"
+    | "cash_movement"
+    | "shift_close"
+    | "return"
+    | "audit"
+    | "receipt_send";
   /** "ok" stored now; "duplicate" stored before (safe to drop); "rejected" not stored (see error; a return waiting for its sale is retried). */
   status: "ok" | "duplicate" | "rejected";
   order_number?: string;
@@ -260,4 +280,12 @@ export interface PosSyncEventResult {
 
 export interface PosSyncResult {
   results: PosSyncEventResult[];
+}
+
+/** Settings → SMS. Credentials are never sent back, only whether they're saved. */
+export interface SmsSettingsView {
+  provider: "twilio" | "log";
+  sender: string;
+  enabled: boolean;
+  has_credentials: boolean;
 }

@@ -223,6 +223,11 @@ export const posSaleSchema = z
       .array(z.object({ id: uuidSchema, amount_minor: money }).strict())
       .max(10)
       .default([]),
+    /** Secret for the receipt link, made on the register (only its hash is stored). */
+    receipt_key: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{16,64}$/)
+      .optional(),
   })
   .strict()
   .superRefine((s, ctx) => {
@@ -339,6 +344,32 @@ export const posAuditSchema = z
 export type PosAuditInput = z.output<typeof posAuditSchema>;
 export type PosAuditRequest = z.input<typeof posAuditSchema>;
 
+/** Email or text a sale's receipt (sent once the sale is on the server). */
+export const posReceiptSendSchema = z
+  .object({
+    client_id: uuidSchema,
+    /** The sale: the register's id for it. */
+    order_client_id: uuidSchema,
+    channel: z.enum(["email", "sms"]),
+    to: z.string().trim().min(3).max(254),
+    /** The receipt link (made on the register, which knows its key). */
+    link: z.string().url().max(500).optional(),
+  })
+  .strict()
+  .superRefine((r, ctx) => {
+    const ok =
+      r.channel === "email"
+        ? z.string().email().safeParse(r.to).success
+        : /^\+?[\d\s()-]{7,}$/.test(r.to);
+    if (!ok)
+      ctx.addIssue({
+        code: "custom",
+        path: ["to"],
+        message: r.channel === "email" ? "Enter an email address" : "Enter a phone number",
+      });
+  });
+export type PosReceiptSendInput = z.output<typeof posReceiptSendSchema>;
+
 export const posOrderLookupSchema = z.object({
   /** A receipt number ("C1-1-000042") or an order number ("1042" or "#1042"). */
   receipt: z.string().trim().min(1).max(40),
@@ -352,6 +383,7 @@ export const posSyncEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("shift_close"), data: posShiftCloseSchema }).strict(),
   z.object({ type: z.literal("return"), data: posReturnSchema }).strict(),
   z.object({ type: z.literal("audit"), data: posAuditSchema }).strict(),
+  z.object({ type: z.literal("receipt_send"), data: posReceiptSendSchema }).strict(),
 ]);
 export type PosSyncEvent = z.output<typeof posSyncEventSchema>;
 /** What a register sends (optional fields may be left out). */
@@ -368,3 +400,21 @@ export const posFlagListQuerySchema = z.object({
   status: z.enum(["open", "resolved"]).default("open"),
 });
 export type PosFlagListQuery = z.output<typeof posFlagListQuerySchema>;
+
+// ───────────── Receipts by SMS (POS-2) ─────────────
+
+export const SMS_PROVIDERS = ["twilio", "log"] as const;
+
+export const smsSettingsSchema = z
+  .object({
+    provider: z.enum(SMS_PROVIDERS),
+    /** The number or sender ID customers see. */
+    sender: requiredText(40),
+    enabled: z.boolean().default(true),
+    /** Twilio: Account SID and Auth Token. Leave out to keep the saved ones. */
+    account_sid: optionalText(64),
+    auth_token: optionalText(128),
+  })
+  .strict();
+export type SmsSettingsInput = z.output<typeof smsSettingsSchema>;
+export type SmsSettingsRequest = z.input<typeof smsSettingsSchema>;

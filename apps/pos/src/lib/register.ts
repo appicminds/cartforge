@@ -84,6 +84,11 @@ const BATCH = 50;
 export const APP_VERSION = "pos-1";
 
 const uuid = () => crypto.randomUUID();
+/** 24 random characters (URL-safe) for a receipt link. */
+const randomKey = () =>
+  btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
 const nowIso = () => new Date().toISOString();
 
 type Listener = () => void;
@@ -331,6 +336,7 @@ export class Register {
     const receipt = await nextReceiptNumber(device.bootstrap.device.receipt_prefix);
     const client_id = uuid();
     const sold_at = nowIso();
+    const receipt_key = randomKey();
     const data: SaleRecord["data"] = {
       client_id,
       shift_client_id: shift.client_id,
@@ -348,6 +354,7 @@ export class Register {
       })),
       cart_discount_minor: priced.order_discount_minor,
       applied_discounts: priced.applied.map((a) => ({ id: a.id, amount_minor: a.amount_minor })),
+      receipt_key,
       subtotal_minor: t.subtotal_minor,
       discount_minor: t.discount_minor,
       tax_minor: t.tax_minor,
@@ -375,6 +382,10 @@ export class Register {
       customer: cart.customer
         ? (cart.customer.name ?? cart.customer.phone ?? cart.customer.email)
         : null,
+      contact: cart.customer
+        ? { phone: cart.customer.phone, email: cart.customer.email }
+        : undefined,
+      receipt_key,
       data,
       order_number: null,
     };
@@ -616,6 +627,36 @@ export class Register {
       this.outboxRow({
         type: "audit",
         data: { ...a, client_id: uuid(), staff_id: staff.id, occurred_at: nowIso() },
+      }),
+    );
+    await this.afterWrite();
+  }
+
+  // ───────────── Receipts (POS-2) ─────────────
+
+  /** The sale's public receipt link, or null when the store has no web address yet. */
+  receiptLink(sale: SaleRecord): string | null {
+    const t = this.state.device?.bootstrap.store.receipt_url;
+    if (!t || !sale.receipt_key) return null;
+    return t.replace("__ID__", sale.client_id).replace("__KEY__", sale.receipt_key);
+  }
+
+  /** Email or text the receipt: sent by the server once the sale has synced. */
+  async sendReceipt(sale: SaleRecord, channel: "email" | "sms", to: string) {
+    const link = this.receiptLink(sale);
+    await (
+      await db()
+    ).add(
+      "outbox",
+      this.outboxRow({
+        type: "receipt_send",
+        data: {
+          client_id: uuid(),
+          order_client_id: sale.client_id,
+          channel,
+          to: to.trim(),
+          ...(link && { link }),
+        },
       }),
     );
     await this.afterWrite();

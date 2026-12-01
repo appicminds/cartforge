@@ -252,6 +252,29 @@ export class StorefrontCommerceController {
     return { data: result.body, request_id: String(req.id) };
   }
 
+  @Get("receipts/:clientId")
+  @ApiHeader({ name: "X-Order-Key", required: true, description: "Secret from the receipt" })
+  @ApiOperation({ summary: "The order behind a POS receipt link (then use orders/:id)" })
+  async receipt(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param("clientId", orderId) clientId: string,
+  ): Promise<DetailResponse<{ order_id: string }>> {
+    res.setHeader("Cache-Control", NO_STORE);
+    res.setHeader("X-Robots-Tag", "noindex");
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    return {
+      data: {
+        order_id: await this.orders.receiptOrderId(
+          store.id,
+          clientId,
+          req.get(COMMERCE_HEADERS.ORDER_KEY),
+        ),
+      },
+      request_id: String(req.id),
+    };
+  }
+
   @Get("orders/:id")
   @ApiHeader({
     name: "X-Order-Key",

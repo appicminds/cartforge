@@ -99,6 +99,21 @@ test.describe("Accessibility (WCAG 2.1 AA)", () => {
     await scan(page, "collections");
   });
 
+  test("point of sale: registers, staff PINs, sync flags, SMS settings", async ({ page }) => {
+    await signIn(page, "admin@cartforge.test");
+    for (const [path, heading] of [
+      ["/admin/pos", "Registers"],
+      ["/admin/pos/staff", "Staff PINs"],
+      ["/admin/pos/flags", "Sync flags"],
+      ["/admin/settings/sms", "SMS"],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await scan(page, path);
+    }
+  });
+
   test("locations, location dialog, transfers", async ({ page }) => {
     await signIn(page, "admin@cartforge.test");
     await page.goto("/admin/settings/locations");
@@ -125,6 +140,10 @@ test.describe("Responsive (no horizontal page scroll at phone width)", () => {
     "/admin/collections",
     "/admin/settings/locations",
     "/admin/inventory/transfers",
+    "/admin/pos",
+    "/admin/pos/staff",
+    "/admin/pos/flags",
+    "/admin/settings/sms",
   ]) {
     test(path, async ({ page }) => {
       await signIn(page, "admin@cartforge.test");

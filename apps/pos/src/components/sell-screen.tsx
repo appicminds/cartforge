@@ -4,7 +4,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Banknote,
   CreditCard,
+  Gift,
   ImageIcon,
+  Mail,
+  MessageCircle,
   Lock,
   Minus,
   PauseCircle,
@@ -38,6 +41,7 @@ import {
 } from "@/lib/cart";
 import type { ReturnRecord, SaleRecord } from "@/lib/db";
 import { moneyFor, quickCash, type Money } from "@/lib/money";
+import { whatsappLink } from "@/lib/whatsapp";
 import type { ShiftReport } from "@/lib/register";
 import { useRegister } from "@/lib/use-register";
 import { ApproveDialog } from "./approve-dialog";
@@ -202,6 +206,7 @@ export function SellScreen() {
     setCart(EMPTY_CART);
     setReceipt(sale);
     setNotice(null);
+    if (boot.register.auto_print) setPrinting(<Receipt sale={sale} boot={boot} />);
   };
 
   return (
@@ -653,13 +658,22 @@ export function SellScreen() {
             >
               <Printer aria-hidden /> Print
             </Button>
+            <Button
+              variant="secondary"
+              onClick={() => receipt && setPrinting(<Receipt sale={receipt} boot={boot} gift />)}
+            >
+              <Gift aria-hidden /> Gift receipt
+            </Button>
             <Button onClick={() => setReceipt(null)}>New sale</Button>
           </>
         }
       >
         {receipt && (
-          <div className="max-h-[60vh] overflow-y-auto rounded-lg bg-white p-2">
-            <Receipt sale={receipt} boot={boot} />
+          <div className="flex flex-col gap-3">
+            <SendReceipt sale={receipt} />
+            <div className="max-h-[45vh] overflow-y-auto rounded-lg bg-white p-2">
+              <Receipt sale={receipt} boot={boot} />
+            </div>
           </div>
         )}
       </Dialog>
@@ -933,6 +947,76 @@ function SaleDiscountDialog({
         )}
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * Digital receipts (POS-2): WhatsApp opens the chat with the receipt link ready to send;
+ * email and text are sent by the server once the sale has synced (queued while offline).
+ */
+function SendReceipt({ sale }: { sale: SaleRecord }) {
+  const { register, state } = useRegister();
+  const boot = state.device!.bootstrap;
+  const [to, setTo] = useState(sale.contact?.phone ?? sale.contact?.email ?? "");
+  const [done, setDone] = useState<string | null>(null);
+  const isEmail = to.includes("@");
+  const link = register.receiptLink(sale);
+  const m = moneyFor(boot.store);
+  const text = `Thank you for shopping at ${boot.store.name}! Receipt ${sale.receipt_number}, total ${m.format(sale.data.total_minor)}.${link ? ` ${link}` : ""}`;
+  const country = (boot.location.address as { country?: string } | null)?.country ?? null;
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+      <p className="text-sm font-medium">Send the receipt</p>
+      <div className="flex flex-wrap gap-2">
+        <Input
+          aria-label="Phone or email for the receipt"
+          placeholder="Phone or email"
+          className="min-w-40 flex-1"
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
+            setDone(null);
+          }}
+        />
+        <Button
+          variant="secondary"
+          onClick={() => {
+            window.open(
+              whatsappLink(isEmail ? null : to || null, text, country),
+              "_blank",
+              "noopener",
+            );
+            setDone("WhatsApp opened with the receipt.");
+          }}
+        >
+          <MessageCircle aria-hidden /> WhatsApp
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={!to.trim()}
+          onClick={async () => {
+            await register.sendReceipt(sale, isEmail ? "email" : "sms", to);
+            setDone(
+              state.online
+                ? `Sending the receipt to ${to.trim()}.`
+                : `Will be ${isEmail ? "emailed" : "texted"} to ${to.trim()} when back online.`,
+            );
+          }}
+        >
+          {isEmail ? <Mail aria-hidden /> : <Smartphone aria-hidden />} {isEmail ? "Email" : "Text"}
+        </Button>
+      </div>
+      {done && (
+        <p className="text-xs text-success" role="status">
+          {done}
+        </p>
+      )}
+      {!link && (
+        <p className="text-xs text-fg-muted">
+          Your store has no web address yet, so the receipt is sent as text without a link.
+        </p>
+      )}
+    </div>
   );
 }
 
