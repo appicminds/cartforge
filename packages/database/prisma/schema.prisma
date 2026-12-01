@@ -156,6 +156,7 @@ model Store {
   pages               Page[]
   blogs               Blog[]
   saved_sections      SavedSection[]
+  addon_groups        AddonGroup[]
   articles            Article[]
   variants            ProductVariant[]
   media               MediaAsset[]
@@ -350,6 +351,7 @@ model ProductVariant {
   reservations  InventoryReservation[]
 
   market_prices MarketPrice[]
+  addon_options AddonOption[]
 
   @@index([product_id, position])
   @@index([store_id, barcode])
@@ -1035,13 +1037,18 @@ model CartLine {
   properties       Json     @default("[]")
   /// sha256 of the choices ("" without any): the same variant with other choices is another line.
   properties_key   String   @default("") @db.Char(64)
+  /// Set on an add-on line (a linked product picked as an add-on): it follows that line.
+  parent_line_id   String?  @db.Uuid
   created_at       DateTime @default(now()) @db.Timestamptz(3)
   updated_at       DateTime @updatedAt @db.Timestamptz(3)
 
-  cart    Cart           @relation(fields: [cart_id], references: [id], onDelete: Cascade)
-  variant ProductVariant @relation(fields: [variant_id], references: [id], onDelete: Cascade)
+  cart     Cart           @relation(fields: [cart_id], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variant_id], references: [id], onDelete: Cascade)
+  parent   CartLine?      @relation("CartLineAddons", fields: [parent_line_id], references: [id], onDelete: Cascade)
+  children CartLine[]     @relation("CartLineAddons")
 
   @@unique([cart_id, variant_id, properties_key])
+  @@index([parent_line_id])
   @@map("cart_lines")
 }
 
@@ -1239,6 +1246,8 @@ model OrderItem {
   option_values    Json     @default("[]")
   /// Shopper choices from the cart line, [{ name, value }].
   properties       Json     @default("[]")
+  /// Set on an add-on item: the order item it was bought with.
+  parent_item_id   String?  @db.Uuid
   quantity         Int
   unit_price_minor BigInt
   tax_minor        BigInt   @default(0)
@@ -1641,4 +1650,60 @@ model SavedSection {
 
   @@index([store_id, created_at])
   @@map("saved_sections")
+}
+
+// ───────────────────────────── Product add-ons ─────────────────────────────
+
+/// A choice shown on product pages (e.g. Sheila: Standard / Customized +AED 50).
+/// Store-level, so it works with every theme.
+model AddonGroup {
+  id                   String   @id @default(uuid()) @db.Uuid
+  store_id             String   @db.Uuid
+  /// Shown on the cart and order ("Sheila").
+  name                 String   @db.VarChar(80)
+  /// Shown above the options on the product page ("Choose your sheila").
+  heading              String   @default("") @db.VarChar(120)
+  /// cards | list
+  style                String   @default("cards") @db.VarChar(10)
+  /// all | collections | products
+  applies_to           String   @default("all") @db.VarChar(12)
+  collection_ids       String[] @default([]) @db.Uuid
+  product_ids          String[] @default([]) @db.Uuid
+  /// Products that switched this group off (when it applies to all or to collections).
+  excluded_product_ids String[] @default([]) @db.Uuid
+  active               Boolean  @default(true)
+  position             Int      @default(0)
+  created_at           DateTime @default(now()) @db.Timestamptz(3)
+  updated_at           DateTime @updatedAt @db.Timestamptz(3)
+
+  store   Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  options AddonOption[]
+
+  @@index([store_id, position])
+  @@map("addon_groups")
+}
+
+model AddonOption {
+  id                String   @id @default(uuid()) @db.Uuid
+  store_id          String   @db.Uuid
+  group_id          String   @db.Uuid
+  label             String   @db.VarChar(80)
+  description       String   @default("") @db.VarChar(200)
+  /// Small pill, e.g. "Complimentary".
+  tag               String   @default("") @db.VarChar(40)
+  /// fixed: price added to the item's own line. product: adds the linked variant as its own line.
+  kind              String   @default("fixed") @db.VarChar(10)
+  /// Store currency. fixed: the extra price (0 = included). product: null = the variant's price.
+  price_minor       BigInt?
+  linked_variant_id String?  @db.Uuid
+  is_default        Boolean  @default(false)
+  position          Int      @default(0)
+  created_at        DateTime @default(now()) @db.Timestamptz(3)
+  updated_at        DateTime @updatedAt @db.Timestamptz(3)
+
+  group          AddonGroup      @relation(fields: [group_id], references: [id], onDelete: Cascade)
+  linked_variant ProductVariant? @relation(fields: [linked_variant_id], references: [id], onDelete: SetNull)
+
+  @@index([group_id, position])
+  @@map("addon_options")
 }

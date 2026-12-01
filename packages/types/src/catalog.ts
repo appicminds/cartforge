@@ -352,6 +352,32 @@ export interface StorefrontProduct {
   updated_at: string;
   /** Alternate theme template chosen for this product (null = default). */
   template_suffix?: string | null;
+  /** Add-on groups offered with this product (product page only). */
+  addons?: StorefrontAddonGroup[];
+}
+
+/** A choice offered with a product, e.g. Sheila: Standard (included) / Customized (+AED 50). */
+export interface StorefrontAddonGroup {
+  id: string;
+  name: string;
+  heading: string;
+  style: "cards" | "list";
+  options: StorefrontAddonOption[];
+}
+
+export interface StorefrontAddonOption {
+  id: string;
+  label: string;
+  description: string;
+  tag: string;
+  kind: "fixed" | "product";
+  /** Extra per item in the shopper's currency (0 = included). */
+  price_minor: number;
+  is_default: boolean;
+  available: boolean;
+  /** For a linked product: its photo and page. */
+  image: { url: string; alt: string | null } | null;
+  product_handle: string | null;
 }
 
 /** Store identity and presentation settings for the storefront (Next 2). */
@@ -411,4 +437,42 @@ export interface PreviewLink {
   path: string;
   /** Absolute URL when the API knows the storefront URL. */
   url: string | null;
+}
+
+/** Admin: an add-on group with its options. Prices in the store currency. */
+export interface AddonGroupView {
+  id: string;
+  name: string;
+  heading: string;
+  style: "cards" | "list";
+  applies_to: "all" | "collections" | "products";
+  collection_ids: string[];
+  product_ids: string[];
+  excluded_product_ids: string[];
+  active: boolean;
+  position: number;
+  options: AddonOptionView[];
+  updated_at: string;
+}
+
+export interface AddonOptionView {
+  id: string;
+  label: string;
+  description: string;
+  tag: string;
+  kind: "fixed" | "product";
+  price_minor: number | null;
+  linked_variant_id: string | null;
+  /** The linked product for display ("Silk sheila · Black"); null if it was deleted. */
+  linked: { product_id: string; product_title: string; variant_title: string; price_minor: number | null } | null;
+  is_default: boolean;
+}
+
+/** Admin product page: groups that could apply to this product. */
+export interface ProductAddonView {
+  group: AddonGroupView;
+  /** Shown on this product's page now. */
+  enabled: boolean;
+  /** Why: "all", "collections" or "products". */
+  via: "all" | "collections" | "products" | null;
 }

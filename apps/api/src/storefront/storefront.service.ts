@@ -23,6 +23,7 @@ import {
 import { storefrontMedia } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
 import { MarketsService, type ResolvedMarket } from "../commerce/markets/markets.service";
+import { AddonsService } from "../catalog/addons.service";
 import { SalesService } from "../commerce/sales/sales.service";
 
 const PRODUCT_INCLUDE = {
@@ -93,7 +94,19 @@ export class StorefrontService {
     private readonly prisma: PrismaService,
     private readonly markets: MarketsService,
     private readonly sales: SalesService,
+    private readonly addons: AddonsService,
   ) {}
+
+  /** Add-on groups for a product page, priced in the shopper's market. */
+  private productAddons(storeId: string, productId: string, market: ResolvedMarket) {
+    return this.addons.storefront(storeId, productId, market, async (variants) => {
+      const priced = await this.markets.priceVariants(
+        market,
+        variants.map((v) => ({ ...v, compare_at_minor: null })),
+      );
+      return new Map([...priced].map(([id, p]) => [id, p.price_minor]));
+    });
+  }
 
   /** The shopper's market from a request's `market` value ("primary"/unknown → primary). */
   market(storeId: string, id: string | undefined): Promise<ResolvedMarket> {
@@ -253,7 +266,7 @@ export class StorefrontService {
         market,
         hidden,
       );
-      return out!;
+      return { ...out!, addons: await this.productAddons(storeId, p.id, market) };
     }
     const redirect = await this.prisma.urlRedirect.findUnique({
       where: { store_id_path_from: { store_id: storeId, path_from: `/products/${handle}` } },
@@ -303,7 +316,7 @@ export class StorefrontService {
       [this.toPublic(p, market.pricing.store_currency, await this.visibleCategories(storeId))],
       market,
     );
-    return { ...out!, status: p.status };
+    return { ...out!, status: p.status, addons: await this.productAddons(storeId, p.id, market) };
   }
 
   /** Active categories whose ancestors are all active, in tree order. */

@@ -9,6 +9,7 @@ import {
   Globe,
   Home,
   Layers,
+  SquarePlus,
   Menu,
   Newspaper,
   Paintbrush,
@@ -64,6 +65,12 @@ export const NAV: NavSection[] = [
             label: "Collections",
             href: "/admin/collections",
             icon: Layers,
+            permission: PERMISSIONS.PRODUCTS_READ,
+          },
+          {
+            label: "Add-ons",
+            href: "/admin/addons",
+            icon: SquarePlus,
             permission: PERMISSIONS.PRODUCTS_READ,
           },
           {

@@ -270,45 +270,57 @@ export default function OrderPage({ params }: { params: Promise<{ orderId: strin
             <CardHeader title="Items" />
             <CardBody>
               <ul className="divide-y divide-border">
-                {o.lines.map((l) => (
-                  <li key={l.id} className="flex justify-between gap-4 py-3 text-sm">
-                    <div className="min-w-0">
-                      {l.product_id ? (
-                        <Link
-                          href={`/admin/products/${l.product_id}`}
-                          className="font-medium hover:underline"
-                        >
-                          {l.product_title}
-                        </Link>
-                      ) : (
-                        <span className="font-medium">{l.product_title}</span>
-                      )}
-                      {l.variant_title && <p className="text-fg-muted">{l.variant_title}</p>}
-                      {l.properties?.map((p) => (
-                        <p key={p.name} className="text-fg-muted">
-                          <span className="font-medium text-fg">{p.name}:</span> {p.value}
+                {o.lines
+                  .filter(
+                    (l) => !l.parent_item_id || !o.lines.some((x) => x.id === l.parent_item_id),
+                  )
+                  .flatMap((l) => [l, ...o.lines.filter((c) => c.parent_item_id === l.id)])
+                  .map((l) => (
+                    <li
+                      key={l.id}
+                      className={`flex justify-between gap-4 py-3 text-sm ${l.parent_item_id ? "border-t-0 pl-6" : ""}`}
+                    >
+                      <div className="min-w-0">
+                        {l.parent_item_id && (
+                          <p className="text-xs uppercase tracking-wide text-fg-subtle">Add-on</p>
+                        )}
+                        {l.product_id ? (
+                          <Link
+                            href={`/admin/products/${l.product_id}`}
+                            className="font-medium hover:underline"
+                          >
+                            {l.product_title}
+                          </Link>
+                        ) : (
+                          <span className="font-medium">{l.product_title}</span>
+                        )}
+                        {l.variant_title && <p className="text-fg-muted">{l.variant_title}</p>}
+                        {l.properties?.map((p) => (
+                          <p key={p.name} className="text-fg-muted">
+                            <span className="font-medium text-fg">{p.name}:</span> {p.value}
+                            {p.price_minor ? ` (+${money(p.price_minor)})` : ""}
+                          </p>
+                        ))}
+                        {l.sku && <p className="text-xs text-fg-subtle">SKU {l.sku}</p>}
+                      </div>
+                      <div className="whitespace-nowrap text-right text-fg-muted tabular-nums">
+                        <p>
+                          {money(l.unit_price_minor)} × {l.quantity}
                         </p>
-                      ))}
-                      {l.sku && <p className="text-xs text-fg-subtle">SKU {l.sku}</p>}
-                    </div>
-                    <div className="whitespace-nowrap text-right text-fg-muted tabular-nums">
-                      <p>
-                        {money(l.unit_price_minor)} × {l.quantity}
+                        {(lineProgress.get(l.id)?.fulfilled ?? 0) > 0 && (
+                          <p className="text-xs">
+                            Shipped {lineProgress.get(l.id)!.fulfilled} of {l.quantity}
+                          </p>
+                        )}
+                        {(lineProgress.get(l.id)?.refunded ?? 0) > 0 && (
+                          <p className="text-xs">Refunded {lineProgress.get(l.id)!.refunded}</p>
+                        )}
+                      </div>
+                      <p className="w-24 text-right font-medium tabular-nums">
+                        {money(l.line_total_minor)}
                       </p>
-                      {(lineProgress.get(l.id)?.fulfilled ?? 0) > 0 && (
-                        <p className="text-xs">
-                          Shipped {lineProgress.get(l.id)!.fulfilled} of {l.quantity}
-                        </p>
-                      )}
-                      {(lineProgress.get(l.id)?.refunded ?? 0) > 0 && (
-                        <p className="text-xs">Refunded {lineProgress.get(l.id)!.refunded}</p>
-                      )}
-                    </div>
-                    <p className="w-24 text-right font-medium tabular-nums">
-                      {money(l.line_total_minor)}
-                    </p>
-                  </li>
-                ))}
+                    </li>
+                  ))}
               </ul>
             </CardBody>
           </Card>

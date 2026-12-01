@@ -1,4 +1,4 @@
-import { readProperties } from "./cart.service";
+import { readOrderProperties } from "./cart.service";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { API_ENV, type ApiEnv } from "../config/env";
 import { formatMoney } from "../common/money";
@@ -15,7 +15,7 @@ const itemTitle = (i: { product_title: string; variant_title: string }) =>
 
 /** "Sheila: Standard · Note: …", from the shopper's choices on the line. */
 const itemDetail = (i: { properties?: unknown }) =>
-  readProperties(i.properties)
+  readOrderProperties(i.properties)
     .map((p) => `${p.name}: ${p.value}`)
     .join(" · ") || undefined;
 

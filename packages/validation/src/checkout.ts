@@ -26,6 +26,8 @@ export const cartLineAddSchema = z
         "Each choice can only be given once",
       )
       .default([]),
+    /** Chosen add-on option ids, one per group; groups left out get their default option. */
+    addons: z.array(uuidSchema).max(10).default([]),
   })
   .strict();
 export type CartLineAdd = z.output<typeof cartLineAddSchema>;

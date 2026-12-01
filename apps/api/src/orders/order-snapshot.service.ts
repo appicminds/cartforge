@@ -22,8 +22,13 @@ export class OrderSnapshotService {
       quantity: number;
       tax_minor?: number;
       discount_minor?: number;
-      /** Shopper choices from the cart line (their own words, shown as given). */
-      properties?: { name: string; value: string }[];
+      /** Shopper choices from the cart line; add-ons carry their price per item. */
+      properties?: { name: string; value: string; price_minor?: number }[];
+      /** Price per item as charged (market currency, add-ons included); default: the store price. */
+      unit_price_minor?: number;
+      currency?: string;
+      /** The order item this add-on was bought with. */
+      parent_item_id?: string | null;
     },
   ): Promise<OrderItem> {
     const v = await tx.productVariant.findFirst({
@@ -64,11 +69,13 @@ export class OrderSnapshotService {
           .sort((a, b) => a.option_value.option.position - b.option_value.option.position)
           .map((ov) => ({ option: ov.option_value.option.name, value: ov.option_value.value })),
         properties: args.properties ?? [],
+        parent_item_id: args.parent_item_id ?? null,
         quantity: args.quantity,
-        unit_price_minor: v.price_minor,
+        unit_price_minor:
+          args.unit_price_minor === undefined ? v.price_minor : BigInt(args.unit_price_minor),
         tax_minor: BigInt(args.tax_minor ?? 0),
         discount_minor: BigInt(args.discount_minor ?? 0),
-        currency: v.currency ?? "USD",
+        currency: args.currency ?? v.currency ?? "USD",
       },
     });
   }

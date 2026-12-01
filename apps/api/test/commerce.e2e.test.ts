@@ -462,6 +462,146 @@ describe("cart and checkout (Next 4)", () => {
       expect((await level(p.variant_id)).on_hand).toBe(0);
     });
 
+    it("prices add-ons server-side: fixed upgrades on the line, linked products as their own line", async () => {
+      const abaya = await product("Addon abaya", { price_minor: 5000, inventory_quantity: 10 });
+      const silk = await product("Silk sheila", { price_minor: 1500, inventory_quantity: 3 });
+      // Only this test's product, so other tests' carts are untouched.
+      const group = (
+        await owner
+          .post("/addons", {
+            name: "Sheila",
+            heading: "Choose your sheila",
+            applies_to: "products",
+            product_ids: [abaya.id],
+            options: [
+              { label: "Standard sheila", tag: "Complimentary", price_minor: 0, is_default: true },
+              { label: "Customized sheila", price_minor: 700 },
+              { label: "Silk sheila", kind: "product", price_minor: null, linked_variant_id: silk.variant_id },
+            ],
+          })
+          .expect(201)
+      ).body.data;
+      const [standardOpt, custom, linked] = group.options;
+      expect(linked.linked).toMatchObject({ price_minor: 1500 });
+      // Catalog staff can read; validation rejects a fixed option without a price.
+      await catalogStaff.get("/addons").expect(200);
+      await owner
+        .post("/addons", { name: "Bad", options: [{ label: "x", price_minor: null }] })
+        .expect(422);
+
+      // The product page lists it in the shopper's currency.
+      const page = (
+        await request(app.getHttpServer())
+          .get(`/api/v1/storefront/products/${abaya.handle}`)
+          .set("X-Store-Id", MAIN)
+          .expect(200)
+      ).body.data;
+      expect(page.addons).toHaveLength(1);
+      expect(page.addons[0].options.map((o: { price_minor: number }) => o.price_minor)).toEqual([
+        0, 700, 1500,
+      ]);
+
+      const s = shop();
+      await s.start();
+      // Nothing chosen → the default (included) option, recorded on the line.
+      await s.post("/cart/lines", { variant_id: abaya.variant_id }).expect(201);
+      // An upgrade costs more and is its own line.
+      await s.post("/cart/lines", { variant_id: abaya.variant_id, addons: [custom.id] }).expect(201);
+      // A linked product becomes a second line that follows the abaya.
+      let cart = (
+        await s
+          .post("/cart/lines", { variant_id: abaya.variant_id, quantity: 2, addons: [linked.id] })
+          .expect(201)
+      ).body.data;
+      const rows = cart.lines.map(
+        (l: { unit_price_minor: number; quantity: number; properties: unknown; parent_line_id: string | null }) => [
+          l.unit_price_minor,
+          l.quantity,
+          l.properties,
+          !!l.parent_line_id,
+        ],
+      );
+      expect(rows).toEqual([
+        [5000, 1, [{ name: "Sheila", value: "Standard sheila" }], false],
+        [5700, 1, [{ name: "Sheila", value: "Customized sheila", price_minor: 700 }], false],
+        [5000, 2, [], false],
+        [1500, 2, [{ name: "Sheila", value: "Silk sheila" }], true],
+      ]);
+      expect(cart.subtotal_minor).toBe(5000 + 5700 + 10000 + 3000);
+      const parent = cart.lines[2];
+      const child = cart.lines[3];
+      expect(child.parent_line_id).toBe(parent.id);
+
+      // Unknown or two-per-group picks are refused; the add-on line can't be changed alone.
+      await s
+        .post("/cart/lines", { variant_id: abaya.variant_id, addons: [silk.variant_id] })
+        .expect(422);
+      await s
+        .post("/cart/lines", { variant_id: abaya.variant_id, addons: [custom.id, standardOpt.id] })
+        .expect(422);
+      await s.patch(`/cart/lines/${child.id}`, { quantity: 1 }).expect(422);
+      // The add-on follows its item; only 3 silk sheilas exist, so 4 abayas with silk can't check out.
+      cart = (await s.patch(`/cart/lines/${parent.id}`, { quantity: 4 }).expect(200)).body.data;
+      expect(cart.lines[3]).toMatchObject({ quantity: 4, available: false });
+      expect(cart.ready).toBe(false);
+      cart = (await s.patch(`/cart/lines/${parent.id}`, { quantity: 1 }).expect(200)).body.data;
+      expect(cart.lines[3]).toMatchObject({ quantity: 1, available: true });
+
+      // The merchant raises the upgrade price: the cart shows it and says so.
+      await owner
+        .put(`/addons/${group.id}`, {
+          name: "Sheila",
+          applies_to: "products",
+          product_ids: [abaya.id],
+          options: [
+            { id: standardOpt.id, label: "Standard sheila", price_minor: 0, is_default: true },
+            { id: custom.id, label: "Customized sheila", price_minor: 900 },
+            { id: linked.id, label: "Silk sheila", kind: "product", price_minor: null, linked_variant_id: silk.variant_id },
+          ],
+        })
+        .expect(200);
+      cart = (await s.get("/cart").expect(200)).body.data;
+      expect(cart.lines[1].unit_price_minor).toBe(5900);
+      expect(cart.notices.some((n: { kind: string }) => n.kind === "price_changed")).toBe(true);
+
+      await s.post("/checkout").expect(200);
+      const ready = await s
+        .patch("/checkout", {
+          email: "addons@example.com",
+          shipping_address: US,
+          shipping_method_id: standard.id,
+          payment_method: "cod",
+          custom_fields: { delivery: "Morning" },
+          terms_accepted: true,
+        })
+        .expect(200);
+      const total = ready.body.data.totals.total_minor;
+      const order = (await s.complete(`addons-${RUN}`, { expected_total_minor: total }).expect(201))
+        .body.data;
+      const detail = (await owner.get(`/orders/${order.order_id}`).expect(200)).body.data;
+      expect(detail.totals.subtotal_minor).toBe(5000 + 5900 + 5000 + 1500);
+      const silkItem = detail.lines.find((l: { variant_id: string }) => l.variant_id === silk.variant_id);
+      const abayaItem = detail.lines.find(
+        (l: { variant_id: string; unit_price_minor: number; properties: unknown[] }) =>
+          l.variant_id === abaya.variant_id && l.properties.length === 0,
+      );
+      expect(silkItem.parent_item_id).toBe(abayaItem.id);
+      expect(
+        detail.lines.find((l: { unit_price_minor: number }) => l.unit_price_minor === 5900).properties,
+      ).toEqual([{ name: "Sheila", value: "Customized sheila", price_minor: 900 }]);
+      expect((await level(silk.variant_id)).on_hand).toBe(2);
+
+      // Product page switch: off for this product, then the add-on is gone from its page.
+      const off = (
+        await owner.put(`/addons/products/${abaya.id}`, { group_id: group.id, enabled: false }).expect(200)
+      ).body.data;
+      expect(off.find((g: { group: { id: string } }) => g.group.id === group.id).enabled).toBe(false);
+      await owner.delete(`/addons/${group.id}`).expect(200);
+      // Old orders keep what was bought.
+      const after = (await owner.get(`/orders/${order.order_id}`).expect(200)).body.data;
+      expect(after.lines).toHaveLength(4);
+    });
+
     it("applies free-shipping thresholds and drops a method that no longer fits", async () => {
       const p = await product("Chair", { price_minor: 6000 });
       const s = shop();
