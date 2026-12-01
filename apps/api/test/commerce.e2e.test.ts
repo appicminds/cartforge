@@ -622,6 +622,89 @@ describe("cart and checkout (Next 4)", () => {
       expect(after.lines).toHaveLength(4);
     });
 
+    it("Settings → General: store details, defaults and the order ID format", async () => {
+      const before = (await owner.get("/store").expect(200)).body.data;
+      expect(before).toMatchObject({ order_prefix: "#", order_suffix: "", unit_system: "metric" });
+      expect(before.domain).toContain(".");
+      const body = {
+        name: before.name,
+        contact_email: "hello@cartforge.test",
+        phone: "+92 300 1234567",
+        legal_name: "Ali Raza",
+        business_country: "pk",
+        address: {
+          address1: "12 Mall Road",
+          city: "Lahore",
+          region: "",
+          postal_code: "54000",
+          country: "PK",
+        },
+        timezone: "Asia/Karachi",
+        unit_system: "metric",
+        weight_unit: "kg",
+        order_prefix: "SY-",
+        order_suffix: "-PK",
+      };
+      try {
+        // Only staff who may change settings; values are checked.
+        await catalogStaff.put("/store", body).expect(403);
+        await owner.put("/store", { ...body, timezone: "Mars/Olympus" }).expect(422);
+        await owner.put("/store", { ...body, business_country: "XX" }).expect(422);
+        await owner.put("/store", { ...body, order_prefix: "<b>" }).expect(422);
+        const saved = (await owner.put("/store", body).expect(200)).body.data;
+        expect(saved).toMatchObject({
+          legal_name: "Ali Raza",
+          business_country: "PK",
+          timezone: "Asia/Karachi",
+          address: { address1: "12 Mall Road", address2: null, city: "Lahore", country: "PK" },
+        });
+
+        // New orders use the format; the number itself stays sequential.
+        const p = await product("Format", { price_minor: 1000 });
+        const s = shop();
+        await s.start();
+        await s.post("/cart/lines", { variant_id: p.variant_id }).expect(201);
+        await s.post("/checkout").expect(200);
+        const ready = await s
+          .patch("/checkout", {
+            email: "format@example.com",
+            shipping_address: US,
+            shipping_method_id: standard.id,
+            payment_method: "cod",
+            custom_fields: { delivery: "Morning" },
+            terms_accepted: true,
+          })
+          .expect(200);
+        const placed = (
+          await s
+            .complete(`format-${RUN}`, { expected_total_minor: ready.body.data.totals.total_minor })
+            .expect(201)
+        ).body.data;
+        expect(placed.name).toBe(`SY-${placed.number}-PK`);
+        const detail = (await owner.get(`/orders/${placed.order_id}`).expect(200)).body.data;
+        expect(detail.name).toBe(`SY-${placed.number}-PK`);
+        const found = (await owner.get(`/orders?q=SY-${placed.number}-PK`).expect(200)).body.data;
+        expect(found.map((o: { id: string }) => o.id)).toContain(placed.order_id);
+        // Older orders keep the ID they were placed with.
+        const list = (await owner.get("/orders?page_size=50").expect(200)).body.data;
+        expect(list.some((o: { name: string }) => /^#\d+$/.test(o.name))).toBe(true);
+      } finally {
+        await owner
+          .put("/store", {
+            ...body,
+            contact_email: before.contact_email ?? "",
+            phone: "",
+            legal_name: "",
+            business_country: "",
+            address: null,
+            timezone: before.timezone,
+            order_prefix: "#",
+            order_suffix: "",
+          })
+          .expect(200);
+      }
+    });
+
     it("applies free-shipping thresholds and drops a method that no longer fits", async () => {
       const p = await product("Chair", { price_minor: 6000 });
       const s = shop();

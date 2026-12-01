@@ -107,6 +107,16 @@ bucket; database rows reference files by key, so restore both to the same point 
 | Move or copy products between stores        | Platform admin: **All stores → Move products**. Or `apps/api/scripts/move-products.mjs` with both stores' logins                                      |
 | Orphaned media                              | Media not attached to any product stays in the library; delete via admin or `DELETE /media/:id`                                                       |
 
+## Store settings (Settings → General)
+
+Each merchant sets their store name, store email (reply-to on order emails),
+phone, legal business name and country, store address, time zone, unit system and
+weight unit, and the order ID format (prefix and suffix, default `#`, e.g. `#1001`).
+The order ID format applies to new orders; older orders keep the ID they were placed
+with (`orders.name`). The store currency can only be changed by a platform admin before
+the first order (Platform → All stores). Requires the `store.settings.write` permission
+(owners and admins).
+
 ## Security checklist before a real launch
 
 - [ ] Rotate every credential that was ever pasted into chat, tickets or logs (database password, Redis token)

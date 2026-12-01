@@ -130,7 +130,7 @@ export default function CustomerPage({ params }: { params: Promise<{ customerId:
                   {c.orders.map((o) => (
                     <li key={o.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
                       <Link href={`/admin/orders/${o.id}`} className="font-medium hover:underline">
-                        #{o.number}
+                        {o.name}
                       </Link>
                       <span className="text-fg-muted">{formatDateTime(o.placed_at)}</span>
                       <Badge tone={PAYMENT_TONE[o.payment_status]}>

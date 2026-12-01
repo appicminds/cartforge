@@ -39,12 +39,9 @@ export function ProductAddonsCard({ productId }: { productId: string }) {
         {q.data.length === 0 ? (
           <p className="text-sm text-fg-muted">
             No add-ons yet.{" "}
-            <Link
-              href="/admin/addons/new"
-              className="text-primary underline-offset-2 hover:underline"
-            >
+            <Link href="/admin/addons/new" className="text-primary underline underline-offset-2">
               Create one
-            </Link>{" "}
+            </Link>
             , for example a sheila that's included, with an upgrade that costs more.
           </p>
         ) : (

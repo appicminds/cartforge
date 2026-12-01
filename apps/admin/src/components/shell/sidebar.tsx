@@ -45,23 +45,26 @@ function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
               ))}
             <ul className="flex flex-col gap-0.5">
               {items.map((item) => {
-                const children = (item.children ?? []).filter(visible);
+                const children = item.childrenHidden ? [] : (item.children ?? []).filter(visible);
+                const inside =
+                  item.childrenHidden && (item.children ?? []).some((c) => c === active);
                 const childActive = children.some((c) => c === active);
-                const open = item === active || childActive;
+                const open = item === active || childActive || inside;
                 const Icon = item.icon;
                 return (
                   <li key={item.href}>
                     <Link
                       href={item.href}
                       onClick={onNavigate}
-                      aria-current={item === active ? "page" : undefined}
+                      aria-current={item === active || inside ? "page" : undefined}
                       title={collapsed ? item.label : undefined}
                       className={cn(
                         "flex h-9 items-center gap-3 rounded-md px-2 text-sm text-nav-fg transition-colors hover:bg-nav-item-hover hover:text-nav-fg-active",
                         // A section you're in stands out; the exact page gets the fill
                         // (or the parent does when the menu is collapsed to icons).
                         open && "font-medium text-nav-fg-active",
-                        (item === active || (collapsed && childActive)) && "bg-nav-item-active",
+                        (item === active || inside || (collapsed && childActive)) &&
+                          "bg-nav-item-active",
                         collapsed && "justify-center",
                       )}
                     >

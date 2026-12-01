@@ -54,7 +54,7 @@ export default async function AccountPage() {
                   href={`/account/orders/${o.id}`}
                   className="font-medium underline underline-offset-2"
                 >
-                  Order #{o.number}
+                  Order {o.name}
                 </Link>
                 <span className="text-muted">{date.format(new Date(o.placed_at))}</span>
                 <span>{STATUS[o.status] ?? o.status}</span>

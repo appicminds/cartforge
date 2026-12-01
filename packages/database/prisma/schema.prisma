@@ -130,6 +130,19 @@ model Store {
   locale            String      @default("en-US")
   timezone          String      @default("UTC")
   contact_email     String?
+  /// Settings → General.
+  phone             String?     @db.VarChar(30)
+  legal_name        String?     @db.VarChar(200)
+  business_country  String?     @db.Char(2)
+  /// { address1, address2, city, region, postal_code, country }
+  address           Json?
+  /// metric | imperial
+  unit_system       String      @default("metric") @db.VarChar(10)
+  /// kg | g | lb | oz
+  weight_unit       String      @default("kg") @db.VarChar(4)
+  /// Order ID format for new orders: prefix + number + suffix ("#1001").
+  order_prefix      String      @default("#") @db.VarChar(20)
+  order_suffix      String      @default("") @db.VarChar(20)
   /// URL-safe, unique: the store's subdomain on the platform (e.g. "northwind").
   handle            String      @unique @db.VarChar(63)
   status            StoreStatus @default(active)
@@ -787,6 +800,8 @@ model Order {
   store_id             String            @db.Uuid
   /// Human-facing number, sequential per store ("1001").
   number               String            @db.VarChar(40)
+  /// Order ID as shown everywhere: the store's prefix + number + suffix at purchase ("#1001").
+  name                 String            @db.VarChar(80)
   currency             String            @db.Char(3)
   status               OrderStatus       @default(pending)
   payment_status       PaymentStatus     @default(pending)

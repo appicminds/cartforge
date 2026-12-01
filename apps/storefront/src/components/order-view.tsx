@@ -92,7 +92,7 @@ export function OrderView({
           </svg>
         </span>
         <div>
-          <p className="text-sm text-muted">Order #{o.number}</p>
+          <p className="text-sm text-muted">Order {o.name}</p>
           <h1 className="text-3xl md:text-4xl">
             {canceled ? "Order canceled" : <>Thank you{name ? `, ${name}` : ""}!</>}
           </h1>

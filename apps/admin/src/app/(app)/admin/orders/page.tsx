@@ -183,7 +183,7 @@ function OrdersInner() {
                               href={`/admin/orders/${o.id}`}
                               className="font-medium hover:underline"
                             >
-                              #{o.number}
+                              {o.name}
                             </Link>
                           </Td>
                           <Td className="whitespace-nowrap text-fg-muted">

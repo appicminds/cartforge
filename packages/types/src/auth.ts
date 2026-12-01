@@ -42,6 +42,27 @@ export interface StoreSummary {
   locale: string;
   timezone: string;
   contact_email: string | null;
+  phone: string | null;
+  legal_name: string | null;
+  business_country: string | null;
+  address: StoreAddress | null;
+  unit_system: "metric" | "imperial";
+  weight_unit: "kg" | "g" | "lb" | "oz";
+  order_prefix: string;
+  order_suffix: string;
+  /** The store's address on the web (primary domain, else its ShopsYard subdomain). */
+  domain: string;
+  handle: string;
+  has_orders: boolean;
+}
+
+export interface StoreAddress {
+  address1: string;
+  address2: string | null;
+  city: string;
+  region: string | null;
+  postal_code: string | null;
+  country: string;
 }
 
 /** One signed-in browser or device (Your account → Signed-in devices). */

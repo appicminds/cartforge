@@ -227,7 +227,7 @@ export default function OrderPage({ params }: { params: Promise<{ orderId: strin
         </Button>
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight">Order #{o.number}</h1>
+            <h1 className="text-xl font-bold tracking-tight">Order {o.name}</h1>
             <Badge tone={PAYMENT_TONE[o.payment_status]}>{PAYMENT_LABEL[o.payment_status]}</Badge>
             <Badge tone={o.fulfillment_status === "fulfilled" ? "success" : "neutral"}>
               {FULFILLMENT_LABEL[o.fulfillment_status]}

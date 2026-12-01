@@ -29,12 +29,9 @@ describe("order snapshots (§8.8 rule 7, §29.2 #32) and product activity (§8.5
     const svc = app.get(OrderSnapshotService);
     const db = app.get(PrismaService);
     return db.$transaction(async (tx) => {
+      const number = `T-${RUN}-${Math.random().toString(36).slice(2, 8)}`;
       const order = await tx.order.create({
-        data: {
-          store_id: MAIN,
-          number: `T-${RUN}-${Math.random().toString(36).slice(2, 8)}`,
-          currency: "USD",
-        },
+        data: { store_id: MAIN, number, name: `#${number}`, currency: "USD" },
       });
       return svc.addLine(tx, {
         store_id: MAIN,

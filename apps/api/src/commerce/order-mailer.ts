@@ -121,13 +121,13 @@ export class OrderMailer {
         to: o.email,
         replyTo: store.contact_email ?? undefined,
         fromName: store.name,
-        subject: `Order ${o.number} confirmed — ${store.name}`,
+        subject: `Order ${o.name} confirmed — ${store.name}`,
         content: {
           brand: await this.brands.of(storeId, store.name),
-          preheader: `We've received your order ${o.number}.`,
+          preheader: `We've received your order ${o.name}.`,
           heading: "Thank you for your order!",
           paragraphs: [
-            `We've received your order ${o.number} and will let you know when it's on its way.`,
+            `We've received your order ${o.name} and will let you know when it's on its way.`,
           ],
           items: o.items.map((i) => ({
             title: itemTitle(i),
@@ -155,11 +155,11 @@ export class OrderMailer {
       const money = (v: bigint | number) => formatMoney(v, o.currency, store.locale);
       return {
         to: store.contact_email,
-        subject: `New order ${o.number} — ${money(o.total_minor)}`,
+        subject: `New order ${o.name} — ${money(o.total_minor)}`,
         content: {
           brand: { kind: "platform", name: "ShopsYard" },
-          preheader: `${store.name}: order ${o.number}, ${money(o.total_minor)}.`,
-          heading: `New order ${o.number}`,
+          preheader: `${store.name}: order ${o.name}, ${money(o.total_minor)}.`,
+          heading: `New order ${o.name}`,
           paragraphs: [
             `${store.name} has a new order${o.email ? ` from ${o.email}` : ""}. Payment: ${o.payment_method_label ?? o.payment_method ?? "—"}.`,
           ],
@@ -188,12 +188,12 @@ export class OrderMailer {
         to: o.email,
         replyTo: store.contact_email ?? undefined,
         fromName: store.name,
-        subject: `Your order ${o.number} is on its way`,
+        subject: `Your order ${o.name} is on its way`,
         content: {
           brand: await this.brands.of(storeId, store.name),
-          preheader: tracking ? `Tracking: ${tracking}` : `Order ${o.number} has shipped.`,
+          preheader: tracking ? `Tracking: ${tracking}` : `Order ${o.name} has shipped.`,
           heading: "Your order is on its way",
-          paragraphs: [`Good news! Items from your order ${o.number} have shipped.`],
+          paragraphs: [`Good news! Items from your order ${o.name} have shipped.`],
           items: f.items.map((x) => {
             const i = o.items.find((y) => y.id === x.order_item_id);
             return {
@@ -220,12 +220,12 @@ export class OrderMailer {
         to: o.email,
         replyTo: store.contact_email ?? undefined,
         fromName: store.name,
-        subject: `Order ${o.number} canceled`,
+        subject: `Order ${o.name} canceled`,
         content: {
           brand: await this.brands.of(storeId, store.name),
           heading: "Your order was canceled",
           paragraphs: [
-            `Your order ${o.number} has been canceled.`,
+            `Your order ${o.name} has been canceled.`,
             ...(refund && refund.amount_minor > 0n
               ? [
                   `We've refunded ${formatMoney(refund.amount_minor, o.currency, store.locale)}. It can take a few days to show up, depending on how you paid.`,
@@ -248,12 +248,12 @@ export class OrderMailer {
         to: o.email,
         replyTo: store.contact_email ?? undefined,
         fromName: store.name,
-        subject: `Refund for order ${o.number}`,
+        subject: `Refund for order ${o.name}`,
         content: {
           brand: await this.brands.of(storeId, store.name),
-          preheader: `${amount} refunded for order ${o.number}.`,
+          preheader: `${amount} refunded for order ${o.name}.`,
           heading: "Your refund is on its way",
-          paragraphs: [`We've refunded ${amount} for your order ${o.number}.`],
+          paragraphs: [`We've refunded ${amount} for your order ${o.name}.`],
           items: r.items.map((x) => {
             const i = o.items.find((y) => y.id === x.order_item_id);
             return {

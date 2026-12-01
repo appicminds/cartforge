@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+import { signIn } from "./helpers";
+
+test("Settings: own menu, General page saves and shows the order ID format", async ({ page }) => {
+  await signIn(page, "admin@cartforge.test");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/settings\/general$/);
+  const menu = page.getByRole("navigation", { name: "Settings" });
+  await expect(menu.getByRole("link")).toHaveText([
+    "General",
+    "Checkout",
+    "Payments",
+    "Markets",
+    "Domains",
+    "Team",
+  ]);
+  await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+
+  await page.getByLabel("Prefix").fill("NW-");
+  await expect(page.getByTestId("order-id-example")).toContainText("NW-1001, NW-1002");
+  await page.getByLabel("Phone").fill("+1 555 0100");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Settings saved")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Prefix")).toHaveValue("NW-");
+  await expect(page.getByLabel("Phone")).toHaveValue("+1 555 0100");
+
+  // Put it back for other tests.
+  await page.getByLabel("Prefix").fill("#");
+  await page.getByLabel("Phone").fill("");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Settings saved")).toBeVisible();
+
+  await menu.getByRole("link", { name: "Checkout" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
+});

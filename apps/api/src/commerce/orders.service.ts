@@ -54,7 +54,8 @@ export class OrdersService {
       }),
       ...(term && {
         OR: [
-          { number: term },
+          { number: term.replace(/^#/, "") },
+          { name: { equals: term, mode: "insensitive" as const } },
           { email: { contains: term, mode: "insensitive" as const } },
           { items: { some: { product_title: { contains: term, mode: "insensitive" as const } } } },
         ],
@@ -76,6 +77,7 @@ export class OrdersService {
         return {
           id: o.id,
           number: o.number,
+          name: o.name,
           placed_at: o.placed_at.toISOString(),
           email: o.email,
           customer_name: a ? [a.first_name, a.last_name].filter(Boolean).join(" ") : null,
@@ -210,6 +212,7 @@ export class OrdersService {
     return {
       id: o.id,
       number: o.number,
+      name: o.name,
       placed_at: o.placed_at.toISOString(),
       currency: o.currency,
       status: o.status,

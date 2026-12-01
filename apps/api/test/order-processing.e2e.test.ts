@@ -173,12 +173,12 @@ describe("order processing (Next 6)", () => {
     sent.length = 0;
     const id = await place([{ variant_id: mug.variant_id, quantity: 1 }]);
     const receipt = sent.find((e) => e.to === `buyer-${RUN}@example.com`)!;
-    expect(receipt.subject).toMatch(/^Order \d+ confirmed/);
+    expect(receipt.subject).toMatch(/^Order #\d+ confirmed/);
     expect(receipt.text).toContain("IBAN XX00 0000");
     expect(receipt.text).toMatch(new RegExp(`/orders/${id}\\?key=`));
     expect(receipt.replyTo).toBe(`shop-${RUN}@example.com`);
     const store = sent.find((e) => e.to === `shop-${RUN}@example.com`)!;
-    expect(store.subject).toMatch(/^New order \d+ — \$20\.00$/);
+    expect(store.subject).toMatch(/^New order #\d+ — \$20\.00$/);
     const o = await detail(id);
     expect(o.events.filter((e: { type: string }) => e.type === "email")).toHaveLength(2);
   });

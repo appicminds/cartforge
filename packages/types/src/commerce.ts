@@ -173,6 +173,8 @@ export interface CheckoutView {
 export interface PlacedOrder {
   order_id: string;
   number: string;
+  /** Order ID as shown, e.g. "#1001" (the store's prefix and suffix). */
+  name: string;
   /** Secret for the order-status page; shown once. */
   access_key: string;
   total_minor: number;
@@ -232,6 +234,8 @@ export interface FulfillmentView {
 export interface OrderConfirmation {
   id: string;
   number: string;
+  /** Order ID as shown, e.g. "#1001". */
+  name: string;
   placed_at: string;
   currency: string;
   status: OrderStatus;
@@ -273,6 +277,8 @@ export interface OrderConfirmation {
 export interface OrderListItem {
   id: string;
   number: string;
+  /** Order ID as shown, e.g. "#1001". */
+  name: string;
   placed_at: string;
   email: string | null;
   customer_name: string | null;

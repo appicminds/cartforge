@@ -16,6 +16,8 @@ import {
   Package,
   Percent,
   Receipt,
+  Settings,
+  SlidersHorizontal,
   Tag,
   Users,
   Wallet,
@@ -33,6 +35,8 @@ export interface NavItem {
   platformOnly?: boolean;
   /** Sub-pages, shown under the item while you're in that part of the admin. */
   children?: NavItem[];
+  /** Sub-pages have their own menu (Settings); the sidebar doesn't list them. */
+  childrenHidden?: boolean;
 }
 
 export interface NavSection {
@@ -153,41 +157,70 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    label: "Settings",
-    items: [
-      {
-        label: "Checkout",
-        href: "/admin/settings/checkout",
-        icon: CreditCard,
-        permission: PERMISSIONS.STORE_READ,
-      },
-      {
-        label: "Payments",
-        href: "/admin/settings/payments",
-        icon: Wallet,
-        permission: PERMISSIONS.STORE_READ,
-      },
-      {
-        label: "Domains",
-        href: "/admin/settings/domains",
-        icon: Globe,
-        permission: PERMISSIONS.STORE_READ,
-      },
-      {
-        label: "Team",
-        href: "/admin/settings/team",
-        icon: Users,
-        permission: PERMISSIONS.STAFF_READ,
-      },
-    ],
-  },
-  {
     label: "Platform",
     items: [
       { label: "All stores", href: "/admin/platform/stores", icon: Building2, platformOnly: true },
     ],
   },
 ];
+
+/** Settings → its own menu (Settings layout), Shopify-style. Only settings we really have. */
+export const SETTINGS_NAV: NavItem[] = [
+  {
+    label: "General",
+    href: "/admin/settings/general",
+    icon: SlidersHorizontal,
+    permission: PERMISSIONS.STORE_READ,
+  },
+  {
+    label: "Checkout",
+    href: "/admin/settings/checkout",
+    icon: CreditCard,
+    permission: PERMISSIONS.STORE_READ,
+  },
+  {
+    label: "Payments",
+    href: "/admin/settings/payments",
+    icon: Wallet,
+    permission: PERMISSIONS.STORE_READ,
+  },
+  {
+    label: "Markets",
+    href: "/admin/settings/markets",
+    icon: Earth,
+    permission: PERMISSIONS.STORE_READ,
+  },
+  {
+    label: "Domains",
+    href: "/admin/settings/domains",
+    icon: Globe,
+    permission: PERMISSIONS.STORE_READ,
+  },
+  {
+    label: "Team",
+    href: "/admin/settings/team",
+    icon: Users,
+    permission: PERMISSIONS.STAFF_READ,
+  },
+];
+
+NAV.push({
+  items: [
+    {
+      label: "Settings",
+      href: "/admin/settings",
+      icon: Settings,
+      permission: PERMISSIONS.STORE_READ,
+      children: SETTINGS_NAV,
+      childrenHidden: true,
+    },
+  ],
+});
+
+/** The item whose hidden sub-pages include this one (Settings → General). */
+export function parentOf(item: NavItem): NavItem | undefined {
+  return NAV.flatMap((s) => s.items).find((i) => i.childrenHidden && i.children?.includes(item));
+}
 
 /** Every item, sub-pages first so they win over a parent with the same address. */
 function allItems(): NavItem[] {

@@ -83,7 +83,11 @@ test("a merchant connects a custom domain", async ({ page }) => {
   // Two stores now, so sign-in lands on the picker.
   await expect(page).toHaveURL(/\/admin\/stores$/);
   await openStore(page, STORE);
-  await page.getByRole("link", { name: "Domains" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "Domains" })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name: "Domains" })).toBeVisible();
   await expect(page.getByText("Platform address")).toBeVisible();
   await page.getByRole("textbox", { name: "Domain" }).fill("lumen.shops.localhost");

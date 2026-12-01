@@ -306,7 +306,7 @@ export function CancelDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={`Cancel order #${order.number}?`}
+      title={`Cancel order ${order.name}?`}
       description={
         paid
           ? `This order is paid: canceling records a refund of ${formatMoney(left, order.currency)}. Send the money back the same way you received it.`

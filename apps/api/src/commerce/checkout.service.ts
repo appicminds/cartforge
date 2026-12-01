@@ -246,6 +246,12 @@ export class CheckoutService {
       }
       const provider = providerFor(settings, view.payment_method, online, cart.currency)!;
       const number = await this.nextOrderNumber(tx, cart.store_id);
+      // Order ID as shown: the store's format at the time of purchase (Settings → General).
+      const format = await tx.store.findUniqueOrThrow({
+        where: { id: cart.store_id },
+        select: { order_prefix: true, order_suffix: true },
+      });
+      const name = `${format.order_prefix}${number}${format.order_suffix}`;
       const accessKey = generateToken(24);
       const labels = new Map(settings.custom_fields.map((f) => [f.key, f.label]));
       const customerId = await this.linkCustomer(tx, cart, view);
@@ -254,6 +260,7 @@ export class CheckoutService {
           store_id: cart.store_id,
           customer_id: customerId,
           number,
+          name,
           currency: cart.currency,
           email: view.email,
           phone: view.phone,
@@ -385,6 +392,7 @@ export class CheckoutService {
       return {
         order_id: order.id,
         number,
+        name,
         access_key: accessKey,
         total_minor: totals.total_minor,
         currency: cart.currency,
