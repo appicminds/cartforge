@@ -119,10 +119,10 @@ export default function CustomersPage() {
                             href={`/admin/customers/${c.id}`}
                             className="block truncate font-medium hover:underline"
                           >
-                            {c.name ?? c.email}
+                            {c.name ?? c.email ?? c.phone ?? "Customer"}
                           </Link>
                           <span className="flex flex-wrap items-center gap-1 text-xs text-fg-muted">
-                            <span className="truncate">{c.email}</span>
+                            <span className="truncate">{c.email ?? c.phone}</span>
                             {c.has_account && <Badge>Account</Badge>}
                             {c.tags.map((t) => (
                               <Badge key={t} tone="info">

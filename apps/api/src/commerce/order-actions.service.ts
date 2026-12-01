@@ -549,8 +549,8 @@ export class OrderActionsService {
     });
   }
 
-  /** Re-derives payment, fulfillment and order status from the records. */
-  private async settle(tx: Tx, orderId: string, patch: { payment_status?: PaymentStatus } = {}) {
+  /** Re-derives payment, fulfillment and order status; also used by POS returns. */
+  async settle(tx: Tx, orderId: string, patch: { payment_status?: PaymentStatus } = {}) {
     const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: ORDER_INCLUDE });
     const refunded = this.refundedQty(o);
     const shipped = new Map<string, number>();

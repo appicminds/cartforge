@@ -88,7 +88,7 @@ export default function CustomerPage({ params }: { params: Promise<{ customerId:
         </Button>
         <div>
           <h1 className="flex flex-wrap items-center gap-2 text-xl font-bold tracking-tight">
-            {c.name ?? c.email}
+            {c.name ?? c.email ?? c.phone ?? "Customer"}
             {c.has_account && <Badge>Account</Badge>}
             {c.accepts_marketing && <Badge tone="success">Subscribed</Badge>}
           </h1>
@@ -151,11 +151,13 @@ export default function CustomerPage({ params }: { params: Promise<{ customerId:
           <Card>
             <CardHeader title="Contact" />
             <CardBody className="space-y-1 text-sm">
-              <p>
-                <a className="text-primary hover:underline" href={`mailto:${c.email}`}>
-                  {c.email}
-                </a>
-              </p>
+              {c.email && (
+                <p>
+                  <a className="text-primary hover:underline" href={`mailto:${c.email}`}>
+                    {c.email}
+                  </a>
+                </p>
+              )}
               {c.phone && <p>{c.phone}</p>}
               <p className="text-fg-muted">
                 {c.accepts_marketing ? "Agreed to marketing emails" : "No marketing emails"}

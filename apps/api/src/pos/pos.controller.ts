@@ -24,6 +24,8 @@ import {
   type DetailResponse,
   type PosBootstrap,
   type PosCatalog,
+  type PosCustomer,
+  type PosOrderLookup,
   type PosFlag,
   type PosPairResult,
   type PosPairingCode,
@@ -34,14 +36,20 @@ import {
 import {
   catalogQuerySchema,
   pairSchema,
+  posCustomerInputSchema,
+  posCustomerQuerySchema,
   posFlagListQuerySchema,
+  posOrderLookupSchema,
   posStaffSetSchema,
   posSyncSchema,
   registerCreateSchema,
   registerUpdateSchema,
   type CatalogQuery,
   type PairInput,
+  type PosCustomerInput,
+  type PosCustomerQuery,
   type PosFlagListQuery,
+  type PosOrderLookupQuery,
   type PosStaffSet,
   type PosSyncInput,
   type RegisterCreate,
@@ -53,8 +61,10 @@ import { ApiZodBody } from "../common/openapi";
 import type { AuthContext, StoreContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import type { InventoryActor } from "../inventory/inventory.service";
+import { PrismaService } from "../prisma/prisma.service";
 import { PosDeviceGuard } from "./device.guard";
 import { PosAdminService } from "./pos-admin.service";
+import { PosCustomersService } from "./pos-customers.service";
 import { PosDeviceService } from "./pos-device.service";
 import { PosSyncService } from "./pos-sync.service";
 
@@ -255,7 +265,51 @@ export class PosDeviceController {
   constructor(
     private readonly devices: PosDeviceService,
     private readonly syncer: PosSyncService,
+    private readonly customers: PosCustomersService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  @Get("orders")
+  @Public()
+  @UseGuards(PosDeviceGuard)
+  @ApiOperation({ summary: "Find a past sale by receipt or order number, for a return" })
+  async findOrder(
+    @Query(new ZodValidationPipe(posOrderLookupSchema)) q: PosOrderLookupQuery,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosOrderLookup>> {
+    const data = await this.devices.findOrder(req.posDevice!, q.receipt);
+    if (!data) throw AppException.notFound("Sale");
+    return { data, request_id: String(req.id) };
+  }
+
+  @Get("customers")
+  @Public()
+  @UseGuards(PosDeviceGuard)
+  @ApiOperation({ summary: "Find customers by phone, email or name (q, 2+ characters)" })
+  async findCustomers(
+    @Query(new ZodValidationPipe(posCustomerQuerySchema)) q: PosCustomerQuery,
+    @Req() req: Request,
+  ): Promise<{ data: PosCustomer[]; request_id: string }> {
+    return {
+      data: await this.customers.search(req.posDevice!.store_id, q.q),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("customers")
+  @Public()
+  @UseGuards(PosDeviceGuard)
+  @HttpCode(201)
+  @ApiOperation({ summary: "Add a customer at the till (or find the one with that phone/email)" })
+  @ApiZodBody(posCustomerInputSchema)
+  async addCustomer(
+    @Body(new ZodValidationPipe(posCustomerInputSchema)) body: PosCustomerInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosCustomer>> {
+    const storeId = req.posDevice!.store_id;
+    const c = await this.customers.findOrCreate(this.prisma, storeId, body);
+    return { data: (await this.customers.views([c.id]))[0]!, request_id: String(req.id) };
+  }
 
   @Post("pair")
   @Public()

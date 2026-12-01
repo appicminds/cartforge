@@ -10,7 +10,8 @@ export const CUSTOMER_ERROR_CODES = {
 
 export interface CustomerListItem {
   id: string;
-  email: string;
+  /** Null for customers added at a POS register with only a phone number. */
+  email: string | null;
   name: string | null;
   phone: string | null;
   /** Has a storefront account (can sign in), not only guest orders. */

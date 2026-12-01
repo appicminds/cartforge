@@ -3,6 +3,7 @@ import { Prisma, type PosShift } from "@cartforge/database";
 import { computeTotals } from "@cartforge/checkout-engine";
 import type { PosFlagKind, PosSyncEventResult, PosSyncResult } from "@cartforge/types";
 import type {
+  PosReturnInput,
   PosCashMovementInput,
   PosSaleInput,
   PosShiftClose,
@@ -10,9 +11,11 @@ import type {
   PosSyncEvent,
 } from "@cartforge/validation";
 import { OutboxService } from "../common/outbox.service";
+import { OrderActionsService } from "../commerce/order-actions.service";
 import { InventoryService } from "../inventory/inventory.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { PosDeviceContext } from "./device.guard";
+import { PosCustomersService } from "./pos-customers.service";
 import { PosDeviceService } from "./pos-device.service";
 
 type Tx = Prisma.TransactionClient;
@@ -39,6 +42,8 @@ export class PosSyncService {
     private readonly inventory: InventoryService,
     private readonly devices: PosDeviceService,
     private readonly outbox: OutboxService,
+    private readonly customers: PosCustomersService,
+    private readonly orders: OrderActionsService,
   ) {}
 
   async sync(ctx: PosDeviceContext, events: PosSyncEvent[]): Promise<PosSyncResult> {
@@ -69,6 +74,8 @@ export class PosSyncService {
         return this.cashMovement(ctx, event.data);
       case "shift_close":
         return this.closeShift(ctx, event.data);
+      case "return":
+        return this.returnSale(ctx, event.data);
     }
   }
 
@@ -164,12 +171,16 @@ export class PosSyncService {
     }, TX_OPTIONS);
   }
 
-  /** Opening float + cash kept from sales + cash in − cash out. */
+  /** Opening float + cash kept from sales − cash refunds + cash in − cash out. */
   async expectedCash(tx: Tx, shift: PosShift): Promise<bigint> {
     const [sales] = await tx.$queryRaw<{ n: bigint | null }[]>`
       SELECT SUM(p.amount_minor)::bigint AS n FROM payments p
       JOIN orders o ON o.id = p.order_id
-      WHERE o.pos_shift_id = ${shift.id}::uuid AND p.provider = 'pos_cash' AND p.status = 'paid'`;
+      WHERE o.pos_shift_id = ${shift.id}::uuid AND p.provider = 'pos_cash'`;
+    const refunds = await tx.refund.aggregate({
+      where: { pos_shift_id: shift.id, method: "pos_cash" },
+      _sum: { amount_minor: true },
+    });
     const moves = await tx.posCashMovement.groupBy({
       by: ["kind"],
       where: { shift_id: shift.id },
@@ -177,7 +188,13 @@ export class PosSyncService {
     });
     const sum = (k: "cash_in" | "cash_out") =>
       moves.find((m) => m.kind === k)?._sum.amount_minor ?? 0n;
-    return shift.opening_float_minor + (sales?.n ?? 0n) + sum("cash_in") - sum("cash_out");
+    return (
+      shift.opening_float_minor +
+      (sales?.n ?? 0n) -
+      (refunds._sum.amount_minor ?? 0n) +
+      sum("cash_in") -
+      sum("cash_out")
+    );
   }
 
   // ───────────── Sales ─────────────
@@ -194,6 +211,11 @@ export class PosSyncService {
     const order = await this.prisma.$transaction(async (tx) => {
       const shift = await this.shiftFor(tx, ctx, s.shift_client_id, s.sold_at);
       const staffId = await this.member(ctx.store_id, s.staff_id, tx);
+      const customer = s.customer_new
+        ? await this.customers.findOrCreate(tx, ctx.store_id, s.customer_new)
+        : s.customer_id
+          ? await tx.customer.findFirst({ where: { id: s.customer_id, store_id: ctx.store_id } })
+          : null;
       const register = await tx.posRegister.findUniqueOrThrow({ where: { id: ctx.register_id } });
       const variants = await tx.productVariant.findMany({
         where: { store_id: ctx.store_id, id: { in: s.lines.map((l) => l.variant_id) } },
@@ -283,6 +305,9 @@ export class PosSyncService {
           store_total_minor: BigInt(s.total_minor),
           discounts: manual as unknown as Prisma.InputJsonValue,
           source: "pos",
+          customer_id: customer?.id ?? null,
+          email: customer?.email ?? null,
+          phone: customer?.phone ?? null,
           placed_at: soldAt,
           sold_at: new Date(s.sold_at),
           location_id: ctx.location_id,
@@ -430,6 +455,169 @@ export class PosSyncService {
       return order;
     }, TX_OPTIONS);
     return { ...result, status: "ok", order_number: order.number };
+  }
+
+  // ───────────── Returns (POS-2) ─────────────
+
+  /**
+   * Goods back at the till and money handed back. Recorded like an admin refund (so the
+   * order's status and totals follow), restocked at this shop, and paid from this shift's
+   * drawer when in cash. Never rejected for being too large: what's left is refunded and
+   * the rest is flagged, because the customer already has their money.
+   */
+  private async returnSale(ctx: PosDeviceContext, r: PosReturnInput): Promise<PosSyncEventResult> {
+    const result = { client_id: r.client_id, type: "return" as const };
+    const done = await this.prisma.refund.findUnique({
+      where: { store_id_client_id: { store_id: ctx.store_id, client_id: r.client_id } },
+      select: { id: true },
+    });
+    if (done) return { ...result, status: "duplicate" };
+    const order = await this.prisma.order.findFirst({
+      where: {
+        store_id: ctx.store_id,
+        ...(r.order_client_id ? { client_id: r.order_client_id } : { id: r.order_id }),
+      },
+      select: { id: true },
+    });
+    // The sale may not have synced yet (it's earlier in the same outbox, or on its way).
+    if (!order)
+      return { ...result, status: "rejected", error: "The original sale isn't on the server yet." };
+
+    await this.prisma.$transaction(async (tx) => {
+      // One refund at a time per order.
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${order.id}::uuid FOR UPDATE`;
+      const o = await tx.order.findUniqueOrThrow({
+        where: { id: order.id },
+        include: {
+          items: { orderBy: { created_at: "asc" } },
+          refunds: { include: { items: true } },
+        },
+      });
+      const shift = await this.shiftFor(tx, ctx, r.shift_client_id, r.returned_at);
+      const staffId = await this.member(ctx.store_id, r.staff_id, tx);
+      const register = await tx.posRegister.findUniqueOrThrow({ where: { id: ctx.register_id } });
+      const returned = new Map<string, number>();
+      for (const ref of o.refunds)
+        for (const x of ref.items)
+          returned.set(x.order_item_id, (returned.get(x.order_item_id) ?? 0) + x.quantity);
+
+      // Match returned products to the order's lines, using up what's left on each.
+      const flags: { kind: PosFlagKind; details: Record<string, unknown> }[] = [];
+      const take: { order_item_id: string; quantity: number; restock: boolean }[] = [];
+      for (const line of r.lines) {
+        let want = line.quantity;
+        for (const item of o.items) {
+          if (want === 0) break;
+          const same = line.variant_id
+            ? item.variant_id === line.variant_id
+            : item.product_title === line.product_title;
+          if (!same) continue;
+          const left = item.quantity - (returned.get(item.id) ?? 0);
+          const n = Math.min(left, want);
+          if (n <= 0) continue;
+          take.push({ order_item_id: item.id, quantity: n, restock: line.restock });
+          returned.set(item.id, (returned.get(item.id) ?? 0) + n);
+          want -= n;
+        }
+        if (want > 0)
+          flags.push({
+            kind: "return_over_limit",
+            details: { title: line.product_title, not_on_sale: want },
+          });
+      }
+      const refundable = Number(o.total_minor - o.refunded_minor);
+      const amount = Math.min(r.refund.amount_minor, refundable);
+      if (amount < r.refund.amount_minor)
+        flags.push({
+          kind: "return_over_limit",
+          details: { refunded_minor: r.refund.amount_minor, left_minor: refundable },
+        });
+
+      const refund = await tx.refund.create({
+        data: {
+          store_id: ctx.store_id,
+          order_id: o.id,
+          amount_minor: BigInt(amount),
+          currency: o.currency,
+          reason: r.reason ?? null,
+          method: `pos_${r.refund.kind}`,
+          provider_reference: r.refund.reference ?? null,
+          created_by: staffId,
+          client_id: r.client_id,
+          location_id: ctx.location_id,
+          pos_register_id: ctx.register_id,
+          pos_shift_id: shift.id,
+          items: {
+            create: take.map((t) => ({
+              order_item_id: t.order_item_id,
+              quantity: t.quantity,
+              restocked: t.restock,
+            })),
+          },
+        },
+      });
+      for (const t of take) {
+        if (!t.restock) continue;
+        const item = o.items.find((i) => i.id === t.order_item_id)!;
+        if (!item.variant_id) continue;
+        const v = await tx.productVariant.findFirst({
+          where: {
+            id: item.variant_id,
+            store_id: ctx.store_id,
+            deleted_at: null,
+            inventory_tracking: true,
+          },
+          select: { id: true },
+        });
+        if (!v) continue;
+        await this.inventory.applyInTx(tx, {
+          store_id: ctx.store_id,
+          variant_id: v.id,
+          location_id: ctx.location_id,
+          mode: "delta",
+          quantity: t.quantity,
+          type: "returned",
+          reason: `Return ${r.receipt_number}: order ${o.number}`,
+          reference: { type: "order", id: o.id },
+          actor_id: staffId,
+        });
+      }
+      if (amount > 0)
+        await tx.order.update({
+          where: { id: o.id },
+          data: { refunded_minor: o.refunded_minor + BigInt(amount) },
+        });
+      await this.orders.settle(tx, o.id);
+      const staffName = (await this.devices.bootstrap(ctx)).staff.find(
+        (x) => x.id === r.staff_id,
+      )?.name;
+      const count = take.reduce((n, t) => n + t.quantity, 0);
+      await tx.orderEvent.create({
+        data: {
+          store_id: ctx.store_id,
+          order_id: o.id,
+          type: "refunded",
+          message:
+            `Returned at ${register.name}${staffName ? ` by ${staffName}` : ""}: ${count} ${count === 1 ? "item" : "items"}, ${TENDER_LABEL[r.refund.kind].toLowerCase()} refund (receipt ${r.receipt_number})${r.reason ? ` — ${r.reason}` : ""}.`.slice(
+              0,
+              500,
+            ),
+          data: { refund_id: refund.id, amount_minor: amount, method: `pos_${r.refund.kind}` },
+          actor_id: staffId,
+        },
+      });
+      if (flags.length)
+        await tx.posSyncFlag.createMany({
+          data: flags.map((f) => ({
+            store_id: ctx.store_id,
+            order_id: o.id,
+            shift_id: shift.id,
+            kind: f.kind,
+            details: f.details as Prisma.InputJsonValue,
+          })),
+        });
+    }, TX_OPTIONS);
+    return { ...result, status: "ok" };
   }
 
   // ───────────── Helpers ─────────────

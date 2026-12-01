@@ -7,6 +7,7 @@ import {
   type PosBootstrap,
   type PosCatalog,
   type PosCatalogItem,
+  type PosOrderLookup,
   type PosPairResult,
   type PosTenderKind,
   type PosWalletDetails,
@@ -140,6 +141,8 @@ export class PosDeviceService {
         receipt_header: register.receipt_header,
         receipt_footer: register.receipt_footer,
         default_float_minor: Number(register.default_float_minor),
+        max_discount_bps: register.max_discount_bps,
+        auto_print: register.auto_print,
       },
       location: { id: register.location.id, name: register.location.name, address },
       store: {
@@ -166,6 +169,8 @@ export class PosDeviceService {
             pin_hash: s.pin_hash,
             can_discount: perms.includes(PERMISSIONS.POS_DISCOUNT),
             can_cash_drawer: perms.includes(PERMISSIONS.POS_CASH_DRAWER),
+            can_refund: perms.includes(PERMISSIONS.POS_REFUND),
+            can_approve: perms.includes(PERMISSIONS.POS_MANAGE),
           },
         ];
       }),
@@ -241,5 +246,65 @@ export class PosDeviceService {
       });
     }
     return { items, removed, full: !sinceDate, server_time: serverTime.toISOString() };
+  }
+
+  /**
+   * A past sale for a return (POS-2): by receipt number, or by order number. Online orders
+   * can be returned at a shop too. Only this store's orders.
+   */
+  async findOrder(ctx: PosDeviceContext, receipt: string): Promise<PosOrderLookup | null> {
+    const number = receipt.replace(/^#/, "");
+    const o = await this.prisma.order.findFirst({
+      where: {
+        store_id: ctx.store_id,
+        OR: [{ receipt_number: { equals: receipt, mode: "insensitive" } }, { number }],
+      },
+      include: {
+        items: { orderBy: { created_at: "asc" } },
+        payments: { orderBy: { created_at: "asc" } },
+        refunds: { include: { items: true } },
+      },
+    });
+    if (!o) return null;
+    const returned = new Map<string, number>();
+    for (const r of o.refunds)
+      for (const x of r.items)
+        returned.set(x.order_item_id, (returned.get(x.order_item_id) ?? 0) + x.quantity);
+    return {
+      order_id: o.id,
+      client_id: o.client_id,
+      number: o.number,
+      receipt_number: o.receipt_number,
+      placed_at: o.placed_at.toISOString(),
+      currency: o.currency,
+      total_minor: Number(o.total_minor),
+      refunded_minor: Number(o.refunded_minor),
+      prices_include_tax: o.prices_include_tax,
+      lines: o.items.map((i) => ({
+        variant_id: i.variant_id,
+        product_title: i.product_title,
+        variant_title: i.variant_title === "Default" ? "" : i.variant_title,
+        quantity: i.quantity,
+        returned: returned.get(i.id) ?? 0,
+        unit_price_minor: Number(i.unit_price_minor),
+        discount_minor: Number(i.discount_minor),
+        tax_minor: Number(i.tax_minor),
+      })),
+      paid_with: o.payments
+        .filter((p) => p.status !== "failed" && p.status !== "pending")
+        .map((p) => {
+          const kind = p.provider.startsWith("pos_")
+            ? (p.provider.slice(4) as PosTenderKind)
+            : ("online" as const);
+          return {
+            kind,
+            amount_minor: Number(p.amount_minor),
+            label:
+              kind === "online"
+                ? (o.payment_method_label ?? "Online payment")
+                : { cash: "Cash", card: "Card", wallet: "Wallet / Raast" }[kind],
+          };
+        }),
+    };
   }
 }

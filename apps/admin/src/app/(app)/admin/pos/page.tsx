@@ -358,6 +358,8 @@ function RegisterDialog({
     iban: "",
   });
   const [header, setHeader] = useState("");
+  const [maxDiscount, setMaxDiscount] = useState("10");
+  const [autoPrint, setAutoPrint] = useState(false);
   const [footer, setFooter] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -378,6 +380,8 @@ function RegisterDialog({
       iban: existing?.wallet_details.iban ?? "",
     });
     setHeader(existing?.receipt_header ?? "");
+    setMaxDiscount(String((existing?.max_discount_bps ?? 1000) / 100));
+    setAutoPrint(existing?.auto_print ?? false);
     setFooter(existing?.receipt_footer ?? "");
     setErrors({});
     setError(null);
@@ -403,6 +407,8 @@ function RegisterDialog({
       tenders,
       default_float_minor: floatMinor,
       wallet_details: wallet,
+      max_discount_bps: Math.round(Math.min(100, Math.max(0, Number(maxDiscount) || 0)) * 100),
+      auto_print: autoPrint,
       receipt_header: header.trim() || (existing ? null : undefined),
       receipt_footer: footer.trim() || (existing ? null : undefined),
     };
@@ -552,6 +558,28 @@ function RegisterDialog({
             />
           )}
         </Field>
+        <Field
+          label="Discount without a manager (%)"
+          hint="Staff allowed to give discounts can go up to this much of a sale; above it, a manager types their PIN."
+        >
+          {({ id, describedBy }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              inputMode="decimal"
+              value={maxDiscount}
+              onChange={(e) => setMaxDiscount(e.target.value)}
+            />
+          )}
+        </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={autoPrint}
+            onChange={(e) => setAutoPrint(e.target.checked)}
+          />
+          Print the receipt as soon as a sale is complete
+        </label>
         <Field label="Receipt header" hint="e.g. your address and phone number">
           {({ id, describedBy }) => (
             <Textarea

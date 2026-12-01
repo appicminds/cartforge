@@ -1052,12 +1052,20 @@ model Refund {
   method             String   @default("manual") @db.VarChar(40)
   provider_reference String?  @db.VarChar(200)
   created_by         String?  @db.Uuid
+  /// POS-2 returns at a register: the id the register gave it (idempotent sync), where the
+  /// goods went back, and the shift whose drawer paid out (method "pos_cash").
+  client_id          String?  @db.Uuid
+  location_id        String?  @db.Uuid
+  pos_register_id    String?  @db.Uuid
+  pos_shift_id       String?  @db.Uuid
   created_at         DateTime @default(now()) @db.Timestamptz(3)
 
   order Order        @relation(fields: [order_id], references: [id], onDelete: Restrict)
   items RefundItem[]
 
+  @@unique([store_id, client_id])
   @@index([store_id, order_id])
+  @@index([pos_shift_id])
   @@map("refunds")
 }
 
@@ -1337,8 +1345,9 @@ model OrderItem {
 model Customer {
   id                String   @id @default(uuid()) @db.Uuid
   store_id          String   @db.Uuid
-  /// Lower-cased; one customer per email per store.
-  email             String   @db.VarChar(254)
+  /// Lower-cased; one customer per email per store. Null for customers added at a POS
+  /// register with a phone number only (online accounts always have one).
+  email             String?  @db.VarChar(254)
   first_name        String?  @db.VarChar(100)
   last_name         String?  @db.VarChar(100)
   phone             String?  @db.VarChar(30)
@@ -1359,6 +1368,7 @@ model Customer {
 
   @@unique([store_id, email])
   @@index([store_id, created_at])
+  @@index([store_id, phone])
   @@map("customers")
 }
 
@@ -1742,6 +1752,11 @@ model PosRegister {
   default_float_minor BigInt            @default(0)
   /// Devices paired so far (numbers each device's receipt prefix).
   devices_paired      Int               @default(0)
+  /// Largest manual discount (of the sale) staff with pos.discount may give without a
+  /// manager's PIN; staff without pos.discount always need one. Basis points.
+  max_discount_bps    Int               @default(1000)
+  /// Print the receipt as soon as a sale is complete.
+  auto_print          Boolean           @default(false)
   status              PosRegisterStatus @default(active)
   created_at          DateTime          @default(now()) @db.Timestamptz(3)
   updated_at          DateTime          @updatedAt @db.Timestamptz(3)
@@ -1891,4 +1906,19 @@ model PosSyncFlag {
 
   @@index([store_id, resolved_at, created_at])
   @@map("pos_sync_flags")
+}
+
+/// POS-2: text messages (receipts) from the store. Credentials are AES-256-GCM encrypted with
+/// APP_ENCRYPTION_KEY and never returned by the API. provider: "twilio" | "log" (development).
+model SmsSettings {
+  store_id    String   @id @db.Uuid
+  provider    String   @db.VarChar(20)
+  /// Sender number or ID shown to the customer.
+  sender      String   @db.VarChar(40)
+  credentials String?
+  enabled     Boolean  @default(true)
+  updated_by  String?  @db.Uuid
+  updated_at  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("sms_settings")
 }

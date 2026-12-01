@@ -43,6 +43,7 @@ const FLAG_MESSAGES: Record<PosFlagKind, string> = {
   price_changed: "The register charged a different price from the current one.",
   total_mismatch: "The register's total differs from the server's calculation.",
   unknown_item: "An item on the sale no longer exists.",
+  return_over_limit: "A return was larger than what was left to refund on the sale.",
 };
 
 /** Admin side of the Point of Sale (docs/POS.md): registers, devices, staff, sync flags. */
@@ -84,6 +85,8 @@ export class PosAdminService {
             tenders: input.tenders,
             wallet_details: input.wallet_details,
             default_float_minor: BigInt(input.default_float_minor),
+            max_discount_bps: input.max_discount_bps,
+            auto_print: input.auto_print,
           },
         }),
       );
@@ -120,6 +123,8 @@ export class PosAdminService {
       if (input.wallet_details !== undefined) data.wallet_details = input.wallet_details;
       if (input.default_float_minor !== undefined)
         data.default_float_minor = BigInt(input.default_float_minor);
+      if (input.max_discount_bps !== undefined) data.max_discount_bps = input.max_discount_bps;
+      if (input.auto_print !== undefined) data.auto_print = input.auto_print;
       await this.codeGuard(() => tx.posRegister.update({ where: { id }, data }));
       await this.audit.recordIn(tx, {
         action: "pos_register.updated",
@@ -439,6 +444,8 @@ export class PosAdminService {
       tenders: r.tenders as PosTenderKind[],
       wallet_details: r.wallet_details as PosWalletDetails,
       default_float_minor: Number(r.default_float_minor),
+      max_discount_bps: r.max_discount_bps,
+      auto_print: r.auto_print,
       status: r.status,
       devices: r.devices.map(deviceView),
       created_at: r.created_at.toISOString(),

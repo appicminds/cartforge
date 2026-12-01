@@ -117,7 +117,8 @@ export class CustomerAccountsService {
       );
     if (existing) {
       // Past guest orders: prove the mailbox before showing them.
-      await this.sendLink(storeId, existing.id, existing.email, "set");
+      // Found by email, so it has one.
+      await this.sendLink(storeId, existing.id, existing.email!, "set");
       return { token: null, link_sent: true };
     }
     const hash = await this.passwords.hash(input.password);
@@ -159,7 +160,7 @@ export class CustomerAccountsService {
       where: { customer_id: c.id, created_at: { gt: new Date(Date.now() - LINK_MS) } },
     });
     if (recent >= 3) return;
-    await this.sendLink(storeId, c.id, c.email, c.password_hash ? "reset" : "set");
+    await this.sendLink(storeId, c.id, email, c.password_hash ? "reset" : "set");
   }
 
   /** From an emailed link: sets the password, ends other sessions, signs in. */
@@ -249,7 +250,8 @@ export class CustomerAccountsService {
     });
     return {
       id: c.id,
-      email: c.email,
+      // Signed-in customers have an account, and accounts always have an email.
+      email: c.email ?? "",
       first_name: c.first_name,
       last_name: c.last_name,
       phone: c.phone,

@@ -37,6 +37,9 @@ export interface PosRegisterSummary {
   tenders: PosTenderKind[];
   wallet_details: PosWalletDetails;
   default_float_minor: number;
+  /** Manual discount (basis points of the sale) allowed without a manager's PIN. */
+  max_discount_bps: number;
+  auto_print: boolean;
   status: "active" | "archived";
   /** Paired devices that haven't been revoked. */
   devices: PosDeviceSummary[];
@@ -74,7 +77,13 @@ export interface PosStaffRow {
   locked: boolean;
 }
 
-export type PosFlagKind = "negative_stock" | "price_changed" | "total_mismatch" | "unknown_item";
+export type PosFlagKind =
+  | "negative_stock"
+  | "price_changed"
+  | "total_mismatch"
+  | "unknown_item"
+  /** A return was larger than what was left on the sale (two registers, offline). */
+  | "return_over_limit";
 
 export interface PosFlag {
   id: string;
@@ -89,6 +98,15 @@ export interface PosFlag {
 
 // ───────────── Device ─────────────
 
+/** A customer as the register shows it. */
+export interface PosCustomer {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  orders_count: number;
+}
+
 export interface PosStaffAccess {
   /** The staff member's user id. */
   id: string;
@@ -97,6 +115,10 @@ export interface PosStaffAccess {
   pin_hash: string;
   can_discount: boolean;
   can_cash_drawer: boolean;
+  /** May take returns and give money back (pos.refund). */
+  can_refund: boolean;
+  /** May approve with their PIN what others can't do alone (pos.manage). */
+  can_approve: boolean;
 }
 
 export interface PosBootstrap {
@@ -110,6 +132,8 @@ export interface PosBootstrap {
     receipt_header: string | null;
     receipt_footer: string | null;
     default_float_minor: number;
+    max_discount_bps: number;
+    auto_print: boolean;
   };
   location: { id: string; name: string; address: Record<string, string> | null };
   store: { id: string; name: string; currency: string; locale: string; timezone: string };
@@ -150,10 +174,37 @@ export interface PosPairResult {
   bootstrap: PosBootstrap;
 }
 
+/** A past sale found by receipt or order number, for a return (POS-2). */
+export interface PosOrderLookup {
+  order_id: string;
+  /** The register's id for the sale (null for online orders). */
+  client_id: string | null;
+  number: string;
+  receipt_number: string | null;
+  placed_at: string;
+  currency: string;
+  total_minor: number;
+  refunded_minor: number;
+  prices_include_tax: boolean;
+  lines: {
+    variant_id: string | null;
+    product_title: string;
+    variant_title: string;
+    quantity: number;
+    /** Already returned or refunded. */
+    returned: number;
+    unit_price_minor: number;
+    discount_minor: number;
+    tax_minor: number;
+  }[];
+  /** How it was paid (POS tenders, or the online method). */
+  paid_with: { kind: PosTenderKind | "online"; amount_minor: number; label: string }[];
+}
+
 export interface PosSyncEventResult {
   client_id: string;
-  type: "shift_open" | "sale" | "cash_movement" | "shift_close";
-  /** "ok" stored now; "duplicate" stored before (safe to drop); "rejected" won't ever be stored. */
+  type: "shift_open" | "sale" | "cash_movement" | "shift_close" | "return";
+  /** "ok" stored now; "duplicate" stored before (safe to drop); "rejected" not stored (see error; a return waiting for its sale is retried). */
   status: "ok" | "duplicate" | "rejected";
   order_number?: string;
   error?: string;

@@ -49,6 +49,9 @@ const registerFields = {
     .transform((t) => [...new Set(t)]),
   wallet_details: walletDetailsSchema.prefault({}),
   default_float_minor: money.default(0),
+  /** Manual discount staff may give without a manager's PIN (basis points of the sale). */
+  max_discount_bps: z.number().int().min(0).max(10_000).default(1000),
+  auto_print: z.boolean().default(false),
 };
 
 export const registerCreateSchema = z
@@ -70,6 +73,8 @@ export const registerUpdateSchema = z
     tenders: registerFields.tenders,
     wallet_details: walletDetailsSchema,
     default_float_minor: money,
+    max_discount_bps: z.number().int().min(0).max(10_000),
+    auto_print: z.boolean(),
   })
   .partial()
   .strict();
@@ -116,6 +121,40 @@ export const catalogQuerySchema = z.object({
   since: z.string().datetime({ offset: true }).optional(),
 });
 export type CatalogQuery = z.output<typeof catalogQuerySchema>;
+
+// ───────────── Device: customers at the till (POS-2) ─────────────
+
+/** A customer added at the register: a phone number or an email is enough. */
+export const posCustomerInputSchema = z
+  .object({
+    first_name: optionalText(100),
+    last_name: optionalText(100),
+    phone: z
+      .string()
+      .trim()
+      .max(30)
+      .regex(/^\+?[\d\s()-]{7,}$/, "Enter a phone number")
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email("Enter an email address")
+      .max(254)
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+  })
+  .strict()
+  .refine((c) => c.phone || c.email, {
+    message: "Add a phone number or an email",
+    path: ["phone"],
+  });
+export type PosCustomerInput = z.output<typeof posCustomerInputSchema>;
+export type PosCustomerRequest = z.input<typeof posCustomerInputSchema>;
+
+export const posCustomerQuerySchema = z.object({ q: z.string().trim().min(2).max(100) });
+export type PosCustomerQuery = z.output<typeof posCustomerQuerySchema>;
 
 // ───────────── Device: sync (docs/POS.md §4) ─────────────
 
@@ -173,9 +212,14 @@ export const posSaleSchema = z
     total_minor: money,
     tenders: z.array(posTenderSchema).min(1).max(10),
     note: optionalText(500),
+    /** A customer found at the till, or one added there (created when the sale syncs). */
+    customer_id: uuidSchema.optional(),
+    customer_new: posCustomerInputSchema.optional(),
   })
   .strict()
   .superRefine((s, ctx) => {
+    if (s.customer_id && s.customer_new)
+      ctx.addIssue({ code: "custom", path: ["customer_new"], message: "One customer per sale" });
     const paid = s.tenders.reduce((n, t) => n + t.amount_minor, 0);
     if (paid !== s.total_minor)
       ctx.addIssue({
@@ -220,11 +264,62 @@ export const posCashMovementSchema = z
   .strict();
 export type PosCashMovementInput = z.output<typeof posCashMovementSchema>;
 
+/**
+ * A return at the till (POS-2). Items are named by product, so a register can return its
+ * own sales offline; the server matches them to the order's lines. One refund method.
+ */
+export const posReturnSchema = z
+  .object({
+    client_id: uuidSchema,
+    shift_client_id: uuidSchema,
+    staff_id: uuidSchema,
+    /** The original sale: the register's id for it, or the order id (looked up online). */
+    order_client_id: uuidSchema.optional(),
+    order_id: uuidSchema.optional(),
+    receipt_number: z.string().trim().min(1).max(40),
+    returned_at: deviceTime,
+    lines: z
+      .array(
+        z
+          .object({
+            variant_id: uuidSchema.nullable(),
+            product_title: requiredText(300),
+            quantity: z.number().int().min(1).max(9999),
+            /** Back on the shelf (false: damaged, thrown away). */
+            restock: z.boolean().default(true),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(500),
+    refund: z
+      .object({
+        kind: z.enum(POS_TENDERS),
+        amount_minor: money,
+        reference: optionalText(120),
+      })
+      .strict(),
+    reason: optionalText(500),
+  })
+  .strict()
+  .refine((r) => Boolean(r.order_client_id) !== Boolean(r.order_id), {
+    message: "Name the original sale once",
+    path: ["order_id"],
+  });
+export type PosReturnInput = z.output<typeof posReturnSchema>;
+
+export const posOrderLookupSchema = z.object({
+  /** A receipt number ("C1-1-000042") or an order number ("1042" or "#1042"). */
+  receipt: z.string().trim().min(1).max(40),
+});
+export type PosOrderLookupQuery = z.output<typeof posOrderLookupSchema>;
+
 export const posSyncEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("shift_open"), data: posShiftOpenSchema }).strict(),
   z.object({ type: z.literal("sale"), data: posSaleSchema }).strict(),
   z.object({ type: z.literal("cash_movement"), data: posCashMovementSchema }).strict(),
   z.object({ type: z.literal("shift_close"), data: posShiftCloseSchema }).strict(),
+  z.object({ type: z.literal("return"), data: posReturnSchema }).strict(),
 ]);
 export type PosSyncEvent = z.output<typeof posSyncEventSchema>;
 /** What a register sends (optional fields may be left out). */

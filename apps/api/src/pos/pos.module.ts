@@ -4,6 +4,7 @@ import { CommerceModule } from "../commerce/commerce.module";
 import { InventoryModule } from "../inventory/inventory.module";
 import { PosDeviceGuard } from "./device.guard";
 import { PosAdminService } from "./pos-admin.service";
+import { PosCustomersService } from "./pos-customers.service";
 import { PosAdminController, PosDeviceController } from "./pos.controller";
 import { PosDeviceService } from "./pos-device.service";
 import { PosSyncService } from "./pos-sync.service";
@@ -12,6 +13,12 @@ import { PosSyncService } from "./pos-sync.service";
 @Module({
   imports: [AuthModule, CommerceModule, InventoryModule],
   controllers: [PosAdminController, PosDeviceController],
-  providers: [PosAdminService, PosDeviceService, PosSyncService, PosDeviceGuard],
+  providers: [
+    PosAdminService,
+    PosDeviceService,
+    PosSyncService,
+    PosCustomersService,
+    PosDeviceGuard,
+  ],
 })
 export class PosModule {}
