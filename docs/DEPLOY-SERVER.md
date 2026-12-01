@@ -89,6 +89,10 @@ Not copied: orders, customers, shipping, tax and payment settings (set these up 
 
 Push to the branch, wait for the workflow, then pull and recreate (Hostinger: the project's
 **Update**, or `docker compose pull && docker compose up -d`). Migrations run on start.
+The server runs the `live` tag, which only the live branch publishes (`vars.LIVE_BRANCH`,
+default `claude/wonderful-cray-usln7h`, or `main`). Other branches publish `branch-<name>`
+and their commit SHA, so work on another branch never replaces what's live. Older servers
+whose compose file still says `latest` need `SHOPSYARD_TAG=live` in `/opt/shopsyard/.env`.
 To pin a version, set `SHOPSYARD_TAG` to a commit's short SHA.
 
 ## Settings added later (email, storage keys)

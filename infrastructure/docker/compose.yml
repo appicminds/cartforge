@@ -5,12 +5,12 @@
 #   ACME_EMAIL           address for certificate notices
 #   PLATFORM_IP          this server's public IPv4 (shown to merchants for root domains)
 #   PLATFORM_ADMIN_EMAIL your own account; becomes platform admin once it exists
-#   SHOPSYARD_TAG        image tag to run (default: latest)
+#   SHOPSYARD_TAG        image tag to run (default: live = the live branch; or a commit SHA)
 # Secrets are generated on the server on first start (volume "secrets").
 name: shopsyard
 
 x-app: &app
-  image: ghcr.io/appicminds/shopsyard-app:${SHOPSYARD_TAG:-latest}
+  image: ghcr.io/appicminds/shopsyard-app:${SHOPSYARD_TAG:-live}
   restart: unless-stopped
   init: true
   volumes:
@@ -130,7 +130,7 @@ services:
       api: { condition: service_healthy }
 
   caddy:
-    image: ghcr.io/appicminds/shopsyard-caddy:${SHOPSYARD_TAG:-latest}
+    image: ghcr.io/appicminds/shopsyard-caddy:${SHOPSYARD_TAG:-live}
     restart: unless-stopped
     depends_on:
       api: { condition: service_healthy }

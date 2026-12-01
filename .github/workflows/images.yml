@@ -43,10 +43,22 @@ jobs:
 
       - name: Tags
         id: tags
+        # Only the live branch moves "live" (what the server runs) and "latest".
+        # Other branches get their own tag, so parallel work never replaces the live image.
+        env:
+          LIVE_BRANCH: ${{ vars.LIVE_BRANCH || 'claude/wonderful-cray-usln7h' }}
         run: |
           sha="${GITHUB_SHA::7}"
-          echo "app=${REGISTRY}/shopsyard-app:latest,${REGISTRY}/shopsyard-app:${sha}" >> "$GITHUB_OUTPUT"
-          echo "caddy=${REGISTRY}/shopsyard-caddy:latest,${REGISTRY}/shopsyard-caddy:${sha}" >> "$GITHUB_OUTPUT"
+          branch="${GITHUB_REF_NAME//\//-}"
+          if [ "$GITHUB_REF_NAME" = "$LIVE_BRANCH" ] || [ "$GITHUB_REF_NAME" = "main" ]; then
+            extra="live latest"
+          else
+            extra="branch-${branch}"
+          fi
+          app="${REGISTRY}/shopsyard-app:${sha}"; caddy="${REGISTRY}/shopsyard-caddy:${sha}"
+          for t in $extra; do app="$app,${REGISTRY}/shopsyard-app:$t"; caddy="$caddy,${REGISTRY}/shopsyard-caddy:$t"; done
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "caddy=$caddy" >> "$GITHUB_OUTPUT"
 
       - name: App image
         uses: docker/build-push-action@v6
