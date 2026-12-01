@@ -154,6 +154,7 @@ export const posTenderSchema = z
       ctx.addIssue({ code: "custom", path: ["tendered_minor"], message: "Less than the amount" });
   });
 export type PosTenderInput = z.output<typeof posTenderSchema>;
+export type PosTenderRequest = z.input<typeof posTenderSchema>;
 
 export const posSaleSchema = z
   .object({
@@ -226,6 +227,8 @@ export const posSyncEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("shift_close"), data: posShiftCloseSchema }).strict(),
 ]);
 export type PosSyncEvent = z.output<typeof posSyncEventSchema>;
+/** What a register sends (optional fields may be left out). */
+export type PosSyncEventInput = z.input<typeof posSyncEventSchema>;
 
 export const posSyncSchema = z
   .object({ events: z.array(posSyncEventSchema).min(1).max(50) })

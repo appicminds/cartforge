@@ -12,8 +12,10 @@
     "test:e2e": "playwright test --trace off"
   },
   "dependencies": {
+    "@cartforge/checkout-engine": "workspace:*",
     "@cartforge/types": "workspace:*",
     "@cartforge/ui": "workspace:*",
+    "@cartforge/validation": "workspace:*",
     "idb": "8.0.3",
     "lucide-react": "0.553.0",
     "next": "15.5.29",

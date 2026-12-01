@@ -151,7 +151,7 @@ Locations become first-class in the admin, and the groundwork the register needs
   movement per item). Online orders still take stock from the default location. The POS tables
   exist but are unused until POS-1; the register shows "Not paired" with pairing switched off.
 
-### POS-1 — Selling MVP, offline from day one (≈3–4 weeks)
+### POS-1 — Selling MVP, offline from day one ✅ (software done 2026-12-01)
 
 - Admin: Point of Sale section — registers, pairing codes, devices (revoke), staff PINs.
 - API: pairing, device token guard, bootstrap, catalog/stock snapshot + delta, batch sync with
@@ -170,9 +170,34 @@ Locations become first-class in the admin, and the groundwork the register needs
 - **Gate:** on an Android tablet with scanner and thermal printer, staff sells offline (cash, card,
   QR, split), goes back online, orders appear in admin with correct totals, tenders and stock at the
   shop location; a revoked device can no longer sync.
+- **As built:**
+  - Admin → Point of Sale: Registers (pair a device with a 15-minute one-time code, devices with
+    online status, sign out a device, archive), Staff PINs (per register), Sync flags. Orders get a
+    channel filter and a Point of Sale card (register, shop, cashier, receipt, tenders, change).
+  - Register at `/pos`: pair, staff picker + PIN pad (checked offline, 5 tries then a 5-minute
+    lock on that device), open shift with float, search/scan (Enter on an exact barcode or SKU adds
+    it), product tiles with stock at the shop, quantities, manual line and sale discounts (with
+    `pos.discount`), cash with quick notes and change, card with slip reference, wallet/Raast with
+    the register's account details and transaction ID, split across any of them, 80 mm receipt
+    (browser print) and reprint of the last one, cash in/out (with `pos.cash_drawer`), close shift
+    with count and printable shift report.
+  - Offline: sales, shifts and cash movements are written to the device's database before the
+    receipt shows, then sent in order every 15 seconds and on reconnect; each is stored once on
+    the server. The catalog refreshes by changes since the last download; stock shown keeps unsent
+    sales subtracted.
+  - Each device prints its own receipt numbers (`<register code>-<device>-000001`).
+- **Moved to POS-2:** store discount codes and automatic discounts at the register (manual
+  discounts only in POS-1); a variant picker and collection tabs (each variant is its own tile,
+  found by search); store logo and a scannable receipt barcode on receipts. A wallet payment shows
+  the account details to pay to, not a QR code: dynamic QR with automatic confirmation stays in
+  POS-4 (a printed merchant QR from JazzCash/Easypaisa can sit at the till meanwhile).
+- **Still to check by hand:** the gate on a real Android tablet with a USB scanner and an 80 mm
+  thermal printer.
 
 ### POS-2 — Shop operations (≈2–3 weeks)
 
+- Store discount codes and automatic discounts at the register (same engine as checkout; usage
+  limits counted at sync), variant picker and collection tabs, store logo and receipt barcode.
 - Returns and exchanges: find by receipt barcode/number or customer; partial returns; restock to this
   location; refund to original tender, cash or store credit note; exchange = return + new sale.
 - Customers at the counter: search/create by phone, attach to sale, purchase history, walk-in default.

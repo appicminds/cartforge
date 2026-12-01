@@ -1,0 +1,553 @@
+import type {
+  PosBootstrap,
+  PosCatalog,
+  PosCatalogItem,
+  PosPairResult,
+  PosStaffAccess,
+  PosSyncResult,
+} from "@cartforge/types";
+import type {
+  PosSyncEventInput as PosSyncEvent,
+  PosTenderRequest as PosTenderInput,
+} from "@cartforge/validation";
+import { ApiError, OfflineError, deviceFetch } from "./api";
+import { type Cart, totals } from "./cart";
+import {
+  type CashMoveRecord,
+  type DeviceRecord,
+  type OutboxRecord,
+  type SaleRecord,
+  type ShiftRecord,
+  db,
+  getDevice,
+  getShift,
+  nextReceiptNumber,
+  persistStorage,
+  wipe,
+} from "./db";
+
+/**
+ * The register's engine (docs/POS.md §4). Selling only ever touches the device's own
+ * database; a background loop sends the outbox and fetches catalog changes whenever
+ * there is a connection. Screens read `state` through useRegister().
+ */
+
+export type RegisterStatus = "loading" | "unpaired" | "revoked" | "ready";
+
+export interface RegisterState {
+  status: RegisterStatus;
+  device: DeviceRecord | null;
+  shift: ShiftRecord | null;
+  catalog: PosCatalogItem[];
+  /** Signed in at the register (forgotten when the app is closed or locked). */
+  staff: PosStaffAccess | null;
+  pending: number;
+  online: boolean;
+  syncing: boolean;
+  last_sync: string | null;
+  sync_error: string | null;
+  /** The report of the shift just closed, until someone taps Done. */
+  report: ShiftReport | null;
+}
+
+export interface ShiftReport {
+  shift: ShiftRecord;
+  closed_at: string;
+  sales_count: number;
+  gross_minor: number;
+  by_tender: Record<PosTenderInput["kind"], number>;
+  change_given_minor: number;
+  cash_in_minor: number;
+  cash_out_minor: number;
+  expected_cash_minor: number;
+  counted_cash_minor: number;
+  difference_minor: number;
+}
+
+const SYNC_EVERY_MS = 15_000;
+const BOOTSTRAP_EVERY_MS = 5 * 60_000;
+const BATCH = 50;
+
+export const APP_VERSION = "pos-1";
+
+const uuid = () => crypto.randomUUID();
+const nowIso = () => new Date().toISOString();
+
+type Listener = () => void;
+
+export class Register {
+  state: RegisterState = {
+    status: "loading",
+    device: null,
+    shift: null,
+    catalog: [],
+    staff: null,
+    pending: 0,
+    online: typeof navigator === "undefined" ? true : navigator.onLine,
+    syncing: false,
+    last_sync: null,
+    sync_error: null,
+    report: null,
+  };
+  private listeners = new Set<Listener>();
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private running: Promise<void> | null = null;
+
+  subscribe = (l: Listener) => {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  };
+  getState = () => this.state;
+
+  private set(patch: Partial<RegisterState>) {
+    this.state = { ...this.state, ...patch };
+    for (const l of this.listeners) l();
+  }
+
+  // ───────────── Start-up and pairing ─────────────
+
+  async start() {
+    void persistStorage();
+    const device = await getDevice();
+    const d = await db();
+    this.set({
+      status: device ? "ready" : "unpaired",
+      device,
+      shift: await getShift(),
+      catalog: device ? await d.getAll("catalog") : [],
+      pending: await d.count("outbox"),
+    });
+    window.addEventListener("online", this.onOnline);
+    window.addEventListener("offline", this.onOffline);
+    this.timer = setInterval(() => void this.sync(), SYNC_EVERY_MS);
+    if (device) void this.sync();
+  }
+
+  stop() {
+    window.removeEventListener("online", this.onOnline);
+    window.removeEventListener("offline", this.onOffline);
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  private onOnline = () => {
+    this.set({ online: true });
+    void this.sync();
+  };
+  private onOffline = () => this.set({ online: false });
+
+  async pair(code: string, label?: string) {
+    const res = await deviceFetch<PosPairResult>("/pair", {
+      method: "POST",
+      body: { code, ...(label && { label }), app_version: APP_VERSION },
+    });
+    await wipe();
+    const device: DeviceRecord = {
+      key: "device",
+      token: res.token,
+      bootstrap: res.bootstrap,
+      paired_at: nowIso(),
+      bootstrap_at: nowIso(),
+      catalog_since: null,
+    };
+    await (await db()).put("device", device);
+    this.set({ status: "ready", device, shift: null, catalog: [], pending: 0, staff: null });
+    await this.sync();
+  }
+
+  /** After a revoke: forget this device so it can be paired again. */
+  async forget() {
+    await wipe();
+    this.set({
+      status: "unpaired",
+      device: null,
+      shift: null,
+      catalog: [],
+      pending: 0,
+      staff: null,
+    });
+  }
+
+  // ───────────── Staff ─────────────
+
+  signIn(staff: PosStaffAccess) {
+    this.set({ staff });
+  }
+  lock() {
+    this.set({ staff: null });
+  }
+
+  dismissReport() {
+    this.set({ report: null });
+  }
+
+  // ───────────── Shifts and cash ─────────────
+
+  async openShift(openingFloatMinor: number) {
+    const staff = this.requireStaff();
+    const shift: ShiftRecord = {
+      key: "shift",
+      client_id: uuid(),
+      staff_id: staff.id,
+      opened_at: nowIso(),
+      opening_float_minor: openingFloatMinor,
+    };
+    const d = await db();
+    const tx = d.transaction(["meta", "outbox"], "readwrite");
+    await tx.objectStore("meta").put(shift);
+    await tx.objectStore("outbox").add(
+      this.outboxRow({
+        type: "shift_open",
+        data: {
+          client_id: shift.client_id,
+          staff_id: staff.id,
+          opened_at: shift.opened_at,
+          opening_float_minor: openingFloatMinor,
+        },
+      }),
+    );
+    await tx.done;
+    this.set({ shift });
+    await this.afterWrite();
+  }
+
+  async cashMovement(kind: "cash_in" | "cash_out", amountMinor: number, reason: string) {
+    const staff = this.requireStaff();
+    const shift = this.requireShift();
+    const move: CashMoveRecord = {
+      client_id: uuid(),
+      shift_client_id: shift.client_id,
+      kind,
+      amount_minor: amountMinor,
+      reason,
+      occurred_at: nowIso(),
+    };
+    const d = await db();
+    const tx = d.transaction(["cash", "outbox"], "readwrite");
+    await tx.objectStore("cash").put(move);
+    await tx.objectStore("outbox").add(
+      this.outboxRow({
+        type: "cash_movement",
+        data: {
+          client_id: move.client_id,
+          shift_client_id: shift.client_id,
+          staff_id: staff.id,
+          kind,
+          amount_minor: amountMinor,
+          reason,
+          occurred_at: move.occurred_at,
+        },
+      }),
+    );
+    await tx.done;
+    await this.afterWrite();
+  }
+
+  /** Totals for the open shift so far (also the closing report). */
+  async shiftReport(countedCashMinor = 0): Promise<ShiftReport> {
+    const shift = this.requireShift();
+    const d = await db();
+    const sales = await d.getAllFromIndex("sales", "shift", shift.client_id);
+    const cash = await d.getAllFromIndex("cash", "shift", shift.client_id);
+    const by_tender = { cash: 0, card: 0, wallet: 0 };
+    let change = 0;
+    for (const s of sales)
+      for (const t of s.data.tenders) {
+        by_tender[t.kind] += t.amount_minor;
+        if (t.tendered_minor !== undefined) change += t.tendered_minor - t.amount_minor;
+      }
+    const sum = (k: CashMoveRecord["kind"]) =>
+      cash.filter((c) => c.kind === k).reduce((n, c) => n + c.amount_minor, 0);
+    const expected = shift.opening_float_minor + by_tender.cash + sum("cash_in") - sum("cash_out");
+    return {
+      shift,
+      closed_at: nowIso(),
+      sales_count: sales.length,
+      gross_minor: sales.reduce((n, s) => n + s.data.total_minor, 0),
+      by_tender,
+      change_given_minor: change,
+      cash_in_minor: sum("cash_in"),
+      cash_out_minor: sum("cash_out"),
+      expected_cash_minor: expected,
+      counted_cash_minor: countedCashMinor,
+      difference_minor: countedCashMinor - expected,
+    };
+  }
+
+  async closeShift(countedCashMinor: number, note?: string): Promise<ShiftReport> {
+    const staff = this.requireStaff();
+    const report = await this.shiftReport(countedCashMinor);
+    const d = await db();
+    const tx = d.transaction(["meta", "outbox"], "readwrite");
+    await tx.objectStore("meta").delete("shift");
+    await tx.objectStore("outbox").add(
+      this.outboxRow({
+        type: "shift_close",
+        data: {
+          client_id: report.shift.client_id,
+          staff_id: staff.id,
+          closed_at: report.closed_at,
+          counted_cash_minor: countedCashMinor,
+          ...(note && { note }),
+        },
+      }),
+    );
+    await tx.done;
+    this.set({ shift: null, report });
+    await this.afterWrite();
+    return report;
+  }
+
+  // ───────────── Selling ─────────────
+
+  async recordSale(cart: Cart, tenders: PosTenderInput[]): Promise<SaleRecord> {
+    const staff = this.requireStaff();
+    const shift = this.requireShift();
+    const device = this.state.device!;
+    const t = totals(cart, device.bootstrap.tax);
+    const paid = tenders.reduce((n, x) => n + x.amount_minor, 0);
+    if (paid !== t.total_minor) throw new Error("The payments don't add up to the total.");
+    const receipt = await nextReceiptNumber(device.bootstrap.device.receipt_prefix);
+    const client_id = uuid();
+    const sold_at = nowIso();
+    const data: SaleRecord["data"] = {
+      client_id,
+      shift_client_id: shift.client_id,
+      staff_id: staff.id,
+      receipt_number: receipt,
+      sold_at,
+      lines: cart.lines.map((l) => ({
+        variant_id: l.variant_id,
+        product_title: l.product_title,
+        variant_title: l.variant_title,
+        ...(l.sku && { sku: l.sku }),
+        quantity: l.quantity,
+        unit_price_minor: l.unit_price_minor,
+        discount_minor: l.discount_minor,
+      })),
+      cart_discount_minor: cart.discount_minor,
+      subtotal_minor: t.subtotal_minor,
+      discount_minor: t.discount_minor,
+      tax_minor: t.tax_minor,
+      total_minor: t.total_minor,
+      tenders,
+      ...(cart.note.trim() && { note: cart.note.trim() }),
+    };
+    const sale: SaleRecord = {
+      client_id,
+      shift_client_id: shift.client_id,
+      receipt_number: receipt,
+      sold_at,
+      staff_name: staff.name,
+      data,
+      order_number: null,
+    };
+    // Saved before the receipt prints: once this commits, the sale can't be lost.
+    const d = await db();
+    const tx = d.transaction(["sales", "outbox", "catalog"], "readwrite");
+    await tx.objectStore("sales").put(sale);
+    await tx.objectStore("outbox").add(this.outboxRow({ type: "sale", data }));
+    const catalog = tx.objectStore("catalog");
+    const touched = new Map<string, PosCatalogItem>();
+    for (const l of cart.lines) {
+      const item = touched.get(l.variant_id) ?? (await catalog.get(l.variant_id));
+      if (item?.tracked) {
+        const next = { ...item, available: (item.available ?? 0) - l.quantity };
+        touched.set(l.variant_id, next);
+        await catalog.put(next);
+      }
+    }
+    await tx.done;
+    this.set({
+      catalog: this.state.catalog.map((c) => touched.get(c.variant_id) ?? c),
+    });
+    await this.afterWrite();
+    return sale;
+  }
+
+  async lastSale(): Promise<SaleRecord | null> {
+    const d = await db();
+    const cursor = await d.transaction("sales").store.index("sold_at").openCursor(null, "prev");
+    return cursor?.value ?? null;
+  }
+
+  // ───────────── Sync ─────────────
+
+  /** Sends the outbox and pulls changes. Safe to call any time; runs one at a time. */
+  sync(): Promise<void> {
+    if (this.state.status !== "ready" || !this.state.device) return Promise.resolve();
+    this.running ??= this.syncOnce().finally(() => {
+      this.running = null;
+    });
+    return this.running;
+  }
+
+  private async syncOnce() {
+    this.set({ syncing: true });
+    try {
+      await this.push();
+      await this.pull();
+      // A sync that started just before the connection dropped mustn't claim "online".
+      this.set({ online: navigator.onLine, last_sync: nowIso(), sync_error: null });
+    } catch (err) {
+      if (err instanceof OfflineError) this.set({ online: false });
+      else if (err instanceof ApiError && err.unauthorized) this.set({ status: "revoked" });
+      else this.set({ sync_error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      this.set({ syncing: false, pending: await (await db()).count("outbox") });
+    }
+  }
+
+  private async push() {
+    const d = await db();
+    for (;;) {
+      const rows = await d.getAll("outbox", undefined, BATCH);
+      if (!rows.length) return;
+      let res: PosSyncResult;
+      try {
+        res = await deviceFetch<PosSyncResult>("/sync", {
+          method: "POST",
+          token: this.state.device!.token,
+          body: { events: rows.map((r) => r.event) },
+        });
+      } catch (err) {
+        // The batch itself was refused: find the bad event by sending them one by one,
+        // so one broken event never blocks the sales behind it.
+        if (err instanceof ApiError && err.status === 422 && rows.length > 1) {
+          for (const row of rows) await this.pushOne(row);
+          continue;
+        }
+        if (err instanceof ApiError && err.status === 422) {
+          await this.park(rows[0]!, err.message);
+          continue;
+        }
+        throw err;
+      }
+      await this.confirm(rows, res);
+    }
+  }
+
+  private async pushOne(row: OutboxRecord) {
+    try {
+      const res = await deviceFetch<PosSyncResult>("/sync", {
+        method: "POST",
+        token: this.state.device!.token,
+        body: { events: [row.event] },
+      });
+      await this.confirm([row], res);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 422) await this.park(row, err.message);
+      else throw err;
+    }
+  }
+
+  /** Drops confirmed events from the outbox and notes each sale's order number. */
+  private async confirm(rows: OutboxRecord[], res: PosSyncResult) {
+    const d = await db();
+    const tx = d.transaction(["outbox", "sales"], "readwrite");
+    for (const [i, r] of res.results.entries()) {
+      const row = rows[i]!;
+      if (r.status === "rejected") {
+        await tx
+          .objectStore("outbox")
+          .put({ ...row, attempts: row.attempts + 1, last_error: r.error ?? "Rejected" });
+        continue;
+      }
+      await tx.objectStore("outbox").delete(row.seq!);
+      if (r.type === "sale" && r.order_number) {
+        const sale = await tx.objectStore("sales").get(r.client_id);
+        if (sale) await tx.objectStore("sales").put({ ...sale, order_number: r.order_number });
+      }
+    }
+    await tx.done;
+    this.set({ pending: await d.count("outbox") });
+  }
+
+  /**
+   * An event the server can never accept (malformed). It stays on the device, out of the
+   * queue, and the error shows on the register so someone can report it.
+   */
+  private async park(row: OutboxRecord, error: string) {
+    const d = await db();
+    await d.delete("outbox", row.seq!);
+    await d.put("meta", { key: `failed:${row.client_id}`, value: row.attempts + 1 });
+    console.error("POS event refused by the server", row.event, error);
+    this.set({ sync_error: `A ${row.event.type.replace("_", " ")} couldn't be sent: ${error}` });
+  }
+
+  private async pull() {
+    const device = this.state.device!;
+    const d = await db();
+    if (Date.now() - Date.parse(device.bootstrap_at) > BOOTSTRAP_EVERY_MS) {
+      const bootstrap = await deviceFetch<PosBootstrap>("/bootstrap", { token: device.token });
+      const next = { ...device, bootstrap, bootstrap_at: nowIso() };
+      await d.put("device", next);
+      this.set({ device: next });
+      // Someone signed in whose PIN was removed or role changed: sign them out.
+      const staff = this.state.staff;
+      if (staff && !bootstrap.staff.some((s) => s.id === staff.id)) this.set({ staff: null });
+    }
+    const current = this.state.device!;
+    const since = current.catalog_since;
+    const cat = await deviceFetch<PosCatalog>(
+      `/catalog${since ? `?since=${encodeURIComponent(since)}` : ""}`,
+      { token: current.token, timeoutMs: 60_000 },
+    );
+    // Sales not yet on the server aren't in its stock figures: keep them subtracted.
+    const unsent = await this.unsentQuantities();
+    const tx = d.transaction(["catalog", "device"], "readwrite");
+    const store = tx.objectStore("catalog");
+    if (cat.full) await store.clear();
+    for (const id of cat.removed) await store.delete(id);
+    for (const item of cat.items) {
+      const held = unsent.get(item.variant_id) ?? 0;
+      await store.put(
+        item.available === null || !held ? item : { ...item, available: item.available - held },
+      );
+    }
+    const updated = { ...current, catalog_since: cat.server_time };
+    await tx.objectStore("device").put(updated);
+    await tx.done;
+    if (cat.full || cat.items.length || cat.removed.length) {
+      this.set({ catalog: await d.getAll("catalog"), device: updated });
+    } else {
+      this.set({ device: updated });
+    }
+  }
+
+  private async unsentQuantities(): Promise<Map<string, number>> {
+    const rows = await (await db()).getAll("outbox");
+    const m = new Map<string, number>();
+    for (const r of rows)
+      if (r.event.type === "sale")
+        for (const l of r.event.data.lines)
+          m.set(l.variant_id, (m.get(l.variant_id) ?? 0) + l.quantity);
+    return m;
+  }
+
+  // ───────────── Helpers ─────────────
+
+  private outboxRow(event: PosSyncEvent): OutboxRecord {
+    // A shift's open and close share its id, so the row key includes the type.
+    return {
+      client_id: `${event.type}:${event.data.client_id}`,
+      event,
+      created_at: nowIso(),
+      attempts: 0,
+      last_error: null,
+    };
+  }
+
+  private async afterWrite() {
+    this.set({ pending: await (await db()).count("outbox") });
+    void this.sync();
+  }
+
+  private requireStaff() {
+    if (!this.state.staff) throw new Error("Sign in first.");
+    return this.state.staff;
+  }
+  private requireShift() {
+    if (!this.state.shift) throw new Error("Open a shift first.");
+    return this.state.shift;
+  }
+}

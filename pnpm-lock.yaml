@@ -232,12 +232,18 @@ importers:
 
   apps/pos:
     dependencies:
+      '@cartforge/checkout-engine':
+        specifier: workspace:*
+        version: link:../../packages/checkout-engine
       '@cartforge/types':
         specifier: workspace:*
         version: link:../../packages/types
       '@cartforge/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@cartforge/validation':
+        specifier: workspace:*
+        version: link:../../packages/validation
       idb:
         specifier: 8.0.3
         version: 8.0.3
