@@ -17,6 +17,8 @@ import { AuditService } from "../audit/audit.service";
 import { RateLimitService } from "../auth/rate-limit.service";
 import { generateToken, sha256 } from "../auth/tokens";
 import { AppException } from "../common/app-exception";
+import { DiscountsService } from "../commerce/discounts/discounts.service";
+import { MarketsService } from "../commerce/markets/markets.service";
 import { CommerceSettingsService } from "../commerce/settings.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { PosDeviceContext } from "./device.guard";
@@ -29,6 +31,8 @@ export class PosDeviceService {
     private readonly settings: CommerceSettingsService,
     private readonly rateLimit: RateLimitService,
     private readonly audit: AuditService,
+    private readonly discounts: DiscountsService,
+    private readonly markets: MarketsService,
   ) {}
 
   /** Trades a pairing code for a long-lived device token (shown to the device once). */
@@ -97,7 +101,7 @@ export class PosDeviceService {
 
   /** Everything a register needs to sell offline, apart from the catalog. */
   async bootstrap(ctx: PosDeviceContext): Promise<PosBootstrap> {
-    const [device, register, store, settings, staff] = await Promise.all([
+    const [device, register, store, settings, staff, discounts, collections] = await Promise.all([
       this.prisma.posDevice.findUniqueOrThrow({ where: { id: ctx.device_id } }),
       this.prisma.posRegister.findUniqueOrThrow({
         where: { id: ctx.register_id },
@@ -124,6 +128,13 @@ export class PosDeviceService {
             },
           },
         },
+      }),
+      // Sold in the store's own currency: its primary market.
+      this.markets.resolve(ctx.store_id).then((m) => this.discounts.forRegister(ctx.store_id, m)),
+      this.prisma.collection.findMany({
+        where: { store_id: ctx.store_id, status: "active" },
+        select: { id: true, title: true },
+        orderBy: { title: "asc" },
       }),
     ]);
     const address = register.location.address as Record<string, string> | null;
@@ -174,6 +185,8 @@ export class PosDeviceService {
           },
         ];
       }),
+      discounts,
+      collections,
       server_time: new Date().toISOString(),
     };
   }
@@ -205,6 +218,8 @@ export class PosDeviceService {
         reserved: number | null;
         sellable: boolean;
         image_url: string | null;
+        option_values: { option: string; value: string }[] | null;
+        collection_ids: string[] | null;
       }[]
     >`
       SELECT v.id AS variant_id, p.id AS product_id, p.title AS product_title, v.title AS variant_title,
@@ -217,7 +232,14 @@ export class PosDeviceService {
                 LEFT JOIN media_derivatives d ON d.media_asset_id = a.id AND d.name = 'thumb'
                 WHERE a.id = COALESCE(v.media_asset_id,
                   (SELECT pm.media_asset_id FROM product_media pm WHERE pm.product_id = p.id AND pm.is_primary LIMIT 1))
-             ) AS image_url
+             ) AS image_url,
+             (SELECT json_agg(json_build_object('option', o.name, 'value', ov.value) ORDER BY o.position)
+                FROM product_variant_option_values vov
+                JOIN product_option_values ov ON ov.id = vov.option_value_id
+                JOIN product_options o ON o.id = ov.option_id
+                WHERE vov.variant_id = v.id) AS option_values,
+             (SELECT array_agg(cp.collection_id) FROM collection_products cp
+                WHERE cp.product_id = p.id) AS collection_ids
       FROM product_variants v
       JOIN products p ON p.id = v.product_id
       LEFT JOIN inventory_levels l ON l.variant_id = v.id AND l.location_id = ${ctx.location_id}::uuid
@@ -236,6 +258,8 @@ export class PosDeviceService {
         product_id: r.product_id,
         product_title: r.product_title,
         variant_title: r.product_type === "simple" ? "" : r.variant_title,
+        option_values: r.option_values ?? [],
+        collection_ids: r.collection_ids ?? [],
         sku: r.sku,
         barcode: r.barcode,
         price_minor: Number(r.price_minor),

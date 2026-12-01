@@ -83,7 +83,9 @@ export type PosFlagKind =
   | "total_mismatch"
   | "unknown_item"
   /** A return was larger than what was left on the sale (two registers, offline). */
-  | "return_over_limit";
+  | "return_over_limit"
+  /** A discount was used more times than its limit (registers were offline). */
+  | "discount_over_limit";
 
 export interface PosFlag {
   id: string;
@@ -121,6 +123,30 @@ export interface PosStaffAccess {
   can_approve: boolean;
 }
 
+/** A store discount the register applies itself (same rules as online checkout). */
+export interface PosDiscount {
+  id: string;
+  title: string;
+  /** null = automatic; otherwise applies once the code is entered at the till. */
+  code: string | null;
+  kind: "order" | "products" | "bxgy" | "shipping";
+  value_type: "percent" | "fixed";
+  /** percent: basis points; fixed: minor units of the store currency. */
+  value: number;
+  target: { all: boolean; product_ids: string[]; collection_ids: string[] };
+  min_subtotal_minor: number | null;
+  min_quantity: number | null;
+  buy?: {
+    quantity: number;
+    target: { all: boolean; product_ids: string[]; collection_ids: string[] };
+    get_quantity: number;
+    max_uses: number | null;
+  };
+  combines: boolean;
+  /** The register stops applying it after this time, even offline. */
+  ends_at: string | null;
+}
+
 export interface PosBootstrap {
   device: { id: string; label: string; receipt_prefix: string };
   register: {
@@ -139,6 +165,10 @@ export interface PosBootstrap {
   store: { id: string; name: string; currency: string; locale: string; timezone: string };
   tax: { rate_bps: number; label: string; prices_include_tax: boolean };
   staff: PosStaffAccess[];
+  /** Live automatic discounts and codes (POS-2). */
+  discounts: PosDiscount[];
+  /** For the product tabs on the register. */
+  collections: { id: string; title: string }[];
   server_time: string;
 }
 
@@ -148,6 +178,10 @@ export interface PosCatalogItem {
   product_title: string;
   /** "" for products without options. */
   variant_title: string;
+  /** e.g. [{option: "Size", value: "M"}] — for picking a variant. */
+  option_values: { option: string; value: string }[];
+  /** For collection tabs and collection discounts. */
+  collection_ids: string[];
   sku: string | null;
   barcode: string | null;
   price_minor: number;

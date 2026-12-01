@@ -11,6 +11,7 @@ import type {
   PosSyncEvent,
 } from "@cartforge/validation";
 import { OutboxService } from "../common/outbox.service";
+import { DiscountsService } from "../commerce/discounts/discounts.service";
 import { OrderActionsService } from "../commerce/order-actions.service";
 import { InventoryService } from "../inventory/inventory.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -44,6 +45,7 @@ export class PosSyncService {
     private readonly outbox: OutboxService,
     private readonly customers: PosCustomersService,
     private readonly orders: OrderActionsService,
+    private readonly discounts: DiscountsService,
   ) {}
 
   async sync(ctx: PosDeviceContext, events: PosSyncEvent[]): Promise<PosSyncResult> {
@@ -270,17 +272,34 @@ export class PosSyncService {
 
       const number = await this.nextOrderNumber(tx, ctx.store_id);
       const soldAt = notAfterNow(s.sold_at);
-      const manual = s.discount_minor
-        ? [
-            {
-              id: "manual",
-              title: "Discount at the register",
-              code: null,
-              kind: "manual",
-              amount_minor: s.discount_minor,
-            },
-          ]
+      // Store discounts the register applied (named, counted) plus any manual discount.
+      const known = s.applied_discounts.length
+        ? await tx.discount.findMany({
+            where: { store_id: ctx.store_id, id: { in: s.applied_discounts.map((a) => a.id) } },
+            select: { id: true, title: true, code: true, kind: true },
+          })
         : [];
+      const applied = s.applied_discounts.flatMap((a) => {
+        const d = known.find((k) => k.id === a.id);
+        return d
+          ? [{ id: d.id, title: d.title, code: d.code, kind: d.kind, amount_minor: a.amount_minor }]
+          : [];
+      });
+      const manualMinor = s.discount_minor - applied.reduce((n, a) => n + a.amount_minor, 0);
+      const manual = [
+        ...applied,
+        ...(manualMinor > 0
+          ? [
+              {
+                id: "manual",
+                title: "Discount at the register",
+                code: null,
+                kind: "manual",
+                amount_minor: manualMinor,
+              },
+            ]
+          : []),
+      ];
       const order = await tx.order.create({
         data: {
           store_id: ctx.store_id,
@@ -351,6 +370,21 @@ export class PosSyncService {
           }),
         );
       }
+
+      const overLimit = await this.discounts.redeemForPos(
+        tx,
+        order.id,
+        customer?.email ?? null,
+        applied.map((a) => ({ id: a.id, amount_minor: a.amount_minor })),
+      );
+      for (const id of overLimit)
+        flags.push({
+          kind: "discount_over_limit",
+          details: {
+            title: applied.find((a) => a.id === id)?.title,
+            code: applied.find((a) => a.id === id)?.code,
+          },
+        });
 
       // Handed over at the counter.
       await tx.fulfillment.create({

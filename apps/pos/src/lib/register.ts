@@ -15,7 +15,7 @@ import type {
 } from "@cartforge/validation";
 import { lookupFromSale, refundAmount } from "./returns";
 import { ApiError, OfflineError, deviceFetch } from "./api";
-import { type Cart, totals } from "./cart";
+import { type Cart, priceCart } from "./cart";
 import {
   type CashMoveRecord,
   type CustomerRef,
@@ -318,7 +318,8 @@ export class Register {
     const staff = this.requireStaff();
     const shift = this.requireShift();
     const device = this.state.device!;
-    const t = totals(cart, device.bootstrap.tax);
+    const priced = priceCart(cart, device.bootstrap);
+    const t = priced.totals;
     const paid = tenders.reduce((n, x) => n + x.amount_minor, 0);
     if (paid !== t.total_minor) throw new Error("The payments don't add up to the total.");
     const receipt = await nextReceiptNumber(device.bootstrap.device.receipt_prefix);
@@ -330,16 +331,17 @@ export class Register {
       staff_id: staff.id,
       receipt_number: receipt,
       sold_at,
-      lines: cart.lines.map((l) => ({
+      lines: cart.lines.map((l, i) => ({
         variant_id: l.variant_id,
         product_title: l.product_title,
         variant_title: l.variant_title,
         ...(l.sku && { sku: l.sku }),
         quantity: l.quantity,
         unit_price_minor: l.unit_price_minor,
-        discount_minor: l.discount_minor,
+        discount_minor: priced.line_discounts[i]!,
       })),
-      cart_discount_minor: cart.discount_minor,
+      cart_discount_minor: priced.order_discount_minor,
+      applied_discounts: priced.applied.map((a) => ({ id: a.id, amount_minor: a.amount_minor })),
       subtotal_minor: t.subtotal_minor,
       discount_minor: t.discount_minor,
       tax_minor: t.tax_minor,

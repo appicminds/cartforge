@@ -407,4 +407,71 @@ export class DiscountsService {
       })),
     });
   }
+
+  // ───────────── Point of Sale (POS-2) ─────────────
+
+  /**
+   * Discounts a register applies by itself, offline too: live automatic ones and codes, in
+   * the store's own market. Not shipping discounts (nothing ships at the till) and not
+   * once-per-customer ones (the register can't check a customer's history offline).
+   */
+  async forRegister(
+    storeId: string,
+    market: ResolvedMarket,
+  ): Promise<(DiscountRule & { ends_at: string | null })[]> {
+    const now = new Date();
+    const rows = await this.prisma.discount.findMany({
+      where: {
+        store_id: storeId,
+        enabled: true,
+        once_per_customer: false,
+        kind: { not: "shipping" },
+      },
+      orderBy: { created_at: "asc" },
+    });
+    return rows
+      .filter((d) => !this.problem(d, market, now))
+      .map((d) => ({ ...this.toRule(d, market), ends_at: d.ends_at?.toISOString() ?? null }));
+  }
+
+  /**
+   * Counts the uses of discounts a register applied. Never refuses: the customer already
+   * has the goods. Returns the ids that went over their usage limit, for a sync flag.
+   */
+  async redeemForPos(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    email: string | null,
+    applied: { id: string; amount_minor: number }[],
+  ): Promise<string[]> {
+    if (!applied.length) return [];
+    const ids = applied.map((a) => a.id);
+    const rows = await tx.$queryRaw<
+      { id: string; usage_limit: number | null; used_count: number }[]
+    >`
+      SELECT id, usage_limit, used_count FROM discounts WHERE id = ANY(${ids}::uuid[]) FOR UPDATE`;
+    // The count can't pass the limit (a database rule): over-limit uses are recorded and
+    // flagged, but not counted.
+    const over = rows
+      .filter((r) => r.usage_limit !== null && r.used_count >= r.usage_limit)
+      .map((r) => r.id);
+    const countable = ids.filter((id) => !over.includes(id));
+    if (countable.length)
+      await tx.discount.updateMany({
+        where: { id: { in: countable } },
+        data: { used_count: { increment: 1 } },
+      });
+    await tx.discountRedemption.createMany({
+      data: applied.map((a) => ({
+        discount_id: a.id,
+        order_id: orderId,
+        email: (email ?? "").toLowerCase(),
+        amount_minor: BigInt(a.amount_minor),
+      })),
+      skipDuplicates: true,
+    });
+    return rows
+      .filter((r) => r.usage_limit !== null && r.used_count >= r.usage_limit)
+      .map((r) => r.id);
+  }
 }

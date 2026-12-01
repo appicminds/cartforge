@@ -215,6 +215,14 @@ export const posSaleSchema = z
     /** A customer found at the till, or one added there (created when the sale syncs). */
     customer_id: uuidSchema.optional(),
     customer_new: posCustomerInputSchema.optional(),
+    /**
+     * Store discounts the register applied (already included in the line and sale
+     * discounts above), so the server can record them and count their uses.
+     */
+    applied_discounts: z
+      .array(z.object({ id: uuidSchema, amount_minor: money }).strict())
+      .max(10)
+      .default([]),
   })
   .strict()
   .superRefine((s, ctx) => {

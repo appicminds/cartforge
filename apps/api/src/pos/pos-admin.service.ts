@@ -44,6 +44,8 @@ const FLAG_MESSAGES: Record<PosFlagKind, string> = {
   total_mismatch: "The register's total differs from the server's calculation.",
   unknown_item: "An item on the sale no longer exists.",
   return_over_limit: "A return was larger than what was left to refund on the sale.",
+  discount_over_limit:
+    "A discount was used more often than its limit while registers were offline.",
 };
 
 /** Admin side of the Point of Sale (docs/POS.md): registers, devices, staff, sync flags. */

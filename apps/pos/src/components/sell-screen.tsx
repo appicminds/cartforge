@@ -32,7 +32,7 @@ import {
   setCartDiscount,
   setLineDiscount,
   setQuantity,
-  totals,
+  priceCart,
   type Cart,
 } from "@/lib/cart";
 import type { ReturnRecord, SaleRecord } from "@/lib/db";
@@ -86,13 +86,28 @@ export function SellScreen() {
   const [closing, setClosing] = useState(false);
   const [printing, setPrinting] = useState<ReactNode>(null);
   const search = useRef<HTMLInputElement>(null);
-  const t = totals(cart, boot.tax);
+  const priced = priceCart(cart, boot);
+  const t = priced.totals;
+  const [tab, setTab] = useState("all");
+  const [picking, setPicking] = useState<PosCatalogItem[] | null>(null);
 
+  // One tile per product; products with options open a picker.
   const results = useMemo(() => {
     const q = query.trim();
-    const list = q ? state.catalog.filter((i) => matches(i, q)) : state.catalog;
-    return list.slice(0, MAX_TILES);
-  }, [query, state.catalog]);
+    const list = state.catalog.filter(
+      (i) => (!q || matches(i, q)) && (tab === "all" || i.collection_ids.includes(tab)),
+    );
+    const groups = new Map<string, PosCatalogItem[]>();
+    for (const i of list) groups.set(i.product_id, [...(groups.get(i.product_id) ?? []), i]);
+    return [...groups.values()].slice(0, MAX_TILES);
+  }, [query, state.catalog, tab]);
+  const tabs = useMemo(
+    () =>
+      (boot.collections ?? []).filter((c) =>
+        state.catalog.some((i) => i.collection_ids.includes(c.id)),
+      ),
+    [boot.collections, state.catalog],
+  );
 
   // A barcode scanner types like a keyboard: send stray keystrokes to the search box.
   useEffect(() => {
@@ -133,10 +148,14 @@ export function SellScreen() {
     const exact = state.catalog.find(
       (i) => i.barcode === q || i.sku?.toLowerCase() === q.toLowerCase(),
     );
-    const pick = exact ?? (results.length === 1 ? results[0] : undefined);
+    // One product left: add it, or pick its option.
+    const only = results.length === 1 ? results[0]! : null;
+    const pick = exact ?? (only?.length === 1 ? only[0] : undefined);
     if (pick) {
       add(pick);
       setQuery("");
+    } else if (only) {
+      setPicking(only);
     } else if (!results.length) {
       setNotice(`Nothing matches “${q}”.`);
     }
@@ -214,6 +233,27 @@ export function SellScreen() {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </form>
+            {tabs.length > 0 && (
+              <div
+                className="flex gap-1 overflow-x-auto pb-1"
+                role="tablist"
+                aria-label="Collections"
+              >
+                {[{ id: "all", title: "All" }, ...tabs].map((c) => (
+                  <Button
+                    key={c.id}
+                    role="tab"
+                    aria-selected={tab === c.id}
+                    size="sm"
+                    variant={tab === c.id ? "primary" : "secondary"}
+                    className="shrink-0"
+                    onClick={() => setTab(c.id)}
+                  >
+                    {c.title}
+                  </Button>
+                ))}
+              </div>
+            )}
             {notice && (
               <Alert tone="warning" title={notice}>
                 <button type="button" className="text-xs underline" onClick={() => setNotice(null)}>
@@ -232,53 +272,74 @@ export function SellScreen() {
                 className="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] content-start gap-2 overflow-y-auto pb-2"
                 aria-label="Product tiles"
               >
-                {results.map((item) => (
-                  <li key={item.variant_id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        add(item);
-                        search.current?.focus();
-                      }}
-                      className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-surface text-left shadow-control hover:bg-surface-hover active:bg-surface-sunken"
-                    >
-                      <div className="flex aspect-[4/3] w-full items-center justify-center bg-surface-sunken">
-                        {item.image_url ? (
-                          <img
-                            src={item.image_url}
-                            alt=""
-                            loading="lazy"
-                            className="size-full object-cover"
-                          />
-                        ) : (
-                          <ImageIcon aria-hidden className="size-6 text-fg-subtle" />
-                        )}
-                      </div>
-                      <span className="flex flex-1 flex-col gap-0.5 p-2">
-                        <span className="line-clamp-2 text-sm font-medium">
-                          {item.product_title}
-                        </span>
-                        {item.variant_title && (
-                          <span className="truncate text-xs text-fg-muted">
-                            {item.variant_title}
-                          </span>
-                        )}
-                        <span className="mt-auto flex items-center justify-between gap-1 pt-1">
-                          <span className="text-sm font-semibold tabular-nums">
-                            {m.format(item.price_minor)}
-                          </span>
-                          {item.tracked && (
-                            <span
-                              className={`text-xs tabular-nums ${(item.available ?? 0) <= 0 ? "text-danger" : "text-fg-muted"}`}
-                            >
-                              {item.available ?? 0} left
-                            </span>
+                {results.map((group) => {
+                  const item = group[0]!;
+                  const many = group.length > 1;
+                  const prices = group.map((g) => g.price_minor);
+                  const low = Math.min(...prices);
+                  const high = Math.max(...prices);
+                  const left = group.some((g) => g.tracked)
+                    ? group.reduce((n, g) => n + (g.tracked ? Math.max(g.available ?? 0, 0) : 0), 0)
+                    : null;
+                  return (
+                    <li key={item.product_id}>
+                      <button
+                        type="button"
+                        aria-label={
+                          many ? `${item.product_title}, ${group.length} options` : undefined
+                        }
+                        onClick={() => {
+                          if (many) return setPicking(group);
+                          add(item);
+                          search.current?.focus();
+                        }}
+                        className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-surface text-left shadow-control hover:bg-surface-hover active:bg-surface-sunken"
+                      >
+                        <div className="flex aspect-[4/3] w-full items-center justify-center bg-surface-sunken">
+                          {item.image_url ? (
+                            <img
+                              src={item.image_url}
+                              alt=""
+                              loading="lazy"
+                              className="size-full object-cover"
+                            />
+                          ) : (
+                            <ImageIcon aria-hidden className="size-6 text-fg-subtle" />
                           )}
+                        </div>
+                        <span className="flex flex-1 flex-col gap-0.5 p-2">
+                          <span className="line-clamp-2 text-sm font-medium">
+                            {item.product_title}
+                          </span>
+                          {many ? (
+                            <span className="truncate text-xs text-fg-muted">
+                              {group.length} options
+                            </span>
+                          ) : (
+                            item.variant_title && (
+                              <span className="truncate text-xs text-fg-muted">
+                                {item.variant_title}
+                              </span>
+                            )
+                          )}
+                          <span className="mt-auto flex items-center justify-between gap-1 pt-1">
+                            <span className="text-sm font-semibold tabular-nums">
+                              {m.format(low)}
+                              {high > low && "+"}
+                            </span>
+                            {left !== null && (
+                              <span
+                                className={`text-xs tabular-nums ${left <= 0 ? "text-danger" : "text-fg-muted"}`}
+                              >
+                                {left} left
+                              </span>
+                            )}
+                          </span>
                         </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -364,11 +425,27 @@ export function SellScreen() {
                   <dt>Subtotal · {itemCount(cart)} items</dt>
                   <dd className="tabular-nums">{m.format(t.subtotal_minor)}</dd>
                 </div>
-                {t.discount_minor > 0 && (
+                {priced.applied.map((a) => (
+                  <div key={a.id} className="flex justify-between text-success">
+                    <dt className="truncate">{a.code ? `Code ${a.code}` : a.title}</dt>
+                    <dd className="tabular-nums">−{m.format(a.amount_minor)}</dd>
+                  </div>
+                ))}
+                {t.discount_minor - priced.applied.reduce((n, a) => n + a.amount_minor, 0) > 0 && (
                   <div className="flex justify-between">
                     <dt>Discount</dt>
-                    <dd className="tabular-nums">−{m.format(t.discount_minor)}</dd>
+                    <dd className="tabular-nums">
+                      −
+                      {m.format(
+                        t.discount_minor - priced.applied.reduce((n, a) => n + a.amount_minor, 0),
+                      )}
+                    </dd>
                   </div>
+                )}
+                {priced.code_problem && (
+                  <p className="text-xs text-warning" role="status">
+                    {cart.code}: {priced.code_problem}
+                  </p>
                 )}
                 {t.tax_minor > 0 && (
                   <div className="flex justify-between text-fg-muted">
@@ -387,16 +464,14 @@ export function SellScreen() {
                 </div>
               </dl>
               <div className="mt-3 flex gap-2">
-                {staff.can_discount && (
-                  <Button
-                    variant="secondary"
-                    className="h-14"
-                    disabled={!cart.lines.length}
-                    onClick={() => setDiscounting(true)}
-                  >
-                    <Tag aria-hidden /> Discount
-                  </Button>
-                )}
+                <Button
+                  variant="secondary"
+                  className="h-14"
+                  disabled={!cart.lines.length}
+                  onClick={() => setDiscounting(true)}
+                >
+                  <Tag aria-hidden /> Discount
+                </Button>
                 <Button
                   className="h-14 flex-1 text-lg"
                   disabled={!cart.lines.length}
@@ -422,8 +497,18 @@ export function SellScreen() {
         open={discounting}
         cart={cart}
         m={m}
+        canDiscount={staff.can_discount}
         onChange={setCart}
         onClose={() => setDiscounting(false)}
+      />
+      <VariantPicker
+        group={picking}
+        m={m}
+        onPick={(v) => {
+          add(v);
+          search.current?.focus();
+        }}
+        onClose={() => setPicking(null)}
       />
       <ChargeDialog
         open={charging}
@@ -644,19 +729,25 @@ function SaleDiscountDialog({
   open,
   cart,
   m,
+  canDiscount,
   onChange,
   onClose,
 }: {
   open: boolean;
   cart: Cart;
   m: Money;
+  canDiscount: boolean;
   onChange: (c: Cart) => void;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<"amount" | "percent">("percent");
   const [value, setValue] = useState("");
+  const [code, setCode] = useState("");
   useEffect(() => {
-    if (open) setValue("");
+    if (!open) return;
+    setValue("");
+    setCode(cart.code ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the dialog opens
   }, [open]);
   const base = cart.lines.reduce(
     (n, l) => n + l.unit_price_minor * l.quantity - l.discount_minor,
@@ -666,13 +757,17 @@ function SaleDiscountDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Discount on the sale"
+      title="Discount"
       footer={
         <Button
           onClick={() => {
-            const amount =
-              mode === "percent" ? percentOf(base, Number(value) || 0) : (m.parse(value) ?? 0);
-            onChange(setCartDiscount(cart, amount));
+            let next: Cart = { ...cart, code: code.trim() };
+            if (canDiscount && value.trim()) {
+              const amount =
+                mode === "percent" ? percentOf(base, Number(value) || 0) : (m.parse(value) ?? 0);
+              next = setCartDiscount(next, amount);
+            }
+            onChange(next);
             onClose();
           }}
         >
@@ -680,14 +775,70 @@ function SaleDiscountDialog({
         </Button>
       }
     >
-      <DiscountInput
-        mode={mode}
-        setMode={setMode}
-        value={value}
-        setValue={setValue}
-        current={cart.discount_minor}
-        m={m}
-      />
+      <div className="flex flex-col gap-4">
+        <Field label="Discount code" hint="A code from your store's discounts, e.g. EID10">
+          {({ id, describedBy }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              autoCapitalize="characters"
+              className="h-12 text-base uppercase"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          )}
+        </Field>
+        {canDiscount && (
+          <DiscountInput
+            mode={mode}
+            setMode={setMode}
+            value={value}
+            setValue={setValue}
+            current={cart.discount_minor}
+            m={m}
+          />
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Choosing a size, colour… for a product with options. */
+function VariantPicker({
+  group,
+  m,
+  onPick,
+  onClose,
+}: {
+  group: PosCatalogItem[] | null;
+  m: Money;
+  onPick: (item: PosCatalogItem) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={Boolean(group)} onClose={onClose} title={group?.[0]?.product_title ?? ""}>
+      <ul className="grid grid-cols-2 gap-2" aria-label="Options">
+        {group?.map((v) => (
+          <li key={v.variant_id}>
+            <Button
+              variant="secondary"
+              className="h-auto min-h-14 w-full flex-col items-start gap-0.5 py-2 text-left"
+              onClick={() => {
+                onPick(v);
+                onClose();
+              }}
+            >
+              <span className="font-medium">
+                {v.option_values.map((o) => o.value).join(" / ") || v.variant_title || "Default"}
+              </span>
+              <span className="text-xs text-fg-muted tabular-nums">
+                {m.format(v.price_minor)}
+                {v.tracked && ` · ${v.available ?? 0} left`}
+              </span>
+            </Button>
+          </li>
+        ))}
+      </ul>
     </Dialog>
   );
 }
@@ -708,7 +859,7 @@ function ChargeDialog({
 }) {
   const { register, state } = useRegister();
   const boot = state.device!.bootstrap;
-  const total = totals(cart, boot.tax).total_minor;
+  const total = priceCart(cart, boot).totals.total_minor;
   const [tenders, setTenders] = useState<PosTenderRequest[]>([]);
   const [kind, setKind] = useState<PosTenderKind | null>(null);
   const [amount, setAmount] = useState("");

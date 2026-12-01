@@ -256,4 +256,83 @@ describe("point of sale: customers and returns (POS-2)", () => {
       expect(s.expected_cash_minor).toBe(1400n);
     });
   });
+
+  describe("store discounts at the register", () => {
+    it("sends live codes to the register, records the one used and counts it", async () => {
+      const code = `POS${RUN.slice(-6)
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "X")}`;
+      const d = await admin
+        .post("/discounts", {
+          title: `Till 10% ${RUN}`,
+          method: "code",
+          code,
+          kind: "order",
+          value_type: "percent",
+          value: 1000,
+          usage_limit: 1,
+        })
+        .expect(201);
+      const boot = (await dev().get("/bootstrap").expect(200)).body.data;
+      expect(boot.discounts).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: d.body.data.id, code, value: 1000 }),
+        ]),
+      );
+      const cat = (await dev().get("/catalog").expect(200)).body.data;
+      expect(
+        cat.items.find((i: { variant_id: string }) => i.variant_id === variantId),
+      ).toMatchObject({
+        option_values: [],
+        collection_ids: [],
+      });
+
+      const sale = (clientId: string) => ({
+        type: "sale",
+        data: {
+          client_id: clientId,
+          shift_client_id: randomUUID(),
+          staff_id: staffId,
+          receipt_number: `D-${clientId.slice(0, 6)}`,
+          sold_at: new Date().toISOString(),
+          lines: [
+            {
+              variant_id: variantId,
+              product_title: `Mug ${RUN}`,
+              quantity: 1,
+              unit_price_minor: 400,
+            },
+          ],
+          cart_discount_minor: 40,
+          subtotal_minor: 400,
+          discount_minor: 40,
+          tax_minor: 0,
+          total_minor: 360,
+          tenders: [{ kind: "cash", amount_minor: 360 }],
+          applied_discounts: [{ id: d.body.data.id, amount_minor: 40 }],
+        },
+      });
+      const first = randomUUID();
+      const second = randomUUID();
+      await sync([sale(first), sale(second)]);
+      const order = await prisma.order.findFirstOrThrow({
+        where: { store_id: MAIN, client_id: first },
+      });
+      expect(order.discounts).toEqual([
+        expect.objectContaining({ id: d.body.data.id, code, amount_minor: 40, kind: "order" }),
+      ]);
+      const after = await prisma.discount.findUniqueOrThrow({ where: { id: d.body.data.id } });
+      expect(after.used_count).toBe(1); // the limit; the second use is recorded and flagged
+      // Limit 1, used twice by registers offline: the second sale stands, flagged.
+      const o2 = await prisma.order.findFirstOrThrow({
+        where: { store_id: MAIN, client_id: second },
+      });
+      expect(
+        await prisma.posSyncFlag.count({ where: { order_id: o2.id, kind: "discount_over_limit" } }),
+      ).toBe(1);
+      // Used up: no longer sent to registers.
+      const boot2 = (await dev().get("/bootstrap").expect(200)).body.data;
+      expect(boot2.discounts.map((x: { id: string }) => x.id)).not.toContain(d.body.data.id);
+    });
+  });
 });

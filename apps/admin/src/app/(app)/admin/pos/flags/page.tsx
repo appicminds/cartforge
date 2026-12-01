@@ -27,6 +27,7 @@ const KIND_LABEL: Record<PosFlag["kind"], string> = {
   total_mismatch: "Total differs",
   unknown_item: "Deleted item",
   return_over_limit: "Over-refunded",
+  discount_over_limit: "Discount over limit",
 };
 
 /** What a register reported that differs from the server, in plain words. */
@@ -42,6 +43,8 @@ function detail(f: PosFlag, money: (m: number) => string): string | null {
     return `Register ${money(r.total_minor)}, server ${money(s.total_minor)}. The order keeps what was charged.`;
   }
   if (f.kind === "unknown_item") return `${String(d.title)} was deleted before the sale synced.`;
+  if (f.kind === "discount_over_limit")
+    return `${String(d.code ?? d.title)} was used after reaching its limit. The sale keeps the discount.`;
   if (f.kind === "return_over_limit")
     return d.not_on_sale !== undefined
       ? `${String(d.title)}: ${String(d.not_on_sale)} more came back than were left on the sale.`
