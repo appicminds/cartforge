@@ -11,7 +11,13 @@ export interface PosDeviceContext {
   store_id: string;
   register_id: string;
   location_id: string;
+  /** The admin asked this device to reload everything (POS-3). */
+  refresh_requested: boolean;
 }
+
+/** Registers report their health on every request (POS-3). */
+export const POS_PENDING_HEADER = "X-Pos-Pending";
+export const POS_APP_VERSION_HEADER = "X-Pos-App-Version";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -67,11 +73,27 @@ export class PosDeviceGuard implements CanActivate {
       store_id: device.store_id,
       register_id: device.register_id,
       location_id: device.register.location_id,
+      refresh_requested: device.refresh_requested_at !== null,
     };
-    if (!device.last_seen_at || Date.now() - device.last_seen_at.getTime() > SEEN_EVERY_MS) {
+    const pendingRaw = req.get(POS_PENDING_HEADER);
+    const pending =
+      pendingRaw && /^\d{1,7}$/.test(pendingRaw) ? Number(pendingRaw) : device.pending_events;
+    const version = req.get(POS_APP_VERSION_HEADER)?.slice(0, 40) || device.app_version;
+    if (
+      !device.last_seen_at ||
+      Date.now() - device.last_seen_at.getTime() > SEEN_EVERY_MS ||
+      pending !== device.pending_events ||
+      version !== device.app_version
+    ) {
+      const now = new Date();
       await this.prisma.posDevice.update({
         where: { id: device.id },
-        data: { last_seen_at: new Date() },
+        data: {
+          last_seen_at: now,
+          app_version: version,
+          pending_events: pending,
+          ...(pendingRaw !== undefined && { pending_reported_at: now }),
+        },
       });
     }
     return true;

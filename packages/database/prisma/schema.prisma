@@ -911,6 +911,7 @@ model Order {
   @@unique([store_id, number])
   @@unique([store_id, client_id])
   @@index([store_id, placed_at])
+  @@index([store_id, source, placed_at])
   @@index([store_id, status, placed_at])
   @@index([pos_register_id, placed_at])
   @@index([store_id, email])
@@ -1775,19 +1776,24 @@ model PosRegister {
 
 /// A paired tablet/computer. Only the hash of its long-lived token is stored.
 model PosDevice {
-  id             String    @id @default(uuid()) @db.Uuid
-  store_id       String    @db.Uuid
-  register_id    String    @db.Uuid
-  token_hash     String    @unique @db.Char(64)
-  label          String    @db.VarChar(80)
+  id                   String    @id @default(uuid()) @db.Uuid
+  store_id             String    @db.Uuid
+  register_id          String    @db.Uuid
+  token_hash           String    @unique @db.Char(64)
+  label                String    @db.VarChar(80)
   /// Receipt numbers printed by this device start with it ("C1-2"), so devices never clash.
-  receipt_prefix String    @db.VarChar(20)
-  user_agent     String?   @db.VarChar(300)
-  app_version    String?   @db.VarChar(40)
-  paired_by      String?   @db.Uuid
-  paired_at      DateTime  @default(now()) @db.Timestamptz(3)
-  last_seen_at   DateTime? @db.Timestamptz(3)
-  revoked_at     DateTime? @db.Timestamptz(3)
+  receipt_prefix       String    @db.VarChar(20)
+  user_agent           String?   @db.VarChar(300)
+  app_version          String?   @db.VarChar(40)
+  paired_by            String?   @db.Uuid
+  paired_at            DateTime  @default(now()) @db.Timestamptz(3)
+  last_seen_at         DateTime? @db.Timestamptz(3)
+  revoked_at           DateTime? @db.Timestamptz(3)
+  /// POS-3 register health: events waiting on the device as it last reported, and a
+  /// refresh asked for from the admin (cleared once the device has reloaded).
+  pending_events       Int       @default(0)
+  pending_reported_at  DateTime? @db.Timestamptz(3)
+  refresh_requested_at DateTime? @db.Timestamptz(3)
 
   register PosRegister @relation(fields: [register_id], references: [id], onDelete: Cascade)
 
@@ -1906,6 +1912,25 @@ model PosSyncFlag {
 
   @@index([store_id, resolved_at, created_at])
   @@map("pos_sync_flags")
+}
+
+/// POS-3: a stock count done at a shop on a register. lines: [{variant_id, counted, before,
+/// delta}] where before is the stock the server had for that moment.
+model PosStockCount {
+  id          String   @id @default(uuid()) @db.Uuid
+  store_id    String   @db.Uuid
+  client_id   String   @db.Uuid
+  register_id String   @db.Uuid
+  location_id String   @db.Uuid
+  staff_id    String?  @db.Uuid
+  counted_at  DateTime @db.Timestamptz(3)
+  lines       Json     @default("[]")
+  note        String?  @db.VarChar(500)
+  created_at  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([store_id, client_id])
+  @@index([location_id, counted_at])
+  @@map("pos_stock_counts")
 }
 
 /// POS-2: text messages (receipts) from the store. Credentials are AES-256-GCM encrypted with

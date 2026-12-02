@@ -23,6 +23,13 @@ import {
   POS_ERROR_CODES,
   type DetailResponse,
   type PosActivity,
+  type PosChannelReport,
+  type PosDeviceSummary,
+  type PosLocationStock,
+  type PosReorderRow,
+  type PosSalesReport,
+  type PosShiftRow,
+  type PosTaxReport,
   type PosBootstrap,
   type PosCatalog,
   type PosCustomer,
@@ -41,6 +48,8 @@ import {
   posCustomerQuerySchema,
   posFlagListQuerySchema,
   posOrderLookupSchema,
+  posReorderQuerySchema,
+  posReportQuerySchema,
   posStaffSetSchema,
   posSyncSchema,
   registerCreateSchema,
@@ -51,6 +60,8 @@ import {
   type PosCustomerQuery,
   type PosFlagListQuery,
   type PosOrderLookupQuery,
+  type PosReorderQuery,
+  type PosReportQuery,
   type PosStaffSet,
   type PosSyncInput,
   type RegisterCreate,
@@ -67,6 +78,7 @@ import { PosDeviceGuard } from "./device.guard";
 import { PosAdminService } from "./pos-admin.service";
 import { PosCustomersService } from "./pos-customers.service";
 import { PosDeviceService } from "./pos-device.service";
+import { PosReportsService } from "./pos-reports.service";
 import { PosSyncService } from "./pos-sync.service";
 
 const uuid = (code: string, message: string) =>
@@ -193,6 +205,20 @@ export class PosAdminController {
     await this.pos.revokeDevice(id, actorOf(auth, store, req));
   }
 
+  @Post("devices/:id/refresh")
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Ask a device to reload its settings, catalog and app" })
+  async refreshDevice(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", anyId) id: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosDeviceSummary>> {
+    const data = await this.pos.requestRefresh(id, actorOf(auth, store, req));
+    return { data, request_id: String(req.id) };
+  }
+
   @Get("staff")
   @RequirePermissions(PERMISSIONS.POS_MANAGE)
   @ApiOperation({ summary: "Team members and their POS PINs" })
@@ -271,6 +297,83 @@ export class PosAdminController {
  */
 @ApiTags("pos-device")
 @ApiHeader({ name: POS_DEVICE_HEADER, required: false, description: "Device token" })
+/** Reports (POS-3): sales, channels, tax, shifts and stock per shop. */
+@ApiTags("pos")
+@ApiCookieAuth()
+@ApiHeader({ name: "X-Store-Id", required: true, description: "Store scope (UUID)" })
+@Controller("pos/reports")
+export class PosReportsController {
+  constructor(private readonly reports: PosReportsService) {}
+
+  @Get("sales")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "In-store sales by day, shop, register, cashier, tender or product" })
+  async sales(
+    @CurrentStore() store: StoreContext,
+    @Query(new ZodValidationPipe(posReportQuerySchema)) q: PosReportQuery,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosSalesReport>> {
+    return { data: await this.reports.sales(store.store_id, q), request_id: String(req.id) };
+  }
+
+  @Get("channels")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Online orders and in-store sales per day" })
+  async channels(
+    @CurrentStore() store: StoreContext,
+    @Query(new ZodValidationPipe(posReportQuerySchema)) q: PosReportQuery,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosChannelReport>> {
+    return { data: await this.reports.channels(store.store_id, q), request_id: String(req.id) };
+  }
+
+  @Get("tax")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Tax collected by rate, online and in store" })
+  async tax(
+    @CurrentStore() store: StoreContext,
+    @Query(new ZodValidationPipe(posReportQuerySchema)) q: PosReportQuery,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosTaxReport>> {
+    return { data: await this.reports.tax(store.store_id, q), request_id: String(req.id) };
+  }
+
+  @Get("shifts")
+  @RequirePermissions(PERMISSIONS.POS_MANAGE)
+  @ApiOperation({ summary: "Shift history with cash differences" })
+  async shifts(
+    @CurrentStore() store: StoreContext,
+    @Query(new ZodValidationPipe(posReportQuerySchema)) q: PosReportQuery,
+    @Req() req: Request,
+  ): Promise<{ data: PosShiftRow[]; request_id: string }> {
+    return { data: await this.reports.shifts(store.store_id, q), request_id: String(req.id) };
+  }
+
+  @Get("stock")
+  @RequirePermissions(PERMISSIONS.INVENTORY_READ)
+  @ApiOperation({ summary: "Low and sold-out items per shop" })
+  async stock(
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+  ): Promise<{ data: PosLocationStock[]; request_id: string }> {
+    return { data: await this.reports.stockByLocation(store.store_id), request_id: String(req.id) };
+  }
+
+  @Get("reorder")
+  @RequirePermissions(PERMISSIONS.INVENTORY_READ)
+  @ApiOperation({ summary: "What to reorder at a shop" })
+  async reorder(
+    @CurrentStore() store: StoreContext,
+    @Query(new ZodValidationPipe(posReorderQuerySchema)) q: PosReorderQuery,
+    @Req() req: Request,
+  ): Promise<{ data: PosReorderRow[]; request_id: string }> {
+    return {
+      data: await this.reports.reorder(store.store_id, q.location_id),
+      request_id: String(req.id),
+    };
+  }
+}
+
 @Controller("pos/device")
 export class PosDeviceController {
   constructor(
@@ -351,10 +454,23 @@ export class PosDeviceController {
     @Query(new ZodValidationPipe(catalogQuerySchema)) q: CatalogQuery,
     @Req() req: Request,
   ): Promise<DetailResponse<PosCatalog>> {
+    const data = await this.devices.catalog(req.posDevice!, q.since);
     return {
-      data: await this.devices.catalog(req.posDevice!, q.since),
+      data: { ...data, refresh_requested: req.posDevice!.refresh_requested },
       request_id: String(req.id),
     };
+  }
+
+  @Post("refreshed")
+  @Public()
+  @UseGuards(PosDeviceGuard)
+  @HttpCode(204)
+  @ApiOperation({ summary: "The register reloaded everything after a refresh request" })
+  async refreshed(@Req() req: Request): Promise<void> {
+    await this.prisma.posDevice.update({
+      where: { id: req.posDevice!.device_id },
+      data: { refresh_requested_at: null },
+    });
   }
 
   @Post("sync")
@@ -367,8 +483,9 @@ export class PosDeviceController {
     @Body(new ZodValidationPipe(posSyncSchema)) body: PosSyncInput,
     @Req() req: Request,
   ): Promise<DetailResponse<PosSyncResult>> {
+    const data = await this.syncer.sync(req.posDevice!, body.events);
     return {
-      data: await this.syncer.sync(req.posDevice!, body.events),
+      data: { ...data, refresh_requested: req.posDevice!.refresh_requested },
       request_id: String(req.id),
     };
   }

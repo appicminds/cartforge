@@ -376,6 +376,32 @@ export const posOrderLookupSchema = z.object({
 });
 export type PosOrderLookupQuery = z.output<typeof posOrderLookupSchema>;
 
+/**
+ * A stock count at the shop (POS-3): what staff counted on the shelf. The server sets the
+ * shop's stock to it, minus anything sold or received there after the count.
+ */
+export const posStockCountSchema = z
+  .object({
+    client_id: uuidSchema,
+    staff_id: uuidSchema,
+    counted_at: deviceTime,
+    lines: z
+      .array(
+        z
+          .object({
+            variant_id: uuidSchema,
+            counted: z.number().int().min(0).max(1_000_000),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(500)
+      .refine((l) => new Set(l.map((x) => x.variant_id)).size === l.length, "Each item once"),
+    note: optionalText(500),
+  })
+  .strict();
+export type PosStockCountInput = z.output<typeof posStockCountSchema>;
+
 export const posSyncEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("shift_open"), data: posShiftOpenSchema }).strict(),
   z.object({ type: z.literal("sale"), data: posSaleSchema }).strict(),
@@ -384,6 +410,7 @@ export const posSyncEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("return"), data: posReturnSchema }).strict(),
   z.object({ type: z.literal("audit"), data: posAuditSchema }).strict(),
   z.object({ type: z.literal("receipt_send"), data: posReceiptSendSchema }).strict(),
+  z.object({ type: z.literal("stock_count"), data: posStockCountSchema }).strict(),
 ]);
 export type PosSyncEvent = z.output<typeof posSyncEventSchema>;
 /** What a register sends (optional fields may be left out). */
@@ -418,3 +445,42 @@ export const smsSettingsSchema = z
   .strict();
 export type SmsSettingsInput = z.output<typeof smsSettingsSchema>;
 export type SmsSettingsRequest = z.input<typeof smsSettingsSchema>;
+
+// ───────────── Reports (POS-3) ─────────────
+
+const reportDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+export const POS_REPORT_GROUPS = [
+  "day",
+  "location",
+  "register",
+  "staff",
+  "tender",
+  "product",
+] as const;
+
+/** Dates are the store's own calendar days (its time zone), both ends included. */
+export const posReportQuerySchema = z
+  .object({
+    from: reportDate,
+    to: reportDate,
+    location_id: uuidSchema.optional(),
+    register_id: uuidSchema.optional(),
+    staff_id: uuidSchema.optional(),
+    group: z.enum(POS_REPORT_GROUPS).default("day"),
+    /** Only with group=day: one row per day and shop, register or cashier. */
+    split: z.enum(["location", "register", "staff"]).optional(),
+  })
+  .superRefine((q, ctx) => {
+    if (q.from > q.to)
+      ctx.addIssue({ code: "custom", path: ["to"], message: "Ends before it starts" });
+    const days = (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000;
+    if (days > 366)
+      ctx.addIssue({ code: "custom", path: ["to"], message: "At most a year at a time" });
+    if (q.split && q.group !== "day")
+      ctx.addIssue({ code: "custom", path: ["split"], message: "Only for daily reports" });
+  });
+export type PosReportQuery = z.output<typeof posReportQuerySchema>;
+
+export const posReorderQuerySchema = z.object({ location_id: uuidSchema });
+export type PosReorderQuery = z.output<typeof posReorderQuerySchema>;

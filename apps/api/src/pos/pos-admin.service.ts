@@ -223,6 +223,31 @@ export class PosAdminService {
     });
   }
 
+  /**
+   * Asks a device to reload its settings, catalog and app at its next contact (POS-3), e.g.
+   * after a price change that must show now. Pending sales are sent first.
+   */
+  async requestRefresh(deviceId: string, actor: InventoryActor): Promise<PosDeviceSummary> {
+    const device = await this.prisma.posDevice.findFirst({
+      where: storeScoped(actor.store_id, { id: deviceId, revoked_at: null }),
+    });
+    if (!device) throw AppException.notFound("Device");
+    const updated = await this.prisma.posDevice.update({
+      where: { id: deviceId },
+      data: { refresh_requested_at: new Date() },
+    });
+    await this.audit.record({
+      action: "pos_device.refresh_requested",
+      resource_type: "pos_device",
+      resource_id: deviceId,
+      store_id: actor.store_id,
+      actor_user_id: actor.user_id,
+      metadata: { label: device.label, register_id: device.register_id },
+      request_id: actor.request_id,
+    });
+    return deviceView(updated);
+  }
+
   // ───────────── Staff PINs ─────────────
 
   async listStaff(storeId: string): Promise<PosStaffRow[]> {
@@ -511,5 +536,8 @@ export function deviceView(d: PosDevice): PosDeviceSummary {
     paired_at: d.paired_at.toISOString(),
     last_seen_at: d.last_seen_at?.toISOString() ?? null,
     revoked_at: d.revoked_at?.toISOString() ?? null,
+    pending_events: d.pending_events,
+    pending_reported_at: d.pending_reported_at?.toISOString() ?? null,
+    refresh_requested_at: d.refresh_requested_at?.toISOString() ?? null,
   };
 }

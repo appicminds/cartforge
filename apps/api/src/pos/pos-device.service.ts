@@ -98,6 +98,7 @@ export class PosDeviceService {
         store_id: code.store_id,
         register_id: reg.id,
         location_id: reg.location_id,
+        refresh_requested: false,
       } satisfies PosDeviceContext;
     });
     return { token, bootstrap: await this.bootstrap(ctx) };
@@ -192,6 +193,7 @@ export class PosDeviceService {
             can_cash_drawer: perms.includes(PERMISSIONS.POS_CASH_DRAWER),
             can_refund: perms.includes(PERMISSIONS.POS_REFUND),
             can_approve: perms.includes(PERMISSIONS.POS_MANAGE),
+            can_count: perms.includes(PERMISSIONS.INVENTORY_ADJUST),
           },
         ];
       }),

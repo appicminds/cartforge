@@ -55,6 +55,11 @@ export interface PosDeviceSummary {
   paired_at: string;
   last_seen_at: string | null;
   revoked_at: string | null;
+  /** Events waiting on the device to reach the server, as it last reported (POS-3). */
+  pending_events: number;
+  pending_reported_at: string | null;
+  /** A refresh the admin asked for that the device hasn't done yet. */
+  refresh_requested_at: string | null;
 }
 
 /** Shown once in the admin; only its hash is stored. */
@@ -135,6 +140,8 @@ export interface PosStaffAccess {
   can_refund: boolean;
   /** May approve with their PIN what others can't do alone (pos.manage). */
   can_approve: boolean;
+  /** May count stock and correct it (inventory.adjust, POS-3). */
+  can_count: boolean;
 }
 
 /** A store discount the register applies itself (same rules as online checkout). */
@@ -228,6 +235,8 @@ export interface PosCatalog {
   full: boolean;
   /** Pass back as `since` next time. */
   server_time: string;
+  /** The admin asked this register to reload everything (POS-3). */
+  refresh_requested?: boolean;
 }
 
 export interface PosPairResult {
@@ -271,7 +280,8 @@ export interface PosSyncEventResult {
     | "shift_close"
     | "return"
     | "audit"
-    | "receipt_send";
+    | "receipt_send"
+    | "stock_count";
   /** "ok" stored now; "duplicate" stored before (safe to drop); "rejected" not stored (see error; a return waiting for its sale is retried). */
   status: "ok" | "duplicate" | "rejected";
   order_number?: string;
@@ -280,6 +290,8 @@ export interface PosSyncEventResult {
 
 export interface PosSyncResult {
   results: PosSyncEventResult[];
+  /** The admin asked this register to reload everything (POS-3). */
+  refresh_requested?: boolean;
 }
 
 /** Settings → SMS. Credentials are never sent back, only whether they're saved. */
@@ -288,4 +300,133 @@ export interface SmsSettingsView {
   sender: string;
   enabled: boolean;
   has_credentials: boolean;
+}
+
+// ───────────── Reports (POS-3) ─────────────
+
+export type PosReportGroup = "day" | "location" | "register" | "staff" | "tender" | "product";
+
+export interface PosSalesRow {
+  /** Day ("2026-12-02"), id, tender kind or variant id. */
+  key: string;
+  label: string;
+  /** With split: the shop, register or cashier of this row. */
+  split_key?: string | null;
+  split_label?: string;
+  /** Sales (orders) and items sold. */
+  orders: number;
+  items: number;
+  /** What customers paid, after discounts, tax included. */
+  sales_minor: number;
+  discount_minor: number;
+  tax_minor: number;
+  /** Money given back on returns in the period. */
+  refunds_minor: number;
+  returned_items: number;
+  /** sales − refunds. */
+  net_minor: number;
+  /** Product rows: SKU and variant. */
+  sku?: string | null;
+}
+
+export interface PosSalesReport {
+  from: string;
+  to: string;
+  timezone: string;
+  currency: string;
+  group: PosReportGroup;
+  split: "location" | "register" | "staff" | null;
+  summary: {
+    orders: number;
+    items: number;
+    sales_minor: number;
+    discount_minor: number;
+    tax_minor: number;
+    refunds_minor: number;
+    net_minor: number;
+    average_sale_minor: number;
+  };
+  rows: PosSalesRow[];
+}
+
+/** Online orders next to in-store sales, per day (store currency). */
+export interface PosChannelReport {
+  from: string;
+  to: string;
+  currency: string;
+  rows: {
+    day: string;
+    online_orders: number;
+    online_minor: number;
+    in_store_orders: number;
+    in_store_minor: number;
+  }[];
+  totals: {
+    online_orders: number;
+    online_minor: number;
+    in_store_orders: number;
+    in_store_minor: number;
+  };
+}
+
+/** Tax collected by rate and channel (store currency). */
+export interface PosTaxReport {
+  from: string;
+  to: string;
+  currency: string;
+  rows: {
+    label: string;
+    rate_bps: number;
+    channel: "online" | "in_store";
+    prices_include_tax: boolean;
+    orders: number;
+    /** Sales the tax applies to, after discounts, without the tax. */
+    taxable_minor: number;
+    tax_minor: number;
+  }[];
+}
+
+/** One shift for the shift history, with its cash difference. */
+export interface PosShiftRow {
+  id: string;
+  register: { id: string; name: string; code: string };
+  location: { id: string; name: string };
+  status: "open" | "closed";
+  opened_at: string;
+  closed_at: string | null;
+  opened_by: string | null;
+  closed_by: string | null;
+  sales_count: number;
+  sales_minor: number;
+  cash_sales_minor: number;
+  cash_refunds_minor: number;
+  opening_float_minor: number;
+  expected_cash_minor: number | null;
+  counted_cash_minor: number | null;
+  /** counted − expected: below zero is cash missing. */
+  difference_minor: number | null;
+  note: string | null;
+}
+
+/** An item to reorder at a shop: at or below its low-stock alert, or sold out. */
+export interface PosReorderRow {
+  variant_id: string;
+  product_id: string;
+  product_title: string;
+  variant_title: string;
+  sku: string | null;
+  barcode: string | null;
+  available: number;
+  low_stock_threshold: number | null;
+  /** Sold at this shop in the last 30 days. */
+  sold_30d: number;
+  /** Enough to cover the last 30 days' sales and get back above the alert level. */
+  suggested: number;
+}
+
+/** Low stock per shop, for the overview. */
+export interface PosLocationStock {
+  location: { id: string; name: string };
+  low: number;
+  out: number;
 }

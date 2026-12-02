@@ -1,7 +1,12 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Prisma, type PosShift } from "@cartforge/database";
 import { computeTotals } from "@cartforge/checkout-engine";
-import type { PosFlagKind, PosSyncEventResult, PosSyncResult } from "@cartforge/types";
+import {
+  PERMISSIONS,
+  type PosFlagKind,
+  type PosSyncEventResult,
+  type PosSyncResult,
+} from "@cartforge/types";
 import type {
   PosReceiptSendInput,
   PosAuditInput,
@@ -10,6 +15,7 @@ import type {
   PosSaleInput,
   PosShiftClose,
   PosShiftOpen,
+  PosStockCountInput,
   PosSyncEvent,
 } from "@cartforge/validation";
 import { OutboxService } from "../common/outbox.service";
@@ -92,6 +98,8 @@ export class PosSyncService {
         return this.audit(ctx, event.data);
       case "receipt_send":
         return this.sendReceipt(ctx, event.data);
+      case "stock_count":
+        return this.stockCount(ctx, event.data);
     }
   }
 
@@ -764,6 +772,88 @@ export class PosSyncService {
   // ───────────── Helpers ─────────────
 
   /** The staff member's user id if they are (or were) on the store's team, else null. */
+  // ───────────── Stock counts (POS-3) ─────────────
+
+  /**
+   * Sets the shop's stock to what was counted. Anything that moved there after the count
+   * (sales synced later, transfers) is kept on top, so a count made offline stays right.
+   */
+  private async stockCount(
+    ctx: PosDeviceContext,
+    c: PosStockCountInput,
+  ): Promise<PosSyncEventResult> {
+    const result = { client_id: c.client_id, type: "stock_count" as const };
+    const done = await this.prisma.posStockCount.findUnique({
+      where: { store_id_client_id: { store_id: ctx.store_id, client_id: c.client_id } },
+      select: { id: true },
+    });
+    if (done) return { ...result, status: "duplicate" };
+    const member = await this.prisma.storeMembership.findUnique({
+      where: { store_id_user_id: { store_id: ctx.store_id, user_id: c.staff_id } },
+      select: { status: true, role: { select: { permissions: true } } },
+    });
+    if (
+      member?.status !== "active" ||
+      !member.role.permissions.includes(PERMISSIONS.INVENTORY_ADJUST)
+    )
+      return { ...result, status: "rejected", error: "This person may not change stock." };
+    const variants = await this.prisma.productVariant.findMany({
+      where: { store_id: ctx.store_id, id: { in: c.lines.map((l) => l.variant_id) } },
+      select: { id: true, inventory_tracking: true },
+    });
+    const tracked = new Set(variants.filter((v) => v.inventory_tracking).map((v) => v.id));
+    const countedAt = notAfterNow(c.counted_at);
+    const register = await this.prisma.posRegister.findUniqueOrThrow({
+      where: { id: ctx.register_id },
+      select: { name: true },
+    });
+    await this.prisma.$transaction(async (tx) => {
+      const count = await tx.posStockCount.create({
+        data: {
+          store_id: ctx.store_id,
+          client_id: c.client_id,
+          register_id: ctx.register_id,
+          location_id: ctx.location_id,
+          staff_id: c.staff_id,
+          counted_at: countedAt,
+          note: c.note ?? null,
+        },
+      });
+      const lines: { variant_id: string; counted: number; before: number; delta: number }[] = [];
+      for (const line of c.lines) {
+        if (!tracked.has(line.variant_id)) continue;
+        const level = await this.inventory.lockLevel(
+          tx,
+          ctx.store_id,
+          line.variant_id,
+          ctx.location_id,
+        );
+        const [moved] = await tx.$queryRaw<{ delta: bigint | null }[]>`
+          SELECT SUM(quantity_delta) AS delta FROM stock_movements
+          WHERE variant_id = ${line.variant_id}::uuid AND location_id = ${ctx.location_id}::uuid
+            AND created_at > ${countedAt}`;
+        const since = Number(moved?.delta ?? 0);
+        const before = level.on_hand - since;
+        const delta = line.counted - before;
+        lines.push({ variant_id: line.variant_id, counted: line.counted, before, delta });
+        if (delta === 0) continue;
+        await this.inventory.applyInTx(tx, {
+          store_id: ctx.store_id,
+          variant_id: line.variant_id,
+          location_id: ctx.location_id,
+          mode: "delta",
+          quantity: delta,
+          type: "correction",
+          reason: `Stock count on ${register.name}${c.note ? `: ${c.note}` : ""}`,
+          reference: { type: "pos_stock_count", id: count.id },
+          actor_id: c.staff_id,
+        });
+      }
+      await tx.posStockCount.update({ where: { id: count.id }, data: { lines } });
+    });
+    return { ...result, status: "ok" };
+  }
+
   private async member(
     storeId: string,
     userId: string,
