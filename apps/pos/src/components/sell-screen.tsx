@@ -19,6 +19,7 @@ import {
   Tag,
   Trash2,
   Undo2,
+  ClipboardList,
   UserRound,
   Wallet,
   X,
@@ -49,6 +50,7 @@ import { CustomerDialog } from "./customer-dialog";
 import { Receipt, printNow } from "./receipt";
 import { ReturnDialog, ReturnReceipt } from "./returns";
 import { StatusBar } from "./status-bar";
+import { StockCountDialog } from "./stock-count";
 
 const MAX_TILES = 60;
 const TENDER_LABEL: Record<PosTenderKind, string> = {
@@ -87,6 +89,7 @@ export function SellScreen() {
   const [receipt, setReceipt] = useState<SaleRecord | null>(null);
   const [cashMove, setCashMove] = useState(false);
   const [returning, setReturning] = useState(false);
+  const [counting, setCounting] = useState(false);
   const [returned, setReturned] = useState<ReturnRecord | null>(null);
   const [choosingCustomer, setChoosingCustomer] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -245,6 +248,11 @@ export function SellScreen() {
                   <Undo2 aria-hidden /> Return
                 </Button>
               }
+              {staff.can_count && (
+                <Button variant="ghost" size="sm" onClick={() => setCounting(true)}>
+                  <ClipboardList aria-hidden /> Count stock
+                </Button>
+              )}
               {staff.can_cash_drawer && (
                 <Button variant="ghost" size="sm" onClick={() => setCashMove(true)}>
                   <Banknote aria-hidden /> Cash in/out
@@ -683,6 +691,18 @@ export function SellScreen() {
         current={cart.customer ?? null}
         onClose={() => setChoosingCustomer(false)}
         onPick={(customer) => setCart((c) => ({ ...c, customer }))}
+      />
+      <StockCountDialog
+        open={counting}
+        onClose={() => setCounting(false)}
+        onDone={(n) => {
+          setCounting(false);
+          setNotice(
+            n === 1
+              ? "Count saved for 1 item. Stock updates once it syncs."
+              : `Count saved for ${n} items. Stock updates once it syncs.`,
+          );
+        }}
       />
       <ReturnDialog
         open={returning}

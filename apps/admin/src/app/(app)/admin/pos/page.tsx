@@ -35,6 +35,7 @@ import {
   TENDER_LABEL,
   useArchiveRegister,
   usePairingCode,
+  useRefreshDevice,
   useRegisters,
   useRevokeDevice,
   useSaveRegister,
@@ -57,6 +58,7 @@ export default function RegistersPage() {
   const currency = useStoreSettings().data?.currency ?? "USD";
   const archive = useArchiveRegister();
   const revoke = useRevokeDevice();
+  const refreshDevice = useRefreshDevice();
   const toast = useToast();
   const [editing, setEditing] = useState<PosRegisterSummary | "new" | null>(null);
   const [pairing, setPairing] = useState<PosRegisterSummary | null>(null);
@@ -176,8 +178,43 @@ export default function RegistersPage() {
                                 {d.last_seen_at
                                   ? `${online ? "Online" : "Last seen"} ${formatDateTime(d.last_seen_at)}`
                                   : "Not seen yet"}
+                                {d.app_version && <> · App {d.app_version}</>}
                               </span>
+                              {d.pending_events > 0 && (
+                                <span className="block text-xs text-warning">
+                                  {d.pending_events === 1
+                                    ? "1 sale or change waiting to sync"
+                                    : `${d.pending_events} sales or changes waiting to sync`}
+                                </span>
+                              )}
+                              {d.refresh_requested_at && (
+                                <span className="block text-xs text-fg-muted">
+                                  Refresh asked for {formatDateTime(d.refresh_requested_at)}: it
+                                  reloads at its next contact.
+                                </span>
+                              )}
                             </span>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={refreshDevice.isPending}
+                              onClick={() =>
+                                refreshDevice.mutate(d.id, {
+                                  onSuccess: () =>
+                                    toast.success(
+                                      `${d.label} will reload its products and settings`,
+                                    ),
+                                  onError: (e) =>
+                                    toast.error(
+                                      e instanceof ApiError
+                                        ? e.message
+                                        : "Couldn't ask for a refresh.",
+                                    ),
+                                })
+                              }
+                            >
+                              Refresh
+                            </Button>
                             <Button
                               size="sm"
                               variant="ghost"

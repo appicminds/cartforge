@@ -197,7 +197,9 @@ describe("point of sale: reports and multi-shop control (POS-3)", () => {
     const product = (
       await admin.get(`/pos/reports/sales?${RANGE}&group=product&location_id=${a!.id}`).expect(200)
     ).body.data as PosSalesReport;
-    expect(product.rows[0]).toMatchObject({ key: variantId, items: 3, sales_minor: 1500 });
+    // Product rows add the line's tax where prices exclude it (other tests may switch tax on).
+    expect(product.rows[0]).toMatchObject({ key: variantId, items: 3, orders: 2 });
+    expect(product.rows[0]!.sales_minor).toBe(1500 + product.rows[0]!.tax_minor);
   });
 
   it("lists shifts with their cash difference", async () => {

@@ -58,6 +58,15 @@ export function StatusBar({ actions }: { actions?: ReactNode }) {
         )}
         {actions}
       </div>
+      {state.restart_needed && (
+        <p className="flex w-full flex-wrap items-center gap-2 text-xs text-fg-muted" role="status">
+          Products and settings were refreshed from the admin. Restart the app between sales to
+          finish updating.
+          <Button size="sm" variant="secondary" onClick={() => register.restart()}>
+            Restart now
+          </Button>
+        </p>
+      )}
       {state.sync_error && (
         <p className="w-full text-xs text-danger" role="alert">
           {state.sync_error}

@@ -124,6 +124,17 @@ export function useRevokeDevice() {
   });
 }
 
+/** Asks a device to reload its settings, catalog and app at its next contact (POS-3). */
+export function useRefreshDevice() {
+  const storeId = useStoreId();
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (deviceId: string) =>
+      apiRequest<void>(`/pos/devices/${deviceId}/refresh`, { method: "POST", storeId }),
+    onSuccess: refresh,
+  });
+}
+
 export function useSetPosStaff() {
   const storeId = useStoreId();
   const refresh = useRefresh();

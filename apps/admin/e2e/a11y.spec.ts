@@ -124,10 +124,14 @@ test.describe("Accessibility (WCAG 2.1 AA)", () => {
     await scan(page, "collections");
   });
 
-  test("point of sale: registers, staff PINs, sync flags, SMS settings", async ({ page }) => {
+  test("point of sale: registers, reports, staff PINs, sync flags, SMS, reorder", async ({
+    page,
+  }) => {
     await signIn(page, "admin@cartforge.test");
     for (const [path, heading] of [
       ["/admin/pos", "Registers"],
+      ["/admin/pos/reports", "Reports"],
+      ["/admin/inventory/reorder", "Reorder"],
       ["/admin/pos/staff", "Staff PINs"],
       ["/admin/pos/flags", "Sync flags"],
       ["/admin/settings/sms", "SMS"],
@@ -136,6 +140,13 @@ test.describe("Accessibility (WCAG 2.1 AA)", () => {
       await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
       await page.waitForLoadState("networkidle");
       await scan(page, path);
+    }
+    // Each report tab.
+    await page.goto("/admin/pos/reports");
+    for (const tab of ["Shifts & cash", "Online vs in store", "Tax"]) {
+      await page.getByRole("tab", { name: tab }).click();
+      await page.waitForLoadState("networkidle");
+      await scan(page, `reports: ${tab}`);
     }
   });
 
@@ -166,6 +177,8 @@ test.describe("Responsive (no horizontal page scroll at phone width)", () => {
     "/admin/settings/locations",
     "/admin/inventory/transfers",
     "/admin/pos",
+    "/admin/pos/reports",
+    "/admin/inventory/reorder",
     "/admin/pos/staff",
     "/admin/pos/flags",
     "/admin/settings/sms",

@@ -72,6 +72,8 @@ describe("platform", () => {
       "post /api/v1/pos/registers/{id}/archive",
       "post /api/v1/pos/registers/{id}/pairing-code",
       "post /api/v1/pos/devices/{id}/revoke",
+      "post /api/v1/pos/devices/{id}/refresh",
+      "post /api/v1/pos/device/refreshed",
       "post /api/v1/pos/flags/{id}/resolve",
     ]);
     const missing: string[] = [];

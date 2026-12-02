@@ -6,6 +6,15 @@ import { POS_DEVICE_HEADER } from "@cartforge/types";
  */
 export const API_BASE = "/api/v1/pos/device";
 
+/** This build of the register app; shown in the admin's register health (POS-3). */
+export const APP_VERSION = "pos-3";
+
+/** Events waiting on this device, sent with every request so the admin can see it. */
+let pendingForServer: number | null = null;
+export function reportPending(n: number) {
+  pendingForServer = n;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -29,7 +38,11 @@ export async function deviceFetch<T>(
   init: { method?: "GET" | "POST"; body?: unknown; token?: string; timeoutMs?: number } = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (init.token) headers[POS_DEVICE_HEADER] = init.token;
+  if (init.token) {
+    headers[POS_DEVICE_HEADER] = init.token;
+    headers["X-Pos-App-Version"] = APP_VERSION;
+    if (pendingForServer !== null) headers["X-Pos-Pending"] = String(pendingForServer);
+  }
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
   try {

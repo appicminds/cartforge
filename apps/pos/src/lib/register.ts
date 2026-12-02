@@ -15,7 +15,7 @@ import type {
   PosAuditRequest,
 } from "@cartforge/validation";
 import { lookupFromSale, refundAmount } from "./returns";
-import { ApiError, OfflineError, deviceFetch } from "./api";
+import { APP_VERSION, ApiError, OfflineError, deviceFetch, reportPending } from "./api";
 import { type Cart, itemCount, priceCart } from "./cart";
 import {
   type HeldRecord,
@@ -58,6 +58,11 @@ export interface RegisterState {
   report: ShiftReport | null;
   /** Sales put aside on this device. */
   held: HeldRecord[];
+  /**
+   * The admin asked for a refresh (POS-3): products and settings are reloaded at once;
+   * the app itself restarts when staff tap the prompt (never in the middle of a sale).
+   */
+  restart_needed: boolean;
 }
 
 export interface ShiftReport {
@@ -81,7 +86,7 @@ const SYNC_EVERY_MS = 15_000;
 const BOOTSTRAP_EVERY_MS = 5 * 60_000;
 const BATCH = 50;
 
-export const APP_VERSION = "pos-1";
+export { APP_VERSION } from "./api";
 
 const uuid = () => crypto.randomUUID();
 /** 24 random characters (URL-safe) for a receipt link. */
@@ -107,6 +112,7 @@ export class Register {
     sync_error: null,
     report: null,
     held: [],
+    restart_needed: false,
   };
   private listeners = new Set<Listener>();
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -120,6 +126,7 @@ export class Register {
 
   private set(patch: Partial<RegisterState>) {
     this.state = { ...this.state, ...patch };
+    if (patch.pending !== undefined) reportPending(patch.pending);
     for (const l of this.listeners) l();
   }
 
@@ -632,6 +639,39 @@ export class Register {
     await this.afterWrite();
   }
 
+  // ───────────── Stock counts (POS-3) ─────────────
+
+  /**
+   * Saves a shelf count for this shop. The server sets stock to it (keeping anything sold
+   * after the count); the register shows the counted figures straight away.
+   */
+  async recordCount(lines: { variant_id: string; counted: number }[], note?: string) {
+    const staff = this.requireStaff();
+    if (!staff.can_count) throw new Error("You can't count stock.");
+    const d = await db();
+    const tx = d.transaction(["outbox", "catalog"], "readwrite");
+    await tx.objectStore("outbox").add(
+      this.outboxRow({
+        type: "stock_count",
+        data: {
+          client_id: uuid(),
+          staff_id: staff.id,
+          counted_at: nowIso(),
+          lines,
+          ...(note && { note }),
+        },
+      }),
+    );
+    for (const l of lines) {
+      const item = await tx.objectStore("catalog").get(l.variant_id);
+      if (item && item.available !== null)
+        await tx.objectStore("catalog").put({ ...item, available: l.counted });
+    }
+    await tx.done;
+    this.set({ catalog: await d.getAll("catalog") });
+    await this.afterWrite();
+  }
+
   // ───────────── Receipts (POS-2) ─────────────
 
   /** The sale's public receipt link, or null when the store has no web address yet. */
@@ -788,6 +828,33 @@ export class Register {
     }
     const current = this.state.device!;
     const since = current.catalog_since;
+    await this.pullCatalog(current, since);
+  }
+
+  /** Reloads settings and the whole catalog, then tells the server it's done (POS-3). */
+  private async refreshAll() {
+    const device = this.state.device!;
+    const d = await db();
+    const bootstrap = await deviceFetch<PosBootstrap>("/bootstrap", { token: device.token });
+    const next = { ...device, bootstrap, bootstrap_at: nowIso(), catalog_since: null };
+    await d.put("device", next);
+    this.set({ device: next });
+    const staff = this.state.staff;
+    if (staff && !bootstrap.staff.some((s) => s.id === staff.id)) this.set({ staff: null });
+    await this.pullCatalog(next, null);
+    await deviceFetch<void>("/refreshed", { method: "POST", token: device.token });
+    // A new app version may be waiting: fetch it now, use it at the next restart.
+    void navigator.serviceWorker?.getRegistration("/pos").then((r) => r?.update());
+    this.set({ restart_needed: true });
+  }
+
+  /** Staff tapped "Restart now": reload the app (its data stays on the device). */
+  restart() {
+    window.location.reload();
+  }
+
+  private async pullCatalog(current: DeviceRecord, since: string | null) {
+    const d = await db();
     const cat = await deviceFetch<PosCatalog>(
       `/catalog${since ? `?since=${encodeURIComponent(since)}` : ""}`,
       { token: current.token, timeoutMs: 60_000 },
@@ -812,6 +879,7 @@ export class Register {
     } else {
       this.set({ device: updated });
     }
+    if (cat.refresh_requested && since !== null) await this.refreshAll();
   }
 
   private async unsentQuantities(): Promise<Map<string, number>> {

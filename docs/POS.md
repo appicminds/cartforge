@@ -232,7 +232,7 @@ Locations become first-class in the admin, and the groundwork the register needs
   integration in POS-4); store credit (POS-5); purchase history on the register (customer search
   shows the number of orders only).
 
-### POS-3 — Reports and multi-shop control (≈2 weeks)
+### POS-3 — Reports and multi-shop control ✅ (done 2026-12-03)
 
 - Reports: sales by day/location/register/staff/tender/product; shift history with cash differences;
   tax summary; online vs in-store.
@@ -240,6 +240,27 @@ Locations become first-class in the admin, and the groundwork the register needs
 - Register health in admin: last contact, unsynced count, app version; force refresh.
 - Per-location product availability and per-location price overrides (optional).
 - **Gate:** owner with two shops sees daily totals per shop and per cashier, and cash differences per shift.
+- **As built:**
+  - Point of Sale → Reports: period (today … last month, or dates, up to a year), shop, register
+    and cashier filters. Sales "daily, per shop", "daily, per cashier", daily totals, by shop,
+    register, cashier, payment method or product, with totals (sales, average sale, returns, net,
+    discounts, tax). Days follow the store's time zone; sales count on the day the register made
+    them, returns on the day and at the shop/register/cashier that took them. Shifts & cash: every
+    shift with expected and counted cash, short/over/balanced. Online vs in store per day (store
+    currency). Tax by rate and channel. Every table downloads as CSV.
+  - Register health on Point of Sale → Registers: last contact, app version and how many sales
+    or changes wait on the device (sent with every request). **Refresh** makes the device reload
+    its settings and whole catalog at its next contact; it then offers to restart the app between
+    sales to pick up a new version.
+  - Stock counts on the register (staff with `inventory.adjust`): scan each item (each scan adds
+    one) or type the number, works offline. At sync the shop's stock is set to the count, keeping
+    anything that moved there after it (so a count made offline stays right); recorded as a
+    "correction" movement with the register's name.
+  - Inventory → Reorder: low and sold-out counts per location, and per location what's at or
+    below its low-stock alert or sold out after selling in the last 30 days, with a suggested
+    order (last 30 days' sales plus enough to get back above the alert). CSV.
+- **Not in POS-3:** per-location availability and prices (optional; left until a merchant needs
+  them); low-stock alerts by email (the reorder page and counts per location show them).
 
 ### POS-4 — Hardware and integrated payments (≈3 weeks, partly provider-dependent)
 

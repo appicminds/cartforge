@@ -12,6 +12,8 @@ import {
   Layers,
   MapPin,
   MessageSquareText,
+  BarChart3,
+  ClipboardList,
   KeyRound,
   Menu,
   MonitorSmartphone,
@@ -90,6 +92,12 @@ export const NAV: NavSection[] = [
             icon: ArrowLeftRight,
             permission: PERMISSIONS.INVENTORY_READ,
           },
+          {
+            label: "Reorder",
+            href: "/admin/inventory/reorder",
+            icon: ClipboardList,
+            permission: PERMISSIONS.INVENTORY_READ,
+          },
         ],
       },
       {
@@ -165,6 +173,12 @@ export const NAV: NavSection[] = [
             label: "Registers",
             href: "/admin/pos",
             icon: MonitorSmartphone,
+            permission: PERMISSIONS.POS_MANAGE,
+          },
+          {
+            label: "Reports",
+            href: "/admin/pos/reports",
+            icon: BarChart3,
             permission: PERMISSIONS.POS_MANAGE,
           },
           {
