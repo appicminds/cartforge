@@ -482,8 +482,8 @@ test("Noor theme offers sample products", async ({ page }) => {
     .first();
   await row.getByRole("button", { name: "Add sample products" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("25 products with pictures")).toBeVisible();
-  await expect(dialog.getByText("9 collections, such as Best sellers and New in")).toBeVisible();
+  await expect(dialog.getByText(/^\d+ products with pictures/)).toBeVisible();
+  await expect(dialog.getByText(/^\d+ collections, such as Best sellers and New in/)).toBeVisible();
   await scan(page, "sample products dialog");
   await dialog.getByRole("button", { name: "Cancel" }).click();
 

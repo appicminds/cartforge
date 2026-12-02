@@ -24,7 +24,12 @@ async function scan(page: Page, label: string) {
  * has none, and this file runs first, so make one when the store is empty.
  */
 async function ensureProduct(page: Page) {
-  const storeId = await page.evaluate(() => localStorage.getItem("cf:active-store"));
+  const me = await (await page.request.get("/api/v1/auth/me")).json();
+  const storeId =
+    (await page.evaluate(() => localStorage.getItem("cf:active-store"))) ??
+    (me.data.stores as { store_id: string; store_status: string }[]).find(
+      (s) => s.store_status === "active",
+    )!.store_id;
   const csrf = (await page.context().cookies()).find((c) => c.name === "cf_csrf")!.value;
   const headers = { "X-Store-Id": storeId!, "X-CSRF-Token": csrf };
   const list = await page.request.get("/api/v1/products?page_size=1", { headers });
