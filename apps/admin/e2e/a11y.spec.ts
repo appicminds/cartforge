@@ -19,6 +19,23 @@ async function scan(page: Page, label: string) {
   expect(summary, `${label}: accessibility violations`).toEqual([]);
 }
 
+/**
+ * These scans need a product (rows, the product page, a stock row). A fresh database (CI)
+ * has none, and this file runs first, so make one when the store is empty.
+ */
+async function ensureProduct(page: Page) {
+  const storeId = await page.evaluate(() => localStorage.getItem("cf:active-store"));
+  const csrf = (await page.context().cookies()).find((c) => c.name === "cf_csrf")!.value;
+  const headers = { "X-Store-Id": storeId!, "X-CSRF-Token": csrf };
+  const list = await page.request.get("/api/v1/products?page_size=1", { headers });
+  if ((await list.json()).meta.total > 0) return;
+  const res = await page.request.post("/api/v1/products", {
+    headers,
+    data: { title: "Accessibility sample", price_minor: 1500, inventory_quantity: 5 },
+  });
+  expect(res.ok(), await res.text()).toBe(true);
+}
+
 async function firstProduct(page: Page) {
   await page.goto("/admin/products?sort=title&order=asc");
   await page.getByRole("row").nth(1).getByRole("link").first().click();
@@ -35,6 +52,7 @@ test.describe("Accessibility (WCAG 2.1 AA)", () => {
 
   test("home, products list, new product", async ({ page }) => {
     await signIn(page, "admin@cartforge.test");
+    await ensureProduct(page);
     await expect(page.getByTestId("store-settings")).toBeVisible();
     await scan(page, "home");
     await page.goto("/admin/products");
@@ -49,6 +67,7 @@ test.describe("Accessibility (WCAG 2.1 AA)", () => {
 
   test("product detail and its dialogs", async ({ page }) => {
     await signIn(page, "admin@cartforge.test");
+    await ensureProduct(page);
     await firstProduct(page);
     await scan(page, "product detail");
     await page.getByRole("button", { name: "Duplicate" }).click();
@@ -81,6 +100,7 @@ test.describe("Accessibility (WCAG 2.1 AA)", () => {
 
   test("inventory, categories, collections", async ({ page }) => {
     await signIn(page, "admin@cartforge.test");
+    await ensureProduct(page);
     await page.goto("/admin/inventory");
     await expect(page.getByRole("row").nth(1)).toBeVisible();
     await scan(page, "inventory");

@@ -23,6 +23,22 @@ export default defineConfig({
       url: "http://localhost:4000/api/v1/health/ready",
       reuseExistingServer: true,
       timeout: 60_000,
+      // The specs run ShopsYard as the hosted (SaaS) edition: merchants sign up and create
+      // stores, which get <handle>.shops.localhost addresses served by the storefront below.
+      // Set here so CI (which has no .env) runs them the same way as a developer's machine.
+      env: {
+        CARTFORGE_EDITION: process.env.CARTFORGE_EDITION ?? "saas",
+        PLATFORM_DOMAIN: process.env.PLATFORM_DOMAIN ?? "shops.localhost",
+        STOREFRONT_URL: process.env.STOREFRONT_URL ?? "http://localhost:3100",
+      },
+    },
+    {
+      // Theme editor previews and store links open the storefront.
+      command: "npx next start --port 3100",
+      cwd: "../storefront",
+      port: 3100,
+      reuseExistingServer: true,
+      timeout: 60_000,
     },
     {
       command: `npx next start --port ${PORT}`,
