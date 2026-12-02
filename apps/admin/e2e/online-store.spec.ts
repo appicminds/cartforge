@@ -198,6 +198,10 @@ test("customize a theme in the editor", async ({ page }) => {
       .getByRole("button", { name: "Product information", exact: true }),
   ).toBeVisible();
   await expect(preview.locator('[data-cf-type="main_product"]')).toBeVisible({ timeout: 15_000 });
+  // A page can be put back to the theme's newest default design (Undo works until saved).
+  await page.getByRole("button", { name: "Use Bazaar's latest layout" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Replace layout" }).click();
+  await expect(page.getByText("Layout replaced.")).toBeVisible();
 
   // The live store didn't change.
   await page.getByRole("link", { name: "Exit" }).click();

@@ -296,6 +296,37 @@ A full-screen editor with three panels:
   page's main section can't be saved.
 - Delete a saved section with the trash icon in Add section.
 
+## Foundry product page
+
+Foundry's product page follows the Silsila Studio design (Figma "Botanical Check Border").
+Themes added before this keep their old layout: in the editor, choose **Page to edit → Product**
+and click **Use Foundry's latest layout** under the sections (Undo works until you save).
+
+Photos (Product information → Photos):
+
+- **Large thumbnails** with the photo's description on each, e.g. "Neckline" (the photo's alt text).
+- A **badge** for chosen tags (e.g. "Bestseller"), the **discount** (−55%) and a **caption** from a
+  tag starting with `caption:` (e.g. `caption:Model is 5'6" and wears size S`).
+
+Blocks:
+
+| Block                    | Shows                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product highlights       | Labels from tags starting with `spec:` (`spec:Cotton cambric` → "Cotton cambric")                                                                       |
+| Price → show savings     | "You save Rs. 3,300 (55%)" on sale items                                                                                                                |
+| Variant picker           | Colour swatches (common colour names, else the variant's photo), a note beside Size, the size guide beside Size, sold-out sizes dashed                  |
+| Stock and back-in-stock  | "Only 9 left in size S" (stock tracked, 10 or fewer) and "XL sold out — Notify me when it's back" (email saved, sent once on restock)                   |
+| Offer                    | A live automatic discount that includes the product, e.g. "Buy any 2, save an extra Rs. 500"; the button adds another or opens a link. Hidden when none |
+| Delivery estimate        | "Order today, delivered by Tue, 2 Dec anywhere in Pakistan" from the cheapest shipping rate's days; delivery price and a bar towards free delivery      |
+| Quantity and buy button  | Layout "Buy it now first, large": "Buy it now · Cash on Delivery" with the price and a note, then quantity and Add to cart                              |
+| WhatsApp chat            | A link to the store's WhatsApp number (Settings → General) with a first message                                                                         |
+| Feature tile             | Icon, title and text; tiles next to each other are shown two to a row                                                                                   |
+| Description, Collapsible | "Open at first" option; + / − markers                                                                                                                   |
+
+Back-in-stock requests are listed under **Inventory → Back in stock requests**. The email goes out
+when stock is added in Inventory, or within a few minutes when shoppers visit (for other changes).
+The reviews in the design (stars, rating bars, customer photos) will come with a reviews app.
+
 ## Not yet
 
 - Translations (with a Markets language setting).

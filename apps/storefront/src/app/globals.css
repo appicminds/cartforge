@@ -101,6 +101,28 @@
   .group:hover .sf-card-media img {
     transform: scale(1.03);
   }
+  /* The offer box's button (product page). */
+  .sf-offer-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.5rem;
+    padding: 0.25rem 1rem;
+    border-radius: var(--sf-radius);
+    border: 1.5px solid var(--sf-accent);
+    background: var(--sf-bg);
+    color: var(--sf-accent);
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .sf-offer-button:hover {
+    background: var(--sf-accent);
+    color: var(--sf-accent-text);
+  }
+  .sf-offer-button:disabled {
+    opacity: 0.55;
+  }
   .sf-link {
     text-decoration: underline;
     text-underline-offset: 3px;

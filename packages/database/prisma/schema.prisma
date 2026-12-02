@@ -143,6 +143,8 @@ model Store {
   /// Order ID format for new orders: prefix + number + suffix ("#1001").
   order_prefix      String      @default("#") @db.VarChar(20)
   order_suffix      String      @default("") @db.VarChar(20)
+  /// WhatsApp number for "Chat with us" links (international format, digits only).
+  whatsapp          String?     @db.VarChar(20)
   /// URL-safe, unique: the store's subdomain on the platform (e.g. "northwind").
   handle            String      @unique @db.VarChar(63)
   status            StoreStatus @default(active)
@@ -171,6 +173,7 @@ model Store {
   saved_sections      SavedSection[]
   addon_groups        AddonGroup[]
   import_jobs         ImportJob[]
+  stock_alerts        StockAlert[]
   articles            Article[]
   variants            ProductVariant[]
   media               MediaAsset[]
@@ -366,6 +369,7 @@ model ProductVariant {
 
   market_prices MarketPrice[]
   addon_options AddonOption[]
+  stock_alerts  StockAlert[]
 
   @@index([product_id, position])
   @@index([store_id, barcode])
@@ -1757,4 +1761,22 @@ model ImportJob {
 
   @@index([store_id, created_at])
   @@map("import_jobs")
+}
+
+/// "Notify me when it's back": a shopper's email for a sold-out variant, emailed once on restock.
+model StockAlert {
+  id          String    @id @default(uuid()) @db.Uuid
+  store_id    String    @db.Uuid
+  variant_id  String    @db.Uuid
+  /// Lower-cased.
+  email       String    @db.VarChar(254)
+  created_at  DateTime  @default(now()) @db.Timestamptz(3)
+  notified_at DateTime? @db.Timestamptz(3)
+
+  store   Store          @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variant_id], references: [id], onDelete: Cascade)
+
+  @@unique([variant_id, email])
+  @@index([store_id, notified_at])
+  @@map("stock_alerts")
 }

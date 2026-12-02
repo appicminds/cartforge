@@ -72,6 +72,85 @@ const standardPages = (scheme = "scheme-1"): Partial<Record<TemplateKey, Section
   not_found: [sec("main_404", "main", { color_scheme: scheme })],
 });
 
+/** Foundry's product page: photos with labels, offer, delivery date, cash on delivery first. */
+const foundryProduct = (): SectionInstance[] => [
+  sec(
+    "main_product",
+    "main",
+    {
+      thumbnails: "large",
+      thumbnail_labels: true,
+      sale_badge: true,
+      badge_tags: "Bestseller, New",
+      caption: true,
+    },
+    [
+      ["title"],
+      ["highlights", { prefix: "spec:" }],
+      ["price", { show_savings: true }],
+      [
+        "variant_picker",
+        {
+          swatches: true,
+          size_guide_label: "Size guide",
+          size_guide_link: "/pages/size-guide",
+        },
+      ],
+      ["stock", { low_stock: 10, notify: true }],
+      ["addons", {}],
+      ["offer", { text: "Discount applies in cart.", button_label: "Add another" }],
+      ["delivery", { days: 4, skip_sundays: true, free_bar: true }],
+      [
+        "buy_buttons",
+        {
+          show_quantity: true,
+          show_stock: false,
+          show_buy_now: true,
+          layout: "buy_now_first",
+          buy_now_label: "Buy it now · Cash on Delivery",
+          buy_now_note: "pay when it arrives",
+        },
+      ],
+      ["whatsapp", {}],
+      ["feature", { icon: "cash", title: "Cash on delivery", text: "Pay when your order arrives" }],
+      [
+        "feature",
+        { icon: "box", title: "Careful packing", text: "Wrapped and checked before it ships" },
+      ],
+      ["feature", { icon: "return", title: "Easy exchange", text: "Swap the size or colour" }],
+      [
+        "feature",
+        { icon: "lock", title: "Secure checkout", text: "Cards, wallets and bank transfer" },
+      ],
+      ["description", { collapsible: true, open: true, heading: "Product details" }],
+      [
+        "collapsible",
+        {
+          heading: "Fabric & care",
+          content: "<p>Gentle wash in cold water, inside out. Iron on low heat. Don't bleach.</p>",
+        },
+      ],
+      [
+        "collapsible",
+        {
+          heading: "Delivery",
+          content:
+            "<p>Orders are packed within a working day and delivered in 2–5 working days. You'll get a tracking link by email.</p>",
+        },
+      ],
+      [
+        "collapsible",
+        {
+          heading: "Returns & exchange",
+          content:
+            "<p>Unworn items with their tags can be exchanged for another size or colour. Contact us to arrange it.</p>",
+        },
+      ],
+    ],
+  ),
+  sec("product_recommendations", "related", { columns: 4 }),
+];
+
 export const PRESETS: Preset[] = [
   {
     key: "foundry",
@@ -134,6 +213,7 @@ export const PRESETS: Preset[] = [
             sec("new_arrivals", "new", { limit: 8 }),
           ],
           ...standardPages(),
+          product: foundryProduct(),
         },
       ),
   },

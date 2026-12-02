@@ -7,7 +7,7 @@ import { ImportButton } from "@/components/csv/import-button";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { Boxes, History, ImageIcon, PackagePlus, Search, X } from "lucide-react";
+import { BellRing, Boxes, History, ImageIcon, PackagePlus, Search, X } from "lucide-react";
 import { PERMISSIONS, type InventoryRow } from "@cartforge/types";
 import {
   Alert,
@@ -96,6 +96,12 @@ function InventoryInner() {
               <ImportButton kind="inventory" onDone={() => void qc.invalidateQueries()} />
             )}
             <ExportButton path="/exports/inventory.csv" />
+            <Link
+              href="/admin/inventory/back-in-stock"
+              className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-surface-sunken"
+            >
+              <BellRing className="size-4" aria-hidden /> Back in stock requests
+            </Link>
           </>
         }
       />

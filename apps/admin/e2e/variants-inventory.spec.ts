@@ -168,4 +168,13 @@ test.describe("Variants and inventory (Sprint 3)", () => {
     await expect(page.getByRole("row").nth(1)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Adjust stock for/ })).toHaveCount(0);
   });
+
+  test("back in stock requests are listed", async ({ page }) => {
+    await signIn(page, "admin@cartforge.test");
+    await page.goto("/admin/inventory");
+    await page.getByRole("link", { name: "Back in stock requests" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Back in stock requests", level: 1 }),
+    ).toBeVisible();
+  });
 });

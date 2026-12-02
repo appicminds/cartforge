@@ -23,7 +23,7 @@ const notFound = () =>
     HttpStatus.NOT_FOUND,
   );
 
-const asTarget = (v: unknown): DiscountTarget => {
+export const asTarget = (v: unknown): DiscountTarget => {
   const t = (v ?? {}) as Partial<DiscountTarget>;
   return {
     all: !!t.all,
@@ -32,7 +32,7 @@ const asTarget = (v: unknown): DiscountTarget => {
   };
 };
 
-interface BuyJson {
+export interface BuyJson {
   quantity: number;
   target: DiscountTarget;
   get_quantity: number;

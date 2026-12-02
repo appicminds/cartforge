@@ -151,6 +151,12 @@ export const commerce = {
     call<PaymentRedirect>("POST", `/orders/${encodeURIComponent(id)}/payment`, {
       headers: { "X-Order-Key": key, "X-Shopper-Origin": await shopperOrigin() },
     }),
+  /** "Notify me when it's back" for a sold-out variant. */
+  stockAlert: async (variant_id: string, email: string) =>
+    call<{ saved: true }>("POST", "/stock-alerts", {
+      body: { variant_id, email },
+      headers: { "X-Shopper-IP": await shopperIp() },
+    }),
   /** What the provider sent back, verified by the API. */
   paymentReturn: (provider: string, params: Record<string, string>, storeId?: string) =>
     call<{ order_id: string | null; outcome: string; redirect: PaymentRedirect | null }>(

@@ -17,12 +17,24 @@ export interface AddResult {
   message: string;
   count: number;
   notices: CartNotice[];
+  /** Cart subtotal after adding (for "add Rs. 300 more for free delivery"). */
+  subtotal_minor?: number;
 }
 
 const qty = (v: unknown, fallback = 1) => {
   const n = Number.parseInt(String(v ?? ""), 10);
   return Number.isFinite(n) ? Math.min(99, Math.max(0, n)) : fallback;
 };
+
+/** "Notify me when it's back": saves the shopper's email for a sold-out variant. */
+export async function notifyWhenBack(
+  variantId: string,
+  email: string,
+): Promise<{ ok: boolean; message: string }> {
+  const r = await commerce.stockAlert(variantId, email.trim());
+  if (r.ok) return { ok: true, message: "Thanks — we'll email you when it's back." };
+  return { ok: false, message: (r as ApiFailure).message };
+}
 
 /** Adds a variant, creating the cart on first use (or after it expired). */
 export async function addToCart(
@@ -55,6 +67,7 @@ export async function addToCart(
     message: reduced?.message ?? "Added to your cart.",
     count: cart.item_count,
     notices: cart.notices,
+    subtotal_minor: cart.subtotal_minor,
   };
 }
 

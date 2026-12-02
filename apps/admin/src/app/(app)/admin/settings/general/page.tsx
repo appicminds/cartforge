@@ -52,6 +52,7 @@ type Draft = {
   name: string;
   contact_email: string;
   phone: string;
+  whatsapp: string;
   legal_name: string;
   business_country: string;
   address1: string;
@@ -71,6 +72,7 @@ const toDraft = (s: StoreSummary): Draft => ({
   name: s.name,
   contact_email: s.contact_email ?? "",
   phone: s.phone ?? "",
+  whatsapp: s.whatsapp ? `+${s.whatsapp}` : "",
   legal_name: s.legal_name ?? "",
   business_country: s.business_country ?? "",
   address1: s.address?.address1 ?? "",
@@ -141,6 +143,7 @@ function GeneralForm({ store }: { store: StoreSummary }) {
       name: d.name.trim(),
       contact_email: d.contact_email.trim() || null,
       phone: d.phone.trim() || null,
+      whatsapp: d.whatsapp.trim() || null,
       legal_name: d.legal_name.trim() || null,
       business_country: d.business_country || null,
       address: hasAddress
@@ -233,6 +236,11 @@ function GeneralForm({ store }: { store: StoreSummary }) {
               hint: "Customers' replies to order emails go here.",
             })}
             {text("phone", "Phone", { type: "tel", placeholder: "+92 300 1234567" })}
+            {text("whatsapp", "WhatsApp", {
+              type: "tel",
+              placeholder: "+92 300 1234567",
+              hint: "With the country code. Used for “Chat with us on WhatsApp” on product pages.",
+            })}
           </CardBody>
         </Card>
 

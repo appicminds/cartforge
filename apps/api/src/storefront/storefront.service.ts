@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from "@nestjs/common";
 import { Prisma } from "@cartforge/database";
 import {
   ERROR_CODES,
+  LOW_STOCK_MAX,
   type ListResponse,
   type StorefrontCategory,
   type StorefrontCategoryDetail,
@@ -170,6 +171,7 @@ export class StorefrontService {
       currency: store.currency,
       locale: store.locale,
       contact_email: store.contact_email,
+      whatsapp: store.whatsapp,
     };
   }
 
@@ -581,6 +583,10 @@ export class StorefrontService {
         price_minor: num(v.price_minor),
         compare_at_minor: num(v.compare_at_minor),
         available: !v.inventory_tracking || v.continue_selling || available > 0,
+        stock_left:
+          v.inventory_tracking && !v.continue_selling && available > 0 && available <= LOW_STOCK_MAX
+            ? available
+            : null,
         image_index: v.media_asset_id ? (imageIndex.get(v.media_asset_id) ?? null) : null,
       };
     });

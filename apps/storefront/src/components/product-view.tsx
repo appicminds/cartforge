@@ -1,24 +1,67 @@
 "use client";
 
-import type { StorefrontImage, StorefrontProduct } from "@cartforge/types";
+import type { StorefrontImage, StorefrontProduct, StorefrontProductExtras } from "@cartforge/types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import { addToCart } from "@/app/actions/cart";
 import { formatMoney } from "@/lib/money";
 import { choose, initialVariant, selectionOf, valueState } from "@/lib/variants";
+import {
+  DeliveryBox,
+  FeatureTiles,
+  Highlights,
+  OfferBox,
+  StockNotice,
+  WhatsAppLink,
+  describeOffer,
+  highlightTags,
+  isColourOption,
+  isSizeOption,
+  swatchColour,
+} from "./product-extras";
 import { Icon } from "./theme/icons";
+
+export interface GalleryOptions {
+  /** "large": four bigger thumbnails in a row. */
+  thumbnails: "small" | "large";
+  /** Photo descriptions (alt text) on the thumbnails. */
+  labels: boolean;
+  saleBadge: boolean;
+  /** Comma-separated product tags to show on the photo (first match). */
+  badgeTags: string;
+  /** Caption from a "caption:" tag. */
+  caption: boolean;
+}
+
+const DEFAULT_GALLERY: GalleryOptions = {
+  thumbnails: "small",
+  labels: false,
+  saleBadge: false,
+  badgeTags: "",
+  caption: false,
+};
 
 function Gallery({
   images,
   active,
   onSelect,
   title,
+  options = DEFAULT_GALLERY,
+  badge,
+  discount,
+  caption,
 }: {
   images: StorefrontImage[];
   active: number;
   onSelect: (i: number) => void;
   title: string;
+  options?: GalleryOptions;
+  /** e.g. "Bestseller" */
+  badge?: string;
+  /** Percent off, shown as −55% */
+  discount?: number | null;
+  caption?: string;
 }) {
   const img = images[active];
   if (!img) {
@@ -28,9 +71,25 @@ function Gallery({
       </div>
     );
   }
+  const large = options.thumbnails === "large";
   return (
     <div className="flex flex-col gap-3">
-      <div className="overflow-hidden rounded-[var(--sf-card-radius)] bg-surface">
+      <div className="relative overflow-hidden rounded-[var(--sf-card-radius)] bg-surface">
+        {badge && (
+          <span className="absolute left-3.5 top-3.5 z-10 rounded bg-white px-2.5 py-1 text-xs font-semibold text-[#1b1b1f]">
+            {badge}
+          </span>
+        )}
+        {discount ? (
+          <span className="absolute right-3.5 top-3.5 z-10 rounded bg-emerald-800 px-2.5 py-1 text-xs font-semibold text-white">
+            −{discount}%
+          </span>
+        ) : null}
+        {caption && !img.video && (
+          <span className="absolute bottom-3.5 left-3.5 z-10 rounded-full bg-[#1b1b1f]/80 px-3 py-1 text-xs text-white">
+            {caption}
+          </span>
+        )}
         {img.video ? (
           // No type attribute: Chrome plays H.264 .mov files but skips a "video/quicktime" source.
           <video
@@ -71,14 +130,17 @@ function Gallery({
         )}
       </div>
       {images.length > 1 && (
-        <ul className="grid grid-cols-5 gap-2" aria-label="Product images">
+        <ul
+          className={large ? "grid grid-cols-4 gap-2.5" : "grid grid-cols-5 gap-2"}
+          aria-label="Product images"
+        >
           {images.map((im, i) => (
             <li key={im.url}>
               <button
                 type="button"
                 onClick={() => onSelect(i)}
                 aria-current={i === active ? "true" : undefined}
-                className={`relative block w-full overflow-hidden rounded-[var(--sf-card-radius)] border-2 bg-surface ${i === active ? "border-ink" : "border-transparent hover:border-line"}`}
+                className={`relative block w-full overflow-hidden rounded-[var(--sf-card-radius)] bg-surface ${i === active ? "border-2 border-ink" : large ? "border border-line hover:border-ink" : "border-2 border-transparent hover:border-line"}`}
               >
                 <img
                   src={im.thumb_url ?? im.url}
@@ -98,8 +160,17 @@ function Gallery({
                     </span>
                   </span>
                 )}
+                {options.labels && im.alt && (
+                  <span
+                    aria-hidden
+                    className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-black"
+                  >
+                    {im.alt}
+                  </span>
+                )}
                 <span className="sr-only">
                   Show {im.video ? "video" : "image"} {i + 1} of {images.length}
+                  {im.alt ? `: ${im.alt}` : ""}
                 </span>
               </button>
             </li>
@@ -133,6 +204,10 @@ export function ProductView({
   galleryRight = false,
   stickyInfo = true,
   related = {},
+  extras = null,
+  cartSubtotal = 0,
+  whatsapp = null,
+  gallery,
 }: {
   product: StorefrontProduct;
   locale?: string;
@@ -144,6 +219,13 @@ export function ProductView({
   stickyInfo?: boolean;
   /** Products chosen in "Complete the look" blocks, by block id (loaded on the server). */
   related?: Record<string, StorefrontProduct[]>;
+  /** Delivery estimate and offers (loaded when the theme shows them). */
+  extras?: StorefrontProductExtras | null;
+  /** The shopper's cart subtotal, for "add Rs. 300 more for free delivery". */
+  cartSubtotal?: number;
+  /** Store WhatsApp number (digits) for the WhatsApp block. */
+  whatsapp?: string | null;
+  gallery?: GalleryOptions;
 }) {
   const { variants, options, currency } = product;
   /** Markets: the merchant doesn't sell this product in the shopper's country. */
@@ -155,6 +237,7 @@ export function ProductView({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [added, setAdded] = useState<{ ok: boolean; message: string } | null>(null);
+  const [subtotal, setSubtotal] = useState(cartSubtotal);
   /** "Choice" blocks: the option picked in each (block id → option title). */
   const [choices, setChoices] = useState<Record<string, string>>({});
   const choiceBlocks = blocks.filter((b) => b.type === "choice");
@@ -219,6 +302,30 @@ export function ProductView({
   const text = (b: InfoBlock, k: string) =>
     typeof b.settings[k] === "string" ? (b.settings[k] as string) : "";
   const dropdown = (b: InfoBlock) => b.settings.style === "dropdown";
+  const percentOff = onSale ? Math.round(((compare! - price!) / compare!) * 100) : null;
+  const savingsPrice = (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2" aria-live="polite">
+      {price === null ? (
+        <span className="text-xl text-muted">Price on request</span>
+      ) : (
+        <>
+          {onSale && <span className="sr-only">Sale price</span>}
+          <span className="text-3xl font-semibold leading-tight">
+            {formatMoney(price, currency, locale)}
+          </span>
+          {onSale && (
+            <>
+              <span className="sr-only">Regular price</span>
+              <s className="text-[17px] text-muted">{formatMoney(compare!, currency, locale)}</s>
+              <span className="rounded bg-emerald-50 px-2.5 py-0.5 text-[13px] font-semibold text-emerald-800">
+                You save {formatMoney(compare! - price, currency, locale)} ({percentOff}%)
+              </span>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
   const priceBlock = (
     <div className="flex items-center gap-3 text-xl" aria-live="polite">
       {price === null ? (
@@ -249,7 +356,9 @@ export function ProductView({
   ) : null;
   const priceWithNote = (b: InfoBlock) => (
     <div className="flex flex-col gap-2">
-      {text(b, "note") ? (
+      {b.settings.show_savings === true ? (
+        savingsPrice
+      ) : text(b, "note") ? (
         <div className="flex flex-wrap items-center gap-3">
           {priceBlock}
           <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg px-3 py-1 text-xs">
@@ -374,6 +483,23 @@ export function ProductView({
       </div>
     );
   };
+  /** The newer look (swatches, size note beside the name, dashed sold-out sizes). */
+  const modernPicker = (b: InfoBlock) => b.settings.swatches === true;
+  /** The size guide sits beside the Size option (else the first option). */
+  const guideOption = options.find((o) => isSizeOption(o.name))?.name ?? options[0]?.name;
+  const swatchesFor = (b: InfoBlock, opt: { name: string }) =>
+    b.settings.swatches === true && isColourOption(opt.name);
+  /** A colour from the name, else the photo of a variant with that colour. */
+  const swatchFor = (option: string, value: string) => {
+    const colour = swatchColour(value);
+    if (colour) return { colour, image: null };
+    const v = variants.find(
+      (x) =>
+        x.image_index !== null && x.options.some((o) => o.option === option && o.value === value),
+    );
+    const im = v ? product.images[v.image_index!] : undefined;
+    return im ? { colour: "", image: im.thumb_url ?? im.url } : null;
+  };
   const picker = (b: InfoBlock) =>
     hasOptions &&
     options.map((opt) =>
@@ -405,41 +531,89 @@ export function ProductView({
         </div>
       ) : (
         <fieldset key={opt.name}>
-          <div className="mb-2 flex items-center justify-between gap-3">
+          <div className="mb-2.5 flex items-center justify-between gap-3">
             <legend className="text-sm">
-              {opt.name}: <span className="font-semibold">{selection[opt.name]}</span>
+              {modernPicker(b) ? (
+                <>
+                  <span className="font-semibold">{opt.name}:</span> {selection[opt.name]}
+                  {isSizeOption(opt.name) && text(b, "size_note") && (
+                    <span className="text-muted"> · {text(b, "size_note")}</span>
+                  )}
+                </>
+              ) : (
+                <>
+                  {opt.name}: <span className="font-semibold">{selection[opt.name]}</span>
+                </>
+              )}
             </legend>
-            {opt === options[0] && text(b, "size_guide_label") && text(b, "size_guide_link") && (
-              <Link
-                href={text(b, "size_guide_link")}
-                className="text-xs uppercase tracking-wider underline-offset-4 hover:underline"
-              >
-                {text(b, "size_guide_label")}
-              </Link>
-            )}
+            {opt.name === guideOption &&
+              text(b, "size_guide_label") &&
+              text(b, "size_guide_link") && (
+                <Link
+                  href={text(b, "size_guide_link")}
+                  className={
+                    modernPicker(b)
+                      ? "shrink-0 text-sm font-medium underline underline-offset-4"
+                      : "text-xs uppercase tracking-wider underline-offset-4 hover:underline"
+                  }
+                >
+                  {text(b, "size_guide_label")}
+                </Link>
+              )}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className={`flex flex-wrap ${swatchesFor(b, opt) ? "gap-3" : "gap-2"}`}>
             {opt.values.map((value) => {
               const state = valueState(variants, selection, opt.name, value);
               const checked = selection[opt.name] === value;
-              return (
-                <label
-                  key={value}
-                  className={`relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-[var(--sf-radius)] border px-4 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${checked ? "border-ink bg-ink text-bg" : "border-line hover:border-ink"} ${state !== "available" && !checked ? "text-muted line-through decoration-1" : ""}`}
-                >
-                  <input
-                    type="radio"
-                    name={`option-${opt.name}`}
-                    value={value}
-                    checked={checked}
-                    onChange={() => pick(opt.name, value)}
-                    className="sr-only"
-                  />
-                  {value}
+              const input = (
+                <input
+                  type="radio"
+                  name={`option-${opt.name}`}
+                  value={value}
+                  checked={checked}
+                  onChange={() => pick(opt.name, value)}
+                  className="sr-only"
+                />
+              );
+              const srState = (
+                <>
                   {state === "sold_out" && <span className="sr-only"> (sold out)</span>}
                   {state === "unavailable" && (
                     <span className="sr-only"> (unavailable with current selection)</span>
                   )}
+                </>
+              );
+              const swatch = swatchesFor(b, opt) ? swatchFor(opt.name, value) : null;
+              if (swatch)
+                return (
+                  <label
+                    key={value}
+                    title={value}
+                    className={`relative inline-flex size-11 cursor-pointer items-center justify-center rounded-full bg-bg p-[3px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${checked ? "border-2 border-ink" : "border border-line hover:border-ink"} ${state !== "available" ? "opacity-50" : ""}`}
+                  >
+                    {input}
+                    <span
+                      aria-hidden
+                      className="block size-full rounded-full bg-cover bg-center ring-1 ring-inset ring-black/10"
+                      style={
+                        swatch.image
+                          ? { backgroundImage: `url(${swatch.image})` }
+                          : { background: swatch.colour }
+                      }
+                    />
+                    <span className="sr-only">{value}</span>
+                    {srState}
+                  </label>
+                );
+              const modern = modernPicker(b);
+              return (
+                <label
+                  key={value}
+                  className={`relative inline-flex min-h-11 cursor-pointer items-center justify-center border text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${modern ? "min-w-14 rounded-[min(var(--sf-radius),6px)] px-3 font-medium" : "min-w-11 rounded-[var(--sf-radius)] px-4"} ${checked ? "border-ink bg-ink text-bg" : "border-line hover:border-ink"} ${state !== "available" && !checked ? (modern ? "border-dashed bg-surface text-muted" : "text-muted line-through decoration-1") : ""}`}
+                >
+                  {input}
+                  {value}
+                  {srState}
                 </label>
               );
             })}
@@ -447,6 +621,22 @@ export function ProductView({
         </fieldset>
       ),
     );
+
+  /** Adds the chosen item (with add-ons and choices); "Buy it now" then goes to checkout. */
+  const add = (checkout: boolean, quantity = qty) => {
+    if (!variant) return;
+    setAdded(null);
+    startTransition(async () => {
+      const r = await addToCart(variant.id, quantity, properties, addonIds);
+      if (r.ok && checkout) return router.push("/checkout");
+      setAdded({ ok: r.ok, message: r.message });
+      if (r.ok) {
+        if (typeof r.subtotal_minor === "number")
+          setSubtotal(r.subtotal_minor - (price ?? 0) * qty);
+        router.refresh(); // header count
+      }
+    });
+  };
 
   const renderBlock = (b: InfoBlock) => {
     switch (b.type) {
@@ -590,101 +780,59 @@ export function ProductView({
           price === null ||
           pending ||
           addonBlocked;
-        return (
-          <div className="flex flex-col gap-4">
-            {b.settings.show_stock !== false && (
-              <p className="flex items-center gap-2 text-sm" aria-live="polite">
-                <span
-                  aria-hidden
-                  className={`inline-block h-2.5 w-2.5 rounded-full ${available ? "bg-emerald-600" : "bg-muted"}`}
-                />
-                {available ? "In stock" : "Sold out"}
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-end gap-3">
-              {showQty && (
-                <div>
-                  <label htmlFor={qtyId} className="mb-2 block text-sm">
-                    Quantity
-                  </label>
-                  <div className="flex h-12 items-center rounded-[var(--sf-radius)] border border-line">
-                    <button
-                      type="button"
-                      className="h-full w-11 text-lg disabled:opacity-40"
-                      onClick={() => setQty((q) => Math.max(1, q - 1))}
-                      disabled={qty <= 1}
-                      aria-label="Decrease quantity"
-                    >
-                      −
-                    </button>
-                    <input
-                      id={qtyId}
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={99}
-                      value={qty}
-                      onChange={(e) =>
-                        setQty(Math.min(99, Math.max(1, Number.parseInt(e.target.value, 10) || 1)))
-                      }
-                      className="h-full w-12 border-x border-line bg-transparent text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-                    />
-                    <button
-                      type="button"
-                      className="h-full w-11 text-lg disabled:opacity-40"
-                      onClick={() => setQty((q) => Math.min(99, q + 1))}
-                      disabled={qty >= 99}
-                      aria-label="Increase quantity"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              )}
+        const buyNowFirst =
+          b.settings.layout === "buy_now_first" && b.settings.show_buy_now === true;
+        const buyNowLabel = text(b, "buy_now_label") || "Buy it now";
+        const stepper = showQty && (
+          <div>
+            <label htmlFor={qtyId} className={buyNowFirst ? "sr-only" : "mb-2 block text-sm"}>
+              Quantity
+            </label>
+            <div
+              className={`flex items-center rounded-[var(--sf-radius)] border border-line ${buyNowFirst ? "h-[50px]" : "h-12"}`}
+            >
               <button
                 type="button"
-                className="sf-button min-w-56 flex-1"
-                disabled={disabled}
-                aria-busy={pending}
-                onClick={() => {
-                  if (!variant) return;
-                  setAdded(null);
-                  startTransition(async () => {
-                    const r = await addToCart(variant.id, qty, properties, addonIds);
-                    setAdded({ ok: r.ok, message: r.message });
-                    if (r.ok) router.refresh(); // header count
-                  });
-                }}
+                className="h-full w-11 text-lg disabled:opacity-40"
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
+                disabled={qty <= 1}
+                aria-label="Decrease quantity"
               >
-                {!inMarket
-                  ? "Not available in your region"
-                  : !available
-                    ? "Sold out"
-                    : pending
-                      ? "Adding…"
-                      : "Add to cart"}
+                −
               </button>
-              {b.settings.show_buy_now === true && inMarket && available && (
-                <button
-                  type="button"
-                  className="sf-button w-full"
-                  data-variant="outline"
-                  disabled={disabled}
-                  onClick={() => {
-                    if (!variant) return;
-                    setAdded(null);
-                    startTransition(async () => {
-                      const r = await addToCart(variant.id, qty, properties, addonIds);
-                      if (r.ok) router.push("/checkout");
-                      else setAdded({ ok: false, message: r.message });
-                    });
-                  }}
-                >
-                  Buy it now
-                </button>
-              )}
+              <input
+                id={qtyId}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={99}
+                value={qty}
+                onChange={(e) =>
+                  setQty(Math.min(99, Math.max(1, Number.parseInt(e.target.value, 10) || 1)))
+                }
+                className={`h-full w-12 bg-transparent text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none ${buyNowFirst ? "font-medium" : "border-x border-line"}`}
+              />
+              <button
+                type="button"
+                className="h-full w-11 text-lg disabled:opacity-40"
+                onClick={() => setQty((q) => Math.min(99, q + 1))}
+                disabled={qty >= 99}
+                aria-label="Increase quantity"
+              >
+                +
+              </button>
             </div>
+          </div>
+        );
+        const addLabel = !inMarket
+          ? "Not available in your region"
+          : !available
+            ? "Sold out"
+            : pending
+              ? "Adding…"
+              : "Add to cart";
+        const feedback = (
+          <>
             {!inMarket && (
               <p role="note" className="-mt-2 text-sm text-muted" data-testid="not-in-market">
                 This product isn&apos;t sold in your country. Change your country at the bottom of
@@ -703,15 +851,178 @@ export function ProductView({
                 </p>
               )}
             </div>
+          </>
+        );
+        if (buyNowFirst)
+          return (
+            <div className="flex flex-col gap-2.5">
+              {inMarket && available ? (
+                <button
+                  type="button"
+                  className="sf-button w-full flex-col !gap-0.5 !py-2"
+                  style={{ minHeight: "58px" }}
+                  disabled={disabled}
+                  onClick={() => add(true)}
+                >
+                  <span className="text-base">{pending ? "One moment…" : buyNowLabel}</span>
+                  {price !== null && (
+                    <span className="text-xs font-normal opacity-90">
+                      {formatMoney(price * qty, currency, locale)}
+                      {text(b, "buy_now_note") ? ` · ${text(b, "buy_now_note")}` : ""}
+                    </span>
+                  )}
+                </button>
+              ) : null}
+              <div className="flex items-stretch gap-2.5">
+                {stepper}
+                <button
+                  type="button"
+                  className="sf-button flex-1 border-[1.5px] !border-ink !bg-transparent !text-ink"
+                  disabled={disabled}
+                  aria-busy={pending}
+                  onClick={() => add(false)}
+                >
+                  {addLabel}
+                </button>
+              </div>
+              <div className="mt-2 flex flex-col gap-4">{feedback}</div>
+            </div>
+          );
+        return (
+          <div className="flex flex-col gap-4">
+            {b.settings.show_stock !== false && (
+              <p className="flex items-center gap-2 text-sm" aria-live="polite">
+                <span
+                  aria-hidden
+                  className={`inline-block h-2.5 w-2.5 rounded-full ${available ? "bg-emerald-600" : "bg-muted"}`}
+                />
+                {available ? "In stock" : "Sold out"}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-end gap-3">
+              {stepper}
+              <button
+                type="button"
+                className="sf-button min-w-56 flex-1"
+                disabled={disabled}
+                aria-busy={pending}
+                onClick={() => add(false)}
+              >
+                {addLabel}
+              </button>
+              {b.settings.show_buy_now === true && inMarket && available && (
+                <button
+                  type="button"
+                  className="sf-button w-full"
+                  data-variant="outline"
+                  disabled={disabled}
+                  onClick={() => add(true)}
+                >
+                  {buyNowLabel}
+                </button>
+              )}
+            </div>
+            {feedback}
           </div>
         );
       }
+      case "highlights":
+        return (
+          <Highlights
+            items={highlightTags(
+              product.tags,
+              typeof b.settings.prefix === "string" ? b.settings.prefix : "spec:",
+            )}
+          />
+        );
+      case "stock": {
+        const threshold = typeof b.settings.low_stock === "number" ? b.settings.low_stock : 10;
+        const left = variant?.stock_left ?? null;
+        // The last option (usually size) names the item: "in size S".
+        const last = options[options.length - 1];
+        const lowLabel =
+          hasOptions && last && selection[last.name]
+            ? `in ${last.name.toLowerCase()} ${selection[last.name]}`
+            : "";
+        // Sold-out choices of the last option, keeping the other choices as they are.
+        const soldOut =
+          hasOptions && last
+            ? last.values.flatMap((value) => {
+                const v = variants.find((x) =>
+                  options.every((o) =>
+                    x.options.some(
+                      (xo) =>
+                        xo.option === o.name &&
+                        xo.value === (o.name === last.name ? value : selection[o.name]),
+                    ),
+                  ),
+                );
+                return v && !v.available ? [{ id: v.id, label: value }] : [];
+              })
+            : variant && !variant.available
+              ? [{ id: variant.id, label: product.title }]
+              : [];
+        return (
+          <StockNotice
+            lowLeft={left !== null && threshold > 0 && left <= threshold && available ? left : null}
+            lowLabel={lowLabel}
+            soldOut={soldOut}
+            notify={b.settings.notify !== false && canBuy}
+          />
+        );
+      }
+      case "offer": {
+        const offer = extras?.offers[0];
+        if (!offer) return null;
+        return (
+          <OfferBox
+            offer={offer}
+            heading={text(b, "heading") || describeOffer(offer, currency, locale)}
+            text={text(b, "text")}
+            buttonLabel={text(b, "button_label")}
+            buttonLink={text(b, "button_link")}
+            onAdd={canBuy && inMarket && available && variant ? () => add(false, 1) : null}
+            adding={pending}
+          />
+        );
+      }
+      case "delivery": {
+        const d = extras?.delivery;
+        if (!d) return null;
+        return (
+          <DeliveryBox
+            delivery={d}
+            days={typeof b.settings.days === "number" ? b.settings.days : 4}
+            skipSundays={b.settings.skip_sundays !== false}
+            freeBar={b.settings.free_bar !== false}
+            inCart={subtotal + (price ?? 0) * qty}
+            currency={currency}
+            locale={locale}
+          />
+        );
+      }
+      case "whatsapp":
+        return whatsapp ? (
+          <WhatsAppLink
+            number={whatsapp}
+            label={text(b, "label") || "Chat with us on WhatsApp"}
+            message={text(b, "message")}
+          />
+        ) : null;
+      case "feature":
+        return (
+          <FeatureTiles
+            items={[{ icon: text(b, "icon"), title: text(b, "title"), text: text(b, "text") }]}
+          />
+        );
       case "description":
         if (product.description_html && b.settings.collapsible === true)
           return (
             <Collapsible
               heading={text(b, "heading") || "Description"}
               html={product.description_html}
+              open={b.settings.open === true}
             />
           );
         return product.description_html ? (
@@ -731,6 +1042,7 @@ export function ProductView({
             heading={text(b, "heading")}
             icon={text(b, "icon")}
             html={text(b, "content")}
+            open={b.settings.open === true}
           />
         );
       case "icon_text":
@@ -746,6 +1058,21 @@ export function ProductView({
         return null;
     }
   };
+
+  // Photo badge: the first of the chosen tags the product has; caption from a "caption:" tag.
+  const wantedTags = (gallery?.badgeTags ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const galleryBadge = wantedTags.find((t) =>
+    product.tags.some((pt) => pt.toLowerCase() === t.toLowerCase()),
+  );
+  const galleryCaption = gallery?.caption
+    ? product.tags
+        .find((t) => t.toLowerCase().startsWith("caption:"))
+        ?.slice("caption:".length)
+        .trim()
+    : undefined;
 
   // Add-ons show on every theme: a theme without the block gets them above its buy buttons.
   const shown =
@@ -765,6 +1092,10 @@ export function ProductView({
           active={Math.min(imageIndex, Math.max(product.images.length - 1, 0))}
           onSelect={setImageIndex}
           title={product.title}
+          options={gallery}
+          badge={galleryBadge}
+          discount={gallery?.saleBadge ? percentOff : null}
+          caption={galleryCaption}
         />
       </div>
 
@@ -772,6 +1103,23 @@ export function ProductView({
         className={`flex flex-col gap-6 ${stickyInfo ? "lg:sticky lg:top-28 lg:self-start" : ""}`}
       >
         {shown.map((b, i) => {
+          // Feature tiles next to each other share one grid.
+          if (b.type === "feature") {
+            if (shown[i - 1]?.type === "feature") return null;
+            const run: InfoBlock[] = [];
+            for (let k = i; shown[k]?.type === "feature"; k++) run.push(shown[k]!);
+            return (
+              <div key={b.id} data-cf-block={b.id}>
+                <FeatureTiles
+                  items={run.map((f) => ({
+                    icon: text(f, "icon"),
+                    title: text(f, "title"),
+                    text: text(f, "text"),
+                  }))}
+                />
+              </div>
+            );
+          }
           const el = renderBlock(b);
           // Collapsible tabs next to each other form one list (no gap, shared rules).
           const prev = shown[i - 1];
@@ -812,23 +1160,31 @@ export function splitCode(title: string): [string, string] {
   return m ? [m[2]!, m[1]!] : [title, ""];
 }
 
-function Collapsible({ heading, icon, html }: { heading: string; icon?: string; html: string }) {
+function Collapsible({
+  heading,
+  icon,
+  html,
+  open = false,
+}: {
+  heading: string;
+  icon?: string;
+  html: string;
+  open?: boolean;
+}) {
   return (
-    <details className="group border-y border-line">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 font-medium [&::-webkit-details-marker]:hidden">
+    <details className="group border-y border-line" open={open || undefined}>
+      <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 py-3 font-medium [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-2">
           {icon && icon !== "none" && <Icon name={icon} className="h-5 w-5" />}
           {heading}
         </span>
-        <span
-          aria-hidden
-          className="text-xl leading-none transition-transform group-open:rotate-45"
-        >
-          +
+        <span aria-hidden className="text-xl leading-none">
+          <span className="group-open:hidden">+</span>
+          <span className="hidden group-open:inline">−</span>
         </span>
       </summary>
       <div
-        className="sf-prose pb-4 text-muted"
+        className="sf-prose pb-4 text-sm text-muted"
         // Sanitized by the API against an allow-list when saved.
         dangerouslySetInnerHTML={{ __html: html }}
       />

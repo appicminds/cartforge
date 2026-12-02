@@ -51,6 +51,15 @@ export const storeSettingsSchema = z
       .refine((v) => v === "" || PHONE_RE.test(v), "Enter a valid phone number")
       .nullish()
       .transform((v) => (v ? v : null)),
+    /** Digits with country code ("923001234567"); left unchanged when not sent. */
+    whatsapp: z
+      .string()
+      .trim()
+      .max(30)
+      .refine((v) => v === "" || PHONE_RE.test(v), "Enter a valid WhatsApp number")
+      .nullable()
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v ? v.replace(/\D/g, "") || null : null)),
     legal_name: text(200),
     business_country: z
       .union([country, z.literal("")])

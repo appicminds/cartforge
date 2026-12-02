@@ -11,6 +11,7 @@ import type {
   StorefrontImage,
   StorefrontPreviewProduct,
   StorefrontProduct,
+  StorefrontProductExtras,
   StorefrontMarket,
   StorefrontSitemap,
   StorefrontStore,
@@ -224,6 +225,14 @@ export const storefront = {
   pages: cache(async () => {
     const r = await get<{ handle: string; title: string; updated_at: string }[]>("/pages");
     return r.kind === "ok" ? r.data : [];
+  }),
+  /** Delivery estimate and live offers for a product page (empty on failure). */
+  productExtras: cache(async (id: string): Promise<StorefrontProductExtras> => {
+    const market = await marketQuery();
+    const r = await get<StorefrontProductExtras>(
+      `/products/${encodeURIComponent(id)}/extras${market ? `?market=${market}` : ""}`,
+    ).catch(() => null);
+    return r?.kind === "ok" ? r.data : { delivery: null, offers: [] };
   }),
   /** Never cached: drafts must not leak into the shared cache. */
   preview: (id: string, token: string) =>

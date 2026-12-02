@@ -213,6 +213,9 @@ export const ICONS = o(
   ["check", "Check"],
   ["tag", "Tag"],
   ["sparkle", "Sparkle"],
+  ["box", "Parcel"],
+  ["lock", "Lock"],
+  ["whatsapp", "WhatsApp"],
 );
 
 export const SECTION_DEFS: SectionDef[] = [
@@ -1339,7 +1342,7 @@ export const SECTION_DEFS: SectionDef[] = [
     category: "main",
     main: "product",
     enabled_on: { templates: ["product"] },
-    max_blocks: 16,
+    max_blocks: 28,
     settings: [
       {
         id: "gallery_position",
@@ -1355,6 +1358,42 @@ export const SECTION_DEFS: SectionDef[] = [
         default: true,
       },
       { id: "show_breadcrumbs", type: "checkbox", label: "Show breadcrumbs", default: true },
+      { type: "header", label: "Photos" },
+      {
+        id: "thumbnails",
+        type: "select",
+        label: "Thumbnails",
+        options: o(["small", "Small, five in a row"], ["large", "Large, four in a row"]),
+        default: "small",
+      },
+      {
+        id: "thumbnail_labels",
+        type: "checkbox",
+        label: "Show photo descriptions on thumbnails",
+        default: false,
+        info: "Uses each photo's description (alt text), e.g. “Neckline”.",
+      },
+      {
+        id: "sale_badge",
+        type: "checkbox",
+        label: "Show the discount on the photo (−55%)",
+        default: false,
+      },
+      {
+        id: "badge_tags",
+        type: "text",
+        label: "Show these product tags on the photo",
+        default: "",
+        max: 200,
+        info: "Separate with commas, e.g. “Bestseller, New”. The first tag the product has is shown.",
+      },
+      {
+        id: "caption",
+        type: "checkbox",
+        label: "Show a caption on the photo",
+        default: false,
+        info: "From a product tag starting with “caption:”, e.g. “caption:Model is 5'6\" and wears size S”.",
+      },
       scheme(),
     ],
     blocks: [
@@ -1408,6 +1447,33 @@ export const SECTION_DEFS: SectionDef[] = [
             max: 60,
             info: "For example “Loved by our customers”. Shown with five stars.",
           },
+          {
+            id: "show_savings",
+            type: "checkbox",
+            label: "Show how much shoppers save on sale items",
+            default: false,
+            info: "“You save Rs. 3,300 (55%)”",
+          },
+        ],
+      },
+      {
+        type: "highlights",
+        name: "Product highlights",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "Small labels such as “Stitched” or “Cotton cambric”, taken from the product's tags.",
+          },
+          {
+            id: "prefix",
+            type: "text",
+            label: "Tags starting with",
+            default: "spec:",
+            max: 30,
+            info: "A tag “spec:Cotton cambric” shows as “Cotton cambric”. Leave empty to show every tag.",
+          },
         ],
       },
       {
@@ -1430,6 +1496,117 @@ export const SECTION_DEFS: SectionDef[] = [
             max: 40,
           },
           { id: "size_guide_link", type: "link", label: "Size guide link" },
+          {
+            id: "swatches",
+            type: "checkbox",
+            label: "Show colours as swatches",
+            default: false,
+            info: "For an option named Colour or Color. Common colour names are recognised.",
+          },
+          {
+            id: "size_note",
+            type: "text",
+            label: "Note beside the size",
+            default: "",
+            max: 80,
+            info: "e.g. “Relaxed fit — between sizes? Size down”",
+          },
+        ],
+      },
+      {
+        type: "stock",
+        name: "Stock and back-in-stock",
+        limit: 1,
+        settings: [
+          {
+            id: "low_stock",
+            type: "range",
+            label: "Say “Only N left” at or below",
+            min: 0,
+            max: 10,
+            default: 10,
+            info: "0 = never. Needs stock tracking on the product.",
+          },
+          {
+            id: "notify",
+            type: "checkbox",
+            label: "Let shoppers ask to be emailed when a sold-out size is back",
+            default: true,
+            info: "Requests are listed under Products → Inventory → Back in stock.",
+          },
+        ],
+      },
+      {
+        type: "offer",
+        name: "Offer",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "Shows an automatic discount (Discounts) that includes this product, e.g. “Buy any 2, save an extra Rs. 500”. Hidden when there's none.",
+          },
+          {
+            id: "heading",
+            type: "text",
+            label: "Heading",
+            default: "",
+            max: 80,
+            info: "Leave empty to describe the discount automatically.",
+          },
+          {
+            id: "text",
+            type: "text",
+            label: "Text",
+            default: "Discount applies in cart.",
+            max: 160,
+          },
+          {
+            id: "button_label",
+            type: "text",
+            label: "Button label",
+            default: "Add another",
+            max: 40,
+          },
+          {
+            id: "button_link",
+            type: "link",
+            label: "Button link",
+            default: "",
+            info: "Leave empty to add this item to the cart again.",
+          },
+        ],
+      },
+      {
+        type: "delivery",
+        name: "Delivery estimate",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "“Order today, delivered by Tue, 2 Dec” and a bar towards free delivery, from Settings → Shipping.",
+          },
+          {
+            id: "days",
+            type: "range",
+            label: "Delivery days when the shipping rate has none",
+            min: 1,
+            max: 14,
+            default: 4,
+          },
+          {
+            id: "skip_sundays",
+            type: "checkbox",
+            label: "Don't deliver on Sundays",
+            default: true,
+          },
+          {
+            id: "free_bar",
+            type: "checkbox",
+            label: "Show progress towards free delivery",
+            default: true,
+          },
         ],
       },
       {
@@ -1524,6 +1701,75 @@ export const SECTION_DEFS: SectionDef[] = [
           { id: "show_quantity", type: "checkbox", label: "Show quantity", default: true },
           { id: "show_stock", type: "checkbox", label: "Show “In stock”", default: true },
           { id: "show_buy_now", type: "checkbox", label: "Show “Buy it now”", default: false },
+          {
+            id: "layout",
+            type: "select",
+            label: "Layout",
+            options: o(
+              ["standard", "Add to cart first"],
+              ["buy_now_first", "Buy it now first, large"],
+            ),
+            default: "standard",
+          },
+          {
+            id: "buy_now_label",
+            type: "text",
+            label: "“Buy it now” label",
+            default: "Buy it now",
+            max: 60,
+          },
+          {
+            id: "buy_now_note",
+            type: "text",
+            label: "Note under “Buy it now”",
+            default: "",
+            max: 100,
+            info: "Shown after the price, e.g. “pay when it arrives, open the parcel first”.",
+          },
+        ],
+      },
+      {
+        type: "whatsapp",
+        name: "WhatsApp chat",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label: "Links to your WhatsApp number (Settings → General). Hidden until it's set.",
+          },
+          {
+            id: "label",
+            type: "text",
+            label: "Label",
+            default: "Questions about fit or fabric? Chat with us on WhatsApp",
+            max: 100,
+          },
+          {
+            id: "message",
+            type: "text",
+            label: "First message",
+            default: "Hi! I have a question about {{ product.title }}",
+            max: 200,
+          },
+        ],
+      },
+      {
+        type: "feature",
+        name: "Feature tile",
+        settings: [
+          {
+            type: "paragraph",
+            label: "Tiles next to each other are shown two to a row.",
+          },
+          { id: "icon", type: "select", label: "Icon", options: ICONS, default: "cash" },
+          { id: "title", type: "text", label: "Title", default: "Cash on delivery", max: 60 },
+          {
+            id: "text",
+            type: "text",
+            label: "Text",
+            default: "Pay when your order arrives",
+            max: 120,
+          },
         ],
       },
       {
@@ -1547,6 +1793,7 @@ export const SECTION_DEFS: SectionDef[] = [
             default: false,
           },
           { id: "heading", type: "text", label: "Tab heading", default: "Description", max: 80 },
+          { id: "open", type: "checkbox", label: "Open the tab at first", default: false },
         ],
       },
       {
@@ -1587,6 +1834,7 @@ export const SECTION_DEFS: SectionDef[] = [
             label: "Content",
             default: "<p>Delivered in 3–5 working days.</p>",
           },
+          { id: "open", type: "checkbox", label: "Open at first", default: false },
         ],
       },
       {

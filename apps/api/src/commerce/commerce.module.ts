@@ -27,12 +27,15 @@ import { PAYMENT_HTTP, fetchHttp } from "./payments/provider";
 import { ReservationsService } from "./reservations.service";
 import { CommerceSettingsService } from "./settings.service";
 import { StorefrontCommerceController } from "./storefront-commerce.controller";
+import { ProductExtrasController } from "./product-extras.controller";
+import { ProductExtrasService } from "./product-extras.service";
 
 /** Next 4: cart, checkout, orders, checkout settings and shipping methods. */
 @Module({
   imports: [AuthModule, InventoryModule, OrdersModule],
   controllers: [
     StorefrontCommerceController,
+    ProductExtrasController,
     CommerceAdminController,
     OrderActionsController,
     PaymentsAdminController,
@@ -57,6 +60,7 @@ import { StorefrontCommerceController } from "./storefront-commerce.controller";
     PaymentHubService,
     { provide: PAYMENT_HTTP, useValue: fetchHttp },
     ReservationsService,
+    ProductExtrasService,
   ],
   exports: [ReservationsService],
 })

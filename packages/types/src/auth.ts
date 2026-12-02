@@ -43,6 +43,8 @@ export interface StoreSummary {
   timezone: string;
   contact_email: string | null;
   phone: string | null;
+  /** WhatsApp number, digits only with the country code. */
+  whatsapp: string | null;
   legal_name: string | null;
   business_country: string | null;
   address: StoreAddress | null;

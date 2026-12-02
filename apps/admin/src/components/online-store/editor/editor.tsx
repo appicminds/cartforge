@@ -18,6 +18,7 @@ import {
   MousePointerClick,
   Plus,
   Redo2,
+  RotateCcw,
   Smartphone,
   Trash2,
   Undo2,
@@ -41,6 +42,7 @@ import {
   newBlock,
   newId,
   newSection,
+  presetByKey,
   schemeContrastProblems,
   validateTheme,
   withBrandSchemes,
@@ -183,6 +185,11 @@ export function ThemeEditor({
   const [inspect, setInspect] = useState(true);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState<Where | null>(null);
+  /** A page being put back to the theme's own default layout (after a confirm). */
+  const [resetting, setResetting] = useState<Extract<Where, { template: TemplateKey }> | null>(
+    null,
+  );
+  const preset = presetByKey(theme.preset);
   const [status, setStatus] = useState<"saved" | "pending" | "saving" | "error" | "invalid">(
     "saved",
   );
@@ -770,8 +777,33 @@ export function ThemeEditor({
             <Plus className="size-4" aria-hidden /> Add section
           </button>
         )}
+        {"template" in where && preset && preset.build().templates[where.template]?.length ? (
+          <button
+            type="button"
+            onClick={() => setResetting(where)}
+            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs text-fg-muted hover:bg-surface-sunken hover:text-fg"
+          >
+            <RotateCcw className="size-3.5" aria-hidden /> Use {preset.name}&apos;s latest layout
+          </button>
+        ) : null}
       </div>
     );
+  };
+
+  /** Replaces a page's sections with the theme's current default (undo puts them back). */
+  const resetTemplate = (w: Extract<Where, { template: TemplateKey }>) => {
+    const fresh = preset?.build().templates[w.template];
+    if (!fresh) return;
+    h.change((d) => {
+      const copy = structuredClone(fresh);
+      if (w.alt) {
+        const alts = d.alternates[w.template as AltTemplateKey];
+        if (alts) alts[w.alt] = copy;
+      } else d.templates[w.template] = copy;
+    });
+    setSel(null);
+    setResetting(null);
+    toast.success("Layout replaced. Save to keep it, or Undo to go back.");
   };
 
   // ── Right panel ──
@@ -1461,6 +1493,14 @@ export function ThemeEditor({
           </ul>
         )}
       </Dialog>
+      <ConfirmDialog
+        open={!!resetting}
+        title={`Use ${preset?.name ?? "the theme"}'s latest layout for this page?`}
+        description="This page's sections and blocks are replaced with the theme's newest default design, including any new blocks. Your header, footer, colours and other pages stay as they are. You can undo before saving."
+        confirmLabel="Replace layout"
+        onConfirm={() => resetting && resetTemplate(resetting)}
+        onClose={() => setResetting(null)}
+      />
       <ConfirmDialog
         open={!!restoring}
         title="Restore this version?"
