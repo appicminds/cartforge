@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Invoice INV-2026-001 – Sunrise Construction</title>
+<style>
+  :root { --navy:#083B7C; --sun:#F6A72B; --ink:#1f2a37; --muted:#6b7280; --line:#e5e7eb; --bg:#fff8ec; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  @page { size:A4; margin:0; }
+  body { font-family:"Segoe UI", Helvetica, Arial, sans-serif; color:var(--ink); background:#eef1f5; }
+  .page { width:210mm; min-height:297mm; margin:0 auto; background:#fff; position:relative; overflow:hidden; display:flex; flex-direction:column; }
+  .topbar { height:10px; background:linear-gradient(90deg,var(--navy) 0 70%,var(--sun) 70% 100%); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:28px 44px 20px; }
+  header img { width:150px; }
+  .title { text-align:right; }
+  .title h1 { font-size:42px; letter-spacing:6px; color:var(--navy); font-weight:800; }
+  .title .meta { margin-top:10px; font-size:13px; color:var(--muted); line-height:1.7; }
+  .title .meta b { color:var(--ink); }
+  .parties { display:flex; gap:24px; padding:0 44px; }
+  .card { flex:1; background:var(--bg); border-left:4px solid var(--sun); padding:16px 20px; border-radius:6px; }
+  .card h3 { font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+  .card .name { font-size:20px; font-weight:700; color:var(--navy); }
+  .card p { font-size:13px; color:var(--muted); margin-top:4px; }
+  table { width:calc(100% - 88px); margin:28px 44px 0; border-collapse:collapse; font-size:13.5px; }
+  thead th { background:var(--navy); color:#fff; text-align:left; padding:12px 14px; font-size:11.5px; letter-spacing:1px; text-transform:uppercase; }
+  thead th:first-child { border-radius:6px 0 0 0; } thead th:last-child { border-radius:0 6px 0 0; }
+  tbody td { padding:13px 14px; border-bottom:1px solid var(--line); }
+  tbody tr:nth-child(even) td { background:#fafbfc; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .c { text-align:center; }
+  .item { font-weight:600; }
+  tfoot td { padding:13px 14px; font-weight:700; background:#f3f6fb; color:var(--navy); }
+  .summary { display:flex; justify-content:space-between; align-items:flex-start; padding:26px 44px 0; gap:30px; }
+  .calc { flex:1; font-size:13px; color:var(--muted); line-height:1.8; }
+  .calc h4 { font-size:11px; letter-spacing:2px; text-transform:uppercase; margin-bottom:6px; color:var(--ink); }
+  .totals { width:300px; font-size:14px; }
+  .totals .row { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line); }
+  .totals .grand { margin-top:10px; background:var(--navy); color:#fff; border-radius:6px; padding:14px 16px; border:none; font-size:17px; font-weight:800; }
+  .totals .grand span:last-child { color:var(--sun); }
+  .words { margin:22px 44px 0; font-size:13px; padding:12px 16px; border:1px dashed var(--sun); border-radius:6px; background:var(--bg); }
+  .words b { color:var(--navy); }
+  .spacer { flex:1; }
+  .bottom { display:flex; justify-content:space-between; align-items:flex-end; padding:0 44px 26px; }
+  .terms { font-size:11.5px; color:var(--muted); line-height:1.7; max-width:60%; }
+  .terms h4 { font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--ink); margin-bottom:4px; }
+  .sign { text-align:center; font-size:12px; color:var(--muted); }
+  .sign .line { width:190px; border-top:1.5px solid var(--ink); margin-bottom:6px; }
+  footer { background:var(--navy); color:#fff; text-align:center; padding:14px; font-size:13px; letter-spacing:1px; }
+  footer span { color:var(--sun); font-weight:700; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="topbar"></div>
+  <header>
+    <img src="logo.png" alt="Sunrise Construction">
+    <div class="title">
+      <h1>INVOICE</h1>
+      <div class="meta">
+        Invoice No: <b>INV-2026-001</b><br>
+        Date: <b>03 December 2026</b>
+      </div>
+    </div>
+  </header>
+
+  <section class="parties">
+    <div class="card">
+      <h3>Bill To</h3>
+      <div class="name">Mr. Amjad</div>
+      <p>Client</p>
+    </div>
+    <div class="card">
+      <h3>From</h3>
+      <div class="name">Sunrise Construction</div>
+      <p>Building &amp; Construction Services</p>
+    </div>
+  </section>
+
+  <table>
+    <thead>
+      <tr><th>#</th><th>Description</th><th class="c">Dimensions (ft)</th><th class="num">Area (sq ft)</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>1</td><td class="item">Ground Floor</td><td class="c">21.25 × 18</td><td class="num">382.50</td></tr>
+      <tr><td>2</td><td class="item">First Floor</td><td class="c">21.25 × 18</td><td class="num">382.50</td></tr>
+      <tr><td>3</td><td class="item">Mumty + Washroom</td><td class="c">8.75 × 18</td><td class="num">157.50</td></tr>
+      <tr><td>4</td><td class="item">Stairs</td><td class="c">—</td><td class="num">180.00</td></tr>
+    </tbody>
+    <tfoot>
+      <tr><td></td><td colspan="2">Total Covered Area</td><td class="num">1,102.50 sq ft</td></tr>
+    </tfoot>
+  </table>
+
+  <section class="summary">
+    <div class="calc">
+      <h4>Calculation</h4>
+      Total Area: 1,102.50 sq ft<br>
+      Rate: Rs. 2,150 per sq ft<br>
+      1,102.50 × 2,150 = <b style="color:var(--navy)">Rs. 2,370,375</b>
+    </div>
+    <div class="totals">
+      <div class="row"><span>Total Area</span><span>1,102.50 sq ft</span></div>
+      <div class="row"><span>Rate / sq ft</span><span>Rs. 2,150</span></div>
+      <div class="row grand"><span>TOTAL</span><span>Rs. 2,370,375</span></div>
+    </div>
+  </section>
+
+  <div class="words"><b>Amount in words:</b> Twenty-Three Lakh Seventy Thousand Three Hundred Seventy-Five Rupees Only</div>
+
+  <div class="spacer"></div>
+
+  <section class="bottom">
+    <div class="terms">
+      <h4>Notes</h4>
+      Area figures are based on measured dimensions listed above.<br>
+      Please make payments in favour of Sunrise Construction.
+    </div>
+    <div class="sign">
+      <div class="line"></div>
+      Authorised Signature<br><b style="color:var(--navy)">Sunrise Construction</b>
+    </div>
+  </section>
+
+  <footer>Thank you for choosing <span>SUNRISE CONSTRUCTION</span></footer>
+</div>
+</body>
+</html>
