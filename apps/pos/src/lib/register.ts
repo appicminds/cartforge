@@ -7,6 +7,8 @@ import type {
   PosPairResult,
   PosStaffAccess,
   PosSyncResult,
+  PosPayIntent,
+  PosPayProvider,
 } from "@cartforge/types";
 import type {
   PosSyncEventInput as PosSyncEvent,
@@ -332,7 +334,41 @@ export class Register {
 
   // ───────────── Selling ─────────────
 
-  async recordSale(cart: Cart, tenders: PosTenderInput[]): Promise<SaleRecord> {
+  // ───────────── Pay by phone (POS-4) ─────────────
+
+  /** A QR for the customer to pay this sale with JazzCash/Easypaisa (online only). */
+  async createPayIntent(
+    saleClientId: string,
+    provider: PosPayProvider,
+    amountMinor: number,
+  ): Promise<PosPayIntent> {
+    return deviceFetch<PosPayIntent>("/pay-intents", {
+      method: "POST",
+      token: this.state.device!.token,
+      body: { sale_client_id: saleClientId, provider, amount_minor: amountMinor },
+    });
+  }
+
+  async payIntent(id: string): Promise<PosPayIntent> {
+    return deviceFetch<PosPayIntent>(`/pay-intents/${id}`, {
+      token: this.state.device!.token,
+      timeoutMs: 10_000,
+    });
+  }
+
+  async cancelPayIntent(id: string): Promise<PosPayIntent | null> {
+    return deviceFetch<PosPayIntent>(`/pay-intents/${id}/cancel`, {
+      method: "POST",
+      token: this.state.device!.token,
+    }).catch(() => null);
+  }
+
+  /** `clientId`: the sale's id when it was decided earlier (a pay-by-phone QR names it). */
+  async recordSale(
+    cart: Cart,
+    tenders: PosTenderInput[],
+    clientId: string = uuid(),
+  ): Promise<SaleRecord> {
     const staff = this.requireStaff();
     const shift = this.requireShift();
     const device = this.state.device!;
@@ -341,7 +377,7 @@ export class Register {
     const paid = tenders.reduce((n, x) => n + x.amount_minor, 0);
     if (paid !== t.total_minor) throw new Error("The payments don't add up to the total.");
     const receipt = await nextReceiptNumber(device.bootstrap.device.receipt_prefix);
-    const client_id = uuid();
+    const client_id = clientId;
     const sold_at = nowIso();
     const receipt_key = randomKey();
     const data: SaleRecord["data"] = {

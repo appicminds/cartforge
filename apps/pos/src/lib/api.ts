@@ -7,7 +7,7 @@ import { POS_DEVICE_HEADER } from "@cartforge/types";
 export const API_BASE = "/api/v1/pos/device";
 
 /** This build of the register app; shown in the admin's register health (POS-3). */
-export const APP_VERSION = "pos-3";
+export const APP_VERSION = "pos-4";
 
 /** Events waiting on this device, sent with every request so the admin can see it. */
 let pendingForServer: number | null = null;

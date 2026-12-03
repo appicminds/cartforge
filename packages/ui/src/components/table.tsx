@@ -1,13 +1,42 @@
+"use client";
+
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+  type TdHTMLAttributes,
+  type ThHTMLAttributes,
+} from "react";
 import { cn } from "../cn";
 
-/** Table primitives with horizontal overflow for narrow screens (PRD §5.2). */
+/**
+ * Table primitives with horizontal overflow for narrow screens (PRD §5.2). A table wider
+ * than its box becomes focusable, so keyboard users can scroll it (WCAG 2.1.1).
+ */
 export function Table({ className, children, ...props }: HTMLAttributes<HTMLTableElement>) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const check = () => setScrolls(el.scrollWidth > el.clientWidth + 1);
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    check();
+    return () => ro.disconnect();
+  }, []);
   return (
     // `relative` contains absolutely-positioned children (e.g. sr-only labels) so they
     // scroll with the table instead of widening the page on small screens.
-    <div className="relative w-full overflow-x-auto">
+    <div
+      ref={box}
+      className="relative w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      tabIndex={scrolls ? 0 : undefined}
+    >
       <table className={cn("w-full border-collapse text-sm", className)} {...props}>
         {children}
       </table>

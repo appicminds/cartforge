@@ -38,9 +38,14 @@ export class PaymentAccountsService {
     this.box = new SecretBox(env.APP_ENCRYPTION_KEY);
   }
 
-  webhookUrl(storeId: string, provider: string): string {
+  /** Public address of an API route (the admin's domain serves /api). */
+  apiUrl(path: string): string {
     const base = this.env.ADMIN_URL ?? this.env.ADMIN_ORIGIN[0]!;
-    return `${base}/api/v1/payments/webhooks/${provider}/${storeId}`;
+    return `${base}/api/v1${path}`;
+  }
+
+  webhookUrl(storeId: string, provider: string): string {
+    return this.apiUrl(`/payments/webhooks/${provider}/${storeId}`);
   }
 
   /**

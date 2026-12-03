@@ -18,6 +18,8 @@ import { CustomerAccountsController } from "./customers/customer-accounts.contro
 import { CustomerAccountsService } from "./customers/customer-accounts.service";
 import { PaymentAccountsService } from "./payments/accounts.service";
 import { PaymentHubService } from "./payments/payment-hub.service";
+import { PosPayService } from "./payments/pos-pay.service";
+import { PosPayPageController } from "./payments/pos-pay.controller";
 import {
   PaymentWebhooksController,
   PaymentsAdminController,
@@ -38,6 +40,7 @@ import { StorefrontCommerceController } from "./storefront-commerce.controller";
     PaymentsAdminController,
     PaymentWebhooksController,
     StorefrontPaymentsController,
+    PosPayPageController,
     CustomersController,
     DiscountsController,
     CustomerAccountsController,
@@ -55,6 +58,7 @@ import { StorefrontCommerceController } from "./storefront-commerce.controller";
     CustomerAccountsService,
     PaymentAccountsService,
     PaymentHubService,
+    PosPayService,
     { provide: PAYMENT_HTTP, useValue: fetchHttp },
     ReservationsService,
   ],
@@ -64,6 +68,7 @@ import { StorefrontCommerceController } from "./storefront-commerce.controller";
     CommerceSettingsService,
     OrderActionsService,
     DiscountsService,
+    PosPayService,
   ],
 })
 export class CommerceModule {}

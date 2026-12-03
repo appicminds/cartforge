@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Lock,
   Minus,
+  MonitorSmartphone,
   PauseCircle,
   Plus,
   Printer,
@@ -24,7 +25,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import type { PosCatalogItem, PosTenderKind } from "@cartforge/types";
+import type { PosCatalogItem, PosPayProvider, PosTenderKind } from "@cartforge/types";
 import type { PosTenderRequest } from "@cartforge/validation";
 import { Alert, Button, Dialog, Field, IconButton, Input, Tabs, Textarea } from "@cartforge/ui";
 import {
@@ -41,12 +42,18 @@ import {
   type Cart,
 } from "@/lib/cart";
 import type { ReturnRecord, SaleRecord } from "@/lib/db";
+import { publishDisplay } from "@/lib/display";
+import { drawerBytes, receiptBytes } from "@/lib/escpos";
+import { DEFAULT_PRINTER, loadPrinter, sendToPrinter, type PrinterSettings } from "@/lib/printer";
 import { moneyFor, quickCash, type Money } from "@/lib/money";
 import { whatsappLink } from "@/lib/whatsapp";
 import type { ShiftReport } from "@/lib/register";
 import { useRegister } from "@/lib/use-register";
 import { ApproveDialog } from "./approve-dialog";
 import { CustomerDialog } from "./customer-dialog";
+import { CameraButton, CameraScanDialog } from "./camera-scan";
+import { PayByPhone } from "./pay-by-phone";
+import { PrinterDialog } from "./printer-dialog";
 import { Receipt, printNow } from "./receipt";
 import { ReturnDialog, ReturnReceipt } from "./returns";
 import { StatusBar } from "./status-bar";
@@ -94,6 +101,12 @@ export function SellScreen() {
   const [choosingCustomer, setChoosingCustomer] = useState(false);
   const [closing, setClosing] = useState(false);
   const [printing, setPrinting] = useState<ReactNode>(null);
+  const [printer, setPrinter] = useState<PrinterSettings>(DEFAULT_PRINTER);
+  const [printerOpen, setPrinterOpen] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [hasCamera, setHasCamera] = useState(false);
+  useEffect(() => setHasCamera(Boolean(navigator.mediaDevices?.getUserMedia)), []);
+  useEffect(() => setPrinter(loadPrinter()), []);
   const search = useRef<HTMLInputElement>(null);
   const priced = priceCart(cart, boot);
   const t = priced.totals;
@@ -204,12 +217,81 @@ export function SellScreen() {
     }
   };
 
+  /** A code read by the camera: added like a scanner's. */
+  const onCameraScan = (code: string) => {
+    setScanning(false);
+    const hit = state.catalog.find(
+      (i) => i.barcode === code || i.sku?.toLowerCase() === code.toLowerCase(),
+    );
+    if (hit) add(hit);
+    else setNotice(`Nothing matches “${code}”.`);
+  };
+
+  // The customer screen follows the cart (POS-4). It keeps "Thank you" up while the
+  // receipt is open.
+  const displayKey = JSON.stringify([cart.lines, t, Boolean(receipt)]);
+  useEffect(() => {
+    if (receipt) return;
+    publishDisplay({
+      store: boot.store.name,
+      logo_url: boot.store.logo_url,
+      currency: boot.store.currency,
+      locale: boot.store.locale,
+      lines: cart.lines.map((l, i) => ({
+        title: l.product_title,
+        detail: l.variant_title && l.variant_title !== "Default" ? l.variant_title : "",
+        quantity: l.quantity,
+        total_minor: l.unit_price_minor * l.quantity - (priced.line_discounts[i] ?? 0),
+      })),
+      subtotal_minor: t.subtotal_minor,
+      discount_minor: t.discount_minor,
+      tax_minor: t.tax_minor,
+      total_minor: t.total_minor,
+      pay: null,
+      done: null,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayKey, boot.store]);
+
+  /**
+   * Prints a receipt: straight to the receipt printer when this device has one (no
+   * dialog, and the drawer opens with it), else through the print dialog.
+   */
+  const printReceipt = (sale: SaleRecord, opts: { gift?: boolean; drawer?: boolean } = {}) => {
+    const viaBrowser = () => setPrinting(<Receipt sale={sale} boot={boot} gift={opts.gift} />);
+    if (printer.kind === "browser") return viaBrowser();
+    sendToPrinter(
+      printer,
+      receiptBytes(sale, boot, { columns: printer.columns, gift: opts.gift, drawer: opts.drawer }),
+    ).catch((err: Error) => {
+      setNotice(`${err.message} Use Print to try again, or check Printer settings.`);
+    });
+  };
+
   const finished = (sale: SaleRecord) => {
+    publishDisplay({
+      pay: null,
+      done: {
+        change_minor: sale.data.tenders.reduce(
+          (n, x) => n + ((x.tendered_minor ?? x.amount_minor) - x.amount_minor),
+          0,
+        ),
+      },
+    });
     setCharging(false);
     setCart(EMPTY_CART);
     setReceipt(sale);
     setNotice(null);
-    if (boot.register.auto_print) setPrinting(<Receipt sale={sale} boot={boot} />);
+    // A cash sale opens the drawer (on a receipt printer with a drawer port).
+    const kick =
+      printer.kind !== "browser" &&
+      printer.drawer_on_cash &&
+      sale.data.tenders.some((x) => x.kind === "cash");
+    if (boot.register.auto_print) printReceipt(sale, { drawer: kick });
+    else if (kick)
+      sendToPrinter(printer, drawerBytes()).catch((err: Error) =>
+        setNotice(`The drawer didn't open: ${err.message}`),
+      );
   };
 
   return (
@@ -224,6 +306,16 @@ export function SellScreen() {
                 onClick={async () => setReceipt(await register.lastSale())}
               >
                 <ReceiptText aria-hidden /> Last receipt
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => window.open("/pos/display", "pos-customer-screen", "popup")}
+              >
+                <MonitorSmartphone aria-hidden /> Customer screen
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setPrinterOpen(true)}>
+                <Printer aria-hidden /> Printer
               </Button>
               {state.held.length > 0 && (
                 <Button variant="ghost" size="sm" onClick={() => setShowHeld(true)}>
@@ -277,29 +369,32 @@ export function SellScreen() {
             className="flex min-h-0 flex-col gap-3 overflow-hidden p-3"
             aria-label="Products"
           >
-            <form
-              role="search"
-              className="relative"
-              onSubmit={(e) => {
-                e.preventDefault();
-                onSearchEnter();
-              }}
-            >
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-subtle"
-              />
-              <Input
-                ref={search}
-                type="search"
-                autoFocus
-                aria-label="Search or scan"
-                placeholder="Search, or scan a barcode"
-                className="h-12 pl-10 text-base"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </form>
+            <div className="flex items-center gap-2">
+              <form
+                role="search"
+                className="relative flex-1"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onSearchEnter();
+                }}
+              >
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-subtle"
+                />
+                <Input
+                  ref={search}
+                  type="search"
+                  autoFocus
+                  aria-label="Search or scan"
+                  placeholder="Search, or scan a barcode"
+                  className="h-12 pl-10 text-base"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </form>
+              {hasCamera && <CameraButton onClick={() => setScanning(true)} />}
+            </div>
             {tabs.length > 0 && (
               <div
                 className="flex gap-1 overflow-x-auto pb-1"
@@ -647,6 +742,12 @@ export function SellScreen() {
         }}
         onClose={() => setPicking(null)}
       />
+      <CameraScanDialog open={scanning} onClose={() => setScanning(false)} onScan={onCameraScan} />
+      <PrinterDialog
+        open={printerOpen}
+        onClose={() => setPrinterOpen(false)}
+        onSaved={setPrinter}
+      />
       <ChargeDialog
         open={charging}
         cart={cart}
@@ -660,15 +761,12 @@ export function SellScreen() {
         title={receipt ? `Receipt ${receipt.receipt_number}` : "Receipt"}
         footer={
           <>
-            <Button
-              variant="secondary"
-              onClick={() => receipt && setPrinting(<Receipt sale={receipt} boot={boot} />)}
-            >
+            <Button variant="secondary" onClick={() => receipt && printReceipt(receipt)}>
               <Printer aria-hidden /> Print
             </Button>
             <Button
               variant="secondary"
-              onClick={() => receipt && setPrinting(<Receipt sale={receipt} boot={boot} gift />)}
+              onClick={() => receipt && printReceipt(receipt, { gift: true })}
             >
               <Gift aria-hidden /> Gift receipt
             </Button>
@@ -1167,14 +1265,23 @@ function ChargeDialog({
   const [reference, setReference] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** The sale's id, decided now so a pay-by-phone QR can name it (POS-4). */
+  const [saleId, setSaleId] = useState(() => crypto.randomUUID());
+  const [qr, setQr] = useState<{ provider: PosPayProvider; name: string; amount: number } | null>(
+    null,
+  );
   const paid = tenders.reduce((n, x) => n + x.amount_minor, 0);
   const due = total - paid;
+  const online = state.online;
+  const phonePay = boot.register.pay_by_phone ?? [];
 
   useEffect(() => {
     if (!open) return;
     setTenders([]);
     setKind(null);
     setError(null);
+    setQr(null);
+    setSaleId(crypto.randomUUID());
   }, [open]);
 
   const choose = (k: PosTenderKind) => {
@@ -1200,10 +1307,10 @@ function ChargeDialog({
     setError(null);
   };
 
-  const complete = async () => {
+  const complete = async (all = tenders) => {
     setSaving(true);
     try {
-      onDone(await register.recordSale(cart, tenders));
+      onDone(await register.recordSale(cart, all, saleId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save the sale.");
     } finally {
@@ -1325,7 +1432,31 @@ function ChargeDialog({
             </form>
           </div>
         )}
-        {due > 0 && (kind === "card" || kind === "wallet") && (
+        {due > 0 && kind === "wallet" && qr && (
+          <PayByPhone
+            saleClientId={saleId}
+            provider={qr.provider}
+            name={qr.name}
+            amountMinor={qr.amount}
+            m={m}
+            onCancel={() => setQr(null)}
+            onPaid={(intent) => {
+              const t: PosTenderRequest = {
+                kind: "wallet",
+                amount_minor: intent.amount_minor,
+                ...(intent.charge_id && { reference: intent.charge_id }),
+                pay_intent_id: intent.id,
+              };
+              const all = [...tenders, t];
+              setTenders(all);
+              setQr(null);
+              setKind(null);
+              // Paid in full by the wallet: the sale completes by itself.
+              if (all.reduce((n, x) => n + x.amount_minor, 0) === total) void complete(all);
+            }}
+          />
+        )}
+        {due > 0 && (kind === "card" || (kind === "wallet" && !qr)) && (
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {
@@ -1333,6 +1464,36 @@ function ChargeDialog({
               addTender();
             }}
           >
+            {kind === "wallet" && phonePay.length > 0 && (
+              <div className="flex flex-col gap-2" aria-label="Pay by phone">
+                <p className="text-sm font-medium">
+                  Customer pays by scanning a QR (confirmed automatically)
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {phonePay.map((p) => (
+                    <Button
+                      key={p.provider}
+                      type="button"
+                      className="h-12"
+                      disabled={!online}
+                      onClick={() => {
+                        const value = m.parse(amount);
+                        const amt = value && value > 0 && value <= due ? value : due;
+                        setError(null);
+                        setQr({ provider: p.provider, name: p.name, amount: amt });
+                      }}
+                    >
+                      <Smartphone aria-hidden /> {p.name} QR
+                    </Button>
+                  ))}
+                </div>
+                {!online && (
+                  <p className="text-xs text-fg-muted">
+                    QR payments need a connection. Take it by hand below.
+                  </p>
+                )}
+              </div>
+            )}
             {kind === "wallet" && (
               <div
                 className="rounded-lg border border-border p-3 text-sm"

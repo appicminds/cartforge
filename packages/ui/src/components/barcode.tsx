@@ -1,7 +1,15 @@
-import { code128 } from "@/lib/code128";
+import { code128 } from "../code128";
 
 /** A scannable Code 128 barcode (black on white, for thermal printers). */
-export function Barcode({ value, height = 40 }: { value: string; height?: number }) {
+export function Barcode({
+  value,
+  height = 40,
+  className = "mx-auto block h-10 w-full max-w-[64mm]",
+}: {
+  value: string;
+  height?: number;
+  className?: string;
+}) {
   const bars = code128(value);
   if (!bars) return null;
   const quiet = 10;
@@ -19,7 +27,7 @@ export function Barcode({ value, height = 40 }: { value: string; height?: number
       aria-label={`Barcode ${value}`}
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
-      className="mx-auto block h-10 w-full max-w-[64mm]"
+      className={className}
       shapeRendering="crispEdges"
     >
       <rect width={width} height={height} fill="#fff" />

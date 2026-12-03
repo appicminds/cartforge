@@ -12,6 +12,7 @@ import { API_ENV, type ApiEnv } from "../../config/env";
 import { DomainsService } from "../../platform/domains.service";
 import { OrderActionsService } from "../order-actions.service";
 import { PaymentAccountsService } from "./accounts.service";
+import { PosPayService } from "./pos-pay.service";
 import { ProviderError, SignatureError, type WebhookResult } from "./provider";
 import { ONLINE_PROVIDERS, isOnlineProvider } from "./registry";
 
@@ -37,6 +38,7 @@ export class PaymentHubService {
     private readonly accounts: PaymentAccountsService,
     private readonly orders: OrderActionsService,
     private readonly domains: DomainsService,
+    private readonly posPay: PosPayService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -205,7 +207,8 @@ export class PaymentHubService {
       }
       throw err;
     }
-    if (result.message)
+    // A QR paid at a register (POS-4), else an online order.
+    if (result.message && !(await this.posPay.applyMessage(storeId, provider, result.message)))
       await this.orders.applyProviderMessage(storeId, provider, result.message, "webhook");
     return result.respond;
   }

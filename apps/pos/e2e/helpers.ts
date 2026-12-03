@@ -71,11 +71,13 @@ export async function pairAndOpen(
   code: string,
   float = "1000",
   staff: { name: string; pin: string } = { name: "Adam Admin", pin: PIN },
+  registerOpts: Record<string, unknown> = {},
 ) {
   const reg = await call("post", "/pos/registers", {
     name: `Till ${code}`,
     location_id: shopId,
     code,
+    ...registerOpts,
   });
   const pairing = await call("post", `/pos/registers/${reg.id}/pairing-code`);
   await page.goto(`${ADMIN}/pos`);

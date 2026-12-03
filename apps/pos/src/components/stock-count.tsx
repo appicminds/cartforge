@@ -6,6 +6,7 @@ import type { PosCatalogItem } from "@cartforge/types";
 import { Alert, Button, Dialog, Field, IconButton, Input } from "@cartforge/ui";
 import { lineTitle } from "@/lib/cart";
 import { useRegister } from "@/lib/use-register";
+import { CameraButton, CameraScanDialog } from "./camera-scan";
 
 interface Line {
   item: PosCatalogItem;
@@ -32,6 +33,9 @@ export function StockCountDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const scan = useRef<HTMLInputElement>(null);
+  const [camera, setCamera] = useState(false);
+  const [hasCamera, setHasCamera] = useState(false);
+  useEffect(() => setHasCamera(Boolean(navigator.mediaDevices?.getUserMedia)), []);
 
   useEffect(() => {
     if (!open) return;
@@ -107,29 +111,44 @@ export function StockCountDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        <form
-          role="search"
-          className="relative"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onEnter();
+        <CameraScanDialog
+          open={camera}
+          onClose={() => setCamera(false)}
+          onScan={(code) => {
+            setCamera(false);
+            const hit = tracked.find(
+              (i) => i.barcode === code || i.sku?.toLowerCase() === code.toLowerCase(),
+            );
+            if (hit) add(hit);
+            else setError(`Nothing matches “${code}”.`);
           }}
-        >
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-subtle"
-          />
-          <Input
-            ref={scan}
-            type="search"
-            autoFocus
-            aria-label="Scan or search an item to count"
-            placeholder="Scan a barcode, or search"
-            className="h-11 pl-10"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </form>
+        />
+        <div className="flex items-center gap-2">
+          <form
+            role="search"
+            className="relative flex-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onEnter();
+            }}
+          >
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-subtle"
+            />
+            <Input
+              ref={scan}
+              type="search"
+              autoFocus
+              aria-label="Scan or search an item to count"
+              placeholder="Scan a barcode, or search"
+              className="h-11 pl-10"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </form>
+          {hasCamera && <CameraButton onClick={() => setCamera(true)} />}
+        </div>
         {matches.length > 0 && (
           <ul
             className="divide-y divide-border rounded-lg border border-border"

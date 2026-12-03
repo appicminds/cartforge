@@ -74,6 +74,9 @@ describe("platform", () => {
       "post /api/v1/pos/devices/{id}/revoke",
       "post /api/v1/pos/devices/{id}/refresh",
       "post /api/v1/pos/device/refreshed",
+      "post /api/v1/pos/device/pay-intents/{id}/cancel",
+      // Form fields from the wallet, verified by signature or a status check.
+      "post /api/v1/pos/pay/{id}/return",
       "post /api/v1/pos/flags/{id}/resolve",
     ]);
     const missing: string[] = [];

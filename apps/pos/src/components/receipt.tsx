@@ -3,7 +3,7 @@
 import type { PosBootstrap } from "@cartforge/types";
 import type { SaleRecord } from "@/lib/db";
 import { moneyFor } from "@/lib/money";
-import { Barcode } from "./barcode";
+import { Barcode } from "@cartforge/ui";
 
 const TENDER = { cash: "Cash", card: "Card", wallet: "Wallet / Raast" } as const;
 

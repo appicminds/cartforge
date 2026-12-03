@@ -1,6 +1,6 @@
 /**
- * Code 128 (set B) barcodes for receipt numbers (POS-2), drawn as SVG on the receipt so a
- * return starts by scanning it. Every printable ASCII character is allowed.
+ * Code 128 (set B) barcodes: receipt numbers on the register (POS-2, a return starts by
+ * scanning one) and product labels from the admin (POS-4). Every printable ASCII character.
  */
 const PATTERNS = [
   "212222",

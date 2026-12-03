@@ -40,6 +40,7 @@ import {
   type PosRegisterSummary,
   type PosStaffRow,
   type PosSyncResult,
+  type PosPayIntent,
 } from "@cartforge/types";
 import {
   catalogQuerySchema,
@@ -66,6 +67,8 @@ import {
   type PosSyncInput,
   type RegisterCreate,
   type RegisterUpdate,
+  posPayIntentCreateSchema,
+  type PosPayIntentCreate,
 } from "@cartforge/validation";
 import { CurrentAuth, CurrentStore, Public, RequirePermissions } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
@@ -74,6 +77,7 @@ import type { AuthContext, StoreContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import type { InventoryActor } from "../inventory/inventory.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { PosPayService } from "../commerce/payments/pos-pay.service";
 import { PosDeviceGuard } from "./device.guard";
 import { PosAdminService } from "./pos-admin.service";
 import { PosCustomersService } from "./pos-customers.service";
@@ -381,7 +385,46 @@ export class PosDeviceController {
     private readonly syncer: PosSyncService,
     private readonly customers: PosCustomersService,
     private readonly prisma: PrismaService,
+    private readonly pay: PosPayService,
   ) {}
+
+  @Post("pay-intents")
+  @Public()
+  @UseGuards(PosDeviceGuard)
+  @HttpCode(201)
+  @ApiOperation({ summary: "Make a pay-by-phone QR for a sale (JazzCash/Easypaisa, POS-4)" })
+  @ApiZodBody(posPayIntentCreateSchema)
+  async createPayIntent(
+    @Body(new ZodValidationPipe(posPayIntentCreateSchema)) body: PosPayIntentCreate,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosPayIntent>> {
+    return { data: await this.pay.create(req.posDevice!, body), request_id: String(req.id) };
+  }
+
+  @Get("pay-intents/:id")
+  @Public()
+  @UseGuards(PosDeviceGuard)
+  @ApiOperation({ summary: "Has the customer paid the QR yet?" })
+  async payIntent(
+    @Param("id", new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Payment") }))
+    id: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosPayIntent>> {
+    return { data: await this.pay.poll(req.posDevice!, id), request_id: String(req.id) };
+  }
+
+  @Post("pay-intents/:id/cancel")
+  @Public()
+  @UseGuards(PosDeviceGuard)
+  @HttpCode(200)
+  @ApiOperation({ summary: "The customer will pay another way (a paid QR stays paid)" })
+  async cancelPayIntent(
+    @Param("id", new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Payment") }))
+    id: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<PosPayIntent>> {
+    return { data: await this.pay.cancel(req.posDevice!, id), request_id: String(req.id) };
+  }
 
   @Get("orders")
   @Public()

@@ -5,6 +5,27 @@ export const POS_DEVICE_HEADER = "X-Pos-Device-Token";
 
 export type PosTenderKind = "cash" | "card" | "wallet";
 
+/** POS-4: wallets the register can take by QR, confirmed by the provider itself. */
+export const POS_PAY_BY_PHONE_PROVIDERS = ["jazzcash", "easypaisa"] as const;
+export type PosPayProvider = (typeof POS_PAY_BY_PHONE_PROVIDERS)[number];
+export type PosPayStatus = "pending" | "paid" | "failed" | "canceled";
+
+/** A pay-by-phone request shown as a QR on the register (POS-4). */
+export interface PosPayIntent {
+  id: string;
+  provider: PosPayProvider;
+  amount_minor: number;
+  currency: string;
+  status: PosPayStatus;
+  /** Link in the QR (returned when created; the secret in it isn't stored). */
+  pay_url: string | null;
+  /** The provider's transaction id once paid (goes on the receipt). */
+  charge_id: string | null;
+  failure_reason: string | null;
+  expires_at: string;
+  paid_at: string | null;
+}
+
 export interface PosWalletDetails {
   account_title?: string;
   jazzcash?: string;
@@ -71,7 +92,7 @@ export interface PosPairingCode {
 /** A void or an approval at a register, for managers (POS-2). */
 export interface PosActivity {
   id: string;
-  action: "void_sale" | "discount_approved" | "return_approved";
+  action: "void_sale" | "discount_approved" | "return_approved" | "drawer_opened";
   register: { id: string; name: string } | null;
   staff: string | null;
   approved_by: string | null;
@@ -104,7 +125,9 @@ export type PosFlagKind =
   /** A return was larger than what was left on the sale (two registers, offline). */
   | "return_over_limit"
   /** A discount was used more times than its limit (registers were offline). */
-  | "discount_over_limit";
+  | "discount_over_limit"
+  /** A sale said it was paid by phone, but the server has no matching payment (POS-4). */
+  | "pay_unverified";
 
 export interface PosFlag {
   id: string;
@@ -181,6 +204,8 @@ export interface PosBootstrap {
     default_float_minor: number;
     max_discount_bps: number;
     auto_print: boolean;
+    /** Wallets the customer can pay by scanning a QR, confirmed automatically (POS-4). */
+    pay_by_phone: { provider: PosPayProvider; name: string }[];
   };
   location: { id: string; name: string; address: Record<string, string> | null };
   store: {

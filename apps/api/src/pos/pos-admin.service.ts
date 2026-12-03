@@ -47,6 +47,7 @@ const FLAG_MESSAGES: Record<PosFlagKind, string> = {
   return_over_limit: "A return was larger than what was left to refund on the sale.",
   discount_over_limit:
     "A discount was used more often than its limit while registers were offline.",
+  pay_unverified: "A sale was marked paid by phone, but no matching wallet payment was found.",
 };
 
 /** Admin side of the Point of Sale (docs/POS.md): registers, devices, staff, sync flags. */

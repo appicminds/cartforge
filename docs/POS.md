@@ -262,7 +262,7 @@ Locations become first-class in the admin, and the groundwork the register needs
 - **Not in POS-3:** per-location availability and prices (optional; left until a merchant needs
   them); low-stock alerts by email (the reorder page and counts per location show them).
 
-### POS-4 — Hardware and integrated payments (≈3 weeks, partly provider-dependent)
+### POS-4 — Hardware and integrated payments ✅ (done 2026-12-03)
 
 - ESC/POS printing over WebUSB/Web Bluetooth (faster, no print dialog), cash-drawer kick after cash.
 - Camera barcode scanning for phones; label printing for barcodes from the admin.
@@ -271,7 +271,46 @@ Locations become first-class in the admin, and the groundwork the register needs
   per country; for Pakistan evaluate bank/aggregator terminal APIs); dynamic QR with automatic
   confirmation where JazzCash/Easypaisa/Raast APIs allow.
 - **Gate:** cash sale opens the drawer and prints without a dialog; one integrated provider
-  confirms a card payment without staff typing a reference.
+  confirms a payment without staff typing a reference. (Decision 2026-12-03: the integrated
+  provider is the wallet QR with automatic confirmation, using the store's own JazzCash/Easypaisa
+  connection; card stays on the bank's terminal as before.)
+- **As built:**
+  - Receipt printer per device (register → **Printer**): the print dialog (any printer, as
+    before), or a thermal receipt printer on USB or Bluetooth (Chrome/Edge: WebUSB, Web
+    Bluetooth). Receipts are sent as ESC/POS (80 mm or 58 mm paper; text kept to plain ASCII so
+    every model prints it; Code 128 receipt barcode; cut). With a printer connected, a sale with
+    cash opens the drawer on the printer's drawer port; with the register's auto-print on, the
+    drawer pulse and the receipt go in one job. Test page, and **Open drawer** (no sale) for staff
+    with `pos.cash_drawer`, recorded in the activity log. If the printer is unplugged, the cashier
+    sees why and can print again.
+  - Camera scanning (camera button next to the search box, and in stock counts): the browser's
+    barcode reader where there is one (Chrome on Android/ChromeOS/Mac), otherwise a reader loaded
+    only when needed (iPhone, iPad). Code 128, EAN-13/8, UPC, Code 39, QR.
+  - Inventory → **Barcode labels**: find products, one label per item in stock to start (copies
+    editable), A4 sticker sheets (24 or 40) or a label-printer roll (50 × 30, 40 × 25 mm), name and
+    price optional. The barcode is the item's barcode, else its SKU. Code 128 now lives in
+    `@cartforge/ui` (shared by receipts and labels).
+  - Customer screen (register → **Customer screen**): `/pos/display` in a second window on the
+    same device (a monitor or second screen facing the customer). It follows the cart and totals,
+    shows the pay-by-phone QR, then "Thank you" with the change. Works offline; nothing leaves the
+    device.
+  - Pay by phone (wallet tender → **JazzCash QR** / **Easypaisa QR**, when the store has that
+    provider turned on in Settings → Payments, PKR, register online): the register asks the API
+    for a pay request (`pos_pay_intents`) and shows its link as a QR (also on the customer
+    screen). The customer scans it, pays on JazzCash's/Easypaisa's own page (a fresh attempt
+    each time they open it, so they can retry), and the wallet's verified answer marks it paid:
+    JazzCash's signed return or IPN, Easypaisa's status inquiry (the register's polling asks
+    Easypaisa every 10 s while waiting). The register checks every 2 s and, once paid, completes
+    the sale by itself with the wallet's transaction id on the receipt. At sync the server checks
+    the sale's QR was really paid, for that amount, and not used by another sale; otherwise the
+    sale is kept and flagged "Payment not found". A QR lasts 30 minutes; a new QR for the same
+    sale cancels the old one; "Take the wallet payment by hand" falls back to the POS-1 way.
+- **Not in POS-4:** a card terminal or SoftPOS integration (card stays on the bank's machine
+  with the slip number typed); Raast QR (needs a bank's API); a customer screen on a separate
+  tablet (same device only for now: a second window on a monitor facing the customer). Bluetooth
+  printers have to be chosen again after the browser restarts unless Chrome remembers them.
+- **Still to check by hand:** an XP-80/Epson-style USB printer with a drawer, and a JazzCash
+  sandbox payment from a phone.
 
 ### POS-5 — Growth (backlog)
 

@@ -3,9 +3,10 @@
  * connection. The app shell and its hashed assets are cached; API calls are never cached
  * (sales go through the register's own outbox instead).
  */
-const VERSION = "pos-shell-v1";
+const VERSION = "pos-shell-v2";
+const PAGES = ["/pos", "/pos/display"];
 const SHELL = [
-  "/pos",
+  ...PAGES,
   "/pos/manifest.webmanifest",
   "/pos/icon.svg",
   "/pos/icons/icon-192.png",
@@ -72,7 +73,7 @@ self.addEventListener("fetch", (event) => {
         const cache = await caches.open(VERSION);
         try {
           const res = await fetch(req);
-          if (res.ok && url.pathname === "/pos") await cache.put("/pos", res.clone());
+          if (res.ok && PAGES.includes(url.pathname)) await cache.put(url.pathname, res.clone());
           return res;
         } catch {
           return (await cache.match(req, { ignoreSearch: true })) ?? (await cache.match("/pos"));

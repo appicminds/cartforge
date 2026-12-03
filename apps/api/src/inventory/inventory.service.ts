@@ -387,6 +387,8 @@ export class InventoryService {
         variant_title: string;
         product_type: "simple" | "variable";
         sku: string | null;
+        barcode: string | null;
+        price_minor: bigint | null;
         thumbnail_url: string | null;
         inventory_tracking: boolean;
         location_id: string;
@@ -398,7 +400,7 @@ export class InventoryService {
       }[]
     >`
       SELECT v.id AS variant_id, p.id AS product_id, p.title AS product_title, v.title AS variant_title,
-             p.product_type::text AS product_type, v.sku, v.inventory_tracking,
+             p.product_type::text AS product_type, v.sku, v.barcode, v.price_minor, v.inventory_tracking,
              loc.id AS location_id, loc.name AS location_name,
              COALESCE(l.on_hand, 0) AS on_hand, COALESCE(l.reserved, 0) AS reserved, l.low_stock_threshold,
              COALESCE(l.updated_at, v.updated_at) AS updated_at,
@@ -414,6 +416,7 @@ export class InventoryService {
       const available = r.on_hand - r.reserved;
       return {
         ...r,
+        price_minor: r.price_minor === null ? null : Number(r.price_minor),
         available,
         state: stockState(r.inventory_tracking, available, r.low_stock_threshold),
         updated_at: r.updated_at.toISOString(),

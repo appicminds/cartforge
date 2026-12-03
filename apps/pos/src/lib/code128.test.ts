@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CODE128_PATTERNS, code128 } from "./code128";
+import { CODE128_PATTERNS, code128 } from "@cartforge/ui";
 
 describe("Code 128 receipt barcodes", () => {
   it("has a well-formed table: 107 symbols of 11 modules (stop 13)", () => {

@@ -28,6 +28,7 @@ const KIND_LABEL: Record<PosFlag["kind"], string> = {
   unknown_item: "Deleted item",
   return_over_limit: "Over-refunded",
   discount_over_limit: "Discount over limit",
+  pay_unverified: "Payment not found",
 };
 
 /** What a register reported that differs from the server, in plain words. */
@@ -42,6 +43,8 @@ function detail(f: PosFlag, money: (m: number) => string): string | null {
     const s = d.server as { total_minor: number };
     return `Register ${money(r.total_minor)}, server ${money(s.total_minor)}. The order keeps what was charged.`;
   }
+  if (f.kind === "pay_unverified")
+    return `${money(Number(d.amount_minor))} by ${String(d.provider)}: ${String(d.problem)}. Check the wallet account before closing this.`;
   if (f.kind === "unknown_item") return `${String(d.title)} was deleted before the sale synced.`;
   if (f.kind === "discount_over_limit")
     return `${String(d.code ?? d.title)} was used after reaching its limit. The sale keeps the discount.`;
@@ -157,6 +160,7 @@ const ACTION_LABEL: Record<PosActivity["action"], string> = {
   void_sale: "Sale voided",
   discount_approved: "Discount approved",
   return_approved: "Return approved",
+  drawer_opened: "Drawer opened (no sale)",
 };
 
 /** Voided sales and what managers approved with their PIN at the till. */

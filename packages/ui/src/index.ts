@@ -22,3 +22,5 @@ export { Dialog, ConfirmDialog } from "./components/dialog";
 export { ToastProvider, useToast } from "./components/toast";
 export { Menu, type MenuItem } from "./components/menu";
 export { Tabs, type TabItem } from "./components/tabs";
+export { Barcode } from "./components/barcode";
+export { code128, CODE128_PATTERNS } from "./code128";

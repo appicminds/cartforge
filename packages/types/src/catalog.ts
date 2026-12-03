@@ -91,6 +91,9 @@ export interface InventoryRow {
   variant_title: string;
   product_type: ProductType;
   sku: string | null;
+  /** For barcode labels (POS-4). */
+  barcode: string | null;
+  price_minor: number | null;
   thumbnail_url: string | null;
   inventory_tracking: boolean;
   location_id: string;

@@ -11,6 +11,7 @@ import {
   type PosPairResult,
   type PosTenderKind,
   type PosWalletDetails,
+  providerInfo,
 } from "@cartforge/types";
 import type { PairInput } from "@cartforge/validation";
 import { AuditService } from "../audit/audit.service";
@@ -18,6 +19,7 @@ import { RateLimitService } from "../auth/rate-limit.service";
 import { generateToken, sha256 } from "../auth/tokens";
 import { AppException } from "../common/app-exception";
 import { DiscountsService } from "../commerce/discounts/discounts.service";
+import { PosPayService } from "../commerce/payments/pos-pay.service";
 import { MarketsService } from "../commerce/markets/markets.service";
 import { CommerceSettingsService } from "../commerce/settings.service";
 import { StoreBrand } from "../mail/store-brand";
@@ -37,6 +39,7 @@ export class PosDeviceService {
     private readonly markets: MarketsService,
     private readonly brands: StoreBrand,
     private readonly domains: DomainsService,
+    private readonly pay: PosPayService,
   ) {}
 
   /** Trades a pairing code for a long-lived device token (shown to the device once). */
@@ -142,9 +145,10 @@ export class PosDeviceService {
         orderBy: { title: "asc" },
       }),
     ]);
-    const [brand, receiptUrl] = await Promise.all([
+    const [brand, receiptUrl, payByPhone] = await Promise.all([
       this.brands.of(store.id, store.name),
       this.domains.storefrontLink(store.id, "/receipt/__ID__?key=__KEY__"),
+      register.tenders.includes("wallet") ? this.pay.available(store.id, store.currency) : [],
     ]);
     const address = register.location.address as Record<string, string> | null;
     // Sold in the shop: taxed where the shop is.
@@ -163,6 +167,10 @@ export class PosDeviceService {
         default_float_minor: Number(register.default_float_minor),
         max_discount_bps: register.max_discount_bps,
         auto_print: register.auto_print,
+        pay_by_phone: payByPhone.map((p) => ({
+          provider: p,
+          name: providerInfo(p)?.name ?? p,
+        })),
       },
       location: { id: register.location.id, name: register.location.name, address },
       store: {

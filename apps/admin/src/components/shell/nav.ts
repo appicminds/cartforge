@@ -1,4 +1,5 @@
 import {
+  Barcode,
   ArrowLeftRight,
   Boxes,
   Building2,
@@ -96,6 +97,12 @@ export const NAV: NavSection[] = [
             label: "Reorder",
             href: "/admin/inventory/reorder",
             icon: ClipboardList,
+            permission: PERMISSIONS.INVENTORY_READ,
+          },
+          {
+            label: "Barcode labels",
+            href: "/admin/inventory/labels",
+            icon: Barcode,
             permission: PERMISSIONS.INVENTORY_READ,
           },
         ],

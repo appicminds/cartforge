@@ -1933,6 +1933,40 @@ model PosStockCount {
   @@map("pos_stock_counts")
 }
 
+/// POS-4: pay by phone at the register. The register shows a QR for this; the customer pays
+/// on the store's JazzCash/Easypaisa page and the provider's signed answer marks it paid, so
+/// nobody types a reference. status: "pending" | "paid" | "failed" | "canceled".
+model PosPayIntent {
+  id             String    @id @default(uuid()) @db.Uuid
+  store_id       String    @db.Uuid
+  register_id    String    @db.Uuid
+  device_id      String    @db.Uuid
+  /// The sale on the register this pays for (its client id); order_id once it synced.
+  sale_client_id String    @db.Uuid
+  order_id       String?   @db.Uuid
+  provider       String    @db.VarChar(20)
+  mode           String    @db.VarChar(10)
+  amount_minor   BigInt
+  currency       String    @db.Char(3)
+  /// Hash of the secret in the QR link (only someone with the QR can start paying).
+  key_hash       String    @db.Char(64)
+  status         String    @default("pending") @db.VarChar(20)
+  /// The provider's reference for each attempt (the customer can try again).
+  references     String[]  @default([])
+  charge_id      String?   @db.VarChar(200)
+  failure_reason String?   @db.VarChar(500)
+  /// Verified provider messages already applied (idempotency).
+  message_ids    String[]  @default([])
+  paid_at        DateTime? @db.Timestamptz(3)
+  expires_at     DateTime  @db.Timestamptz(3)
+  created_at     DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at     DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([store_id, created_at])
+  @@index([references], type: Gin)
+  @@map("pos_pay_intents")
+}
+
 /// POS-2: text messages (receipts) from the store. Credentials are AES-256-GCM encrypted with
 /// APP_ENCRYPTION_KEY and never returned by the API. provider: "twilio" | "log" (development).
 model SmsSettings {

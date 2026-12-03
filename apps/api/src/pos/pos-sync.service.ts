@@ -444,6 +444,39 @@ export class PosSyncService {
       }
 
       for (const t of s.tenders) {
+        // Paid by the register's QR (POS-4): the wallet must have confirmed it to the server.
+        const intent = t.pay_intent_id
+          ? await tx.posPayIntent.findFirst({
+              where: { id: t.pay_intent_id, store_id: ctx.store_id },
+            })
+          : null;
+        if (t.pay_intent_id) {
+          const problem = !intent
+            ? "no such payment"
+            : intent.status !== "paid"
+              ? `the payment is ${intent.status}`
+              : Number(intent.amount_minor) !== t.amount_minor
+                ? `the wallet was paid ${Number(intent.amount_minor)}`
+                : intent.order_id && intent.order_id !== order.id
+                  ? "the payment was already used by another sale"
+                  : null;
+          if (problem)
+            flags.push({
+              kind: "pay_unverified",
+              details: {
+                provider: intent?.provider ?? "wallet",
+                amount_minor: t.amount_minor,
+                pay_intent_id: t.pay_intent_id,
+                problem,
+              },
+            });
+          else
+            await tx.posPayIntent.update({
+              where: { id: intent!.id },
+              data: { order_id: order.id },
+            });
+        }
+        const verified = intent?.status === "paid" ? intent : null;
         await tx.payment.create({
           data: {
             store_id: ctx.store_id,
@@ -455,7 +488,9 @@ export class PosSyncService {
               t.tendered_minor !== undefined ? t.tendered_minor - t.amount_minor : 0,
             ),
             currency: bootstrap.store.currency,
-            provider_reference: t.reference ?? null,
+            provider_reference: t.reference ?? verified?.charge_id ?? null,
+            provider_charge_id: verified?.charge_id ?? null,
+            mode: verified?.mode ?? null,
             paid_at: soldAt,
           },
         });

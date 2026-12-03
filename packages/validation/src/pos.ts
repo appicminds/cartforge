@@ -184,11 +184,15 @@ export const posTenderSchema = z
     tendered_minor: money.optional(),
     /** Card terminal slip or wallet transaction id. */
     reference: optionalText(120),
+    /** Wallet paid by scanning the register's QR (POS-4): checked against the provider. */
+    pay_intent_id: uuidSchema.optional(),
   })
   .strict()
   .superRefine((t, ctx) => {
     if (t.tendered_minor !== undefined && t.kind !== "cash")
       ctx.addIssue({ code: "custom", path: ["tendered_minor"], message: "Cash only" });
+    if (t.pay_intent_id && t.kind !== "wallet")
+      ctx.addIssue({ code: "custom", path: ["pay_intent_id"], message: "Wallet only" });
     if (t.tendered_minor !== undefined && t.tendered_minor < t.amount_minor)
       ctx.addIssue({ code: "custom", path: ["tendered_minor"], message: "Less than the amount" });
   });
@@ -325,7 +329,13 @@ export type PosReturnInput = z.output<typeof posReturnSchema>;
  * Something done at the till that a manager may want to see later (POS-2): a sale voided,
  * or an action a manager approved with their PIN.
  */
-export const POS_AUDIT_ACTIONS = ["void_sale", "discount_approved", "return_approved"] as const;
+export const POS_AUDIT_ACTIONS = [
+  "void_sale",
+  "discount_approved",
+  "return_approved",
+  /** The cash drawer opened without a sale (POS-4). */
+  "drawer_opened",
+] as const;
 export const posAuditSchema = z
   .object({
     client_id: uuidSchema,
@@ -484,3 +494,15 @@ export type PosReportQuery = z.output<typeof posReportQuerySchema>;
 
 export const posReorderQuerySchema = z.object({ location_id: uuidSchema });
 export type PosReorderQuery = z.output<typeof posReorderQuerySchema>;
+
+// ───────────── POS-4: pay by phone ─────────────
+
+export const posPayIntentCreateSchema = z
+  .object({
+    /** The sale on the register (its client id). */
+    sale_client_id: uuidSchema,
+    provider: z.enum(["jazzcash", "easypaisa"]),
+    amount_minor: money.refine((v) => v > 0, "Must be more than zero"),
+  })
+  .strict();
+export type PosPayIntentCreate = z.output<typeof posPayIntentCreateSchema>;

@@ -67,7 +67,7 @@ test("count stock on the register, then refresh it from the admin", async ({
 
   // Health in the admin, then a refresh request picked up at the next sync.
   const health = (await call("get", `/pos/registers/${reg.id}`)).devices[0];
-  expect(health).toMatchObject({ app_version: "pos-3", pending_events: 0 });
+  expect(health).toMatchObject({ app_version: "pos-4", pending_events: 0 });
   await call("post", `/pos/devices/${health.id}/refresh`);
   await page.getByRole("button", { name: "Sync now" }).click();
   await expect(page.getByText(/were refreshed from the admin/)).toBeVisible({ timeout: 20_000 });
