@@ -165,7 +165,19 @@ export const ICONS = o(
   ["check", "Check"],
   ["tag", "Tag"],
   ["sparkle", "Sparkle"],
+  ["box", "Parcel"],
+  ["lock", "Lock"],
+  ["ruler", "Ruler"],
+  ["exchange", "Exchange"],
 );
+
+/** One trust badge slot (icon, title, note) of the product page's badge grid. */
+const badge = (n: number, icon: string, title: string, text: string): Field[] => [
+  { type: "header", label: `Badge ${n}` },
+  { id: `icon_${n}`, type: "select", label: "Icon", options: ICONS, default: icon },
+  { id: `title_${n}`, type: "text", label: "Title", default: title, max: 60 },
+  { id: `text_${n}`, type: "text", label: "Note", default: text, max: 80 },
+];
 
 export const SECTION_DEFS: SectionDef[] = [
   // ───────────── Header group ─────────────
@@ -949,7 +961,7 @@ export const SECTION_DEFS: SectionDef[] = [
     category: "main",
     main: "product",
     enabled_on: { templates: ["product"] },
-    max_blocks: 16,
+    max_blocks: 24,
     settings: [
       {
         id: "gallery_position",
@@ -964,12 +976,64 @@ export const SECTION_DEFS: SectionDef[] = [
         label: "Keep product info in view while scrolling",
         default: true,
       },
+      {
+        id: "image_badges",
+        type: "checkbox",
+        label: "Show badge and discount on the main image",
+        info: "The badge is set per product (Product page details).",
+        default: false,
+      },
       scheme(),
     ],
     blocks: [
       { type: "vendor", name: "Vendor", limit: 1, settings: [] },
       { type: "title", name: "Title", limit: 1, settings: [] },
-      { type: "price", name: "Price", limit: 1, settings: [] },
+      {
+        type: "highlights",
+        name: "Highlights",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label: "Short facts like “Stitched” or “Cotton cambric”, set per product.",
+          },
+        ],
+      },
+      {
+        type: "price",
+        name: "Price",
+        limit: 1,
+        settings: [
+          {
+            id: "show_savings",
+            type: "checkbox",
+            label: "Show how much is saved on sale items",
+            default: false,
+          },
+        ],
+      },
+      {
+        type: "social_proof",
+        name: "Times ordered",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label: "Counts real orders. Hidden until the product has been ordered enough times.",
+          },
+          {
+            id: "min_orders",
+            type: "range",
+            label: "Show from",
+            min: 10,
+            max: 500,
+            step: 5,
+            unit: "orders",
+            default: 25,
+          },
+          { id: "noun", type: "text", label: "Who ordered", default: "people", max: 30 },
+        ],
+      },
       {
         type: "variant_picker",
         name: "Variant picker",
@@ -982,10 +1046,176 @@ export const SECTION_DEFS: SectionDef[] = [
             options: o(["buttons", "Buttons"], ["dropdown", "Dropdown"]),
             default: "buttons",
           },
+          {
+            id: "swatches",
+            type: "checkbox",
+            label: "Show colour swatches where set",
+            default: true,
+          },
+          {
+            id: "show_stock",
+            type: "checkbox",
+            label: "Show “Only N left” and sold-out sizes",
+            default: false,
+          },
+          {
+            id: "size_guide",
+            type: "link",
+            label: "Size guide page",
+            info: "A page from Online store → Pages, e.g. /pages/size-guide. Opens in a window.",
+            placeholder: "/pages/size-guide",
+          },
         ],
       },
-      { type: "buy_buttons", name: "Quantity and buy button", limit: 1, settings: [] },
-      { type: "description", name: "Description", limit: 1, settings: [] },
+      {
+        type: "bundle_offer",
+        name: "Bundle offer",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "Shows your best automatic discount with a minimum quantity that covers this product. Hidden when there is none.",
+          },
+          { id: "button", type: "text", label: "Button", default: "Add a 2nd one", max: 40 },
+          {
+            id: "note",
+            type: "text",
+            label: "Note",
+            default: "Discount applies in your cart.",
+            max: 120,
+          },
+        ],
+      },
+      {
+        type: "delivery_estimate",
+        name: "Delivery estimate",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label: "Uses your cheapest shipping option's delivery days and free-delivery minimum.",
+          },
+          {
+            id: "where",
+            type: "text",
+            label: "Where",
+            default: "",
+            max: 60,
+            placeholder: "anywhere in Pakistan",
+          },
+        ],
+      },
+      {
+        type: "buy_buttons",
+        name: "Quantity and buy buttons",
+        limit: 1,
+        settings: [
+          {
+            id: "buy_now",
+            type: "checkbox",
+            label: "Show “Buy it now” (straight to checkout)",
+            default: false,
+          },
+          {
+            id: "buy_now_label",
+            type: "text",
+            label: "Buy it now label",
+            default: "Buy it now",
+            max: 60,
+          },
+          {
+            id: "buy_now_note",
+            type: "text",
+            label: "Buy it now note",
+            info: "Shown under the label, after the price.",
+            default: "",
+            max: 80,
+          },
+          {
+            id: "buy_now_cod",
+            type: "checkbox",
+            label: "Choose cash on delivery at checkout",
+            default: false,
+          },
+          {
+            id: "buy_now_color",
+            type: "select",
+            label: "Buy it now colour",
+            options: o(["accent", "Brand colour"], ["sale", "Sale colour"]),
+            default: "accent",
+          },
+        ],
+      },
+      {
+        type: "whatsapp",
+        name: "WhatsApp help",
+        limit: 1,
+        settings: [
+          {
+            id: "number",
+            type: "text",
+            label: "WhatsApp number",
+            info: "With country code, e.g. 923001234567. Hidden when empty.",
+            default: "",
+            max: 20,
+          },
+          {
+            id: "text",
+            type: "text",
+            label: "Text",
+            default: "Questions? Chat with us on WhatsApp",
+            max: 120,
+          },
+        ],
+      },
+      {
+        type: "trust_badges",
+        name: "Trust badges",
+        limit: 1,
+        settings: [
+          ...badge(1, "cash", "Cash on delivery", "Pay when your order arrives"),
+          ...badge(2, "box", "Open-parcel delivery", "Check it before you pay"),
+          ...badge(3, "exchange", "Easy exchange", "Swap size or colour"),
+          ...badge(4, "lock", "Secure checkout", "Your details stay private"),
+        ],
+      },
+      {
+        type: "description",
+        name: "Description",
+        limit: 1,
+        settings: [
+          {
+            id: "accordion",
+            type: "checkbox",
+            label: "Show as a collapsible tab",
+            default: false,
+          },
+          {
+            id: "heading",
+            type: "text",
+            label: "Tab heading",
+            default: "Product details",
+            max: 60,
+          },
+          { id: "open", type: "checkbox", label: "Open the tab by default", default: true },
+        ],
+      },
+      {
+        type: "care",
+        name: "Fabric & care",
+        limit: 1,
+        settings: [
+          { id: "heading", type: "text", label: "Heading", default: "Fabric & care", max: 60 },
+          {
+            id: "content",
+            type: "richtext",
+            label: "Default text",
+            info: "Used for products without their own fabric & care text.",
+            default: "",
+          },
+        ],
+      },
       {
         type: "text",
         name: "Text",
@@ -1034,13 +1264,34 @@ export const SECTION_DEFS: SectionDef[] = [
       { type: "share", name: "Share", limit: 1, settings: [] },
     ],
     preset: {
+      settings: { image_badges: true },
       blocks: [
-        { type: "vendor" },
         { type: "title" },
-        { type: "price" },
-        { type: "variant_picker" },
-        { type: "buy_buttons" },
-        { type: "description" },
+        { type: "highlights" },
+        { type: "price", settings: { show_savings: true } },
+        { type: "social_proof" },
+        { type: "variant_picker", settings: { show_stock: true } },
+        { type: "bundle_offer" },
+        { type: "delivery_estimate" },
+        { type: "buy_buttons", settings: { buy_now: true } },
+        { type: "whatsapp" },
+        { type: "trust_badges" },
+        { type: "description", settings: { accordion: true, open: true } },
+        { type: "care" },
+        {
+          type: "collapsible",
+          settings: {
+            heading: "Delivery",
+            content: "<p>Delivered in 2–5 working days. Pay online or in cash when it arrives.</p>",
+          },
+        },
+        {
+          type: "collapsible",
+          settings: {
+            heading: "Returns & exchange",
+            content: "<p>Exchange within 15 days if the item is unworn with its tags.</p>",
+          },
+        },
       ],
     },
   },

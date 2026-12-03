@@ -259,6 +259,11 @@ export class ProductsService {
             taxable: input.taxable ?? true,
             seo_title: input.seo_title ?? null,
             seo_description: input.seo_description ?? null,
+            badge: input.badge ?? null,
+            highlights: input.highlights ?? [],
+            fit_note: input.fit_note ?? null,
+            model_note: input.model_note ?? null,
+            care_html: sanitizeRichText(input.care_html ?? ""),
             published_at: input.status === "active" ? new Date() : null,
             created_by: ctx.user_id,
             updated_by: ctx.user_id,
@@ -380,6 +385,17 @@ export class ProductsService {
         if (input.taxable !== undefined) set("taxable", input.taxable);
         if (input.seo_title !== undefined) set("seo_title", input.seo_title);
         if (input.seo_description !== undefined) set("seo_description", input.seo_description);
+        if (input.badge !== undefined) set("badge", input.badge);
+        if (input.fit_note !== undefined) set("fit_note", input.fit_note);
+        if (input.model_note !== undefined) set("model_note", input.model_note);
+        if (input.care_html !== undefined) set("care_html", sanitizeRichText(input.care_html));
+        if (
+          input.highlights !== undefined &&
+          JSON.stringify(input.highlights) !== JSON.stringify(current.highlights)
+        ) {
+          data.highlights = input.highlights;
+          changed.add("highlights");
+        }
         if (await this.syncOrganization(tx, ctx.store_id, id, input)) changed.add("organization");
         if (input.description_html !== undefined)
           set("description_html", sanitizeRichText(input.description_html));
@@ -475,7 +491,11 @@ export class ProductsService {
         if (input.media !== undefined || input.primary_media_id !== undefined) {
           const nextMedia: MediaInput =
             input.media ??
-            current.media.map((m) => ({ media_asset_id: m.media_asset_id, alt_text: m.alt_text }));
+            current.media.map((m) => ({
+              media_asset_id: m.media_asset_id,
+              alt_text: m.alt_text,
+              label: m.label,
+            }));
           // Omitted primary: keep the current one if it's still in the list, else the first image.
           const currentPrimary = current.media.find((m) => m.is_primary)?.media_asset_id ?? null;
           const primary =
@@ -485,7 +505,12 @@ export class ProductsService {
                 ? currentPrimary
                 : null;
           const before = JSON.stringify(
-            current.media.map((m) => [m.media_asset_id, m.alt_text ?? null, m.is_primary]),
+            current.media.map((m) => [
+              m.media_asset_id,
+              m.alt_text ?? null,
+              m.is_primary,
+              m.label ?? null,
+            ]),
           );
           const after = await this.syncMedia(tx, ctx.store_id, id, nextMedia, primary);
           if (before !== JSON.stringify(after)) changed.add("media");
@@ -640,6 +665,11 @@ export class ProductsService {
           requires_shipping: src.requires_shipping,
           seo_title: src.seo_title,
           seo_description: src.seo_description,
+          badge: src.badge,
+          highlights: src.highlights,
+          fit_note: src.fit_note,
+          model_note: src.model_note,
+          care_html: src.care_html,
           created_by: ctx.user_id,
           updated_by: ctx.user_id,
         },
@@ -658,6 +688,7 @@ export class ProductsService {
                 store_id: ctx.store_id,
                 value: v.value,
                 position: v.position,
+                swatch: v.swatch,
               })),
             },
           },
@@ -710,6 +741,7 @@ export class ProductsService {
             position: m.position,
             is_primary: m.is_primary,
             alt_text: m.alt_text,
+            label: m.label,
           })),
         });
         await tx.mediaReference.createMany({
@@ -1030,7 +1062,7 @@ export class ProductsService {
     productId: string,
     items: MediaInput,
     primaryId: string | null,
-  ): Promise<[string, string | null, boolean][]> {
+  ): Promise<[string, string | null, boolean, string | null][]> {
     const ids = items.map((m) => m.media_asset_id);
     await this.media.assertOwned(tx, storeId, ids);
     if (primaryId && !ids.includes(primaryId)) {
@@ -1057,6 +1089,7 @@ export class ProductsService {
           position: i,
           is_primary: m.media_asset_id === primary,
           alt_text: m.alt_text ?? null,
+          label: m.label ?? null,
         })),
       });
       await tx.mediaReference.createMany({
@@ -1068,7 +1101,12 @@ export class ProductsService {
         })),
       });
     }
-    return items.map((m) => [m.media_asset_id, m.alt_text ?? null, m.media_asset_id === primary]);
+    return items.map((m) => [
+      m.media_asset_id,
+      m.alt_text ?? null,
+      m.media_asset_id === primary,
+      m.label ?? null,
+    ]);
   }
 
   /** Variable products set SKU/stock settings per variant. */

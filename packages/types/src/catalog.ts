@@ -73,7 +73,7 @@ export interface ProductOptionSummary {
   id: string;
   name: string;
   position: number;
-  values: { id: string; value: string; position: number }[];
+  values: { id: string; value: string; position: number; swatch: string | null }[];
 }
 
 /** Result of reconciling options against existing variants (PRD §8.4 F). */
@@ -141,6 +141,8 @@ export interface ProductMediaItem extends MediaUrls {
   is_primary: boolean;
   /** Product-specific alt text, falling back to the asset's. */
   alt_text: string | null;
+  /** Short caption under the thumbnail on the product page. */
+  label: string | null;
   width: number | null;
   height: number | null;
 }
@@ -179,6 +181,11 @@ export interface ProductDetail {
   media: ProductMediaItem[];
   seo_title: string | null;
   seo_description: string | null;
+  badge: string | null;
+  highlights: string[];
+  fit_note: string | null;
+  model_note: string | null;
+  care_html: string;
   categories: { id: string; name: string; handle: string; path: string }[];
   collections: { id: string; title: string; handle: string }[];
   tags: string[];
@@ -311,6 +318,8 @@ export interface StorefrontImage {
   alt: string | null;
   width: number | null;
   height: number | null;
+  /** Short caption under the thumbnail. */
+  label?: string | null;
   /** Set when this gallery item is a video; the fields above are then its cover frame. */
   video?: { url: string; mime_type: string; duration_ms: number | null } | null;
 }
@@ -323,6 +332,8 @@ export interface StorefrontVariant {
   compare_at_minor: number | null;
   /** In stock, untracked, or allowed to oversell. Exact stock counts are never exposed. */
   available: boolean;
+  /** Units left, only when tracked and running low (at or under the low-stock threshold, else 10). */
+  low_stock: number | null;
   image_index: number | null;
 }
 
@@ -341,8 +352,15 @@ export interface StorefrontProduct {
   compare_at_min_minor: number | null;
   available: boolean;
   images: StorefrontImage[];
-  options: { name: string; values: string[] }[];
+  /** `swatches` maps a value to its colour, when the merchant set any. */
+  options: { name: string; values: string[]; swatches?: Record<string, string> }[];
   variants: StorefrontVariant[];
+  /** Product page details (all optional). */
+  badge: string | null;
+  highlights: string[];
+  fit_note: string | null;
+  model_note: string | null;
+  care_html: string;
   tags: string[];
   /** Active categories the product is in (for breadcrumbs), deepest first. */
   categories: { handle: string; name: string }[];
@@ -350,6 +368,32 @@ export interface StorefrontProduct {
   published_at: string | null;
   /** Content changes since the last publish, for sitemaps and caching. */
   updated_at: string;
+}
+
+/**
+ * Extra facts for the product page, in the store's own currency. Each part is null when
+ * there's nothing real to show.
+ */
+export interface StorefrontProductExtras {
+  currency: string;
+  /** Orders that included this product; only reported from MIN_ORDER_COUNT up. */
+  order_count: number | null;
+  /** Cheapest active shipping option. */
+  delivery: {
+    name: string;
+    price_minor: number;
+    free_over_minor: number | null;
+    min_days: number | null;
+    max_days: number | null;
+  } | null;
+  /** Best automatic "buy N, save" discount that covers this product. */
+  bundle: {
+    title: string;
+    min_quantity: number;
+    value_type: "percent" | "fixed";
+    /** Basis points (percent) or minor units (fixed). */
+    value: number;
+  } | null;
 }
 
 /** Store identity and presentation settings for the storefront (Next 2). */

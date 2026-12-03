@@ -148,10 +148,13 @@ export function PaymentStep({
   view,
   locale,
   idempotencyKey,
+  preferred = null,
 }: {
   view: CheckoutView;
   locale?: string;
   idempotencyKey: string;
+  /** A payment method "Buy it now" asked for (e.g. "cod"), used when the shopper hasn't picked one. */
+  preferred?: string | null;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(placeOrder, {});
   const onSubmit = useKeepValues(action);
@@ -159,7 +162,10 @@ export function PaymentStep({
   const money = (m: number) => formatMoney(m, view.cart.currency, locale);
   const errors = state.errors ?? {};
   const checkboxes = view.custom_fields.filter((f) => f.type === "checkbox").map((f) => f.key);
-  const selectedPayment = view.payment_method ?? view.payment_options[0]?.key;
+  const selectedPayment =
+    view.payment_method ??
+    view.payment_options.find((p) => p.key === preferred)?.key ??
+    view.payment_options[0]?.key;
   return (
     <form action={action} onSubmit={onSubmit} noValidate className="flex flex-col gap-8">
       <input type="hidden" name="idempotency_key" value={idempotencyKey} />

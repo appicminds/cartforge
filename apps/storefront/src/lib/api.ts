@@ -7,6 +7,7 @@ import type {
   StorefrontCategoryDetail,
   StorefrontCollectionSummary,
   StorefrontImage,
+  StorefrontProductExtras,
   StorefrontPreviewProduct,
   StorefrontProduct,
   StorefrontMarket,
@@ -184,6 +185,11 @@ export const storefront = {
       "/theme",
       previewToken ? { fresh: true, headers: { "X-Theme-Preview": previewToken } } : {},
     ),
+  /** Order count, delivery estimate and bundle offer for a product page (null on failure). */
+  productExtras: cache(async (handle: string) => {
+    const r = await get<StorefrontProductExtras>(`/products/${encodeURIComponent(handle)}/extras`);
+    return r.kind === "ok" ? r.data : null;
+  }),
   page: cache(async (handle: string) => {
     const token = (await headers()).get(THEME_PREVIEW_HEADER);
     return get<StorefrontPage>(

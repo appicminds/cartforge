@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { CartNotices } from "@/components/cart-notices";
 import { InformationStep, PaymentStep, ShippingStep } from "@/components/checkout/steps";
 import { OrderSummary } from "@/components/checkout/summary";
 import { storefront } from "@/lib/api";
-import { cartToken, commerce, currentCustomer } from "@/lib/commerce";
+import { PAY_PREF_COOKIE, cartToken, commerce, currentCustomer } from "@/lib/commerce";
 import type { CheckoutView, StorefrontCustomer } from "@/lib/commerce-types";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false, follow: false } };
@@ -173,7 +174,12 @@ export default async function CheckoutPage({ searchParams }: Props) {
           )}
           {!closed && step === "shipping" && <ShippingStep view={view} locale={store.locale} />}
           {!closed && step === "payment" && (
-            <PaymentStep view={view} locale={store.locale} idempotencyKey={randomUUID()} />
+            <PaymentStep
+              view={view}
+              locale={store.locale}
+              idempotencyKey={randomUUID()}
+              preferred={(await cookies()).get(PAY_PREF_COOKIE)?.value ?? null}
+            />
           )}
         </div>
         <aside className="flex flex-col gap-3 lg:sticky lg:top-28 lg:self-start">

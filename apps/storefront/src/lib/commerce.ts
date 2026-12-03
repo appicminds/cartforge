@@ -62,6 +62,9 @@ async function call<T>(
   return { ok: true, data: json.data as T, status: res.status, headers: res.headers };
 }
 
+/** Cookie naming the payment method a "Buy it now" button asked for (read at checkout). */
+export const PAY_PREF_COOKIE = "cf_pay_pref";
+
 export async function cartToken(): Promise<string | undefined> {
   return (await cookies()).get(CART_COOKIE)?.value;
 }

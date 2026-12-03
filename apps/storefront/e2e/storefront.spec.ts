@@ -44,7 +44,8 @@ test.describe("storefront catalog", () => {
     await expect(page.getByRole("heading", { level: 1, name: t("Arc Lamp") })).toBeVisible();
     // The product's own section (related products may show the same prices).
     const info = page.locator('[data-cf-type="main_product"]');
-    await expect(info.getByText("$129.00")).toBeVisible();
+    // The price (the "Buy it now" button repeats it).
+    await expect(info.getByText("$129.00", { exact: true }).first()).toBeVisible();
     await expect(info.locator("s", { hasText: "$159.00" })).toBeVisible();
     await expect(info.getByText("In stock")).toBeVisible();
     await expect(info.getByText("Warm light for")).toBeVisible();
@@ -198,8 +199,9 @@ test.describe("variant selection", () => {
     await expect(page.getByRole("radio", { name: /Small \(sold out\)/ })).toBeChecked();
 
     await option("Large").click();
-    await expect(info.getByText("In stock")).toBeVisible();
-    await expect(info.getByText("$26.00", { exact: true })).toBeVisible();
+    // Foundry's stock line says "Only N left" when it's running low.
+    await expect(info.getByText(/^(In stock|Only \d+ left in size Large)$/)).toBeVisible();
+    await expect(info.getByText("$26.00", { exact: true }).first()).toBeVisible();
     await expect(info.locator("s", { hasText: "$30.00" })).toBeVisible();
     expect(new URL(page.url()).searchParams.get("variant")).toBeTruthy();
 

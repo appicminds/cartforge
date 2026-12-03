@@ -10,6 +10,7 @@ import {
   type StorefrontImage,
   type StorefrontPreviewProduct,
   type StorefrontProduct,
+  type StorefrontProductExtras,
   type StorefrontSitemap,
   type StorefrontStore,
 } from "@cartforge/types";
@@ -70,6 +71,21 @@ const stripHtml = (html: string) =>
     .replace(/\s+/g, " ")
     .trim();
 const num = (v: bigint | null) => (v === null ? null : Number(v));
+
+/** "N people ordered this" stays hidden below this many orders. */
+export const MIN_ORDER_COUNT = 10;
+
+/** Below this many units a tracked variant shows "Only N left" (unless its own threshold is set). */
+export const LOW_STOCK_DEFAULT = 10;
+
+/**
+ * Units left, only when tracked and running low. Exact stock stays private otherwise
+ * (PRD §8.10), and sold-out variants report null (they're simply unavailable).
+ */
+export function lowStock(tracked: boolean, available: number, threshold: number | null) {
+  if (!tracked || available <= 0) return null;
+  return available <= (threshold ?? LOW_STOCK_DEFAULT) ? available : null;
+}
 const publicImage = (i: CatalogImage | undefined): StorefrontImage | null =>
   i
     ? {
@@ -260,6 +276,83 @@ export class StorefrontService {
     });
     if (redirect) throw new StorefrontRedirect(redirect.path_to);
     throw AppException.notFound("Product");
+  }
+
+  /** Order count, delivery estimate and bundle offer for an active product's page. */
+  async extras(storeId: string, handle: string): Promise<StorefrontProductExtras> {
+    const p = await this.prisma.product.findFirst({
+      where: { store_id: storeId, handle, status: "active", deleted_at: null },
+      select: { id: true, collections: { select: { collection_id: true } } },
+    });
+    if (!p) throw AppException.notFound("Product");
+    const now = new Date();
+    const [store, orders, methods, discounts] = await Promise.all([
+      this.prisma.store.findUniqueOrThrow({ where: { id: storeId }, select: { currency: true } }),
+      this.prisma.$queryRaw<{ n: bigint }[]>`
+        SELECT count(DISTINCT oi.order_id)::bigint AS n
+        FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        WHERE oi.store_id = ${storeId}::uuid AND oi.product_id = ${p.id}::uuid
+          AND o.status NOT IN ('canceled', 'refunded')`,
+      this.prisma.shippingMethod.findMany({
+        where: { store_id: storeId, active: true },
+        orderBy: [{ price_minor: "asc" }, { position: "asc" }],
+      }),
+      this.prisma.discount.findMany({
+        where: {
+          store_id: storeId,
+          method: "automatic",
+          enabled: true,
+          kind: { in: ["products", "order"] },
+          min_quantity: { gte: 2 },
+          starts_at: { lte: now },
+          OR: [{ ends_at: null }, { ends_at: { gt: now } }],
+        },
+      }),
+    ]);
+    const count = Number(orders[0]?.n ?? 0);
+    const inCollections = new Set(p.collections.map((c) => c.collection_id));
+    const covers = (t: unknown) => {
+      const target = (t ?? {}) as {
+        all?: boolean;
+        product_ids?: string[];
+        collection_ids?: string[];
+      };
+      return (
+        !!target.all ||
+        (target.product_ids ?? []).includes(p.id) ||
+        (target.collection_ids ?? []).some((c) => inCollections.has(c))
+      );
+    };
+    const bundle = discounts
+      .filter(
+        (d) =>
+          (d.usage_limit === null || d.used_count < d.usage_limit) &&
+          (d.kind === "order" || covers(d.target)),
+      )
+      // Lowest quantity first, then the biggest saving.
+      .sort((a, b) => a.min_quantity! - b.min_quantity! || Number(b.value - a.value))[0];
+    const ship = methods[0];
+    return {
+      currency: store.currency,
+      order_count: count >= MIN_ORDER_COUNT ? count : null,
+      delivery: ship
+        ? {
+            name: ship.name,
+            price_minor: Number(ship.price_minor),
+            free_over_minor: num(ship.free_over_minor),
+            min_days: ship.min_days,
+            max_days: ship.max_days,
+          }
+        : null,
+      bundle: bundle
+        ? {
+            title: bundle.title,
+            min_quantity: bundle.min_quantity!,
+            value_type: bundle.value_type === "fixed" ? "fixed" : "percent",
+            value: Number(bundle.value),
+          }
+        : null,
+    };
   }
 
   async collection(storeId: string, handle: string) {
@@ -553,7 +646,10 @@ export class StorefrontService {
   }
 
   private toPublic(p: Row, currency: string, cats: CategoryMap): StorefrontProduct {
-    const images = p.media.map((m) => storefrontMedia(m.asset, m.alt_text ?? m.asset.alt_text));
+    const images = p.media.map((m) => ({
+      ...storefrontMedia(m.asset, m.alt_text ?? m.asset.alt_text),
+      label: m.label ?? null,
+    }));
     const imageIndex = new Map(p.media.map((m, i) => [m.media_asset_id, i]));
     const variants = p.variants.map((v) => {
       const level = v.inventory[0];
@@ -567,6 +663,7 @@ export class StorefrontService {
         price_minor: num(v.price_minor),
         compare_at_minor: num(v.compare_at_minor),
         available: !v.inventory_tracking || v.continue_selling || available > 0,
+        low_stock: lowStock(v.inventory_tracking, available, level?.low_stock_threshold ?? null),
         image_index: v.media_asset_id ? (imageIndex.get(v.media_asset_id) ?? null) : null,
       };
     });
@@ -584,8 +681,22 @@ export class StorefrontService {
       compare_at_min_minor: compares.length ? Math.min(...compares) : null,
       available: variants.some((v) => v.available),
       images,
-      options: p.options.map((o) => ({ name: o.name, values: o.values.map((v) => v.value) })),
+      options: p.options.map((o) => {
+        const swatches = Object.fromEntries(
+          o.values.filter((v) => v.swatch).map((v) => [v.value, v.swatch!]),
+        );
+        return {
+          name: o.name,
+          values: o.values.map((v) => v.value),
+          ...(Object.keys(swatches).length && { swatches }),
+        };
+      }),
       variants,
+      badge: p.badge,
+      highlights: p.highlights,
+      fit_note: p.fit_note,
+      model_note: p.model_note,
+      care_html: p.care_html,
       tags: p.tags.map((t) => t.tag.name).sort(),
       categories: p.categories
         .map((pc) => cats.get(pc.category_id))

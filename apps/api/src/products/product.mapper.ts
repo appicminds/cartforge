@@ -76,6 +76,7 @@ export function toMediaItem(m: MediaRow): ProductMediaItem {
     position: m.position,
     is_primary: m.is_primary,
     alt_text: m.alt_text ?? m.asset.alt_text,
+    label: m.label ?? null,
     width: m.asset.width,
     height: m.asset.height,
   };
@@ -143,6 +144,11 @@ export function toDetail(
     media: p.media.map(toMediaItem),
     seo_title: p.seo_title,
     seo_description: p.seo_description,
+    badge: p.badge,
+    highlights: p.highlights,
+    fit_note: p.fit_note,
+    model_note: p.model_note,
+    care_html: p.care_html,
     categories: p.categories
       .map((c) => ({
         id: c.category.id,
@@ -163,7 +169,7 @@ export function toDetail(
         position: o.position,
         values: [...o.values]
           .sort((a, b) => a.position - b.position)
-          .map((v) => ({ id: v.id, value: v.value, position: v.position })),
+          .map((v) => ({ id: v.id, value: v.value, position: v.position, swatch: v.swatch })),
       })),
     variants: p.variants.map((v) => toVariant(v, currency, locationId)),
     created_at: p.created_at.toISOString(),

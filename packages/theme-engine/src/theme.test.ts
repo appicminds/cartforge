@@ -176,4 +176,48 @@ describe("theme engine", () => {
     expect(canAddTo(by("main_product"), { template: "product" })).toBe(false);
     expect(canAddTo(by("announcement_bar"), { group: "header" })).toBe(true);
   });
+
+  it("gives Foundry the full product page and keeps the classic one elsewhere", () => {
+    const productBlocks = (key: string) =>
+      PRESETS.find((p) => p.key === key)!
+        .build()
+        .templates.product.find((sec) => sec.type === "main_product")!
+        .blocks.map((b) => b.type);
+    expect(productBlocks("foundry")).toEqual([
+      "title",
+      "highlights",
+      "price",
+      "social_proof",
+      "variant_picker",
+      "bundle_offer",
+      "delivery_estimate",
+      "buy_buttons",
+      "whatsapp",
+      "trust_badges",
+      "description",
+      "care",
+      "collapsible",
+      "collapsible",
+    ]);
+    for (const key of ["bazaar", "minimal"])
+      expect(productBlocks(key)).toEqual([
+        "vendor",
+        "title",
+        "price",
+        "variant_picker",
+        "buy_buttons",
+        "description",
+      ]);
+    const foundry = PRESETS[0]!.build().templates.product[0]!;
+    expect(foundry.blocks.find((b) => b.type === "description")!.settings).toMatchObject({
+      accordion: true,
+      open: true,
+    });
+    const bazaarBuy = PRESETS.find((p) => p.key === "bazaar")!
+      .build()
+      .templates.product[0]!.blocks.find((b) => b.type === "buy_buttons")!;
+    expect(bazaarBuy.settings.buy_now).toBe(false);
+    expect(foundry.settings.image_badges).toBe(true);
+    expect(foundry.blocks.find((b) => b.type === "buy_buttons")!.settings.buy_now).toBe(true);
+  });
 });
