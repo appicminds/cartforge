@@ -2,7 +2,7 @@
 
 import type { StorefrontOffer, StorefrontProductExtras } from "@cartforge/types";
 import Link from "next/link";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { notifyWhenBack } from "@/app/actions/cart";
 import { formatMoney } from "@/lib/money";
 import { Icon } from "./theme/icons";
@@ -430,5 +430,83 @@ export function FeatureTiles({
         </li>
       ))}
     </ul>
+  );
+}
+
+// ───────────── Size guide window and order count ─────────────
+
+/** "Size guide" that opens the store's size guide page in a window. */
+export function SizeGuide({
+  label,
+  title,
+  html,
+  className,
+}: {
+  label: string;
+  title: string;
+  html: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className={`whitespace-nowrap ${className ?? ""}`}
+        onClick={() => ref.current?.showModal()}
+      >
+        {label}
+      </button>
+      <dialog
+        ref={ref}
+        aria-label={title}
+        className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-[var(--sf-card-radius)] bg-bg p-0 text-ink backdrop:bg-black/40"
+        onClick={(e) => e.target === ref.current && ref.current?.close()}
+      >
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+          <h2 className="text-lg">{title}</h2>
+          <button
+            type="button"
+            aria-label={`Close ${title.toLowerCase()}`}
+            className="text-2xl leading-none"
+            onClick={() => ref.current?.close()}
+          >
+            ×
+          </button>
+        </div>
+        <div
+          className="sf-prose max-h-[70vh] overflow-auto px-5 py-4"
+          // Sanitized by the API when the page is saved.
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      </dialog>
+    </>
+  );
+}
+
+/** "312 people have ordered this": real orders only, hidden below the merchant's minimum. */
+export function SocialProof({
+  count,
+  min,
+  noun,
+}: {
+  count: number | null;
+  min: number;
+  noun: string;
+}) {
+  if (count === null || count < min) return null;
+  return (
+    <p className="flex items-center gap-3 rounded-[10px] bg-surface px-3.5 py-3 text-sm">
+      <span
+        aria-hidden
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bg text-accent"
+      >
+        <Icon name="heart" className="h-4 w-4" />
+      </span>
+      <span>
+        <strong className="font-semibold">{count.toLocaleString()}</strong> {noun || "people"} have
+        ordered this
+      </span>
+    </p>
   );
 }

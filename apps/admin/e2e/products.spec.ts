@@ -49,7 +49,10 @@ test.describe("Products — Sprint 1 exit gate", () => {
     const editor = page.getByRole("textbox", { name: "Description", exact: true });
     await editor.click();
     await page.keyboard.type("Heavyweight linen. ");
-    await page.getByRole("button", { name: "Bold" }).click();
+    await page
+      .getByRole("toolbar", { name: "Description formatting" })
+      .getByRole("button", { name: "Bold" })
+      .click();
     await page.keyboard.type("Machine washable.");
     await page.getByLabel("Vendor / brand").fill("Northwind Workshop");
     await page.getByRole("button", { name: "Save product" }).click();

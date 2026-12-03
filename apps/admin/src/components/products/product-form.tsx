@@ -103,6 +103,11 @@ const makeSchema = (currency: string) =>
       tags: z.array(z.string()),
       seo_title: z.string().trim().max(255, "Must be 255 characters or fewer"),
       seo_description: z.string().trim().max(500, "Must be 500 characters or fewer"),
+      badge: z.string().trim().max(24, "Must be 24 characters or fewer"),
+      highlights: z.array(z.string()).max(6, "Up to 6 highlights"),
+      fit_note: z.string().trim().max(120, "Must be 120 characters or fewer"),
+      model_note: z.string().trim().max(120, "Must be 120 characters or fewer"),
+      care_html: z.string(),
       sku: z.string().trim().max(100, "Must be 100 characters or fewer"),
       barcode: z.string().trim().max(100, "Must be 100 characters or fewer"),
       inventory_tracking: z.boolean(),
@@ -155,6 +160,11 @@ const FIELDS = [
   "tags",
   "seo_title",
   "seo_description",
+  "badge",
+  "highlights",
+  "fit_note",
+  "model_note",
+  "care_html",
 ] as const;
 
 /** Server field paths → form field names. */
@@ -201,6 +211,11 @@ export function toFormValues(p: ProductDetail | undefined, currency: string): Pr
     tags: p?.tags ?? [],
     seo_title: p?.seo_title ?? "",
     seo_description: p?.seo_description ?? "",
+    badge: p?.badge ?? "",
+    highlights: p?.highlights ?? [],
+    fit_note: p?.fit_note ?? "",
+    model_note: p?.model_note ?? "",
+    care_html: p?.care_html ?? "",
     // Primary first: the UI treats the first image as primary.
     gallery: {
       items: [...(p?.media ?? [])]
@@ -208,6 +223,7 @@ export function toFormValues(p: ProductDetail | undefined, currency: string): Pr
         .map((m) => ({
           media_asset_id: m.media_asset_id,
           alt_text: m.alt_text,
+          label: m.label,
           url: m.url,
           thumb_url: m.thumb_url,
           medium_url: m.medium_url,
@@ -262,6 +278,7 @@ function ProductFormInner({
   const canPublish = can(PERMISSIONS.PRODUCTS_PUBLISH);
   const canDelete = can(PERMISSIONS.PRODUCTS_DELETE);
   const descLabelId = useId();
+  const careLabelId = useId();
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmHandle, setConfirmHandle] = useState<ProductUpdateInput | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -335,6 +352,7 @@ function ProductFormInner({
     const media = v.gallery.items.map((i) => ({
       media_asset_id: i.media_asset_id,
       alt_text: i.alt_text,
+      label: i.label ?? null,
     }));
     const primary_media_id = v.gallery.primary ?? v.gallery.items[0]?.media_asset_id ?? null;
     if (isNew) {
@@ -368,6 +386,11 @@ function ProductFormInner({
         ...(v.tags.length && { tags: v.tags }),
         ...(v.seo_title && { seo_title: v.seo_title }),
         ...(v.seo_description && { seo_description: v.seo_description }),
+        ...(v.badge && { badge: v.badge }),
+        ...(v.highlights.length && { highlights: v.highlights }),
+        ...(v.fit_note && { fit_note: v.fit_note }),
+        ...(v.model_note && { model_note: v.model_note }),
+        ...(v.care_html && { care_html: v.care_html }),
       });
       // On success the page navigates away; keep the form as-is until then.
       if (!res.ok) handleResult(res);
@@ -397,6 +420,11 @@ function ProductFormInner({
     if (dirtyFields.tags) body.tags = v.tags;
     if (dirtyFields.seo_title) body.seo_title = v.seo_title || null;
     if (dirtyFields.seo_description) body.seo_description = v.seo_description || null;
+    if (dirtyFields.badge) body.badge = v.badge || null;
+    if (dirtyFields.highlights) body.highlights = v.highlights;
+    if (dirtyFields.fit_note) body.fit_note = v.fit_note || null;
+    if (dirtyFields.model_note) body.model_note = v.model_note || null;
+    if (dirtyFields.care_html) body.care_html = v.care_html;
     if (dirtyFields.gallery) {
       body.media = media;
       body.primary_media_id = primary_media_id;
@@ -526,6 +554,7 @@ function ProductFormInner({
                         onChange={field.onChange}
                         onBlur={field.onBlur}
                         labelledBy={descLabelId}
+                        name="Description"
                         invalid={Boolean(fieldState.error)}
                         disabled={!canWrite || isSubmitting}
                       />
@@ -563,6 +592,98 @@ function ProductFormInner({
                   </>
                 )}
               />
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Product page details"
+              description="Optional extras your theme shows on the product page. When set, they replace the badge, caption and highlights the theme reads from tags."
+            />
+            <CardBody className="flex flex-col gap-4">
+              <Controller
+                control={form.control}
+                name="highlights"
+                render={({ field, fieldState }) => (
+                  <div className="flex flex-col gap-1">
+                    <TagInput
+                      label="Highlights"
+                      values={field.value}
+                      onChange={(v) => field.onChange(v.slice(0, 6).map((x) => x.slice(0, 40)))}
+                    />
+                    <p className="text-xs text-fg-muted">
+                      Short facts shown as chips, e.g. “Stitched”, “Cotton cambric”. Up to 6.
+                    </p>
+                    {fieldState.error && (
+                      <p className="text-sm text-danger">{fieldState.error.message}</p>
+                    )}
+                  </div>
+                )}
+              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Image badge"
+                  error={errors.badge?.message}
+                  hint="On the main photo, e.g. “Bestseller” or “New”."
+                >
+                  {({ id, describedBy, invalid }) => (
+                    <Input
+                      id={id}
+                      aria-describedby={describedBy}
+                      invalid={invalid}
+                      maxLength={24}
+                      {...form.register("badge")}
+                    />
+                  )}
+                </Field>
+                <Field
+                  label="Photo caption"
+                  error={errors.model_note?.message}
+                  hint="E.g. “Model is 5′6″ and wears size S”."
+                >
+                  {({ id, describedBy, invalid }) => (
+                    <Input
+                      id={id}
+                      aria-describedby={describedBy}
+                      invalid={invalid}
+                      maxLength={120}
+                      {...form.register("model_note")}
+                    />
+                  )}
+                </Field>
+              </div>
+              <Field
+                label="Fit note"
+                error={errors.fit_note?.message}
+                hint="Next to the size choice, e.g. “Relaxed fit — between sizes? Size down”."
+              >
+                {({ id, describedBy, invalid }) => (
+                  <Input
+                    id={id}
+                    aria-describedby={describedBy}
+                    invalid={invalid}
+                    maxLength={120}
+                    {...form.register("fit_note")}
+                  />
+                )}
+              </Field>
+              <div className="flex flex-col gap-1.5">
+                <Label id={careLabelId}>Fabric &amp; care</Label>
+                <Controller
+                  control={form.control}
+                  name="care_html"
+                  render={({ field }) => (
+                    <RichTextEditor
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      labelledBy={careLabelId}
+                      name="Fabric & care"
+                      disabled={!canWrite || isSubmitting}
+                    />
+                  )}
+                />
+              </div>
             </CardBody>
           </Card>
 

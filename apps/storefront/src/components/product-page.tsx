@@ -37,11 +37,19 @@ export async function ProductPage({
   }
   // Delivery estimate and offers: only fetched when the theme shows them.
   const shown = new Set((main?.blocks ?? []).filter((b) => !b.disabled).map((b) => b.type));
-  const wantsExtras = shown.has("delivery") || shown.has("offer");
-  const [extras, cart] = await Promise.all([
+  const wantsExtras = shown.has("delivery") || shown.has("offer") || shown.has("social_proof");
+  // A size guide that's one of the store's pages opens in a window instead of a new page.
+  const guideLink = main?.blocks.find((b) => b.type === "variant_picker" && !b.disabled)?.settings
+    .size_guide_link;
+  const guideHandle =
+    typeof guideLink === "string" ? /^\/pages\/([a-z0-9-]+)\/?$/.exec(guideLink)?.[1] : undefined;
+  const [extras, cart, guide] = await Promise.all([
     wantsExtras ? storefront.productExtras(product.id) : null,
     shown.has("delivery") && canBuy ? currentCart().catch(() => null) : null,
+    guideHandle ? storefront.page(guideHandle) : null,
   ]);
+  const sizeGuide =
+    guide?.kind === "ok" ? { title: guide.data.title, html: guide.data.body_html } : null;
   const cartSubtotal =
     cart && cart.cart.currency === product.currency ? cart.cart.subtotal_minor : 0;
   const crumbs = [
@@ -85,6 +93,7 @@ export async function ProductPage({
         extras={extras}
         cartSubtotal={cartSubtotal}
         whatsapp={store.whatsapp ?? null}
+        sizeGuide={sizeGuide}
         gallery={{
           thumbnails: main?.settings.thumbnails === "large" ? "large" : "small",
           labels: main?.settings.thumbnail_labels === true,

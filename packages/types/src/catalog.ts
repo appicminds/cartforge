@@ -73,7 +73,7 @@ export interface ProductOptionSummary {
   id: string;
   name: string;
   position: number;
-  values: { id: string; value: string; position: number }[];
+  values: { id: string; value: string; position: number; swatch: string | null }[];
 }
 
 /** Result of reconciling options against existing variants (PRD §8.4 F). */
@@ -141,6 +141,8 @@ export interface ProductMediaItem extends MediaUrls {
   is_primary: boolean;
   /** Product-specific alt text, falling back to the asset's. */
   alt_text: string | null;
+  /** Short caption on the storefront thumbnail. */
+  label: string | null;
   width: number | null;
   height: number | null;
 }
@@ -179,6 +181,11 @@ export interface ProductDetail {
   media: ProductMediaItem[];
   seo_title: string | null;
   seo_description: string | null;
+  badge: string | null;
+  highlights: string[];
+  fit_note: string | null;
+  model_note: string | null;
+  care_html: string;
   categories: { id: string; name: string; handle: string; path: string }[];
   collections: { id: string; title: string; handle: string }[];
   tags: string[];
@@ -311,6 +318,8 @@ export interface StorefrontImage {
   alt: string | null;
   width: number | null;
   height: number | null;
+  /** Short caption for the thumbnail, set per product image. */
+  label?: string | null;
   /** Set when this gallery item is a video; the fields above are then its cover frame. */
   video?: { url: string; mime_type: string; duration_ms: number | null } | null;
 }
@@ -346,8 +355,15 @@ export interface StorefrontProduct {
   compare_at_min_minor: number | null;
   available: boolean;
   images: StorefrontImage[];
-  options: { name: string; values: string[] }[];
+  /** `swatches` maps a value to its colour, when the merchant set any. */
+  options: { name: string; values: string[]; swatches?: Record<string, string> }[];
   variants: StorefrontVariant[];
+  /** Product page details set on the product (empty = the theme's tag-based fallbacks). */
+  badge?: string | null;
+  highlights?: string[];
+  fit_note?: string | null;
+  model_note?: string | null;
+  care_html?: string;
   tags: string[];
   /** Active categories the product is in (for breadcrumbs), deepest first. */
   categories: { handle: string; name: string }[];
@@ -411,6 +427,11 @@ export interface StorefrontProductExtras {
   } | null;
   /** Live automatic discounts that include this product (e.g. "Buy 2, save Rs 500"). */
   offers: StorefrontOffer[];
+  /**
+   * Orders that included this product (cancelled and refunded ones aside). Only reported
+   * from MIN_ORDER_COUNT up, so a new product never shows "3 people ordered this".
+   */
+  order_count?: number | null;
 }
 
 export interface StorefrontOffer {

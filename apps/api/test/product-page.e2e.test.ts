@@ -121,7 +121,7 @@ describe("Product page extras", () => {
         .set("X-Store-Id", storeId)
         .expect(200)
         .then((r) => r.body.data);
-    expect(await extras()).toEqual({ delivery: null, offers: [] });
+    expect(await extras()).toEqual({ delivery: null, offers: [], order_count: null });
 
     await owner
       .post("/shipping-methods", {

@@ -1457,6 +1457,29 @@ export const SECTION_DEFS: SectionDef[] = [
         ],
       },
       {
+        type: "social_proof",
+        name: "Times ordered",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "“312 people have ordered this”, from real orders. Hidden until the product has been ordered enough times.",
+          },
+          {
+            id: "min_orders",
+            type: "range",
+            label: "Show from",
+            min: 10,
+            max: 500,
+            step: 5,
+            unit: "orders",
+            default: 25,
+          },
+          { id: "noun", type: "text", label: "Who ordered", default: "people", max: 30 },
+        ],
+      },
+      {
         type: "highlights",
         name: "Product highlights",
         limit: 1,
@@ -1835,6 +1858,13 @@ export const SECTION_DEFS: SectionDef[] = [
             default: "<p>Delivered in 3–5 working days.</p>",
           },
           { id: "open", type: "checkbox", label: "Open at first", default: false },
+          {
+            id: "product_care",
+            type: "checkbox",
+            label: "Use the product's fabric & care text when it has one",
+            info: "Set per product in Product page details. Products without it show the content above.",
+            default: false,
+          },
         ],
       },
       {
