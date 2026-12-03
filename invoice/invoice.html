@@ -47,6 +47,13 @@
   .sign .line { width:190px; border-top:1.5px solid var(--ink); margin-bottom:6px; }
   footer { background:var(--navy); color:#fff; text-align:center; padding:14px; font-size:13px; letter-spacing:1px; }
   footer span { color:var(--sun); font-weight:700; }
+  .sec { margin:22px 44px 0; font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--navy); border-bottom:2px solid var(--sun); padding-bottom:5px; }
+  table.compact { margin-top:10px; font-size:12.5px; }
+  table.compact thead th { padding:9px 12px; font-size:10.5px; }
+  table.compact tbody td, table.compact tfoot td { padding:8px 12px; }
+  .sub { font-weight:400; color:var(--muted); font-size:11.5px; }
+  .summary .words { margin:0; flex:1; align-self:center; }
+  .totals .paid span:last-child { color:#15803d; font-weight:600; }
 </style>
 </head>
 <body>
@@ -76,7 +83,8 @@
     </div>
   </section>
 
-  <table>
+  <div class="sec">A. Covered Area Breakdown</div>
+  <table class="compact">
     <thead>
       <tr><th>#</th><th>Description</th><th class="c">Dimensions (ft)</th><th class="num">Area (sq ft)</th></tr>
     </thead>
@@ -91,21 +99,29 @@
     </tfoot>
   </table>
 
+  <div class="sec">B. Charges</div>
+  <table class="compact">
+    <thead>
+      <tr><th>#</th><th>Description</th><th class="num">Qty / Area</th><th class="num">Rate (Rs.)</th><th class="num">Amount (Rs.)</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>1</td><td class="item">Construction – Total Covered Area</td><td class="num">1,102.50 sq ft</td><td class="num">2,150</td><td class="num">2,370,375.00</td></tr>
+      <tr><td>2</td><td class="item">Side Wall Plaster <span class="sub">(21.75 × 35 ft)</span></td><td class="num">761.25 sq ft</td><td class="num">65</td><td class="num">49,481.25</td></tr>
+      <tr><td>3</td><td class="item">Water Bill</td><td class="num">1</td><td class="num">—</td><td class="num">15,000.00</td></tr>
+      <tr><td>4</td><td class="item">Electric Wire + Board</td><td class="num">1</td><td class="num">—</td><td class="num">8,500.00</td></tr>
+    </tbody>
+  </table>
+
   <section class="summary">
-    <div class="calc">
-      <h4>Calculation</h4>
-      Total Area: 1,102.50 sq ft<br>
-      Rate: Rs. 2,150 per sq ft<br>
-      1,102.50 × 2,150 = <b style="color:var(--navy)">Rs. 2,370,375</b>
+    <div class="words">
+      <b>Balance in words:</b><br>Five Lakh Forty-Three Thousand Three Hundred Fifty-Six Rupees and Twenty-Five Paisa Only
     </div>
     <div class="totals">
-      <div class="row"><span>Total Area</span><span>1,102.50 sq ft</span></div>
-      <div class="row"><span>Rate / sq ft</span><span>Rs. 2,150</span></div>
-      <div class="row grand"><span>TOTAL</span><span>Rs. 2,370,375</span></div>
+      <div class="row"><span>Total Amount</span><span>Rs. 2,443,356.25</span></div>
+      <div class="row paid"><span>Amount Received</span><span>− Rs. 1,900,000.00</span></div>
+      <div class="row grand"><span>BALANCE DUE</span><span>Rs. 543,356.25</span></div>
     </div>
   </section>
-
-  <div class="words"><b>Amount in words:</b> Twenty-Three Lakh Seventy Thousand Three Hundred Seventy-Five Rupees Only</div>
 
   <div class="spacer"></div>
 
@@ -113,6 +129,7 @@
     <div class="terms">
       <h4>Notes</h4>
       Area figures are based on measured dimensions listed above.<br>
+      Amount received to date: Rs. 1,900,000. Balance payable as agreed.<br>
       Please make payments in favour of Sunrise Construction.
     </div>
     <div class="sign">
