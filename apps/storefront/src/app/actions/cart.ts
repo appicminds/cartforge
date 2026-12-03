@@ -1,14 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   cartToken,
   commerce,
   forgetCart,
   rememberCart,
-  PAY_PREF_COOKIE,
   setCount,
   type ApiFailure,
 } from "@/lib/commerce";
@@ -50,23 +48,6 @@ export async function addToCart(variantId: string, quantity: number): Promise<Ad
     count: cart.item_count,
     notices: cart.notices,
   };
-}
-
-/**
- * "Buy it now": adds the item and goes straight to checkout, optionally asking for cash on
- * delivery to be selected there. Returns a message only when it couldn't add the item.
- */
-export async function buyNow(
-  variantId: string,
-  quantity: number,
-  payment: "cod" | null,
-): Promise<{ ok: false; message: string }> {
-  const r = await addToCart(variantId, quantity);
-  if (!r.ok) return { ok: false, message: r.message };
-  const jar = await cookies();
-  if (payment) jar.set(PAY_PREF_COOKIE, payment, { path: "/", maxAge: 60 * 60, sameSite: "lax" });
-  else jar.delete(PAY_PREF_COOKIE);
-  redirect("/checkout");
 }
 
 export async function updateLine(formData: FormData): Promise<void> {

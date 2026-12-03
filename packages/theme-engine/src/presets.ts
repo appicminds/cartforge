@@ -59,31 +59,9 @@ function theme(
   return validateTheme(raw, false).theme;
 }
 
-/** The classic product page (Bazaar and Minimal): title, price, options, buy button, description. */
-export const CLASSIC_PRODUCT_BLOCKS: BlockSpec[] = [
-  ["vendor"],
-  ["title"],
-  ["price"],
-  ["variant_picker"],
-  ["buy_buttons"],
-  ["description"],
-];
-
-/**
- * Template pages. `product: "full"` uses the section's full preset (Foundry): highlights,
- * savings, delivery estimate, buy-it-now, trust badges and tabs.
- */
-const standardPages = (
-  scheme = "scheme-1",
-  product: "full" | "classic" = "classic",
-): Partial<Record<TemplateKey, SectionInstance[]>> => ({
+const standardPages = (scheme = "scheme-1"): Partial<Record<TemplateKey, SectionInstance[]>> => ({
   product: [
-    sec(
-      "main_product",
-      "main",
-      { color_scheme: scheme, ...(product === "classic" && { image_badges: false }) },
-      product === "classic" ? CLASSIC_PRODUCT_BLOCKS : undefined,
-    ),
+    sec("main_product", "main", { color_scheme: scheme }),
     sec("product_recommendations", "related", { color_scheme: scheme }),
   ],
   collection: [sec("main_collection", "main", { color_scheme: scheme })],
@@ -155,7 +133,7 @@ export const PRESETS: Preset[] = [
             sec("category_list", "categories"),
             sec("new_arrivals", "new", { limit: 8 }),
           ],
-          ...standardPages("scheme-1", "full"),
+          ...standardPages(),
         },
       ),
   },

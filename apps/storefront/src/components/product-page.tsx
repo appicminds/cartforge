@@ -1,9 +1,7 @@
 import type { SectionInstance } from "@cartforge/theme-engine";
 import type { StorefrontProduct, StorefrontStore } from "@cartforge/types";
 import { Breadcrumbs } from "./breadcrumbs";
-import { ProductView, type SizeGuidePage } from "./product-view";
-import { storefront } from "@/lib/api";
-import { currentCart } from "@/lib/commerce";
+import { ProductView } from "./product-view";
 import { site } from "@/lib/config";
 import { breadcrumbJsonLd, jsonLd, productJsonLd } from "@/lib/seo";
 
@@ -22,22 +20,7 @@ export async function ProductPage({
   /** The theme's "Product information" section (blocks and layout). */
   main?: SectionInstance;
 }) {
-  const blocks = main?.blocks.filter((b) => !b.disabled);
-  const has = (type: string) => !!blocks?.some((b) => b.type === type);
-  const guideLink = blocks?.find((b) => b.type === "variant_picker")?.settings.size_guide;
-  const guideHandle =
-    typeof guideLink === "string" ? /^\/pages\/([a-z0-9-]+)\/?$/.exec(guideLink)?.[1] : undefined;
-  // Only fetch what the theme's blocks will show.
-  const [{ siteUrl }, extras, cart, guide] = await Promise.all([
-    site(),
-    canBuy && (has("social_proof") || has("bundle_offer") || has("delivery_estimate"))
-      ? storefront.productExtras(product.handle)
-      : null,
-    canBuy && has("delivery_estimate") ? currentCart().catch(() => null) : null,
-    guideHandle ? storefront.page(guideHandle) : null,
-  ]);
-  const sizeGuide: SizeGuidePage | null =
-    guide?.kind === "ok" ? { title: guide.data.title, html: guide.data.body_html } : null;
+  const { siteUrl } = await site();
   const url = `${siteUrl}/products/${product.handle}`;
   const category = product.categories[0];
   const crumbs = [
@@ -72,15 +55,9 @@ export async function ProductPage({
         product={product}
         locale={store.locale}
         canBuy={canBuy}
-        blocks={blocks}
+        blocks={main?.blocks.filter((b) => !b.disabled)}
         galleryRight={main?.settings.gallery_position === "right"}
         stickyInfo={main?.settings.sticky_info !== false}
-        imageBadges={main?.settings.image_badges === true}
-        extras={extras}
-        cartSubtotal={
-          cart && extras && cart.cart.currency === extras.currency ? cart.cart.subtotal_minor : null
-        }
-        sizeGuide={sizeGuide}
       />
     </div>
   );

@@ -60,35 +60,12 @@ import {
 } from "@/lib/inventory";
 import { useSession } from "@/lib/session";
 
-type DraftOption = {
-  key: string;
-  name: string;
-  values: string[];
-  /** Colour swatches by value, for colour options. */
-  swatches: Record<string, string>;
-};
-
-const isColour = (name: string) => /colou?r|shade/i.test(name);
+type DraftOption = { key: string; name: string; values: string[] };
 
 const toDraft = (p: ProductDetail): DraftOption[] =>
-  p.options.map((o) => ({
-    key: o.id,
-    name: o.name,
-    values: o.values.map((v) => v.value),
-    swatches: Object.fromEntries(o.values.filter((v) => v.swatch).map((v) => [v.value, v.swatch!])),
-  }));
+  p.options.map((o) => ({ key: o.id, name: o.name, values: o.values.map((v) => v.value) }));
 const normalize = (d: DraftOption[]): ProductOptionsInput =>
-  d.map((o) => {
-    const values = o.values.map((v) => v.trim()).filter(Boolean);
-    const swatches = Object.fromEntries(
-      Object.entries(o.swatches).filter(([v]) => values.includes(v)),
-    );
-    return {
-      name: o.name.trim(),
-      values,
-      ...(isColour(o.name) && Object.keys(swatches).length && { swatches }),
-    };
-  });
+  d.map((o) => ({ name: o.name.trim(), values: o.values.map((v) => v.trim()).filter(Boolean) }));
 
 /** Options + variants for an existing product (PRD §8.4 F). Changes apply immediately. */
 export function VariantsCard({
@@ -330,7 +307,7 @@ function OptionsEditor({ product, onDone }: { product: ProductDetail; onDone: ()
   const [draft, setDraft] = useState<DraftOption[]>(() =>
     product.options.length
       ? toDraft(product)
-      : [{ key: crypto.randomUUID(), name: "", values: [], swatches: {} }],
+      : [{ key: crypto.randomUUID(), name: "", values: [] }],
   );
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<VariantPlan | null>(null);
@@ -390,58 +367,6 @@ function OptionsEditor({ product, onDone }: { product: ProductDetail; onDone: ()
                 setDraft((d) => d.map((o) => (o.key === opt.key ? { ...o, values } : o)))
               }
             />
-            {isColour(opt.name) && opt.values.length > 0 && (
-              <div className="mt-2 flex flex-col gap-1">
-                <p className="text-xs text-fg-muted">Swatches shown on your product page:</p>
-                <ul className="flex flex-wrap gap-x-3 gap-y-2">
-                  {opt.values.map((v) => {
-                    const hex = opt.swatches[v];
-                    return (
-                      <li key={v} className="flex items-center gap-1.5 text-sm">
-                        <input
-                          type="color"
-                          aria-label={`Swatch colour for ${v}`}
-                          value={hex ?? "#ffffff"}
-                          onChange={(e) =>
-                            setDraft((d) =>
-                              d.map((o) =>
-                                o.key === opt.key
-                                  ? { ...o, swatches: { ...o.swatches, [v]: e.target.value } }
-                                  : o,
-                              ),
-                            )
-                          }
-                          className={cn(
-                            "size-7 cursor-pointer rounded border border-border bg-transparent p-0.5",
-                            !hex && "opacity-50",
-                          )}
-                        />
-                        {v}
-                        {hex && (
-                          <button
-                            type="button"
-                            className="text-xs text-fg-subtle hover:text-fg"
-                            aria-label={`Remove swatch for ${v}`}
-                            onClick={() =>
-                              setDraft((d) =>
-                                d.map((o) => {
-                                  if (o.key !== opt.key) return o;
-                                  const next = { ...o.swatches };
-                                  delete next[v];
-                                  return { ...o, swatches: next };
-                                }),
-                              )
-                            }
-                          >
-                            ×
-                          </button>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
           </div>
           <Button
             variant="ghost"
@@ -463,10 +388,7 @@ function OptionsEditor({ product, onDone }: { product: ProductDetail; onDone: ()
             variant="ghost"
             size="sm"
             onClick={() =>
-              setDraft((d) => [
-                ...d,
-                { key: crypto.randomUUID(), name: "", values: [], swatches: {} },
-              ])
+              setDraft((d) => [...d, { key: crypto.randomUUID(), name: "", values: [] }])
             }
           >
             <Plus aria-hidden /> Add another option

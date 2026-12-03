@@ -118,7 +118,6 @@ export class VariantsService {
                   store_id: actor.store_id,
                   value,
                   position: j,
-                  swatch: opt.swatches?.[value]?.toLowerCase() ?? null,
                 })),
               },
             },

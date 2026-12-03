@@ -18,10 +18,6 @@ export const productOptionInputSchema = z.object({
     .refine((v) => new Set(v.map((x) => x.toLowerCase())).size === v.length, {
       message: "Values must be unique",
     }),
-  /** Colour swatches by value ("Ivory" → "#efe6d6"), for colour options. */
-  swatches: z
-    .record(z.string(), z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #c9474e"))
-    .optional(),
 });
 
 export const productOptionsSchema = z

@@ -12,7 +12,6 @@ const v = (id: string, size: string, color: string, available = true): Storefron
   price_minor: 1000,
   compare_at_minor: null,
   available,
-  low_stock: null,
   image_index: null,
 });
 

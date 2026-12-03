@@ -16,10 +16,6 @@ const PATHS: Record<string, string> = {
   check: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12l3 3 5-6",
   tag: "M3 12V4h8l10 10-8 8zM7.5 7.5h.01",
   sparkle: "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v4M17 5h4",
-  box: "M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10M8 5l8 4",
-  lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3M12 15v2",
-  ruler: "M3 15 15 3l6 6L9 21zM7 11l2 2M10 8l2 2M13 5l2 2M5 13l1.5 1.5",
-  exchange: "M4 8h13l-3-3M20 16H7l3 3M17 8l-3 3M7 16l3-3",
 };
 
 export function Icon({ name, className = "h-6 w-6" }: { name: string; className?: string }) {

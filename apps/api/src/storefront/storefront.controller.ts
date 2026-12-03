@@ -10,7 +10,6 @@ import {
   type StorefrontCollectionSummary,
   type StorefrontPreviewProduct,
   type StorefrontProduct,
-  type StorefrontProductExtras,
   type StorefrontSitemap,
   type StorefrontStore,
 } from "@cartforge/types";
@@ -155,20 +154,6 @@ export class StorefrontController {
       )),
       request_id: String(req.id),
     };
-  }
-
-  @Get("products/:handle/extras")
-  @ApiOperation({
-    summary: "Product page extras: order count (from 10), cheapest delivery, bundle offer",
-  })
-  async productExtras(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-    @Param("handle", handlePipe) handle: string,
-  ): Promise<DetailResponse<StorefrontProductExtras>> {
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
-    res.setHeader("Cache-Control", CACHE);
-    return { data: await this.storefront.extras(store.id, handle), request_id: String(req.id) };
   }
 
   @Get("products/:handle")

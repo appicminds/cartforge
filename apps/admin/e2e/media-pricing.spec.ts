@@ -32,7 +32,7 @@ test.describe("Products — images and pricing (Sprint 2)", () => {
 
     // Alt text on the primary image.
     await page.getByRole("button", { name: "Image 1 actions (primary)" }).click();
-    await page.getByRole("menuitem", { name: "Edit alt text and label" }).click();
+    await page.getByRole("menuitem", { name: "Edit alt text" }).click();
     await page.getByRole("textbox", { name: "Alt text" }).fill("Tote, back view");
     await page.getByRole("button", { name: "Done" }).click();
 

@@ -284,14 +284,6 @@ model Product {
   requires_shipping Boolean       @default(true)
   seo_title         String?       @db.VarChar(255)
   seo_description   String?       @db.VarChar(500)
-  /// Product page details (storefront): a short image badge ("Bestseller"), spec chips,
-  /// a fit note under the size picker, a caption on the main photo, and fabric & care text.
-  badge             String?       @db.VarChar(24)
-  highlights        String[]      @default([])
-  fit_note          String?       @db.VarChar(120)
-  model_note        String?       @db.VarChar(120)
-  /// Sanitized HTML.
-  care_html         String        @default("")
   published_at      DateTime?     @db.Timestamptz(3)
   created_by        String?       @db.Uuid
   updated_by        String?       @db.Uuid
@@ -442,8 +434,6 @@ model ProductMedia {
   is_primary     Boolean @default(false)
   /// Product-specific alt text; falls back to the asset's alt text.
   alt_text       String? @db.VarChar(500)
-  /// Short caption under the thumbnail ("Neckline", "Print").
-  label          String? @db.VarChar(30)
 
   product Product    @relation(fields: [product_id], references: [id], onDelete: Cascade)
   asset   MediaAsset @relation(fields: [media_asset_id], references: [id], onDelete: Restrict)
@@ -476,8 +466,6 @@ model ProductOptionValue {
   store_id   String   @db.Uuid
   option_id  String   @db.Uuid
   value      String   @db.VarChar(80)
-  /// Colour swatch shown in the storefront picker, e.g. "#c9474e".
-  swatch     String?  @db.Char(7)
   position   Int
   created_at DateTime @default(now()) @db.Timestamptz(3)
 
