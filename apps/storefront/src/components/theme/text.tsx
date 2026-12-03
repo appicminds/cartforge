@@ -117,9 +117,11 @@ export function TrustBadges({ section }: { section: SectionInstance; ctx: Sectio
   const items = section.blocks.filter((b) => !b.disabled);
   if (!items.length) return null;
   const grid = str(section.settings, "layout") === "grid";
+  const title = str(section.settings, "heading");
   return (
-    <Shell section={section} as="section" label="Why shop with us">
-      <div className="sf-container py-8 md:py-10">
+    <Shell section={section} as="section" label={title || "Why shop with us"}>
+      <div className={`sf-container ${title ? "sf-section" : "py-8 md:py-10"}`}>
+        {title && <SectionHeading title={title} centered />}
         <ul
           className={
             grid
@@ -192,29 +194,42 @@ export function Faq({ section }: { section: SectionInstance; ctx: SectionCtx }) 
   const s = section.settings;
   const rows = section.blocks.filter((b) => !b.disabled);
   if (!rows.length) return null;
+  const two = str(s, "columns") === "2" && rows.length > 1;
+  const half = Math.ceil(rows.length / 2);
+  const columns = two ? [rows.slice(0, half), rows.slice(half)] : [rows];
   return (
     <Shell section={section} as="section" label={str(s, "heading") || "Questions"}>
-      <div className="sf-section sf-container max-w-3xl">
-        {str(s, "heading") && <SectionHeading title={str(s, "heading")} />}
-        <div className="divide-y divide-line border-y border-line">
-          {rows.map((b, i) => (
-            <details
-              key={b.id}
-              data-cf-block={b.id}
-              className="group py-1"
-              open={bool(s, "open_first") && i === 0}
+      <div className={`sf-section sf-container ${two ? "" : "max-w-3xl"}`}>
+        {str(s, "heading") && <SectionHeading title={str(s, "heading")} centered={two} />}
+        <div className={two ? "grid gap-x-10 md:grid-cols-2" : ""}>
+          {columns.map((list, c) => (
+            <div
+              key={c}
+              className="divide-y divide-line border-y border-line max-md:[&+&]:border-t-0"
             >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-lg font-medium [&::-webkit-details-marker]:hidden">
-                {str(b.settings, "question")}
-                <span
-                  aria-hidden
-                  className="text-2xl leading-none transition-transform group-open:rotate-45"
-                >
-                  +
-                </span>
-              </summary>
-              <RichText html={str(b.settings, "answer")} className="pb-5 text-muted" />
-            </details>
+              {list.map((b, j) => {
+                const i = c * half + j;
+                return (
+                  <details
+                    key={b.id}
+                    data-cf-block={b.id}
+                    className="group py-1"
+                    open={bool(s, "open_first") && i === 0}
+                  >
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-lg font-medium [&::-webkit-details-marker]:hidden">
+                      {str(b.settings, "question")}
+                      <span
+                        aria-hidden
+                        className="text-2xl leading-none transition-transform group-open:rotate-45"
+                      >
+                        +
+                      </span>
+                    </summary>
+                    <RichText html={str(b.settings, "answer")} className="pb-5 text-muted" />
+                  </details>
+                );
+              })}
+            </div>
           ))}
         </div>
       </div>
@@ -270,6 +285,60 @@ export function Spacer({ section }: { section: SectionInstance; ctx: SectionCtx 
         style={{ height: num(s, "height", 48) }}
       >
         {bool(s, "divider") && <hr className="w-full border-line" />}
+      </div>
+    </Shell>
+  );
+}
+
+export function Comparison({ section }: { section: SectionInstance; ctx: SectionCtx }) {
+  const s = section.settings;
+  const rows = section.blocks.filter((b) => !b.disabled);
+  if (!rows.length) return null;
+  return (
+    <Shell section={section} as="section" label={str(s, "heading") || "Comparison"}>
+      <div className="sf-section sf-container max-w-3xl">
+        {str(s, "heading") && (
+          <div className="mb-8 text-center">
+            <h2 className="text-2xl uppercase tracking-[0.15em] md:text-3xl">
+              {str(s, "heading")}
+            </h2>
+            {str(s, "subheading") && (
+              <p className="mt-2 text-sm text-muted">{str(s, "subheading")}</p>
+            )}
+          </div>
+        )}
+        <table className="w-full overflow-hidden rounded-[var(--sf-box-radius)] text-left text-sm">
+          <thead>
+            <tr className="text-xs uppercase tracking-wider">
+              <th scope="col" className="w-1/2 bg-bg px-4 py-3 font-medium">
+                {str(s, "us_label")}
+              </th>
+              <th scope="col" className="w-1/2 bg-surface px-4 py-3 font-medium text-muted">
+                {str(s, "them_label")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((b) => (
+              <tr key={b.id} data-cf-block={b.id} className="border-t border-line">
+                <td className="bg-bg px-4 py-3 align-top">
+                  <span className="flex gap-2">
+                    <span aria-hidden className="text-sale">
+                      ✓
+                    </span>
+                    {str(b.settings, "us")}
+                  </span>
+                </td>
+                <td className="bg-surface px-4 py-3 align-top text-muted">
+                  <span className="flex gap-2">
+                    <span aria-hidden>×</span>
+                    {str(b.settings, "them")}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </Shell>
   );

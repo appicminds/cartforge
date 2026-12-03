@@ -9,10 +9,68 @@ theme editor.
   others are unpublished, for working on a new look.
 - **Add a theme** from a preset:
   - **Foundry**: classic, serif headings, soft neutrals.
+  - **Noor**: modest fashion. Warm stone, sand and black; Montserrat; tall product photos
+    with centered names. A campaign banner with a best-sellers list beside it ("Banner with
+    product list"), round collection pictures (featured and by fabric), a "Featured in"
+    band, collection rows, services, reasons to buy, visit us, reviews, a two-column FAQ and
+    promises. Collection pages use the centered layout: title, a two-line description
+    with "Read more", then breadcrumbs, a small "Sort by" and the product count above
+    the grid (Product grid section → Heading layout). Product pages: spaced capital title
+    with its product code after it, price with a short note, "Paired with its sheila",
+    pill sizes and lengths with a size guide link, Add to cart and Buy it now, "Speak to a
+    stylist", four tabs (The piece, Size & fit, Fabric & care, Delivery & returns),
+    "Complete your look" cards, reviews, a comparison table, "You may also like" /
+    "Recently viewed" tabs, FAQ and promises. Comes with sample products (below).
+  - **Add-ons** (Products → Add-ons, for every theme): a choice on product pages, e.g.
+    Sheila: "Standard sheila" (included, the default) or "Customized sheila" (+AED 50).
+    Set up once per store and shown on all products, chosen collections or chosen
+    products; each product page in the admin can switch a group off (or on just there).
+    The shopper picks one option per group. Two kinds of option:
+    - **Extra price**: added to the item's own price (0 = included). The cart line shows
+      `Sheila: Customized sheila (+AED 50.00)`.
+    - **A product**: another product (e.g. "Silk sheila", with its own stock and photo) is
+      added as its own cart line under the item. Its price is the product's price, or a
+      price set on the option. It follows the item's quantity and goes when the item is
+      removed; it can't be changed on its own. Not enough stock blocks checkout.
+      Prices are always worked out by the server from the option ids the shopper sends
+      (`POST /storefront/cart/lines` `addons: [optionId]`; a group left out gets its default),
+      converted for the shopper's market, re-checked on every cart read (a changed price is
+      shown as a notice) and copied to the order item. Old orders keep what was bought.
+      The product page shows the price with the chosen add-ons. Themes show add-ons with the
+      **Add-ons** block (Noor has it); a theme without the block shows them above the buy
+      button. Noor's "Add sample products" creates the Sheila group for its collections.
+  - **Choice (no price)** block: the older, theme-only version (options set in the block,
+    saved as `properties` such as `Sheila: Standard`, no price). Still works; prefer Add-ons.
+  - Product information blocks added for any theme: Badge, Steps, Contact link, Complete the
+    look; options on Title (spaced style, product code after the name), Price (note),
+    Variant picker (size guide link), Buy buttons (hide quantity or stock, "Buy it now") and
+    Description (as a collapsible tab). New "Comparison table" section; "Related products"
+    can add a "Recently viewed" tab (remembered on the shopper's device only).
   - **Bazaar**: bold fashion look with a slideshow, uppercase headings, blush and gold.
   - **Minimal**: one typeface, lots of white space, pill buttons.
 - Each theme can be **customized, previewed, renamed, duplicated and published**. A theme that
   isn't live can be deleted.
+- **Sample products** (Noor): "Add sample products" on the theme adds 12 collections (Best
+  sellers, New in, Oud & Coffee, Black, Printed, Premium, and six fabrics: Nada, Jacquard,
+  Crepe, Dantel, Satin, Linen), each with its own picture, and 51 abayas from the Noor design
+  (used with the brand's permission), each with its studio photo, sizes XS–2XL × lengths
+  52"–60", prices in dirhams converted to the store's currency, and three shown as sold out.
+  Products are published and tagged `sample`. The campaign photo and product photos go into
+  the theme's empty banner, image-with-text and column pictures.
+  - It runs in steps of about 15 seconds (the admin repeats until done) and skips anything
+    already there by handle, so it can be run again safely.
+  - Code: `apps/api/src/online-store/sample/` (`noor-kit.ts` data); photos in `apps/api/assets/noor/`.
+- **Thumbnails**: the theme library shows a picture of each theme's home page.
+  - **Your changes**: a few seconds after the editor saves (and once when a theme without a
+    picture is opened), the editor opens the home page at desktop width in a hidden frame,
+    the storefront photographs itself there (`modern-screenshot`, theme fonts embedded, no
+    editor outlines or preview bars) and the picture is uploaded with
+    `PUT /themes/:id/thumbnail`. The API re-encodes it (800 px WebP) and stores it by content;
+    it doesn't count as an edit. Copies of a theme keep its picture.
+  - **Before any change**: the preset's picture
+    (`apps/admin/public/theme-previews/<preset>.webp`). After changing a preset, run
+    `node scripts/theme-thumbnails.mjs` with the local stack running to make new ones. It
+    photographs every preset in a "Lumen Studio" store filled with the sample products.
 - Stores that never opened Online store show Foundry. It's saved as their live theme the first
   time Online store is opened.
 
@@ -122,11 +180,155 @@ A full-screen editor with three panels:
 - Endpoints are in `API.md` under "Store builder". Theme content is described by
   `@cartforge/theme-engine` (`SECTION_DEFS`, `GLOBAL_SETTINGS`, `validateTheme`).
 
-## Not yet (Round 2)
+## Round 2
 
-- Alternate templates (a different product layout for some products).
-- Blog and articles.
-- Custom CSS per section.
-- Dynamic sources (fill settings from product fields or metafields).
-- Translations.
+### Custom CSS
+
+- Every section has **Advanced → Custom CSS**. **Theme settings → Custom CSS** applies to the
+  whole store.
+- A section's CSS only affects that section: every selector is prefixed with the section. Use
+  `:scope` for the section itself, e.g. `:scope { padding-top: 0 }`.
+- `@media`, `@supports`, `@container` and `@keyframes` work.
+- For safety these are refused with a message, and the CSS isn't saved:
+  - `url(…)`, `image-set(…)`, `@import`, `@font-face`, `@charset`;
+  - `expression(…)`, `behavior`, `-moz-binding`, `javascript:`;
+  - backslash escapes and `<`;
+  - unclosed braces or comments.
+- At most 5,000 characters per box.
+
+### Dynamic values
+
+- Text, multi-line text and rich text settings can contain placeholders that are filled in for
+  the page being shown. The **{ }** button next to a field inserts them.
+
+  | Page                       | Placeholders                                                                                                                     |
+  | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+  | Products                   | `{{ product.title }}`, `{{ product.vendor }}`, `{{ product.price }}`, `{{ product.compare_at_price }}`, `{{ product.category }}` |
+  | Collections and categories | `{{ collection.title }}`, `{{ collection.product_count }}`                                                                       |
+  | Pages                      | `{{ page.title }}`                                                                                                               |
+  | Search                     | `{{ search.terms }}`                                                                                                             |
+  | Blogs and blog posts       | `{{ blog.title }}`, `{{ article.title }}`, `{{ article.author }}`, `{{ article.date }}`                                          |
+  | Everywhere                 | `{{ store.name }}`                                                                                                               |
+
+- Values are plain text: they're HTML-escaped in rich text, and unknown placeholders become empty.
+
+### Alternate templates
+
+- Products, collections and pages can have extra layouts, e.g. **Products: bridal**.
+- In the editor, use the page picker → **Create a … template** (it starts as a copy of the
+  default). The trash button next to the picker deletes the template being edited.
+- Choose one on a product, collection or page under **Theme template**. Only templates in the
+  live theme (draft or published) can be chosen.
+- A missing template falls back to the default. In the editor's preview, `?view=<name>` shows an
+  alternate.
+- Up to 10 per kind. Names use lowercase letters, numbers and hyphens.
+
+### Blog
+
+- **Online store → Blog posts**.
+  - A **News** blog is created the first time you open it. **Manage blogs** adds, renames or
+    deletes blogs; deleting a blog deletes its posts.
+- Each post has: title, content, excerpt, featured image (from the media library), author, tags,
+  a published switch with a publish date (a future date schedules it), SEO fields and a handle.
+- On the store:
+  - `/blogs/<blog>`: posts newest first, filter by tag, paginated;
+  - `/blogs/<blog>/<post>`: the post, with JSON-LD `BlogPosting` and share links;
+  - drafts and scheduled posts only show in theme previews.
+- The theme has **Blogs** and **Blog posts** templates (layout, image, date, author, excerpt, tags,
+  share). The **Blog posts** section shows the latest posts on any page.
+- Menus can link to a blog, and blogs and posts are in the sitemap.
+
+## Build your own
+
+### Custom section
+
+- **Add section → Build your own → Custom section**: a section you lay out yourself.
+- **Section settings:**
+  - 1–4 columns; for 2 columns the widths can be equal, 2:1 or 1:2;
+  - vertical alignment, gap, width (narrow, page or full) and space above and below;
+  - "On phones, show the last column first";
+  - a background image with overlay, and a color scheme.
+- **Blocks** (up to 30): heading (four sizes), text, image (link, rounded, max width), buttons,
+  video, icon with text, product card, collection card, countdown timer, embed, divider, spacer.
+- Every block has a **column**, an **alignment** and **Show on** (all screens, desktop only or
+  phones only).
+- The countdown counts down to a date and time. When it ends it shows a message, or hides.
+
+### Embed section
+
+- **Add section → Build your own → Embed**: paste a link, not embed code.
+- Supported: YouTube, Vimeo, Google Maps (a place link or the "Embed a map" address), Instagram
+  posts and reels, TikTok videos, Facebook pages, posts and videos, Google Forms, Typeform,
+  Spotify and SoundCloud.
+- The link is turned into the provider's own embed address. Anything else is refused, so a
+  section can never load an arbitrary page or script.
+- The same links work in the Custom section's Embed block.
+
+### Custom code
+
+- **Add section → Build your own → Custom code** has exactly two boxes: **Code** (HTML) and
+  **CSS**. Tab indents; press Esc and then Tab to leave a box.
+- **HTML without scripts** is shown on the page, cleaned against an allow-list:
+  - **kept:** layout and text tags, links, images (https), `<picture>`, `<video>`, tables,
+    `<details>`, simple SVG, and frames from known video and map providers;
+  - **removed:** scripts, event handlers, forms, and other frames.
+  - Inline `style` attributes are kept when they pass the Custom CSS check.
+- **Code with scripts** (or `on…=` handlers, `javascript:`, or form fields) runs in a sandboxed
+  frame on the page.
+  - The frame has no access to the store's cookies, storage or page, and gets the theme's colors
+    and fonts.
+  - It resizes to fit its content. Links in it open the store's pages when clicked.
+  - This keeps shoppers and staff safe on a shared platform where the admin and the stores can be
+    on one address.
+- **CSS**:
+  - scoped to the section (`:scope` is the section itself) when the HTML is on the page, and
+    unscoped inside the frame;
+  - `url(https://…)` images and `@font-face` fonts are allowed;
+  - `@import`, `http:` links, `javascript:`, escapes and `<` are refused;
+  - up to 20,000 characters, and 50,000 for the code.
+
+### Saved sections
+
+- Select a section and click the **bookmark** button (Save section to reuse), then give it a name.
+- **Add section → Saved sections** adds a copy to any page, in any theme.
+- Copies are independent: editing one doesn't change the others or the saved version.
+- Up to 50 saved sections. A saved section is checked like a theme save: header, footer and a
+  page's main section can't be saved.
+- Delete a saved section with the trash icon in Add section.
+
+## Foundry product page
+
+Foundry's product page follows the Silsila Studio design (Figma "Botanical Check Border").
+Themes added before this keep their old layout: in the editor, choose **Page to edit → Product**
+and click **Use Foundry's latest layout** under the sections (Undo works until you save).
+
+Photos (Product information → Photos):
+
+- **Large thumbnails** with the photo's description on each, e.g. "Neckline" (the photo's alt text).
+- A **badge** for chosen tags (e.g. "Bestseller"), the **discount** (−55%) and a **caption** from a
+  tag starting with `caption:` (e.g. `caption:Model is 5'6" and wears size S`).
+
+Blocks:
+
+| Block                    | Shows                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product highlights       | Labels from tags starting with `spec:` (`spec:Cotton cambric` → "Cotton cambric")                                                                       |
+| Price → show savings     | "You save Rs. 3,300 (55%)" on sale items                                                                                                                |
+| Variant picker           | Colour swatches (common colour names, else the variant's photo), a note beside Size, the size guide beside Size, sold-out sizes dashed                  |
+| Stock and back-in-stock  | "Only 9 left in size S" (stock tracked, 10 or fewer) and "XL sold out — Notify me when it's back" (email saved, sent once on restock)                   |
+| Offer                    | A live automatic discount that includes the product, e.g. "Buy any 2, save an extra Rs. 500"; the button adds another or opens a link. Hidden when none |
+| Delivery estimate        | "Order today, delivered by Tue, 2 Dec anywhere in Pakistan" from the cheapest shipping rate's days; delivery price and a bar towards free delivery      |
+| Quantity and buy button  | Layout "Buy it now first, large": "Buy it now · Cash on Delivery" with the price and a note, then quantity and Add to cart                              |
+| WhatsApp chat            | A link to the store's WhatsApp number (Settings → General) with a first message                                                                         |
+| Feature tile             | Icon, title and text; tiles next to each other are shown two to a row                                                                                   |
+| Description, Collapsible | "Open at first" option; + / − markers                                                                                                                   |
+
+Back-in-stock requests are listed under **Inventory → Back in stock requests**. The email goes out
+when stock is added in Inventory, or within a few minutes when shoppers visit (for other changes).
+The reviews in the design (stars, rating bars, customer photos) will come with a reviews app.
+
+## Not yet
+
+- Translations (with a Markets language setting).
 - App blocks (needs the developer platform).
+- Metafields as dynamic sources.

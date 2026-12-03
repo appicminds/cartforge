@@ -1,6 +1,6 @@
 # Operations — Products Management
 
-For the Vercel deployment specifically, see `DEPLOY-VERCEL.md`. This page is the general runbook.
+For your own server, see `DEPLOY-SERVER.md`; for the Vercel demo, `DEPLOY-VERCEL.md`. This page is the general runbook.
 
 ## Components
 
@@ -37,6 +37,7 @@ For the Vercel deployment specifically, see `DEPLOY-VERCEL.md`. This page is the
 | `SIGNUP_ENABLED`                                                                                                       | no          | Public merchant sign-up. Defaults to `true` for `saas`, `false` for `self_hosted`                                                                                                                                                                                 |
 | `PLATFORM_DOMAIN`                                                                                                      | no          | e.g. `myshops.com` → stores at `<handle>.myshops.com`. Needs wildcard DNS (below)                                                                                                                                                                                 |
 | `PLATFORM_CNAME_TARGET`                                                                                                | no          | Host merchants point custom domains at (shown in the Domains page)                                                                                                                                                                                                |
+| `PLATFORM_IP`                                                                                                          | no          | Server IPv4 shown to merchants as the A record for root domains (subdomains get the CNAME)                                                                                                                                                                        |
 | `DOMAIN_PROVIDER`                                                                                                      | no          | `none` (default; your proxy issues certificates) or `vercel`                                                                                                                                                                                                      |
 | `VERCEL_API_TOKEN`, `VERCEL_STOREFRONT_PROJECT`, `VERCEL_TEAM_ID`                                                      | vercel      | Attaches verified custom domains to the storefront project. Token is a secret                                                                                                                                                                                     |
 | `CARTFORGE_DEMO_SEED`, `SEED_PASSWORD`                                                                                 | demo only   | Seeds demo stores and users. Password ≥ 12 chars. Never set on a real store                                                                                                                                                                                       |
@@ -105,6 +106,16 @@ bucket; database rows reference files by key, so restore both to the same point 
 | Check performance after schema changes      | `RUN_PERF=1 pnpm --filter @cartforge/api exec vitest run test/perf` (see `PERFORMANCE.md`)                                                            |
 | Move or copy products between stores        | Platform admin: **All stores → Move products**. Or `apps/api/scripts/move-products.mjs` with both stores' logins                                      |
 | Orphaned media                              | Media not attached to any product stays in the library; delete via admin or `DELETE /media/:id`                                                       |
+
+## Store settings (Settings → General)
+
+Each merchant sets their store name, store email (reply-to on order emails),
+phone, legal business name and country, store address, time zone, unit system and
+weight unit, and the order ID format (prefix and suffix, default `#`, e.g. `#1001`).
+The order ID format applies to new orders; older orders keep the ID they were placed
+with (`orders.name`). The store currency can only be changed by a platform admin before
+the first order (Platform → All stores). Requires the `store.settings.write` permission
+(owners and admins).
 
 ## Security checklist before a real launch
 

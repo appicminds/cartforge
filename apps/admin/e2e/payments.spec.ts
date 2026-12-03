@@ -15,7 +15,11 @@ async function scan(page: Page, label: string) {
 
 test("connect Stripe in test mode; secrets are never shown again", async ({ page }) => {
   await signIn(page, "admin@cartforge.test");
-  await page.getByRole("link", { name: "Payments" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "Payments" })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name: "Payments" })).toBeVisible();
   const cards = page.getByRole("list", { name: "Payment providers" });
   for (const name of ["Safepay", "JazzCash", "Easypaisa", "Stripe"])

@@ -54,7 +54,7 @@ export default async function AccountPage() {
                   href={`/account/orders/${o.id}`}
                   className="font-medium underline underline-offset-2"
                 >
-                  Order #{o.number}
+                  Order {o.name}
                 </Link>
                 <span className="text-muted">{date.format(new Date(o.placed_at))}</span>
                 <span>{STATUS[o.status] ?? o.status}</span>
@@ -88,7 +88,10 @@ export default async function AccountPage() {
         ) : (
           <ul className="mt-3 grid gap-4 sm:grid-cols-2">
             {customer.addresses.map((a) => (
-              <li key={a.id} className="rounded-[var(--sf-radius)] border border-line p-4 text-sm">
+              <li
+                key={a.id}
+                className="rounded-[var(--sf-box-radius)] border border-line p-4 text-sm"
+              >
                 {a.is_default && <p className="mb-1 font-medium">Default</p>}
                 <p>{[a.address.first_name, a.address.last_name].filter(Boolean).join(" ")}</p>
                 <p>{a.address.address1}</p>

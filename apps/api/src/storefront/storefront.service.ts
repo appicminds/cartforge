@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from "@nestjs/common";
 import { Prisma } from "@cartforge/database";
 import {
   ERROR_CODES,
+  LOW_STOCK_MAX,
   type ListResponse,
   type StorefrontCategory,
   type StorefrontCategoryDetail,
@@ -23,6 +24,7 @@ import {
 import { storefrontMedia } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
 import { MarketsService, type ResolvedMarket } from "../commerce/markets/markets.service";
+import { AddonsService } from "../catalog/addons.service";
 import { SalesService } from "../commerce/sales/sales.service";
 
 const PRODUCT_INCLUDE = {
@@ -93,7 +95,19 @@ export class StorefrontService {
     private readonly prisma: PrismaService,
     private readonly markets: MarketsService,
     private readonly sales: SalesService,
+    private readonly addons: AddonsService,
   ) {}
+
+  /** Add-on groups for a product page, priced in the shopper's market. */
+  private productAddons(storeId: string, productId: string, market: ResolvedMarket) {
+    return this.addons.storefront(storeId, productId, market, async (variants) => {
+      const priced = await this.markets.priceVariants(
+        market,
+        variants.map((v) => ({ ...v, compare_at_minor: null })),
+      );
+      return new Map([...priced].map(([id, p]) => [id, p.price_minor]));
+    });
+  }
 
   /** The shopper's market from a request's `market` value ("primary"/unknown → primary). */
   market(storeId: string, id: string | undefined): Promise<ResolvedMarket> {
@@ -157,6 +171,7 @@ export class StorefrontService {
       currency: store.currency,
       locale: store.locale,
       contact_email: store.contact_email,
+      whatsapp: store.whatsapp,
     };
   }
 
@@ -253,7 +268,7 @@ export class StorefrontService {
         market,
         hidden,
       );
-      return out!;
+      return { ...out!, addons: await this.productAddons(storeId, p.id, market) };
     }
     const redirect = await this.prisma.urlRedirect.findUnique({
       where: { store_id_path_from: { store_id: storeId, path_from: `/products/${handle}` } },
@@ -279,6 +294,7 @@ export class StorefrontService {
       handle: c.handle,
       title: c.title,
       description_html: c.description_html,
+      template_suffix: c.template_suffix,
       image: image ?? null,
       seo: {
         title: c.seo_title ?? c.title,
@@ -302,7 +318,7 @@ export class StorefrontService {
       [this.toPublic(p, market.pricing.store_currency, await this.visibleCategories(storeId))],
       market,
     );
-    return { ...out!, status: p.status };
+    return { ...out!, status: p.status, addons: await this.productAddons(storeId, p.id, market) };
   }
 
   /** Active categories whose ancestors are all active, in tree order. */
@@ -567,6 +583,10 @@ export class StorefrontService {
         price_minor: num(v.price_minor),
         compare_at_minor: num(v.compare_at_minor),
         available: !v.inventory_tracking || v.continue_selling || available > 0,
+        stock_left:
+          v.inventory_tracking && !v.continue_selling && available > 0 && available <= LOW_STOCK_MAX
+            ? available
+            : null,
         image_index: v.media_asset_id ? (imageIndex.get(v.media_asset_id) ?? null) : null,
       };
     });
@@ -597,6 +617,7 @@ export class StorefrontService {
         description: p.seo_description ?? stripHtml(p.description_html).slice(0, 160),
       },
       published_at: p.published_at?.toISOString() ?? null,
+      template_suffix: p.template_suffix,
       updated_at: p.updated_at.toISOString(),
     };
   }

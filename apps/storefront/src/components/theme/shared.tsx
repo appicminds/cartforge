@@ -1,4 +1,4 @@
-import type { SectionInstance } from "@cartforge/theme-engine";
+import { scopeCss, type SectionInstance } from "@cartforge/theme-engine";
 import type { StorefrontProduct, StorefrontStore, ThemeImage } from "@cartforge/types";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -25,6 +25,7 @@ export const LG_COLS: Record<number, string> = {
   3: "lg:grid-cols-3",
   4: "lg:grid-cols-4",
   5: "lg:grid-cols-5",
+  6: "lg:grid-cols-6",
 };
 export const MD_COLS: Record<number, string> = {
   1: "md:grid-cols-1",
@@ -32,6 +33,7 @@ export const MD_COLS: Record<number, string> = {
   3: "md:grid-cols-3",
   4: "md:grid-cols-3",
   5: "md:grid-cols-3",
+  6: "md:grid-cols-3",
 };
 export const ALIGN: Record<string, string> = {
   left: "text-left items-start",
@@ -57,6 +59,10 @@ export function Shell({
   label?: string;
 }) {
   const scheme = section.settings.color_scheme;
+  const css =
+    typeof section.settings.custom_css === "string"
+      ? scopeCss(section.settings.custom_css, `[data-cf-section="${section.id}"]`)
+      : "";
   return (
     <Tag
       data-cf-section={section.id}
@@ -64,6 +70,8 @@ export function Shell({
       aria-label={label}
       className={`${typeof scheme === "string" ? `sf-scheme-${scheme}` : ""} ${className}`.trim()}
     >
+      {/* Checked by @cartforge/theme-engine (no url(), @import, "<"…) and scoped to this section. */}
+      {css && <style dangerouslySetInnerHTML={{ __html: css }} />}
       {children}
     </Tag>
   );
@@ -74,12 +82,29 @@ export function SectionHeading({
   href,
   linkLabel,
   id,
+  centered = false,
 }: {
   title: string;
   href?: string;
   linkLabel?: string;
   id?: string;
+  /** Centered with a short rule underneath. */
+  centered?: boolean;
 }) {
+  if (centered)
+    return (
+      <div className="mb-8 flex flex-col items-center gap-3 text-center">
+        <h2 id={id} className="text-2xl md:text-3xl">
+          {title}
+        </h2>
+        <span aria-hidden className="h-px w-16 bg-current opacity-60" />
+        {href && (
+          <Link href={href} className="sf-link text-sm">
+            {linkLabel ?? "View all"}
+          </Link>
+        )}
+      </div>
+    );
   return (
     <div className="mb-8 flex items-end justify-between gap-4">
       <h2 id={id} className="text-2xl md:text-3xl">

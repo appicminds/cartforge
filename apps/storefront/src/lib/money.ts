@@ -1,11 +1,7 @@
-/**
- * Minor units → localized currency string. Digits come from Intl, so JPY (0),
- * USD (2) and KWD (3) all format correctly.
- */
+import { formatMinorUnits } from "@cartforge/checkout-engine";
+/** Minor units → localized currency string, with each currency's fixed decimals (PKR 0, USD 2, KWD 3). */
 export function formatMoney(minor: number, currency: string, locale = "en-US"): string {
-  const fmt = new Intl.NumberFormat(locale, { style: "currency", currency });
-  const digits = fmt.resolvedOptions().maximumFractionDigits ?? 2;
-  return fmt.format(minor / 10 ** digits);
+  return formatMinorUnits(minor, currency, locale);
 }
 
 export interface PriceView {

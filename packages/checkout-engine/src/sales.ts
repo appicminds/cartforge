@@ -3,7 +3,7 @@
  * themselves, with the old price shown struck through (compare-at). Pure — the
  * API saves the old prices so a sale can be ended and everything put back.
  */
-import { minorDigits } from "./markets";
+import { minorDigits } from "./currency";
 
 /**
  * Sale prices are rounded *down*, so "20% off" is never less than 20% off.

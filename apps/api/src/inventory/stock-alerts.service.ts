@@ -1,0 +1,149 @@
+import { Injectable, Logger } from "@nestjs/common";
+import type { StockAlertView } from "@cartforge/types";
+import { renderEmail } from "../mail/layout";
+import { Mailer } from "../mail/mailer";
+import { StoreBrand } from "../mail/store-brand";
+import { DomainsService } from "../platform/domains.service";
+import { PrismaService } from "../prisma/prisma.service";
+
+/** Storefront visits sweep for restocked variants at most this often per store. */
+const SWEEP_MS = 5 * 60_000;
+/** Requests kept per variant at most (guards against filling the table). */
+const MAX_PER_VARIANT = 2000;
+
+/** "Notify me when it's back": shoppers' requests, emailed once when the variant is buyable again. */
+@Injectable()
+export class StockAlertsService {
+  private readonly log = new Logger(StockAlertsService.name);
+  private readonly lastSweep = new Map<string, number>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailer: Mailer,
+    private readonly brands: StoreBrand,
+    private readonly domains: DomainsService,
+  ) {}
+
+  /** Saves a shopper's request; repeat requests for the same variant are merged. */
+  async request(storeId: string, variantId: string, email: string): Promise<boolean> {
+    const variant = await this.prisma.productVariant.findFirst({
+      where: {
+        id: variantId,
+        store_id: storeId,
+        deleted_at: null,
+        product: { status: "active", deleted_at: null },
+      },
+      select: { id: true },
+    });
+    if (!variant) return false;
+    const pending = await this.prisma.stockAlert.count({
+      where: { variant_id: variantId, notified_at: null },
+    });
+    if (pending >= MAX_PER_VARIANT) return true;
+    await this.prisma.stockAlert.upsert({
+      where: { variant_id_email: { variant_id: variantId, email: email.toLowerCase() } },
+      create: { store_id: storeId, variant_id: variantId, email: email.toLowerCase() },
+      update: { notified_at: null, created_at: new Date() },
+    });
+    return true;
+  }
+
+  /** Waiting requests for the admin, newest first. */
+  async list(storeId: string): Promise<StockAlertView[]> {
+    const rows = await this.prisma.stockAlert.findMany({
+      where: { store_id: storeId },
+      orderBy: { created_at: "desc" },
+      take: 500,
+      include: {
+        variant: {
+          select: { id: true, title: true, product: { select: { id: true, title: true } } },
+        },
+      },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      email: r.email,
+      product_id: r.variant.product.id,
+      product_title: r.variant.product.title,
+      variant_id: r.variant.id,
+      variant_title: r.variant.title,
+      created_at: r.created_at.toISOString(),
+      notified_at: r.notified_at?.toISOString() ?? null,
+    }));
+  }
+
+  /**
+   * Emails everyone waiting for a variant that is buyable again. Runs after stock
+   * changes in the admin and, throttled, as shoppers browse. Never throws.
+   */
+  async sweep(storeId: string, force = false): Promise<number> {
+    const now = Date.now();
+    if (!force && now - (this.lastSweep.get(storeId) ?? 0) < SWEEP_MS) return 0;
+    this.lastSweep.set(storeId, now);
+    try {
+      const ready = await this.prisma.$queryRaw<{ variant_id: string }[]>`
+        SELECT DISTINCT a.variant_id FROM stock_alerts a
+        JOIN product_variants v ON v.id = a.variant_id AND v.deleted_at IS NULL
+        JOIN products p ON p.id = v.product_id AND p.status = 'active' AND p.deleted_at IS NULL
+        LEFT JOIN inventory_locations loc ON loc.store_id = v.store_id AND loc.is_default
+        LEFT JOIN inventory_levels l ON l.variant_id = v.id AND l.location_id = loc.id
+        WHERE a.store_id = ${storeId}::uuid AND a.notified_at IS NULL
+          AND (NOT v.inventory_tracking OR v.continue_selling
+               OR COALESCE(l.on_hand, 0) - COALESCE(l.reserved, 0) > 0)`;
+      let sent = 0;
+      for (const { variant_id } of ready) sent += await this.notify(storeId, variant_id);
+      return sent;
+    } catch (err) {
+      this.log.error(`Back-in-stock sweep failed: ${(err as Error).message}`);
+      return 0;
+    }
+  }
+
+  private async notify(storeId: string, variantId: string): Promise<number> {
+    const variant = await this.prisma.productVariant.findUnique({
+      where: { id: variantId },
+      select: { title: true, product: { select: { title: true, handle: true } } },
+    });
+    const store = await this.prisma.store.findUnique({
+      where: { id: storeId },
+      select: { name: true, contact_email: true },
+    });
+    if (!variant || !store) return 0;
+    // Claimed before sending, so two sweeps never email the same person twice.
+    const claimed = await this.prisma.$queryRaw<{ id: string; email: string }[]>`
+      UPDATE stock_alerts SET notified_at = now()
+      WHERE variant_id = ${variantId}::uuid AND notified_at IS NULL
+      RETURNING id, email`;
+    if (!claimed.length) return 0;
+    const link =
+      (await this.domains.storefrontLink(
+        storeId,
+        `/products/${variant.product.handle}?variant=${variantId}`,
+      )) ?? undefined;
+    const name =
+      variant.title && variant.title !== "Default"
+        ? `${variant.product.title} — ${variant.title}`
+        : variant.product.title;
+    const brand = await this.brands.of(storeId, store.name);
+    for (const a of claimed) {
+      await this.mailer.send({
+        to: a.email,
+        subject: `Back in stock: ${variant.product.title}`,
+        replyTo: store.contact_email ?? undefined,
+        fromName: store.name,
+        ...renderEmail({
+          brand,
+          preheader: `${name} is available again.`,
+          heading: "It's back in stock",
+          paragraphs: [
+            `Good news: ${name} is available again at ${store.name}. Stock can be limited, so order soon if you'd like it.`,
+          ],
+          button: link ? { label: "Shop now", url: link } : undefined,
+          footer:
+            "You asked us to email you when this item was back. We won't email you about it again.",
+        }),
+      });
+    }
+    return claimed.length;
+  }
+}

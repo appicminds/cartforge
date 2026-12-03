@@ -246,6 +246,12 @@ export class CheckoutService {
       }
       const provider = providerFor(settings, view.payment_method, online, cart.currency)!;
       const number = await this.nextOrderNumber(tx, cart.store_id);
+      // Order ID as shown: the store's format at the time of purchase (Settings → General).
+      const format = await tx.store.findUniqueOrThrow({
+        where: { id: cart.store_id },
+        select: { order_prefix: true, order_suffix: true },
+      });
+      const name = `${format.order_prefix}${number}${format.order_suffix}`;
       const accessKey = generateToken(24);
       const labels = new Map(settings.custom_fields.map((f) => [f.key, f.label]));
       const customerId = await this.linkCustomer(tx, cart, view);
@@ -254,6 +260,7 @@ export class CheckoutService {
           store_id: cart.store_id,
           customer_id: customerId,
           number,
+          name,
           currency: cart.currency,
           email: view.email,
           phone: view.phone,
@@ -295,16 +302,23 @@ export class CheckoutService {
 
       // Snapshot each line (price/title/SKU copied now, immutable afterwards).
       const lineTotals = new Map(totals.lines.map((l) => [l.key, l]));
+      const itemIds = new Map<string, string>();
       for (const line of view.cart.lines) {
         const t = lineTotals.get(line.id)!;
-        await this.snapshots.addLine(tx, {
+        const item = await this.snapshots.addLine(tx, {
           store_id: cart.store_id,
           order_id: order.id,
           variant_id: line.variant_id,
           quantity: line.quantity,
+          // The price the shopper was charged (market currency, add-ons included).
+          unit_price_minor: line.unit_price_minor,
+          currency: cart.currency,
+          parent_item_id: line.parent_line_id ? (itemIds.get(line.parent_line_id) ?? null) : null,
+          properties: line.properties,
           tax_minor: t.tax_minor,
           discount_minor: t.discount_minor,
         });
+        itemIds.set(line.id, item.id);
       }
 
       // Stock: the checkout's holds become a sale.
@@ -378,6 +392,7 @@ export class CheckoutService {
       return {
         order_id: order.id,
         number,
+        name,
         access_key: accessKey,
         total_minor: totals.total_minor,
         currency: cart.currency,

@@ -542,7 +542,7 @@ export class OrderActionsService {
       mode: "delta",
       quantity,
       type: "returned",
-      reason: `${why}: order ${o.number}`,
+      reason: `${why}: order ${o.name}`,
       reference: { type: "order", id: o.id },
       actor_id: actor.user_id,
       request_id: actor.request_id,

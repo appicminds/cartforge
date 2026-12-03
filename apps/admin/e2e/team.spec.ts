@@ -36,7 +36,11 @@ test("an admin invites a new person, who creates an account and joins", async ({
   browser,
 }) => {
   await signIn(page, "admin@cartforge.test");
-  await page.getByRole("link", { name: "Team" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "Team" })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name: "Team" })).toBeVisible();
   const members = page.getByRole("list", { name: "Team members" });
   await expect(
@@ -61,7 +65,11 @@ test("an admin invites a new person, who creates an account and joins", async ({
   await expect(guest.getByTestId("current-store")).toHaveText("Northwind Goods");
   await expect(guest.getByRole("link", { name: "Products" })).toBeVisible();
   // Catalog managers don't manage the team.
-  await expect(guest.getByRole("link", { name: "Team" })).toHaveCount(0);
+  await guest.goto("/admin/settings/general");
+  await expect(guest.getByRole("navigation", { name: "Settings" })).toBeVisible();
+  await expect(
+    guest.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Team" }),
+  ).toHaveCount(0);
   await ctx.close();
 
   await page.reload();

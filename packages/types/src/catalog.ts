@@ -321,8 +321,13 @@ export interface StorefrontVariant {
   options: VariantOptionValue[];
   price_minor: number | null;
   compare_at_minor: number | null;
-  /** In stock, untracked, or allowed to oversell. Exact stock counts are never exposed. */
+  /** In stock, untracked, or allowed to oversell. */
   available: boolean;
+  /**
+   * Items left when stock is tracked and low (1–LOW_STOCK_MAX), for "Only 3 left".
+   * Larger counts are never exposed.
+   */
+  stock_left?: number | null;
   image_index: number | null;
 }
 
@@ -350,6 +355,34 @@ export interface StorefrontProduct {
   published_at: string | null;
   /** Content changes since the last publish, for sitemaps and caching. */
   updated_at: string;
+  /** Alternate theme template chosen for this product (null = default). */
+  template_suffix?: string | null;
+  /** Add-on groups offered with this product (product page only). */
+  addons?: StorefrontAddonGroup[];
+}
+
+/** A choice offered with a product, e.g. Sheila: Standard (included) / Customized (+AED 50). */
+export interface StorefrontAddonGroup {
+  id: string;
+  name: string;
+  heading: string;
+  style: "cards" | "list";
+  options: StorefrontAddonOption[];
+}
+
+export interface StorefrontAddonOption {
+  id: string;
+  label: string;
+  description: string;
+  tag: string;
+  kind: "fixed" | "product";
+  /** Extra per item in the shopper's currency (0 = included). */
+  price_minor: number;
+  is_default: boolean;
+  available: boolean;
+  /** For a linked product: its photo and page. */
+  image: { url: string; alt: string | null } | null;
+  product_handle: string | null;
 }
 
 /** Store identity and presentation settings for the storefront (Next 2). */
@@ -359,6 +392,53 @@ export interface StorefrontStore {
   currency: string;
   locale: string;
   contact_email: string | null;
+  /** WhatsApp number (digits with country code) for "Chat with us" links. */
+  whatsapp?: string | null;
+}
+
+/** Stock counts at or below this are shown on product pages ("Only 3 left"). */
+export const LOW_STOCK_MAX = 10;
+
+/** Product page extras that depend on store settings rather than the product. */
+export interface StorefrontProductExtras {
+  /** The cheapest delivery to the shopper's country, in their currency; null = no shipping set up. */
+  delivery: {
+    country: string;
+    price_minor: number;
+    free_over_minor: number | null;
+    min_days: number | null;
+    max_days: number | null;
+  } | null;
+  /** Live automatic discounts that include this product (e.g. "Buy 2, save Rs 500"). */
+  offers: StorefrontOffer[];
+}
+
+export interface StorefrontOffer {
+  id: string;
+  title: string;
+  kind: "order" | "products" | "bxgy";
+  value_type: "percent" | "fixed";
+  /** percent: basis points; fixed: minor units in the shopper's currency. */
+  value: number;
+  /** Items needed (min quantity, or "buy" quantity for bxgy); null = none. */
+  min_quantity: number | null;
+  /** Spend needed in the shopper's currency; null = none. */
+  min_subtotal_minor: number | null;
+  /** bxgy: items the shopper gets. */
+  get_quantity: number | null;
+}
+
+/** A "Notify me when it's back" request, for the admin. */
+export interface StockAlertView {
+  id: string;
+  email: string;
+  product_id: string;
+  product_title: string;
+  variant_id: string;
+  variant_title: string;
+  created_at: string;
+  /** When the back-in-stock email went out; null = still waiting. */
+  notified_at: string | null;
 }
 
 export interface StorefrontCategory {
@@ -409,4 +489,47 @@ export interface PreviewLink {
   path: string;
   /** Absolute URL when the API knows the storefront URL. */
   url: string | null;
+}
+
+/** Admin: an add-on group with its options. Prices in the store currency. */
+export interface AddonGroupView {
+  id: string;
+  name: string;
+  heading: string;
+  style: "cards" | "list";
+  applies_to: "all" | "collections" | "products";
+  collection_ids: string[];
+  product_ids: string[];
+  excluded_product_ids: string[];
+  active: boolean;
+  position: number;
+  options: AddonOptionView[];
+  updated_at: string;
+}
+
+export interface AddonOptionView {
+  id: string;
+  label: string;
+  description: string;
+  tag: string;
+  kind: "fixed" | "product";
+  price_minor: number | null;
+  linked_variant_id: string | null;
+  /** The linked product for display ("Silk sheila · Black"); null if it was deleted. */
+  linked: {
+    product_id: string;
+    product_title: string;
+    variant_title: string;
+    price_minor: number | null;
+  } | null;
+  is_default: boolean;
+}
+
+/** Admin product page: groups that could apply to this product. */
+export interface ProductAddonView {
+  group: AddonGroupView;
+  /** Shown on this product's page now. */
+  enabled: boolean;
+  /** Why: "all", "collections" or "products". */
+  via: "all" | "collections" | "products" | null;
 }

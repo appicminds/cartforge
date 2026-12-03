@@ -1,4 +1,4 @@
-// CartForge database schema.
+// ShopsYard database schema.
 // Conventions (PRD §25.4): UUID PKs, store_id on every store-owned row,
 // snake_case columns, created_at/updated_at everywhere, money as *_minor BIGINT.
 
@@ -130,6 +130,21 @@ model Store {
   locale            String      @default("en-US")
   timezone          String      @default("UTC")
   contact_email     String?
+  /// Settings → General.
+  phone             String?     @db.VarChar(30)
+  legal_name        String?     @db.VarChar(200)
+  business_country  String?     @db.Char(2)
+  /// { address1, address2, city, region, postal_code, country }
+  address           Json?
+  /// metric | imperial
+  unit_system       String      @default("metric") @db.VarChar(10)
+  /// kg | g | lb | oz
+  weight_unit       String      @default("kg") @db.VarChar(4)
+  /// Order ID format for new orders: prefix + number + suffix ("#1001").
+  order_prefix      String      @default("#") @db.VarChar(20)
+  order_suffix      String      @default("") @db.VarChar(20)
+  /// WhatsApp number for "Chat with us" links (international format, digits only).
+  whatsapp          String?     @db.VarChar(20)
   /// URL-safe, unique: the store's subdomain on the platform (e.g. "northwind").
   handle            String      @unique @db.VarChar(63)
   status            StoreStatus @default(active)
@@ -154,6 +169,12 @@ model Store {
   themes              Theme[]
   menus               Menu[]
   pages               Page[]
+  blogs               Blog[]
+  saved_sections      SavedSection[]
+  addon_groups        AddonGroup[]
+  import_jobs         ImportJob[]
+  stock_alerts        StockAlert[]
+  articles            Article[]
   variants            ProductVariant[]
   media               MediaAsset[]
   inventory_locations InventoryLocation[]
@@ -289,6 +310,8 @@ model Product {
   updated_by        String?       @db.Uuid
   created_at        DateTime      @default(now()) @db.Timestamptz(3)
   updated_at        DateTime      @updatedAt @db.Timestamptz(3)
+  /// Alternate theme template ("bridal" → the theme's product.bridal); null = default.
+  template_suffix   String?       @db.VarChar(30)
   /// Next 8 (Markets): markets this product isn't sold in.
   hidden_market_ids String[]      @default([]) @db.Uuid
   deleted_at        DateTime?     @db.Timestamptz(3)
@@ -345,6 +368,8 @@ model ProductVariant {
   reservations  InventoryReservation[]
 
   market_prices MarketPrice[]
+  addon_options AddonOption[]
+  stock_alerts  StockAlert[]
 
   @@index([product_id, position])
   @@index([store_id, barcode])
@@ -658,6 +683,8 @@ model Collection {
   updated_by       String?          @db.Uuid
   created_at       DateTime         @default(now()) @db.Timestamptz(3)
   updated_at       DateTime         @updatedAt @db.Timestamptz(3)
+  /// Alternate theme template; null = default.
+  template_suffix  String?          @db.VarChar(30)
 
   store    Store               @relation(fields: [store_id], references: [id], onDelete: Cascade)
   products CollectionProduct[]
@@ -778,6 +805,8 @@ model Order {
   store_id             String            @db.Uuid
   /// Human-facing number, sequential per store ("1001").
   number               String            @db.VarChar(40)
+  /// Order ID as shown everywhere: the store's prefix + number + suffix at purchase ("#1001").
+  name                 String            @db.VarChar(80)
   currency             String            @db.Char(3)
   status               OrderStatus       @default(pending)
   payment_status       PaymentStatus     @default(pending)
@@ -965,7 +994,7 @@ model Refund {
   amount_minor       BigInt
   currency           String   @db.Char(3)
   reason             String?  @db.VarChar(500)
-  /// "manual": money returned outside CartForge · otherwise the provider that sent it back.
+  /// "manual": money returned outside ShopsYard · otherwise the provider that sent it back.
   method             String   @default("manual") @db.VarChar(40)
   provider_reference String?  @db.VarChar(200)
   created_by         String?  @db.Uuid
@@ -1024,13 +1053,22 @@ model CartLine {
   quantity         Int
   /// Price the shopper last saw; a different current price is flagged, then adopted.
   seen_price_minor BigInt?
+  /// Shopper choices, [{ name, value }] (e.g. Sheila: Standard). Copied to the order item.
+  properties       Json     @default("[]")
+  /// sha256 of the choices ("" without any): the same variant with other choices is another line.
+  properties_key   String   @default("") @db.Char(64)
+  /// Set on an add-on line (a linked product picked as an add-on): it follows that line.
+  parent_line_id   String?  @db.Uuid
   created_at       DateTime @default(now()) @db.Timestamptz(3)
   updated_at       DateTime @updatedAt @db.Timestamptz(3)
 
-  cart    Cart           @relation(fields: [cart_id], references: [id], onDelete: Cascade)
-  variant ProductVariant @relation(fields: [variant_id], references: [id], onDelete: Cascade)
+  cart     Cart           @relation(fields: [cart_id], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variant_id], references: [id], onDelete: Cascade)
+  parent   CartLine?      @relation("CartLineAddons", fields: [parent_line_id], references: [id], onDelete: Cascade)
+  children CartLine[]     @relation("CartLineAddons")
 
-  @@unique([cart_id, variant_id])
+  @@unique([cart_id, variant_id, properties_key])
+  @@index([parent_line_id])
   @@map("cart_lines")
 }
 
@@ -1226,6 +1264,10 @@ model OrderItem {
   variant_title    String   @db.VarChar(255)
   sku              String?  @db.VarChar(100)
   option_values    Json     @default("[]")
+  /// Shopper choices from the cart line, [{ name, value }].
+  properties       Json     @default("[]")
+  /// Set on an add-on item: the order item it was bought with.
+  parent_item_id   String?  @db.Uuid
   quantity         Int
   unit_price_minor BigInt
   tax_minor        BigInt   @default(0)
@@ -1492,18 +1534,21 @@ model SaleItem {
 /// A storefront theme (Online store → Themes). One per store is live; `data`
 /// is what the editor saves, `live_data` what shoppers see (set on publish).
 model Theme {
-  id           String    @id @default(uuid()) @db.Uuid
-  store_id     String    @db.Uuid
-  name         String    @db.VarChar(80)
-  /// The preset it started from (foundry | bazaar | minimal).
-  preset       String    @db.VarChar(20)
+  id            String    @id @default(uuid()) @db.Uuid
+  store_id      String    @db.Uuid
+  name          String    @db.VarChar(80)
+  /// The preset it started from (foundry | noor | bazaar | minimal).
+  preset        String    @db.VarChar(20)
   /// live | unpublished
-  role         String    @default("unpublished") @db.VarChar(12)
-  data         Json
-  live_data    Json?
-  published_at DateTime? @db.Timestamptz(3)
-  created_at   DateTime  @default(now()) @db.Timestamptz(3)
-  updated_at   DateTime  @updatedAt @db.Timestamptz(3)
+  role          String    @default("unpublished") @db.VarChar(12)
+  data          Json
+  live_data     Json?
+  /// Picture of the draft's home page, taken by the editor after changes.
+  thumbnail_url String?   @db.VarChar(1000)
+  thumbnail_at  DateTime? @db.Timestamptz(3)
+  published_at  DateTime? @db.Timestamptz(3)
+  created_at    DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at    DateTime  @updatedAt @db.Timestamptz(3)
 
   store    Store          @relation(fields: [store_id], references: [id], onDelete: Cascade)
   versions ThemeVersion[]
@@ -1556,9 +1601,182 @@ model Page {
   published       Boolean  @default(true)
   created_at      DateTime @default(now()) @db.Timestamptz(3)
   updated_at      DateTime @updatedAt @db.Timestamptz(3)
+  /// Alternate theme template; null = default.
+  template_suffix String?  @db.VarChar(30)
 
   store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
 
   @@unique([store_id, handle])
   @@map("pages")
+}
+
+/// A blog (e.g. "News", "Style guide"): a list of articles at /blogs/:handle.
+model Blog {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  handle     String   @db.VarChar(255)
+  title      String   @db.VarChar(200)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  updated_at DateTime @updatedAt @db.Timestamptz(3)
+
+  store    Store     @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  articles Article[]
+
+  @@unique([store_id, handle])
+  @@map("blogs")
+}
+
+/// A blog post, shown at /blogs/:blog/:handle once published.
+model Article {
+  id              String    @id @default(uuid()) @db.Uuid
+  store_id        String    @db.Uuid
+  blog_id         String    @db.Uuid
+  title           String    @db.VarChar(200)
+  handle          String    @db.VarChar(255)
+  body_html       String    @default("")
+  excerpt         String    @default("") @db.VarChar(500)
+  image_id        String?   @db.Uuid
+  author          String?   @db.VarChar(100)
+  tags            String[]  @default([])
+  published       Boolean   @default(false)
+  /// Shown as the post date; set when first published (can be changed).
+  published_at    DateTime? @db.Timestamptz(3)
+  seo_title       String?   @db.VarChar(200)
+  seo_description String?   @db.VarChar(320)
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime  @updatedAt @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  blog  Blog  @relation(fields: [blog_id], references: [id], onDelete: Cascade)
+
+  @@unique([blog_id, handle])
+  @@index([store_id, published, published_at])
+  @@map("articles")
+}
+
+/// A section the merchant saved to reuse (theme editor → Add section → Saved).
+model SavedSection {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  name       String   @db.VarChar(80)
+  /// Section type, e.g. custom_section.
+  type       String   @db.VarChar(40)
+  /// The section (settings and blocks), validated by @cartforge/theme-engine.
+  data       Json
+  created_by String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id, created_at])
+  @@map("saved_sections")
+}
+
+// ───────────────────────────── Product add-ons ─────────────────────────────
+
+/// A choice shown on product pages (e.g. Sheila: Standard / Customized +AED 50).
+/// Store-level, so it works with every theme.
+model AddonGroup {
+  id                   String   @id @default(uuid()) @db.Uuid
+  store_id             String   @db.Uuid
+  /// Shown on the cart and order ("Sheila").
+  name                 String   @db.VarChar(80)
+  /// Shown above the options on the product page ("Choose your sheila").
+  heading              String   @default("") @db.VarChar(120)
+  /// cards | list
+  style                String   @default("cards") @db.VarChar(10)
+  /// all | collections | products
+  applies_to           String   @default("all") @db.VarChar(12)
+  collection_ids       String[] @default([]) @db.Uuid
+  product_ids          String[] @default([]) @db.Uuid
+  /// Products that switched this group off (when it applies to all or to collections).
+  excluded_product_ids String[] @default([]) @db.Uuid
+  active               Boolean  @default(true)
+  position             Int      @default(0)
+  created_at           DateTime @default(now()) @db.Timestamptz(3)
+  updated_at           DateTime @updatedAt @db.Timestamptz(3)
+
+  store   Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  options AddonOption[]
+
+  @@index([store_id, position])
+  @@map("addon_groups")
+}
+
+model AddonOption {
+  id                String   @id @default(uuid()) @db.Uuid
+  store_id          String   @db.Uuid
+  group_id          String   @db.Uuid
+  label             String   @db.VarChar(80)
+  description       String   @default("") @db.VarChar(200)
+  /// Small pill, e.g. "Complimentary".
+  tag               String   @default("") @db.VarChar(40)
+  /// fixed: price added to the item's own line. product: adds the linked variant as its own line.
+  kind              String   @default("fixed") @db.VarChar(10)
+  /// Store currency. fixed: the extra price (0 = included). product: null = the variant's price.
+  price_minor       BigInt?
+  linked_variant_id String?  @db.Uuid
+  is_default        Boolean  @default(false)
+  position          Int      @default(0)
+  created_at        DateTime @default(now()) @db.Timestamptz(3)
+  updated_at        DateTime @updatedAt @db.Timestamptz(3)
+
+  group          AddonGroup      @relation(fields: [group_id], references: [id], onDelete: Cascade)
+  linked_variant ProductVariant? @relation(fields: [linked_variant_id], references: [id], onDelete: SetNull)
+
+  @@index([group_id, position])
+  @@map("addon_options")
+}
+
+// ───────────── CSV imports ─────────────
+
+/// A CSV import (products, customers or inventory): previewed, then run in short steps.
+model ImportJob {
+  id              String    @id @default(uuid()) @db.Uuid
+  store_id        String    @db.Uuid
+  /// products | customers | inventory
+  kind            String    @db.VarChar(12)
+  /// ready (previewed) | running | done | failed
+  status          String    @default("ready") @db.VarChar(10)
+  file_name       String    @db.VarChar(255)
+  /// shopify | woocommerce | shopsyard | spreadsheet
+  format          String    @db.VarChar(20)
+  update_existing Boolean   @default(false)
+  /// The rows, already read and checked (what each step works through).
+  items           Json
+  /// Problems found while reading and while saving, [{ row, level, message }].
+  issues          Json      @default("[]")
+  total           Int
+  position        Int       @default(0)
+  created         Int       @default(0)
+  updated         Int       @default(0)
+  skipped         Int       @default(0)
+  failed          Int       @default(0)
+  created_by      String?   @db.Uuid
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime  @updatedAt @db.Timestamptz(3)
+  finished_at     DateTime? @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id, created_at])
+  @@map("import_jobs")
+}
+
+/// "Notify me when it's back": a shopper's email for a sold-out variant, emailed once on restock.
+model StockAlert {
+  id          String    @id @default(uuid()) @db.Uuid
+  store_id    String    @db.Uuid
+  variant_id  String    @db.Uuid
+  /// Lower-cased.
+  email       String    @db.VarChar(254)
+  created_at  DateTime  @default(now()) @db.Timestamptz(3)
+  notified_at DateTime? @db.Timestamptz(3)
+
+  store   Store          @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variant_id], references: [id], onDelete: Cascade)
+
+  @@unique([variant_id, email])
+  @@index([store_id, notified_at])
+  @@map("stock_alerts")
 }

@@ -11,9 +11,17 @@ import type {
   ThemeSaveResult,
   ThemeSummary,
   ThemeVersionSummary,
+  TemplateAssignment,
+  TemplateTargetKind,
+  ArticleView,
+  BlogView,
+  SavedSectionDetail,
+  SavedSectionSummary,
+  SampleContentProgress,
 } from "@cartforge/types";
-import type { MenuInput, PageInput } from "@cartforge/validation";
-import { apiRequest } from "./api-client";
+import type { ArticleInput, MenuInput, PageInput } from "@cartforge/validation";
+import { HEADERS, COOKIES } from "@cartforge/types";
+import { API_BASE, apiRequest, newRequestId, normalizeError, readCookie } from "./api-client";
 import { storeKey, useSession } from "./session";
 
 const useStoreId = () => useSession().store?.store_id;
@@ -115,6 +123,15 @@ export function useStorefrontBase(): string | null {
   return store?.store_url ?? store?.store_preview_url ?? null;
 }
 
+/**
+ * Where the theme editor shows the store: its .shopsyard.com address, the same
+ * site as the admin, so the preview works inside the editor in every browser.
+ */
+export function useEditorPreviewBase(): string | null {
+  const { store } = useSession();
+  return store?.store_editor_url ?? store?.store_url ?? store?.store_preview_url ?? null;
+}
+
 /** `base` + path + extra query, keeping a `?store=<handle>` preview parameter. */
 export function storefrontUrl(base: string, path: string, query: Record<string, string> = {}) {
   const b = new URL(
@@ -178,5 +195,184 @@ export function usePageAction() {
       }).then((r) => r.data);
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "pages") }),
+  });
+}
+
+// ───────────── Alternate templates ─────────────
+
+export const useTemplateAssignment = (kind: TemplateTargetKind, id: string | undefined) =>
+  useGet<TemplateAssignment>(
+    ["theme-templates", kind, id],
+    id ? `/theme-templates/${kind}/${id}` : null,
+  );
+
+export function useAssignTemplate(kind: TemplateTargetKind, id: string) {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (template: string | null) =>
+      apiRequest<DetailResponse<TemplateAssignment>>(`/theme-templates/${kind}/${id}`, {
+        method: "PUT",
+        body: { template },
+        storeId,
+      }).then((r) => r.data),
+    onSuccess: (data) => qc.setQueryData(storeKey(storeId, "theme-templates", kind, id), data),
+  });
+}
+
+// ───────────── Blog ─────────────
+
+export const useBlogs = () => useGet<BlogView[]>(["blogs"], "/blogs");
+export const useArticles = (blogId?: string) =>
+  useGet<ArticleView[]>(
+    ["articles", blogId ?? "all"],
+    blogId ? `/articles?blog_id=${blogId}` : "/articles",
+  );
+export const useArticle = (id: string | undefined) =>
+  useGet<ArticleView>(["articles", "one", id], id ? `/articles/${id}` : null);
+
+export function useBlogAction() {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      a:
+        | { kind: "save"; id?: string; title: string; handle?: string }
+        | { kind: "delete"; id: string },
+    ): Promise<BlogView | null> => {
+      if (a.kind === "delete") {
+        await apiRequest(`/blogs/${a.id}`, { method: "DELETE", storeId });
+        return null;
+      }
+      return apiRequest<DetailResponse<BlogView>>(a.id ? `/blogs/${a.id}` : "/blogs", {
+        method: a.id ? "PUT" : "POST",
+        body: { title: a.title, ...(a.handle ? { handle: a.handle } : {}) },
+        storeId,
+      }).then((r) => r.data);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: storeKey(storeId, "blogs") });
+      void qc.invalidateQueries({ queryKey: storeKey(storeId, "articles") });
+    },
+  });
+}
+
+export function useArticleAction() {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      a: { kind: "save"; id?: string; body: ArticleInput } | { kind: "delete"; id: string },
+    ): Promise<ArticleView | null> => {
+      if (a.kind === "delete") {
+        await apiRequest(`/articles/${a.id}`, { method: "DELETE", storeId });
+        return null;
+      }
+      return apiRequest<DetailResponse<ArticleView>>(a.id ? `/articles/${a.id}` : "/articles", {
+        method: a.id ? "PUT" : "POST",
+        body: a.body,
+        storeId,
+      }).then((r) => r.data);
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: storeKey(storeId, "articles") });
+      void qc.invalidateQueries({ queryKey: storeKey(storeId, "blogs") });
+    },
+  });
+}
+
+// ───────────── Saved sections ─────────────
+
+export const useSavedSections = () =>
+  useGet<SavedSectionSummary[]>(["saved-sections"], "/saved-sections");
+
+export function useSavedSectionAction() {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      a:
+        | { kind: "save"; name: string; section: unknown }
+        | { kind: "get"; id: string }
+        | { kind: "delete"; id: string },
+    ): Promise<SavedSectionSummary | SavedSectionDetail | null> => {
+      if (a.kind === "delete") {
+        await apiRequest(`/saved-sections/${a.id}`, { method: "DELETE", storeId });
+        return null;
+      }
+      if (a.kind === "get")
+        return apiRequest<DetailResponse<SavedSectionDetail>>(`/saved-sections/${a.id}`, {
+          storeId,
+        }).then((r) => r.data);
+      return apiRequest<DetailResponse<SavedSectionSummary>>("/saved-sections", {
+        method: "POST",
+        body: { name: a.name, section: a.section },
+        storeId,
+      }).then((r) => r.data);
+    },
+    onSettled: (_d, _e, a) => {
+      if (a.kind !== "get")
+        void qc.invalidateQueries({ queryKey: storeKey(storeId, "saved-sections") });
+    },
+  });
+}
+
+// ───────────── Sample products ─────────────
+
+export const useSampleContent = (themeId: string | undefined, enabled: boolean) =>
+  useGet<SampleContentProgress>(
+    ["themes", "sample-content", themeId],
+    themeId && enabled ? `/themes/${themeId}/sample-content` : null,
+  );
+
+/** One step of "Add sample products"; the caller repeats until `done`. */
+export function useSampleContentStep(themeId: string) {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiRequest<DetailResponse<SampleContentProgress>>(`/themes/${themeId}/sample-content`, {
+        method: "POST",
+        body: {},
+        storeId,
+      }).then((r) => r.data),
+    onSuccess: (data) =>
+      qc.setQueryData(storeKey(storeId, "themes", "sample-content", themeId), data),
+  });
+}
+
+// ───────────── Theme pictures ─────────────
+
+/**
+ * Sends the editor's picture of a theme's home page; the theme library shows it.
+ * Refreshes the library afterwards.
+ */
+export function useUploadThemeThumbnail(themeId: string) {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (image: Blob): Promise<ThemeSummary> => {
+      const body = new FormData();
+      body.append("file", image, "home.webp");
+      const requestId = newRequestId();
+      const headers: Record<string, string> = {
+        Accept: "application/json",
+        [HEADERS.REQUEST_ID]: requestId,
+        [HEADERS.STORE_ID]: storeId ?? "",
+      };
+      const csrf = readCookie(COOKIES.CSRF, document.cookie);
+      if (csrf) headers[HEADERS.CSRF] = csrf;
+      const res = await fetch(`${API_BASE}/themes/${themeId}/thumbnail`, {
+        method: "PUT",
+        credentials: "include",
+        headers,
+        body,
+      });
+      if (!res.ok) throw await normalizeError(res, requestId);
+      return ((await res.json()) as DetailResponse<ThemeSummary>).data;
+    },
+    // Only the library list: the editor's own copy of the theme stays as it is.
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: storeKey(storeId, "themes"), exact: true }),
   });
 }

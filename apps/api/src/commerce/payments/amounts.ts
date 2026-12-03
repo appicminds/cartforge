@@ -1,7 +1,7 @@
 import { currencyExponent } from "@cartforge/validation";
 
 /**
- * CartForge stores money in the currency's standard minor unit (ISO/CLDR: USD 2
+ * ShopsYard stores money in the currency's standard minor unit (ISO/CLDR: USD 2
  * decimals, PKR and JPY 0, KWD 3). Gateways each count differently, so adapters
  * convert at the boundary — never inside the order.
  */
@@ -9,12 +9,12 @@ export function toMajor(minor: number, currency: string): number {
   return minor / 10 ** currencyExponent(currency);
 }
 
-/** CartForge minor units → a gateway's unit with `digits` decimals (e.g. JazzCash paisa: 2). */
+/** ShopsYard minor units → a gateway's unit with `digits` decimals (e.g. JazzCash paisa: 2). */
 export function toUnits(minor: number, currency: string, digits: number): number {
   return Math.round(toMajor(minor, currency) * 10 ** digits);
 }
 
-/** A gateway's units back to CartForge minor units. */
+/** A gateway's units back to ShopsYard minor units. */
 export function fromUnits(units: number, currency: string, digits: number): number {
   return Math.round((units / 10 ** digits) * 10 ** currencyExponent(currency));
 }

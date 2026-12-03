@@ -10,6 +10,8 @@ import { API_ENV, type ApiEnv } from "./config/env";
 import { HealthModule } from "./health/health.controller";
 import { PrismaModule } from "./prisma/prisma.service";
 import { CatalogModule } from "./catalog/catalog.module";
+import { AddonsModule } from "./catalog/addons.module";
+import { ImportsModule } from "./imports/imports.module";
 import { CommerceModule } from "./commerce/commerce.module";
 import { MarketsModule } from "./commerce/markets/markets.module";
 import { SalesModule } from "./commerce/sales/sales.module";
@@ -47,6 +49,8 @@ import { StoresModule } from "./stores/stores.module";
     InventoryModule,
     OutboxModule,
     CatalogModule,
+    AddonsModule,
+    ImportsModule,
     StorefrontModule,
     OrdersModule,
     ProductsModule,

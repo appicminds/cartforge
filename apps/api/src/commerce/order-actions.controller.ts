@@ -126,7 +126,7 @@ export class OrderActionsController {
   @ApiZodBody(refundCreateSchema)
   @ApiOperation({
     summary:
-      "Record a refund: an amount (up to what's left) and, optionally, items to restock. Money goes back outside CartForge until the Payment Hub (Next 5).",
+      "Record a refund: an amount (up to what's left) and, optionally, items to restock. Money goes back outside ShopsYard until the Payment Hub (Next 5).",
   })
   async refund(
     @CurrentAuth() auth: AuthContext,

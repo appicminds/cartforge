@@ -1,3 +1,4 @@
+import { renderEmail } from "../mail/layout";
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@cartforge/database";
 import {
@@ -174,13 +175,18 @@ export class StaffService {
     const inviter = (await this.names([actor.user_id])).get(actor.user_id) ?? "Someone";
     const emailed = await this.mailer.send({
       to: input.email,
-      subject: `${inviter} invited you to ${invite.store.name} on CartForge`,
-      text:
-        `${inviter} invited you to help run ${invite.store.name} as ${role.name}.\n\n` +
-        `Accept the invitation (valid for 7 days):\n\n${url}\n`,
-      html:
-        `<p>${esc(inviter)} invited you to help run <strong>${esc(invite.store.name)}</strong> as ${esc(role.name)}.</p>` +
-        `<p><a href="${esc(url)}">Accept the invitation</a> (valid for 7 days)</p>`,
+      subject: `${inviter} invited you to ${invite.store.name} on ShopsYard`,
+      ...renderEmail({
+        brand: { kind: "platform", name: "ShopsYard" },
+        preheader: `Join ${invite.store.name} as ${role.name}.`,
+        heading: `Join ${invite.store.name}`,
+        paragraphs: [
+          `${inviter} invited you to help run ${invite.store.name} on ShopsYard as ${role.name}.`,
+        ],
+        button: { label: "Accept the invitation", url },
+        after: ["The invitation is valid for 7 days. Not expecting it? You can ignore this email."],
+        footer: `Sent to ${input.email} because ${inviter} invited this address.`,
+      }),
     });
     return {
       ...this.inviteView(invite, new Map([[actor.user_id, inviter]])),
@@ -430,11 +436,4 @@ export class StaffService {
       expired: i.expires_at <= new Date(),
     };
   }
-}
-
-function esc(s: string): string {
-  return s.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
-  );
 }

@@ -92,7 +92,7 @@ export function OrderView({
           </svg>
         </span>
         <div>
-          <p className="text-sm text-muted">Order #{o.number}</p>
+          <p className="text-sm text-muted">Order {o.name}</p>
           <h1 className="text-3xl md:text-4xl">
             {canceled ? "Order canceled" : <>Thank you{name ? `, ${name}` : ""}!</>}
           </h1>
@@ -105,7 +105,7 @@ export function OrderView({
 
       <section
         aria-labelledby="status-h"
-        className="mt-8 rounded-[var(--sf-radius)] border border-line p-6"
+        className="mt-8 rounded-[var(--sf-box-radius)] border border-line p-6"
         data-testid="order-status"
       >
         <h2 id="status-h" className="font-body text-lg font-semibold">
@@ -159,7 +159,7 @@ export function OrderView({
       {o.payment && !canceled && (
         <section
           aria-labelledby="pay-h"
-          className="mt-8 rounded-[var(--sf-radius)] border border-line p-6"
+          className="mt-8 rounded-[var(--sf-box-radius)] border border-line p-6"
         >
           <h2 id="pay-h" className="font-body text-lg font-semibold">
             {o.payment.label} · {PAYMENT_STATUS[o.payment_status] ?? o.payment_status}
@@ -194,18 +194,33 @@ export function OrderView({
             Items
           </h2>
           <ul className="mt-3 divide-y divide-line border-y border-line">
-            {o.lines.map((l) => (
-              <li key={l.id} className="flex justify-between gap-4 py-4 text-sm">
-                <div>
-                  <p className="font-medium">{l.product_title}</p>
-                  {l.variant_title && <p className="text-muted">{l.variant_title}</p>}
-                  <p className="text-muted">
-                    {l.quantity} × {money(l.unit_price_minor)}
-                  </p>
-                </div>
-                <p>{money(l.line_total_minor)}</p>
-              </li>
-            ))}
+            {o.lines
+              .filter((l) => !l.parent_item_id || !o.lines.some((x) => x.id === l.parent_item_id))
+              .flatMap((l) => [l, ...o.lines.filter((c) => c.parent_item_id === l.id)])
+              .map((l) => (
+                <li
+                  key={l.id}
+                  className={`flex justify-between gap-4 py-4 text-sm ${l.parent_item_id ? "!border-t-0 pl-6 pt-0" : ""}`}
+                >
+                  <div>
+                    {l.parent_item_id && (
+                      <p className="text-xs uppercase tracking-wide text-muted">Add-on</p>
+                    )}
+                    <p className="font-medium">{l.product_title}</p>
+                    {l.variant_title && <p className="text-muted">{l.variant_title}</p>}
+                    {l.properties?.map((p) => (
+                      <p key={p.name} className="text-muted">
+                        {p.name}: {p.value}
+                        {p.price_minor ? ` (+${money(p.price_minor)})` : ""}
+                      </p>
+                    ))}
+                    <p className="text-muted">
+                      {l.quantity} × {money(l.unit_price_minor)}
+                    </p>
+                  </div>
+                  <p>{money(l.line_total_minor)}</p>
+                </li>
+              ))}
           </ul>
           <dl className="mt-4 space-y-2 text-sm">
             <div className="flex justify-between">

@@ -265,7 +265,10 @@ export function AddressFields({
 export function FormMessage({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="rounded-[var(--sf-radius)] border border-sale p-3 text-sm text-sale">
+    <p
+      role="alert"
+      className="rounded-[var(--sf-box-radius)] border border-sale p-3 text-sm text-sale"
+    >
       {message}
     </p>
   );

@@ -1,3 +1,4 @@
+import { renderEmail } from "../../mail/layout";
 import { HttpStatus, Injectable } from "@nestjs/common";
 import {
   CUSTOMER_ERROR_CODES,
@@ -14,6 +15,7 @@ import { RateLimitService } from "../../auth/rate-limit.service";
 import { generateToken, sha256 } from "../../auth/tokens";
 import { AppException } from "../../common/app-exception";
 import { Mailer } from "../../mail/mailer";
+import { StoreBrand } from "../../mail/store-brand";
 import { DomainsService } from "../../platform/domains.service";
 import { PrismaService } from "../../prisma/prisma.service";
 
@@ -48,6 +50,7 @@ export class CustomerAccountsService {
     private readonly rateLimit: RateLimitService,
     private readonly mailer: Mailer,
     private readonly domains: DomainsService,
+    private readonly brands: StoreBrand,
   ) {}
 
   // ───────────── Sessions ─────────────
@@ -214,10 +217,26 @@ export class CustomerAccountsService {
     await this.mailer.send({
       to: email,
       replyTo: store.contact_email ?? undefined,
+      fromName: store.name,
       subject:
         kind === "set" ? `Create your ${store.name} account` : `Reset your ${store.name} password`,
-      text: `Use this link to ${what} at ${store.name}. It works once and expires in 1 hour:\n\n${url}\n\nDidn't ask for this? Ignore this email.`,
-      html: `<p>Use this link to ${what} at ${escapeHtml(store.name)}. It works once and expires in 1 hour:</p><p><a href="${escapeHtml(url ?? "")}">${kind === "set" ? "Create my account" : "Choose a new password"}</a></p><p>Didn't ask for this? Ignore this email.</p>`,
+      ...renderEmail({
+        brand: await this.brands.of(storeId, store.name),
+        preheader: `Use this link to ${what}. It works for 1 hour.`,
+        heading: kind === "set" ? "Create your account" : "Reset your password",
+        paragraphs: [
+          `Use the button below to ${what} at ${store.name}. The link works once and expires in 1 hour.`,
+        ],
+        ...(url
+          ? {
+              button: {
+                label: kind === "set" ? "Create my account" : "Choose a new password",
+                url,
+              },
+            }
+          : {}),
+        after: ["Didn't ask for this? You can ignore this email."],
+      }),
     });
   }
 
@@ -302,11 +321,4 @@ export class CustomerAccountsService {
     });
     return this.profile(storeId, customerId);
   }
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
-  );
 }

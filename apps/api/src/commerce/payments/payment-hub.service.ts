@@ -93,7 +93,7 @@ export class PaymentHubService {
         currency: p.currency,
         email: o.email,
         phone: o.phone,
-        description: `${store.name} order ${o.number}`,
+        description: `${store.name} order ${o.name}`,
         return_url: await this.returnTo(storeId, p.provider, returnOrigin),
         cancel_url: await this.returnTo(storeId, p.provider, returnOrigin, true),
         webhook_url: this.accounts.webhookUrl(storeId, p.provider),

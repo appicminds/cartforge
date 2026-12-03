@@ -8,6 +8,7 @@ import {
   type DetailResponse,
   type InventoryRow,
   type ListResponse,
+  type StockAlertView,
   type StockMovementSummary,
 } from "@cartforge/types";
 import {
@@ -22,6 +23,7 @@ import { CurrentAuth, CurrentStore, RequirePermissions } from "../auth/decorator
 import type { AuthContext, StoreContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { InventoryService } from "./inventory.service";
+import { StockAlertsService } from "./stock-alerts.service";
 
 @ApiTags("inventory")
 @ApiCookieAuth()
@@ -29,7 +31,10 @@ import { InventoryService } from "./inventory.service";
 @InvalidatesStorefront()
 @Controller("inventory")
 export class InventoryController {
-  constructor(private readonly inventory: InventoryService) {}
+  constructor(
+    private readonly inventory: InventoryService,
+    private readonly alerts: StockAlertsService,
+  ) {}
 
   @Get()
   @RequirePermissions(PERMISSIONS.INVENTORY_READ)
@@ -63,7 +68,19 @@ export class InventoryController {
       user_id: auth.user_id,
       request_id: String(req.id),
     });
+    // Shoppers waiting for this item hear it's back (in the background).
+    if (data.available > 0) void this.alerts.sweep(store.store_id, true);
     return { data, request_id: String(req.id) };
+  }
+
+  @Get("stock-alerts")
+  @RequirePermissions(PERMISSIONS.INVENTORY_READ)
+  @ApiOperation({ summary: "“Notify me when it's back” requests from shoppers (newest first)" })
+  async stockAlerts(
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<StockAlertView[]>> {
+    return { data: await this.alerts.list(store.store_id), request_id: String(req.id) };
   }
 
   @Get("movements")

@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { BreadcrumbTitleProvider } from "@/lib/breadcrumbs";
-import { DesktopSidebar, MobileSidebar } from "./sidebar";
+import { DesktopSidebar, MobileSidebar, SettingsSidebar } from "./sidebar";
 import { VerifyEmailBanner } from "./verify-email-banner";
 import { Topbar } from "./topbar";
 
@@ -50,7 +50,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
         >
           Skip to content
         </a>
-        <DesktopSidebar collapsed={collapsed} onToggle={toggle} />
+        {pathname.startsWith("/admin/settings") ? (
+          <SettingsSidebar />
+        ) : (
+          <DesktopSidebar collapsed={collapsed} onToggle={toggle} />
+        )}
         <MobileSidebar open={mobileOpen} onClose={() => setMobileOpen(false)} />
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar onOpenNav={() => setMobileOpen(true)} />

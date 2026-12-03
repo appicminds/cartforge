@@ -92,6 +92,8 @@ export const apiEnvSchema = z
       .optional(),
     /** Hostname merchants point custom domains at (CNAME). Defaults to PLATFORM_DOMAIN. */
     PLATFORM_CNAME_TARGET: z.string().min(3).max(200).optional(),
+    /** The server's public IPv4, shown as the A record for merchants' root domains. */
+    PLATFORM_IP: z.ipv4().optional(),
     /** How verified custom domains get routed + HTTPS: "none" (reverse proxy asks /platform/domains/tls-check) or "vercel". */
     DOMAIN_PROVIDER: z.enum(["none", "vercel"]).default("none"),
     VERCEL_API_TOKEN: z.string().optional(),
@@ -112,7 +114,7 @@ export const apiEnvSchema = z
     /** "log": no email is sent (development prints the link) · "resend": send through Resend. */
     EMAIL_PROVIDER: z.enum(["log", "resend"]).default("log"),
     RESEND_API_KEY: z.string().optional(),
-    /** Sender, e.g. "CartForge <no-reply@example.com>" (a domain verified with the provider). */
+    /** Sender, e.g. "ShopsYard <no-reply@example.com>" (a domain verified with the provider). */
     EMAIL_FROM: z.string().min(3).max(200).optional(),
     /** Public admin URL used in emailed links. Defaults to the first ADMIN_ORIGIN. */
     ADMIN_URL: z

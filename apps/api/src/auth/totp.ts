@@ -77,7 +77,7 @@ export function verifyTotp(
   return null;
 }
 
-export function otpauthUrl(secret: string, account: string, issuer = "CartForge"): string {
+export function otpauthUrl(secret: string, account: string, issuer = "ShopsYard"): string {
   const label = encodeURIComponent(`${issuer}:${account}`);
   return `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=${TOTP_STEP_SECONDS}`;
 }

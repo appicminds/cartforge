@@ -1,0 +1,81 @@
+# Builds the server images and publishes them to GitHub's container registry
+# (private, like the repository). The server pulls them: docs/DEPLOY-SERVER.md.
+name: Server images
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "infrastructure/docker/**"
+      - "pnpm-lock.yaml"
+      - "turbo.json"
+      - "package.json"
+      - ".github/workflows/images.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags
+        id: tags
+        # Only the live branch moves "live" (what the server runs) and "latest".
+        # Other branches get their own tag, so parallel work never replaces the live image.
+        env:
+          LIVE_BRANCH: ${{ vars.LIVE_BRANCH || 'claude/wonderful-cray-usln7h' }}
+        run: |
+          sha="${GITHUB_SHA::7}"
+          branch="${GITHUB_REF_NAME//\//-}"
+          if [ "$GITHUB_REF_NAME" = "$LIVE_BRANCH" ] || [ "$GITHUB_REF_NAME" = "main" ]; then
+            extra="live latest"
+          else
+            extra="branch-${branch}"
+          fi
+          app="${REGISTRY}/shopsyard-app:${sha}"; caddy="${REGISTRY}/shopsyard-caddy:${sha}"
+          for t in $extra; do app="$app,${REGISTRY}/shopsyard-app:$t"; caddy="$caddy,${REGISTRY}/shopsyard-caddy:$t"; done
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "caddy=$caddy" >> "$GITHUB_OUTPUT"
+
+      - name: App image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.app }}
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=${{ vars.SITE_URL || 'https://shopsyard.com' }}
+            NEXT_PUBLIC_LICENSE_URL=${{ vars.LICENSE_URL }}
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,mode=max,scope=app
+
+      - name: Caddy image
+        uses: docker/build-push-action@v6
+        with:
+          context: infrastructure/docker/caddy
+          push: true
+          tags: ${{ steps.tags.outputs.caddy }}

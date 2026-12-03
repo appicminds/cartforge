@@ -55,6 +55,7 @@ describe("platform / SaaS edition (P1)", () => {
   beforeAll(async () => {
     process.env.CARTFORGE_EDITION = "saas";
     process.env.PLATFORM_DOMAIN = PLATFORM;
+    process.env.PLATFORM_IP = "203.0.113.10";
     process.env.STOREFRONT_URL = "https://shared.example.test";
     app = await createTestApp([{ provide: DNS_RESOLVER, useValue: fakeDns }]);
   });
@@ -194,7 +195,13 @@ describe("platform / SaaS edition (P1)", () => {
         is_primary: false,
       });
       const record = added.dns.find((d: { type: string }) => d.type === "TXT");
-      expect(record.name).toBe(`_cartforge-verify.${host}`);
+      expect(record.name).toBe(`_shopsyard-verify.${host}`);
+      expect(record.value).toMatch(/^shopsyard-verify=/);
+      // A subdomain is pointed with a CNAME, never the server's IP.
+      expect(added.dns.find((d: { type: string }) => d.type === "CNAME").value).toBe(
+        `stores.${PLATFORM}`,
+      );
+      expect(added.dns.some((d: { type: string }) => d.type === "A")).toBe(false);
 
       // Not resolvable yet.
       const early = await g.post(`/domains/${domainId}/verify`).expect(422);
@@ -204,14 +211,42 @@ describe("platform / SaaS edition (P1)", () => {
 
       txt.set(record.name, ["unrelated", record.value]);
       const ok = (await g.post(`/domains/${domainId}/verify`).expect(200)).body.data;
-      expect(ok).toMatchObject({ status: "active", last_error: null });
+      // The merchant's own domain replaces the platform address as primary.
+      expect(ok).toMatchObject({ status: "active", last_error: null, is_primary: true });
       await http().get(`/api/v1/platform/domains/tls-check?domain=${host}`).expect(200);
+    });
+
+    it("asks for an A record on a root domain and still accepts the old TXT record", async () => {
+      const g = api(app, grace, graceStore.store_id);
+      const root = `root-${RUN}.com`.toLowerCase();
+      const added = (await g.post("/domains", { hostname: root }).expect(201)).body.data;
+      expect(added.dns.find((d: { type: string }) => d.type === "A")).toMatchObject({
+        name: root,
+        value: "203.0.113.10",
+      });
+      expect(added.dns.some((d: { type: string }) => d.type === "CNAME")).toBe(false);
+      const token = added.dns
+        .find((d: { type: string }) => d.type === "TXT")
+        .value.replace("shopsyard-verify=", "");
+      // A domain set up before the rename verifies with the old record name.
+      txt.set(`_cartforge-verify.${root}`, [`cartforge-verify=${token}`]);
+      const ok = (await g.post(`/domains/${added.id}/verify`).expect(200)).body.data;
+      expect(ok.status).toBe("active");
+      // A custom domain is already primary, so this one doesn't take over.
+      expect(ok.is_primary).toBe(false);
+      await g.delete(`/domains/${added.id}`).expect(204);
     });
 
     it("makes a domain primary and resolves hosts (incl. www) to the store", async () => {
       const g = api(app, grace, graceStore.store_id);
       const list = (await g.post(`/domains/${domainId}/primary`).expect(200)).body.data;
       expect(list[0]).toMatchObject({ hostname: host, is_primary: true });
+      // The shop's address is its own domain; the theme editor still previews on
+      // the platform address (same site as the admin, so its cookie works in a frame).
+      const me = (await http().get("/api/v1/auth/me").set("Cookie", grace.cookies)).body.data;
+      const mine = me.stores.find((x: { store_id: string }) => x.store_id === graceStore.store_id);
+      expect(mine.store_url).toBe(`https://${host}`);
+      expect(mine.store_editor_url).toBe(`https://${handle("grace")}.${PLATFORM}`);
       for (const h of [
         host,
         `www.${host}`,

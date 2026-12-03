@@ -3,13 +3,21 @@
 import dynamic from "next/dynamic";
 import { useId, useMemo, useState } from "react";
 import { ImagePlus, Upload, X } from "lucide-react";
-import { FONTS, isValueField, type ColorScheme, type Field } from "@cartforge/theme-engine";
+import {
+  EMBED_PROVIDERS,
+  FONTS,
+  parseEmbed,
+  isValueField,
+  type ColorScheme,
+  type DynamicSource,
+  type Field,
+} from "@cartforge/theme-engine";
 import type { ThemeImage } from "@cartforge/types";
 import { Button, Dialog, Input, Select, Spinner, Textarea } from "@cartforge/ui";
 import { ChipPicker } from "@/components/chip-picker";
 import { useCategories, useCollections } from "@/lib/catalog";
 import { ACCEPTED_TYPES, uploadMedia, useMediaLibrary } from "@/lib/media";
-import { useMenus, usePages } from "@/lib/online-store";
+import { useBlogs, useMenus, usePages } from "@/lib/online-store";
 import { useProductList } from "@/lib/products";
 import { useSession } from "@/lib/session";
 
@@ -23,7 +31,60 @@ export interface FieldCtx {
   images: Record<string, ThemeImage>;
   /** Remember an image picked from the library (for thumbnails). */
   addImage: (id: string, img: ThemeImage) => void;
+  /** Placeholders available on the page being edited ({{ product.title }}…). */
+  dynamic?: DynamicSource[];
 }
+
+/** "Insert dynamic value": adds a {{ … }} placeholder to a text setting. */
+function DynamicMenu({
+  sources,
+  onPick,
+  label,
+}: {
+  sources: DynamicSource[];
+  onPick: (key: string) => void;
+  label: string;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!sources.length) return null;
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label={`Insert dynamic value into ${label}`}
+        title="Insert dynamic value"
+        aria-expanded={open}
+        onClick={() => setOpen((x) => !x)}
+        className="rounded px-1.5 font-mono text-xs text-primary hover:bg-surface-sunken"
+      >
+        {"{ }"}
+      </button>
+      {open && (
+        <ul className="absolute right-0 top-full z-20 mt-1 w-56 rounded-md border border-border bg-surface p-1 shadow-lg">
+          <li className="px-2 py-1 text-xs text-fg-muted">Filled in for each page</li>
+          {sources.map((d) => (
+            <li key={d.key}>
+              <button
+                type="button"
+                onClick={() => (setOpen(false), onPick(d.key))}
+                className="flex w-full justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-surface-sunken"
+              >
+                {d.label}
+                <span className="font-mono text-[10px] text-fg-subtle">{d.key}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const insertPlaceholder = (value: string, key: string, html: boolean) => {
+  const tag = `{{ ${key} }}`;
+  if (!html) return value ? `${value} ${tag}` : tag;
+  return value.endsWith("</p>") ? `${value.slice(0, -4)} ${tag}</p>` : `${value}<p>${tag}</p>`;
+};
 
 const labelCls = "mb-1.5 block text-sm font-medium";
 
@@ -32,17 +93,22 @@ function Labelled({
   field,
   error,
   children,
+  extra,
 }: {
   id: string;
   field: { label: string; info?: string };
   error?: string;
   children: React.ReactNode;
+  extra?: React.ReactNode;
 }) {
   return (
     <div>
-      <label htmlFor={id} className={labelCls}>
-        {field.label}
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className={labelCls}>
+          {field.label}
+        </label>
+        {extra}
+      </div>
       {children}
       {field.info && <p className="mt-1 text-xs text-fg-muted">{field.info}</p>}
       {error && (
@@ -233,6 +299,7 @@ function LinkInput({
   const collections = useCollections({ page_size: 100 });
   const categories = useCategories();
   const pages = usePages();
+  const blogs = useBlogs();
   const options = useMemo(
     () => [
       { v: "/", l: "Home" },
@@ -248,8 +315,9 @@ function LinkInput({
         l: `Category: ${c.path}`,
       })),
       ...(pages.data ?? []).map((p) => ({ v: `/pages/${p.handle}`, l: `Page: ${p.title}` })),
+      ...(blogs.data ?? []).map((b) => ({ v: `/blogs/${b.handle}`, l: `Blog: ${b.title}` })),
     ],
-    [collections.data, categories.data, pages.data],
+    [collections.data, categories.data, pages.data, blogs.data],
   );
   return (
     <>
@@ -332,6 +400,28 @@ function MultiRef({
   );
 }
 
+function BlogSelect({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string | null;
+  onChange: (v: string | null) => void;
+}) {
+  const blogs = useBlogs();
+  return (
+    <Select id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">Automatic</option>
+      {(blogs.data ?? []).map((b) => (
+        <option key={b.id} value={b.handle}>
+          {b.title}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
 function MenuSelect({
   id,
   value,
@@ -390,10 +480,18 @@ export function SettingField({
       <p className="text-xs text-fg-muted">{field.label}</p>
     );
   const str = typeof value === "string" ? value : "";
+  const dyn = (html: boolean) =>
+    ctx.dynamic?.length ? (
+      <DynamicMenu
+        sources={ctx.dynamic}
+        label={field.label}
+        onPick={(key) => onChange(insertPlaceholder(str, key, html))}
+      />
+    ) : null;
   switch (field.type) {
     case "text":
       return (
-        <Labelled id={id} field={field} error={error}>
+        <Labelled id={id} field={field} error={error} extra={dyn(false)}>
           <Input
             id={id}
             value={str}
@@ -405,7 +503,7 @@ export function SettingField({
       );
     case "textarea":
       return (
-        <Labelled id={id} field={field} error={error}>
+        <Labelled id={id} field={field} error={error} extra={dyn(false)}>
           <Textarea
             id={id}
             value={str}
@@ -418,9 +516,12 @@ export function SettingField({
     case "richtext":
       return (
         <div>
-          <span id={id} className={labelCls}>
-            {field.label}
-          </span>
+          <div className="flex items-center justify-between gap-2">
+            <span id={id} className={labelCls}>
+              {field.label}
+            </span>
+            {dyn(true)}
+          </div>
           <RichTextEditor value={str} onChange={onChange} labelledBy={id} />
           {error && <p className="mt-1 text-xs text-danger">{error}</p>}
         </div>
@@ -587,6 +688,16 @@ export function SettingField({
           />
         </Labelled>
       );
+    case "blog":
+      return (
+        <Labelled id={id} field={field} error={error}>
+          <BlogSelect
+            id={id}
+            value={typeof value === "string" ? value : null}
+            onChange={onChange}
+          />
+        </Labelled>
+      );
     case "products":
     case "collections":
       return (
@@ -605,6 +716,94 @@ export function SettingField({
       return (
         <Labelled id={id} field={field} error={error}>
           <MenuSelect id={id} value={str} onChange={onChange} />
+        </Labelled>
+      );
+    case "embed": {
+      const e = str ? parseEmbed(str) : null;
+      return (
+        <Labelled id={id} field={field} error={error}>
+          <Input
+            id={id}
+            value={str}
+            placeholder="https://www.instagram.com/p/…"
+            onChange={(ev) => onChange(ev.target.value.trim() || null)}
+          />
+          {str && (
+            <p className={`mt-1 text-xs ${e ? "text-success" : "text-fg-muted"}`}>
+              {e ? `✓ ${e.label}` : `Supported: ${EMBED_PROVIDERS.join(", ")}`}
+            </p>
+          )}
+        </Labelled>
+      );
+    }
+    case "datetime": {
+      const local = (() => {
+        if (!str) return "";
+        const d = new Date(str);
+        const p = (n: number) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+      })();
+      return (
+        <Labelled id={id} field={field} error={error}>
+          <Input
+            id={id}
+            type="datetime-local"
+            value={local}
+            onChange={(ev) =>
+              onChange(ev.target.value ? new Date(ev.target.value).toISOString() : null)
+            }
+          />
+        </Labelled>
+      );
+    }
+    case "code":
+    case "code_css":
+      return (
+        <Labelled id={id} field={field} error={error}>
+          <Textarea
+            id={id}
+            value={str}
+            rows={field.type === "code" ? 16 : 10}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            wrap="off"
+            className="font-mono text-xs leading-relaxed [tab-size:2]"
+            aria-describedby={`${id}-keys`}
+            onBlur={(e) => delete e.currentTarget.dataset.escaped}
+            onKeyDown={(e) => {
+              // Tab inserts two spaces; after Esc, Tab leaves the box as usual.
+              if (e.key === "Escape") {
+                e.currentTarget.dataset.escaped = "1";
+                return;
+              }
+              if (e.key !== "Tab" || e.shiftKey || e.currentTarget.dataset.escaped) return;
+              e.preventDefault();
+              const t = e.currentTarget;
+              const { selectionStart: a, selectionEnd: b } = t;
+              const next = `${str.slice(0, a)}  ${str.slice(b)}`;
+              onChange(next);
+              requestAnimationFrame(() => t.setSelectionRange(a + 2, a + 2));
+            }}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <p id={`${id}-keys`} className="mt-1 text-xs text-fg-muted">
+            Tab indents. Press Esc, then Tab, to move on.
+          </p>
+        </Labelled>
+      );
+    case "css":
+      return (
+        <Labelled id={id} field={field} error={error}>
+          <Textarea
+            id={id}
+            value={str}
+            rows={6}
+            spellCheck={false}
+            placeholder={"h2 {\n  letter-spacing: 0.08em;\n}"}
+            className="font-mono text-xs"
+            onChange={(e) => onChange(e.target.value)}
+          />
         </Labelled>
       );
     case "video":

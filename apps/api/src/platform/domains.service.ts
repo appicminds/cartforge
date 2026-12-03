@@ -19,7 +19,22 @@ export interface DomainActor {
   request_id: string;
 }
 
-export const TXT_PREFIX = "_cartforge-verify";
+export const TXT_PREFIX = "_shopsyard-verify";
+const TXT_VALUE = "shopsyard-verify";
+/** Accepted too, so domains set up before the rename still verify. */
+const LEGACY_TXT_PREFIX = "_cartforge-verify";
+const LEGACY_TXT_VALUE = "cartforge-verify";
+
+/**
+ * A root domain (example.com, brand.com.pk) can't hold a CNAME at most DNS
+ * providers, so it gets an A record; anything deeper (www.example.com) a CNAME.
+ */
+export function isRootDomain(hostname: string): boolean {
+  const labels = hostname.split(".");
+  if (labels.length <= 2) return true;
+  // brand.co.uk, brand.com.pk: a short second-level label under a country code.
+  return labels.length === 3 && labels[1]!.length <= 3 && labels[2]!.length === 2;
+}
 
 const notFound = () =>
   new AppException(
@@ -56,16 +71,26 @@ export class DomainsService {
       dns.push({
         type: "TXT",
         name: `${TXT_PREFIX}.${d.hostname}`,
-        value: `cartforge-verify=${d.verification_token}`,
+        value: `${TXT_VALUE}=${d.verification_token}`,
         purpose: "Proves you own the domain",
       });
       const target = this.cnameTarget();
-      if (target)
+      const ip = this.env.PLATFORM_IP;
+      if (ip && isRootDomain(d.hostname))
+        dns.push({
+          type: "A",
+          name: d.hostname,
+          value: ip,
+          purpose: "Sends visitors to your store",
+        });
+      else if (target)
         dns.push({
           type: "CNAME",
           name: d.hostname,
           value: target,
-          purpose: "Sends visitors to your store (use ALIAS/ANAME for a root domain)",
+          purpose: isRootDomain(d.hostname)
+            ? "Sends visitors to your store (use ALIAS/ANAME for a root domain)"
+            : "Sends visitors to your store",
         });
     }
     return {
@@ -137,16 +162,21 @@ export class DomainsService {
     const d = await this.prisma.storeDomain.findFirst({ where: { id, store_id: actor.store_id } });
     if (!d) throw notFound();
     if (d.status === "active") return this.toView(d);
-    const expected = `cartforge-verify=${d.verification_token}`;
-    let records: string[] = [];
-    try {
-      records = (await this.dns.resolveTxt(`${TXT_PREFIX}.${d.hostname}`)).map((parts) =>
-        parts.join(""),
+    const lookup = async (name: string) => {
+      try {
+        return (await this.dns.resolveTxt(name)).map((parts) => parts.join(""));
+      } catch {
+        return [];
+      }
+    };
+    const found =
+      (await lookup(`${TXT_PREFIX}.${d.hostname}`)).includes(
+        `${TXT_VALUE}=${d.verification_token}`,
+      ) ||
+      (await lookup(`${LEGACY_TXT_PREFIX}.${d.hostname}`)).includes(
+        `${LEGACY_TXT_VALUE}=${d.verification_token}`,
       );
-    } catch {
-      records = [];
-    }
-    if (!records.includes(expected)) {
+    if (!found) {
       const msg =
         "We couldn't find the TXT record yet. DNS changes can take a few minutes, sometimes up to 48 hours.";
       await this.prisma.storeDomain.update({ where: { id }, data: { last_error: msg } });
@@ -174,16 +204,25 @@ export class DomainsService {
       throw new AppException(PLATFORM_ERROR_CODES.DOMAIN_NOT_VERIFIED, msg, HttpStatus.BAD_GATEWAY);
     }
     const updated = await this.prisma.$transaction(async (tx) => {
-      const hasPrimary = await tx.storeDomain.count({
+      // The merchant's own domain takes over from the free platform address (links,
+      // emails, sitemaps); a custom domain that is already primary stays primary.
+      const primary = await tx.storeDomain.findFirst({
         where: { store_id: actor.store_id, is_primary: true, status: "active" },
+        select: { kind: true },
       });
+      const becomePrimary = !primary || primary.kind === "platform";
+      if (becomePrimary)
+        await tx.storeDomain.updateMany({
+          where: { store_id: actor.store_id, is_primary: true },
+          data: { is_primary: false },
+        });
       const u = await tx.storeDomain.update({
         where: { id },
         data: {
           status: "active",
           verified_at: new Date(),
           last_error: null,
-          is_primary: hasPrimary === 0,
+          is_primary: becomePrimary,
         },
       });
       await this.record(tx, actor, "domain.verified", id, { hostname: d.hostname });
@@ -288,6 +327,21 @@ export class DomainsService {
   /** For reverse proxies with on-demand TLS (Caddy "ask"): only issue certificates for real store domains. */
   async tlsAllowed(host: string): Promise<boolean> {
     return (await this.resolve(host)) !== null;
+  }
+
+  /**
+   * Where the theme editor shows the store: its platform address
+   * (<handle>.PLATFORM_DOMAIN), the same site as the admin, so the preview's
+   * cookie works in the editor's frame in every browser. Otherwise the store's
+   * primary address or the shared preview.
+   */
+  editorUrl(
+    domains: { hostname: string; is_primary: boolean; status: string; kind: string }[],
+    handle: string,
+  ): string | null {
+    const platform = domains.find((d) => d.kind === "platform" && d.status === "active");
+    if (platform) return this.originOf(platform.hostname);
+    return this.primaryUrl(domains) ?? this.previewUrl(handle);
   }
 
   primaryUrl(domains: { hostname: string; is_primary: boolean; status: string }[]): string | null {

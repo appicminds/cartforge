@@ -1,6 +1,8 @@
 import "server-only";
 import type {
   ListResponse,
+  StorefrontArticle,
+  StorefrontBlog,
   StorefrontPage,
   StorefrontThemePayload,
   StorefrontCategory,
@@ -9,6 +11,7 @@ import type {
   StorefrontImage,
   StorefrontPreviewProduct,
   StorefrontProduct,
+  StorefrontProductExtras,
   StorefrontMarket,
   StorefrontSitemap,
   StorefrontStore,
@@ -170,6 +173,7 @@ export const storefront = {
       handle: string;
       title: string;
       description_html: string;
+      template_suffix?: string | null;
       image: StorefrontImage | null;
       seo: { title: string; description: string };
     }>(`/collections/${encodeURIComponent(handle)}`),
@@ -191,9 +195,44 @@ export const storefront = {
       token ? { fresh: true, headers: { "X-Theme-Preview": token } } : {},
     );
   }),
+  blog: cache(async (handle: string, page = 1, tag = "", pageSize = 12) => {
+    const token = (await headers()).get(THEME_PREVIEW_HEADER);
+    const qs = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    if (tag) qs.set("tag", tag);
+    return get<StorefrontBlog>(
+      `/blogs/${encodeURIComponent(handle)}?${qs}`,
+      token ? { fresh: true, headers: { "X-Theme-Preview": token } } : {},
+    );
+  }),
+  article: cache(async (blog: string, handle: string) => {
+    const token = (await headers()).get(THEME_PREVIEW_HEADER);
+    return get<StorefrontArticle>(
+      `/blogs/${encodeURIComponent(blog)}/${encodeURIComponent(handle)}`,
+      token ? { fresh: true, headers: { "X-Theme-Preview": token } } : {},
+    );
+  }),
+  blogs: cache(async () => {
+    const r = await get<
+      {
+        handle: string;
+        title: string;
+        updated_at: string;
+        articles: { handle: string; updated_at: string }[];
+      }[]
+    >("/blogs");
+    return r.kind === "ok" ? r.data : [];
+  }),
   pages: cache(async () => {
     const r = await get<{ handle: string; title: string; updated_at: string }[]>("/pages");
     return r.kind === "ok" ? r.data : [];
+  }),
+  /** Delivery estimate and live offers for a product page (empty on failure). */
+  productExtras: cache(async (id: string): Promise<StorefrontProductExtras> => {
+    const market = await marketQuery();
+    const r = await get<StorefrontProductExtras>(
+      `/products/${encodeURIComponent(id)}/extras${market ? `?market=${market}` : ""}`,
+    ).catch(() => null);
+    return r?.kind === "ok" ? r.data : { delivery: null, offers: [] };
   }),
   /** Never cached: drafts must not leak into the shared cache. */
   preview: (id: string, token: string) =>

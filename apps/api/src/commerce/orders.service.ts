@@ -1,3 +1,4 @@
+import { readOrderProperties } from "./cart.service";
 import { HttpStatus, Injectable } from "@nestjs/common";
 import type { Prisma } from "@cartforge/database";
 import {
@@ -53,7 +54,8 @@ export class OrdersService {
       }),
       ...(term && {
         OR: [
-          { number: term },
+          { number: term.replace(/^#/, "") },
+          { name: { equals: term, mode: "insensitive" as const } },
           { email: { contains: term, mode: "insensitive" as const } },
           { items: { some: { product_title: { contains: term, mode: "insensitive" as const } } } },
         ],
@@ -75,6 +77,7 @@ export class OrdersService {
         return {
           id: o.id,
           number: o.number,
+          name: o.name,
           placed_at: o.placed_at.toISOString(),
           email: o.email,
           customer_name: a ? [a.first_name, a.last_name].filter(Boolean).join(" ") : null,
@@ -209,6 +212,7 @@ export class OrdersService {
     return {
       id: o.id,
       number: o.number,
+      name: o.name,
       placed_at: o.placed_at.toISOString(),
       currency: o.currency,
       status: o.status,
@@ -238,6 +242,8 @@ export class OrdersService {
         variant_title: i.variant_title,
         sku: i.sku,
         options: (i.option_values ?? []) as { option: string; value: string }[],
+        properties: readOrderProperties(i.properties),
+        parent_item_id: i.parent_item_id,
         quantity: i.quantity,
         unit_price_minor: n(i.unit_price_minor),
         discount_minor: n(i.discount_minor),

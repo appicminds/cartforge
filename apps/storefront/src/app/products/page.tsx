@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { ListingHeader } from "@/components/listing-header";
 import { gridSettings, parseListParams, ProductListing } from "@/components/product-listing";
 import { mainSection, TemplateSections } from "@/components/theme/render";
 import { storefront } from "@/lib/api";
@@ -21,19 +22,24 @@ export default async function AllProducts({ searchParams }: Props) {
     storefront.store(),
     storefront.products({ sort, page, page_size: g.perPage }),
   ]);
+  const crumbs = [{ name: "Home", href: "/" }, { name: "All products" }];
   return (
     <TemplateSections
       template="collection"
+      dynamic={{
+        "collection.title": "All products",
+        "collection.product_count": String(result.meta.total),
+      }}
       main={() => (
         <div className="sf-container py-10 md:py-14">
-          <Breadcrumbs items={[{ name: "Home", href: "/" }, { name: "All products" }]} />
-          <h1 className="mb-8 mt-4 text-3xl md:text-5xl">All products</h1>
+          <ListingHeader layout={g.layout} crumbs={crumbs} title="All products" />
           <ProductListing
             result={result}
             sort={sort}
             basePath="/products"
             locale={store.locale}
             columns={g.columns}
+            toolbarStart={g.layout === "centered" ? <Breadcrumbs items={crumbs} /> : undefined}
             showSort={g.showSort}
             empty={<p>No products are available yet. Please check back soon.</p>}
           />

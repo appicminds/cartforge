@@ -15,6 +15,8 @@ export const TEMPLATE_KEYS = [
   "cart",
   "search",
   "page",
+  "blog",
+  "article",
   "not_found",
 ] as const;
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
@@ -27,6 +29,8 @@ export const TEMPLATE_LABELS: Record<TemplateKey, string> = {
   cart: "Cart",
   search: "Search",
   page: "Pages",
+  blog: "Blogs",
+  article: "Blog posts",
   not_found: "404 page",
 };
 
@@ -39,6 +43,8 @@ export const TEMPLATE_PREVIEW_PATHS: Record<TemplateKey, string> = {
   cart: "/cart",
   search: "/search?q=a",
   page: "/",
+  blog: "/blogs/news",
+  article: "/blogs/news",
   not_found: "/this-page-does-not-exist",
 };
 
@@ -56,7 +62,16 @@ export interface SectionDef {
   type: string;
   name: string;
   /** Editor grouping in "Add section". */
-  category: "banner" | "products" | "text" | "media" | "layout" | "main" | "header" | "footer";
+  category:
+    | "banner"
+    | "products"
+    | "text"
+    | "media"
+    | "layout"
+    | "custom"
+    | "main"
+    | "header"
+    | "footer";
   settings: Field[];
   blocks?: BlockDef[];
   max_blocks?: number;
@@ -149,6 +164,39 @@ const BUTTONS_BLOCK: BlockDef = {
   ],
 };
 
+/** A Custom section block: its own settings plus column, alignment and visibility. */
+function cb(type: string, name: string, settings: Field[]): BlockDef {
+  return {
+    type,
+    name,
+    settings: [
+      ...settings,
+      { type: "header", label: "Layout" },
+      {
+        id: "column",
+        type: "select",
+        label: "Column",
+        options: o(["1", "Column 1"], ["2", "Column 2"], ["3", "Column 3"], ["4", "Column 4"]),
+        default: "1",
+      },
+      {
+        id: "align",
+        type: "select",
+        label: "Alignment",
+        options: o(["left", "Left"], ["center", "Center"], ["right", "Right"]),
+        default: "left",
+      },
+      {
+        id: "visibility",
+        type: "select",
+        label: "Show on",
+        options: o(["all", "All screens"], ["desktop", "Desktop only"], ["mobile", "Phones only"]),
+        default: "all",
+      },
+    ],
+  };
+}
+
 export const ICONS = o(
   ["truck", "Delivery truck"],
   ["cash", "Cash"],
@@ -165,6 +213,9 @@ export const ICONS = o(
   ["check", "Check"],
   ["tag", "Tag"],
   ["sparkle", "Sparkle"],
+  ["box", "Parcel"],
+  ["lock", "Lock"],
+  ["whatsapp", "WhatsApp"],
 );
 
 export const SECTION_DEFS: SectionDef[] = [
@@ -262,7 +313,7 @@ export const SECTION_DEFS: SectionDef[] = [
       {
         id: "show_powered_by",
         type: "checkbox",
-        label: "Show “Powered by CartForge”",
+        label: "Show “Powered by ShopsYard”",
         default: true,
       },
     ],
@@ -582,6 +633,49 @@ export const SECTION_DEFS: SectionDef[] = [
     ],
   },
 
+  {
+    type: "hero_products",
+    name: "Banner with product list",
+    category: "banner",
+    enabled_on: { templates: "*" },
+    settings: [
+      { id: "image", type: "image", label: "Image" },
+      { id: "mobile_image", type: "image", label: "Mobile image", info: "Optional, for phones." },
+      heading(""),
+      { id: "subheading", type: "textarea", label: "Subheading", default: "", max: 240 },
+      { id: "button_label", type: "text", label: "Button label", default: "", max: 40 },
+      { id: "button_link", type: "link", label: "Button link", default: "/products" },
+      {
+        id: "height",
+        type: "select",
+        label: "Height",
+        options: o(["medium", "Medium"], ["large", "Large"], ["full", "Full screen"]),
+        default: "large",
+      },
+      {
+        id: "overlay",
+        type: "range",
+        label: "Image overlay",
+        min: 0,
+        max: 90,
+        step: 10,
+        unit: "%",
+        default: 10,
+      },
+      { type: "header", label: "Product list" },
+      { id: "list_heading", type: "text", label: "List heading", default: "Best sellers", max: 60 },
+      {
+        id: "collection",
+        type: "collection",
+        label: "Collection",
+        info: "Empty: your first collection with products.",
+      },
+      { id: "limit", type: "range", label: "Products to show", min: 3, max: 12, default: 8 },
+      { id: "view_all_label", type: "text", label: "Link label", default: "View all", max: 40 },
+      scheme("scheme-3"),
+    ],
+  },
+
   // ───────────── Products and collections ─────────────
   {
     type: "featured_collection",
@@ -599,6 +693,13 @@ export const SECTION_DEFS: SectionDef[] = [
       { id: "limit", type: "range", label: "Products to show", min: 2, max: 12, default: 4 },
       columns(4),
       { id: "show_view_all", type: "checkbox", label: "Show “View all”", default: true },
+      {
+        id: "view_all_label",
+        type: "text",
+        label: "“View all” label",
+        default: "View all",
+        max: 40,
+      },
       scheme(),
     ],
   },
@@ -640,13 +741,19 @@ export const SECTION_DEFS: SectionDef[] = [
         max: 12,
         info: "Empty: collections with products.",
       },
-      columns(3),
+      columns(3, 2, 6),
       {
         id: "image_ratio",
         type: "select",
         label: "Image shape",
-        options: o(["square", "Square"], ["portrait", "Portrait"], ["landscape", "Landscape"]),
+        options: o(
+          ["square", "Square"],
+          ["portrait", "Portrait"],
+          ["landscape", "Landscape"],
+          ["circle", "Circle"],
+        ),
         default: "landscape",
+        info: "Circle: the name sits on the picture, without a product count.",
       },
       scheme(),
     ],
@@ -672,6 +779,13 @@ export const SECTION_DEFS: SectionDef[] = [
       heading("You may also like"),
       { id: "limit", type: "range", label: "Products to show", min: 2, max: 8, default: 4 },
       columns(4),
+      {
+        id: "show_recently_viewed",
+        type: "checkbox",
+        label: "Add a “Recently viewed” tab",
+        default: false,
+        info: "Products this shopper looked at, remembered on their device.",
+      },
       scheme(),
     ],
   },
@@ -784,8 +898,9 @@ export const SECTION_DEFS: SectionDef[] = [
     name: "Icons with text",
     category: "text",
     enabled_on: { templates: "*" },
-    max_blocks: 6,
+    max_blocks: 12,
     settings: [
+      heading(""),
       {
         id: "layout",
         type: "select",
@@ -861,6 +976,31 @@ export const SECTION_DEFS: SectionDef[] = [
     },
   },
   {
+    type: "comparison",
+    name: "Comparison table",
+    category: "text",
+    enabled_on: { templates: "*" },
+    max_blocks: 12,
+    settings: [
+      heading("Why choose us"),
+      { id: "subheading", type: "text", label: "Subheading", default: "", max: 160 },
+      { id: "us_label", type: "text", label: "Your column", default: "Us", max: 40 },
+      { id: "them_label", type: "text", label: "Other column", default: "Others", max: 40 },
+      scheme(),
+    ],
+    blocks: [
+      {
+        type: "row",
+        name: "Row",
+        settings: [
+          { id: "us", type: "text", label: "You", default: "Made to your measurements", max: 160 },
+          { id: "them", type: "text", label: "Others", default: "Standard sizes only", max: 160 },
+        ],
+      },
+    ],
+    preset: { blocks: [{ type: "row" }, { type: "row" }, { type: "row" }] },
+  },
+  {
     type: "faq",
     name: "Collapsible content",
     category: "text",
@@ -869,6 +1009,13 @@ export const SECTION_DEFS: SectionDef[] = [
     settings: [
       heading("Frequently asked questions"),
       { id: "open_first", type: "checkbox", label: "Open the first row", default: false },
+      {
+        id: "columns",
+        type: "select",
+        label: "Columns on desktop",
+        options: o(["1", "One"], ["2", "Two"]),
+        default: "1",
+      },
       scheme(),
     ],
     blocks: [
@@ -908,6 +1055,235 @@ export const SECTION_DEFS: SectionDef[] = [
     },
   },
 
+  // ───────────── Build your own ─────────────
+  {
+    type: "custom_section",
+    name: "Custom section",
+    category: "custom",
+    enabled_on: { templates: "*" },
+    max_blocks: 30,
+    settings: [
+      {
+        type: "paragraph",
+        label:
+          "Build your own layout: choose columns, then add blocks and pick each block's column.",
+      },
+      { id: "columns", type: "range", label: "Columns", min: 1, max: 4, default: 2 },
+      {
+        id: "column_widths",
+        type: "select",
+        label: "Column widths (2 columns)",
+        options: o(
+          ["equal", "Equal"],
+          ["wide-left", "Wider left (2:1)"],
+          ["wide-right", "Wider right (1:2)"],
+        ),
+        default: "equal",
+      },
+      {
+        id: "vertical_align",
+        type: "select",
+        label: "Line up columns",
+        options: o(["top", "Top"], ["center", "Middle"], ["bottom", "Bottom"]),
+        default: "center",
+      },
+      {
+        id: "gap",
+        type: "select",
+        label: "Space between columns",
+        options: o(["small", "Small"], ["medium", "Medium"], ["large", "Large"]),
+        default: "medium",
+      },
+      {
+        id: "width",
+        type: "select",
+        label: "Width",
+        options: o(["narrow", "Narrow"], ["page", "Page width"], ["full", "Full page width"]),
+        default: "page",
+      },
+      {
+        id: "padding",
+        type: "select",
+        label: "Space above and below",
+        options: o(["none", "None"], ["small", "Small"], ["medium", "Medium"], ["large", "Large"]),
+        default: "medium",
+      },
+      {
+        id: "mobile_reverse",
+        type: "checkbox",
+        label: "On phones, show the last column first",
+        default: false,
+      },
+      { type: "header", label: "Background" },
+      { id: "background_image", type: "image", label: "Background image" },
+      {
+        id: "overlay",
+        type: "range",
+        label: "Image overlay",
+        min: 0,
+        max: 90,
+        step: 10,
+        unit: "%",
+        default: 40,
+      },
+      scheme(),
+    ],
+    blocks: [
+      cb("heading", "Heading", [
+        heading("Your heading"),
+        {
+          id: "size",
+          type: "select",
+          label: "Size",
+          options: o(
+            ["small", "Small"],
+            ["medium", "Medium"],
+            ["large", "Large"],
+            ["xlarge", "Extra large"],
+          ),
+          default: "medium",
+        },
+      ]),
+      cb("text", "Text", [
+        {
+          id: "text",
+          type: "richtext",
+          label: "Text",
+          default: "<p>Share something about your brand.</p>",
+        },
+      ]),
+      cb("image", "Image", [
+        { id: "image", type: "image", label: "Image" },
+        { id: "link", type: "link", label: "Link" },
+        { id: "alt", type: "text", label: "Description for screen readers", default: "", max: 200 },
+        { id: "rounded", type: "checkbox", label: "Rounded corners", default: true },
+        {
+          id: "max_width",
+          type: "range",
+          label: "Max width",
+          min: 10,
+          max: 100,
+          step: 5,
+          unit: "%",
+          default: 100,
+        },
+      ]),
+      cb("buttons", "Buttons", BUTTONS_BLOCK.settings),
+      cb("video", "Video", [{ id: "video", type: "video", label: "YouTube or Vimeo link" }]),
+      cb("icon", "Icon with text", [
+        { id: "icon", type: "select", label: "Icon", options: ICONS, default: "truck" },
+        { id: "title", type: "text", label: "Title", default: "Free delivery", max: 80 },
+        { id: "text", type: "text", label: "Text", default: "", max: 200 },
+      ]),
+      cb("product", "Product card", [{ id: "product", type: "product", label: "Product" }]),
+      cb("collection", "Collection card", [
+        { id: "collection", type: "collection", label: "Collection" },
+      ]),
+      cb("countdown", "Countdown timer", [
+        { id: "ends_at", type: "datetime", label: "Ends at" },
+        { id: "title", type: "text", label: "Title", default: "Sale ends in", max: 80 },
+        {
+          id: "ended_text",
+          type: "text",
+          label: "Text when it has ended",
+          default: "This offer has ended",
+          max: 120,
+        },
+        {
+          id: "hide_when_ended",
+          type: "checkbox",
+          label: "Hide when it has ended",
+          default: false,
+        },
+      ]),
+      cb("embed", "Embed", [
+        {
+          id: "url",
+          type: "embed",
+          label: "Link",
+          info: "Google Maps, Instagram, TikTok, Facebook, Google Forms, Typeform, Spotify, SoundCloud, YouTube or Vimeo.",
+        },
+      ]),
+      cb("divider", "Divider", []),
+      cb("spacer", "Spacer", [
+        {
+          id: "height",
+          type: "range",
+          label: "Height",
+          min: 8,
+          max: 160,
+          step: 8,
+          unit: "px",
+          default: 32,
+        },
+      ]),
+    ],
+    preset: {
+      blocks: [
+        { type: "image", settings: { column: "1" } },
+        { type: "heading", settings: { column: "2", heading: "Your heading" } },
+        { type: "text", settings: { column: "2" } },
+        { type: "buttons", settings: { column: "2" } },
+      ],
+    },
+  },
+  {
+    type: "embed",
+    name: "Embed",
+    category: "custom",
+    enabled_on: { templates: "*" },
+    settings: [
+      heading(""),
+      {
+        id: "url",
+        type: "embed",
+        label: "Link",
+        info: "Paste a link (not embed code) from Google Maps, Instagram, TikTok, Facebook, Google Forms, Typeform, Spotify, SoundCloud, YouTube or Vimeo.",
+      },
+      {
+        id: "width",
+        type: "select",
+        label: "Width",
+        options: o(["narrow", "Narrow"], ["page", "Page width"], ["full", "Full page width"]),
+        default: "page",
+      },
+      {
+        id: "height",
+        type: "range",
+        label: "Height (maps, forms and feeds)",
+        min: 200,
+        max: 1000,
+        step: 50,
+        unit: "px",
+        default: 450,
+      },
+      scheme(),
+    ],
+  },
+
+  {
+    type: "custom_code",
+    name: "Custom code",
+    category: "custom",
+    enabled_on: { templates: "*" },
+    settings: [
+      {
+        id: "code",
+        type: "code",
+        label: "Code",
+        default: '<div class="box">\n  <h2>Hello</h2>\n  <p>Write your own HTML here.</p>\n</div>',
+        info: "HTML. Code with scripts runs in an isolated frame on the page.",
+      },
+      {
+        id: "css",
+        type: "code_css",
+        label: "CSS",
+        default: ".box {\n  padding: 48px 24px;\n  text-align: center;\n}",
+        info: "Applies to this section only. Use :scope for the section itself.",
+      },
+    ],
+  },
+
   // ───────────── Media and layout ─────────────
   {
     type: "video",
@@ -942,6 +1318,23 @@ export const SECTION_DEFS: SectionDef[] = [
     ],
   },
 
+  {
+    type: "featured_blog",
+    name: "Blog posts",
+    category: "text",
+    enabled_on: { templates: "*" },
+    settings: [
+      heading("From the blog"),
+      { id: "blog", type: "blog", label: "Blog", info: "Empty: your first blog." },
+      { id: "limit", type: "range", label: "Posts to show", min: 1, max: 9, default: 3 },
+      columns(3, 1, 4),
+      { id: "show_image", type: "checkbox", label: "Show featured image", default: true },
+      { id: "show_date", type: "checkbox", label: "Show date", default: true },
+      { id: "show_excerpt", type: "checkbox", label: "Show excerpt", default: true },
+      scheme(),
+    ],
+  },
+
   // ───────────── Main sections (one per template) ─────────────
   {
     type: "main_product",
@@ -949,7 +1342,7 @@ export const SECTION_DEFS: SectionDef[] = [
     category: "main",
     main: "product",
     enabled_on: { templates: ["product"] },
-    max_blocks: 16,
+    max_blocks: 28,
     settings: [
       {
         id: "gallery_position",
@@ -964,12 +1357,125 @@ export const SECTION_DEFS: SectionDef[] = [
         label: "Keep product info in view while scrolling",
         default: true,
       },
+      { id: "show_breadcrumbs", type: "checkbox", label: "Show breadcrumbs", default: true },
+      { type: "header", label: "Photos" },
+      {
+        id: "thumbnails",
+        type: "select",
+        label: "Thumbnails",
+        options: o(["small", "Small, five in a row"], ["large", "Large, four in a row"]),
+        default: "small",
+      },
+      {
+        id: "thumbnail_labels",
+        type: "checkbox",
+        label: "Show photo descriptions on thumbnails",
+        default: false,
+        info: "Uses each photo's description (alt text), e.g. “Neckline”.",
+      },
+      {
+        id: "sale_badge",
+        type: "checkbox",
+        label: "Show the discount on the photo (−55%)",
+        default: false,
+      },
+      {
+        id: "badge_tags",
+        type: "text",
+        label: "Show these product tags on the photo",
+        default: "",
+        max: 200,
+        info: "Separate with commas, e.g. “Bestseller, New”. The first tag the product has is shown.",
+      },
+      {
+        id: "caption",
+        type: "checkbox",
+        label: "Show a caption on the photo",
+        default: false,
+        info: "From a product tag starting with “caption:”, e.g. “caption:Model is 5'6\" and wears size S”.",
+      },
       scheme(),
     ],
     blocks: [
       { type: "vendor", name: "Vendor", limit: 1, settings: [] },
-      { type: "title", name: "Title", limit: 1, settings: [] },
-      { type: "price", name: "Price", limit: 1, settings: [] },
+      {
+        type: "badge",
+        name: "Badge",
+        limit: 2,
+        settings: [
+          { id: "text", type: "text", label: "Text", default: "Made to measure", max: 40 },
+          {
+            id: "style",
+            type: "select",
+            label: "Style",
+            options: o(["soft", "Soft"], ["solid", "Solid"]),
+            default: "soft",
+          },
+        ],
+      },
+      {
+        type: "title",
+        name: "Title",
+        limit: 1,
+        settings: [
+          {
+            id: "style",
+            type: "select",
+            label: "Style",
+            options: o(["large", "Large"], ["spaced", "Small capitals, spaced out"]),
+            default: "large",
+          },
+          {
+            id: "split_code",
+            type: "checkbox",
+            label: "Show a product code at the start of the name after it",
+            default: false,
+            info: "“C 3007 Black Dantel Abaya” shows as “Black Dantel Abaya C 3007”.",
+          },
+        ],
+      },
+      {
+        type: "price",
+        name: "Price",
+        limit: 1,
+        settings: [
+          {
+            id: "note",
+            type: "text",
+            label: "Note beside the price",
+            default: "",
+            max: 60,
+            info: "For example “Loved by our customers”. Shown with five stars.",
+          },
+          {
+            id: "show_savings",
+            type: "checkbox",
+            label: "Show how much shoppers save on sale items",
+            default: false,
+            info: "“You save Rs. 3,300 (55%)”",
+          },
+        ],
+      },
+      {
+        type: "highlights",
+        name: "Product highlights",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "Small labels such as “Stitched” or “Cotton cambric”, taken from the product's tags.",
+          },
+          {
+            id: "prefix",
+            type: "text",
+            label: "Tags starting with",
+            default: "spec:",
+            max: 30,
+            info: "A tag “spec:Cotton cambric” shows as “Cotton cambric”. Leave empty to show every tag.",
+          },
+        ],
+      },
       {
         type: "variant_picker",
         name: "Variant picker",
@@ -982,10 +1488,323 @@ export const SECTION_DEFS: SectionDef[] = [
             options: o(["buttons", "Buttons"], ["dropdown", "Dropdown"]),
             default: "buttons",
           },
+          {
+            id: "size_guide_label",
+            type: "text",
+            label: "Size guide link label",
+            default: "",
+            max: 40,
+          },
+          { id: "size_guide_link", type: "link", label: "Size guide link" },
+          {
+            id: "swatches",
+            type: "checkbox",
+            label: "Show colours as swatches",
+            default: false,
+            info: "For an option named Colour or Color. Common colour names are recognised.",
+          },
+          {
+            id: "size_note",
+            type: "text",
+            label: "Note beside the size",
+            default: "",
+            max: 80,
+            info: "e.g. “Relaxed fit — between sizes? Size down”",
+          },
         ],
       },
-      { type: "buy_buttons", name: "Quantity and buy button", limit: 1, settings: [] },
-      { type: "description", name: "Description", limit: 1, settings: [] },
+      {
+        type: "stock",
+        name: "Stock and back-in-stock",
+        limit: 1,
+        settings: [
+          {
+            id: "low_stock",
+            type: "range",
+            label: "Say “Only N left” at or below",
+            min: 0,
+            max: 10,
+            default: 10,
+            info: "0 = never. Needs stock tracking on the product.",
+          },
+          {
+            id: "notify",
+            type: "checkbox",
+            label: "Let shoppers ask to be emailed when a sold-out size is back",
+            default: true,
+            info: "Requests are listed under Products → Inventory → Back in stock.",
+          },
+        ],
+      },
+      {
+        type: "offer",
+        name: "Offer",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "Shows an automatic discount (Discounts) that includes this product, e.g. “Buy any 2, save an extra Rs. 500”. Hidden when there's none.",
+          },
+          {
+            id: "heading",
+            type: "text",
+            label: "Heading",
+            default: "",
+            max: 80,
+            info: "Leave empty to describe the discount automatically.",
+          },
+          {
+            id: "text",
+            type: "text",
+            label: "Text",
+            default: "Discount applies in cart.",
+            max: 160,
+          },
+          {
+            id: "button_label",
+            type: "text",
+            label: "Button label",
+            default: "Add another",
+            max: 40,
+          },
+          {
+            id: "button_link",
+            type: "link",
+            label: "Button link",
+            default: "",
+            info: "Leave empty to add this item to the cart again.",
+          },
+        ],
+      },
+      {
+        type: "delivery",
+        name: "Delivery estimate",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "“Order today, delivered by Tue, 2 Dec” and a bar towards free delivery, from Settings → Shipping.",
+          },
+          {
+            id: "days",
+            type: "range",
+            label: "Delivery days when the shipping rate has none",
+            min: 1,
+            max: 14,
+            default: 4,
+          },
+          {
+            id: "skip_sundays",
+            type: "checkbox",
+            label: "Don't deliver on Sundays",
+            default: true,
+          },
+          {
+            id: "free_bar",
+            type: "checkbox",
+            label: "Show progress towards free delivery",
+            default: true,
+          },
+        ],
+      },
+      {
+        type: "steps",
+        name: "Steps",
+        limit: 1,
+        settings: [
+          {
+            id: "heading",
+            type: "text",
+            label: "Heading",
+            default: "Made for you after you order",
+            max: 80,
+          },
+          { id: "step_1", type: "text", label: "Step 1", default: "You order", max: 30 },
+          { id: "step_2", type: "text", label: "Step 2", default: "Cut to your size", max: 30 },
+          { id: "step_3", type: "text", label: "Step 3", default: "Sewn & finished", max: 30 },
+          { id: "step_4", type: "text", label: "Step 4", default: "Delivered to you", max: 30 },
+        ],
+      },
+      {
+        type: "addons",
+        name: "Add-ons",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "Shows the add-ons that apply to this product (Products → Add-ons), with their prices. Without this block they appear above the buy button.",
+          },
+          { id: "show_prices", type: "checkbox", label: "Show prices", default: true },
+        ],
+      },
+      {
+        type: "choice",
+        name: "Choice (no price)",
+        limit: 3,
+        settings: [
+          {
+            type: "paragraph",
+            label:
+              "Older, simpler version of Add-ons: options are set here, for every product using this template, and can't change the price. Prefer Products → Add-ons.",
+          },
+          { id: "heading", type: "text", label: "Heading", default: "Choose sheila", max: 60 },
+          {
+            id: "name",
+            type: "text",
+            label: "Name on the order",
+            default: "Sheila",
+            max: 60,
+          },
+          { id: "option_1", type: "text", label: "Option 1", default: "Standard sheila", max: 60 },
+          {
+            id: "option_1_text",
+            type: "text",
+            label: "Option 1 detail",
+            default: "2.25 yards",
+            max: 80,
+          },
+          {
+            id: "option_1_tag",
+            type: "text",
+            label: "Option 1 label",
+            default: "Complimentary",
+            max: 30,
+          },
+          {
+            id: "option_2",
+            type: "text",
+            label: "Option 2",
+            default: "Customized sheila",
+            max: 60,
+          },
+          {
+            id: "option_2_text",
+            type: "text",
+            label: "Option 2 detail",
+            default: "Your custom size",
+            max: 80,
+          },
+          { id: "option_2_tag", type: "text", label: "Option 2 label", default: "", max: 30 },
+          { id: "option_3", type: "text", label: "Option 3", default: "", max: 60 },
+          { id: "option_3_text", type: "text", label: "Option 3 detail", default: "", max: 80 },
+          { id: "option_3_tag", type: "text", label: "Option 3 label", default: "", max: 30 },
+        ],
+      },
+      {
+        type: "buy_buttons",
+        name: "Quantity and buy button",
+        limit: 1,
+        settings: [
+          { id: "show_quantity", type: "checkbox", label: "Show quantity", default: true },
+          { id: "show_stock", type: "checkbox", label: "Show “In stock”", default: true },
+          { id: "show_buy_now", type: "checkbox", label: "Show “Buy it now”", default: false },
+          {
+            id: "layout",
+            type: "select",
+            label: "Layout",
+            options: o(
+              ["standard", "Add to cart first"],
+              ["buy_now_first", "Buy it now first, large"],
+            ),
+            default: "standard",
+          },
+          {
+            id: "buy_now_label",
+            type: "text",
+            label: "“Buy it now” label",
+            default: "Buy it now",
+            max: 60,
+          },
+          {
+            id: "buy_now_note",
+            type: "text",
+            label: "Note under “Buy it now”",
+            default: "",
+            max: 100,
+            info: "Shown after the price, e.g. “pay when it arrives, open the parcel first”.",
+          },
+        ],
+      },
+      {
+        type: "whatsapp",
+        name: "WhatsApp chat",
+        limit: 1,
+        settings: [
+          {
+            type: "paragraph",
+            label: "Links to your WhatsApp number (Settings → General). Hidden until it's set.",
+          },
+          {
+            id: "label",
+            type: "text",
+            label: "Label",
+            default: "Questions about fit or fabric? Chat with us on WhatsApp",
+            max: 100,
+          },
+          {
+            id: "message",
+            type: "text",
+            label: "First message",
+            default: "Hi! I have a question about {{ product.title }}",
+            max: 200,
+          },
+        ],
+      },
+      {
+        type: "feature",
+        name: "Feature tile",
+        settings: [
+          {
+            type: "paragraph",
+            label: "Tiles next to each other are shown two to a row.",
+          },
+          { id: "icon", type: "select", label: "Icon", options: ICONS, default: "cash" },
+          { id: "title", type: "text", label: "Title", default: "Cash on delivery", max: 60 },
+          {
+            id: "text",
+            type: "text",
+            label: "Text",
+            default: "Pay when your order arrives",
+            max: 120,
+          },
+        ],
+      },
+      {
+        type: "contact",
+        name: "Contact link",
+        settings: [
+          { id: "label", type: "text", label: "Label", default: "Speak to a stylist", max: 60 },
+          { id: "link", type: "link", label: "Link", default: "/pages/contact" },
+          { id: "icon", type: "select", label: "Icon", options: ICONS, default: "chat" },
+        ],
+      },
+      {
+        type: "description",
+        name: "Description",
+        limit: 1,
+        settings: [
+          {
+            id: "collapsible",
+            type: "checkbox",
+            label: "Show as a collapsible tab",
+            default: false,
+          },
+          { id: "heading", type: "text", label: "Tab heading", default: "Description", max: 80 },
+          { id: "open", type: "checkbox", label: "Open the tab at first", default: false },
+        ],
+      },
+      {
+        type: "complementary",
+        name: "Complete the look",
+        limit: 1,
+        settings: [
+          { id: "heading", type: "text", label: "Heading", default: "Complete your look", max: 80 },
+          { id: "products", type: "products", label: "Products", max: 4 },
+        ],
+      },
       {
         type: "text",
         name: "Text",
@@ -1015,6 +1834,7 @@ export const SECTION_DEFS: SectionDef[] = [
             label: "Content",
             default: "<p>Delivered in 3–5 working days.</p>",
           },
+          { id: "open", type: "checkbox", label: "Open at first", default: false },
         ],
       },
       {
@@ -1051,6 +1871,16 @@ export const SECTION_DEFS: SectionDef[] = [
     main: "collection",
     enabled_on: { templates: ["collection"] },
     settings: [
+      {
+        id: "layout",
+        type: "select",
+        label: "Heading layout",
+        options: o(
+          ["classic", "Title on the left"],
+          ["centered", "Centered title, short description with “Read more”"],
+        ),
+        default: "classic",
+      },
       { id: "show_description", type: "checkbox", label: "Show the description", default: true },
       { id: "show_sort", type: "checkbox", label: "Show sorting", default: true },
       {
@@ -1108,6 +1938,60 @@ export const SECTION_DEFS: SectionDef[] = [
     ],
   },
   {
+    type: "main_blog",
+    name: "Blog posts list",
+    category: "main",
+    main: "blog",
+    enabled_on: { templates: ["blog"] },
+    settings: [
+      {
+        id: "layout",
+        type: "select",
+        label: "Layout",
+        options: o(["grid", "Grid"], ["list", "List"]),
+        default: "grid",
+      },
+      columns(3, 1, 4),
+      {
+        id: "per_page",
+        type: "range",
+        label: "Posts per page",
+        min: 4,
+        max: 24,
+        step: 2,
+        default: 12,
+      },
+      { id: "show_image", type: "checkbox", label: "Show featured image", default: true },
+      { id: "show_date", type: "checkbox", label: "Show date", default: true },
+      { id: "show_author", type: "checkbox", label: "Show author", default: false },
+      { id: "show_excerpt", type: "checkbox", label: "Show excerpt", default: true },
+      { id: "show_tags", type: "checkbox", label: "Show tag filter", default: true },
+      scheme(),
+    ],
+  },
+  {
+    type: "main_article",
+    name: "Blog post",
+    category: "main",
+    main: "article",
+    enabled_on: { templates: ["article"] },
+    settings: [
+      { id: "show_image", type: "checkbox", label: "Show featured image", default: true },
+      { id: "show_date", type: "checkbox", label: "Show date", default: true },
+      { id: "show_author", type: "checkbox", label: "Show author", default: true },
+      { id: "show_tags", type: "checkbox", label: "Show tags", default: true },
+      { id: "show_share", type: "checkbox", label: "Show share links", default: true },
+      {
+        id: "width",
+        type: "select",
+        label: "Width",
+        options: o(["narrow", "Narrow"], ["wide", "Wide"]),
+        default: "narrow",
+      },
+      scheme(),
+    ],
+  },
+  {
     type: "main_404",
     name: "Page not found",
     category: "main",
@@ -1126,6 +2010,18 @@ export const SECTION_DEFS: SectionDef[] = [
     ],
   },
 ];
+
+// Every section can carry its own CSS, scoped to it.
+for (const d of SECTION_DEFS.filter((x) => x.type !== "custom_code"))
+  d.settings.push(
+    { type: "header", label: "Advanced" },
+    {
+      id: "custom_css",
+      type: "css",
+      label: "Custom CSS",
+      info: "Applies to this section only. Example: h2 { letter-spacing: 0.1em; } — use :scope for the section itself.",
+    },
+  );
 
 export const SECTIONS: Record<string, SectionDef> = Object.fromEntries(
   SECTION_DEFS.map((d) => [d.type, d]),

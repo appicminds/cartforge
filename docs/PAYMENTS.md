@@ -1,11 +1,11 @@
 # Payments (Next 5)
 
-How a CartForge store gets paid, with Pakistan in mind. Stripe does not onboard Pakistani
+How a ShopsYard store gets paid, with Pakistan in mind. Stripe does not onboard Pakistani
 businesses, so Pakistani stores use the local options below.
 
 ## The options
 
-| Method                                            | Customers pay with                                     | Confirmation                                          | Fees / contract                        | Status in CartForge              |
+| Method                                            | Customers pay with                                     | Confirmation                                          | Fees / contract                        | Status in ShopsYard              |
 | ------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------- | -------------------------------------- | -------------------------------- |
 | **Wallet / Raast transfer** (Settings → Payments) | JazzCash, Easypaisa, any bank app via Raast ID or IBAN | Merchant clicks **Mark as paid** on the order         | None (no gateway)                      | ✅ Ready                         |
 | Bank transfer, cash on delivery                   | Bank transfer, cash                                    | Merchant marks paid                                   | None                                   | ✅ Ready                         |
@@ -45,7 +45,7 @@ products.
 | Easypaisa | Store ID, 16-character hash key; optional account number + API username/password | Post-back URL (return URL)                                       |
 | Stripe    | Secret key (`sk_test_…` / `sk_live_…`), webhook signing secret (`whsec_…`)       | Webhook endpoint (notification URL), events `checkout.session.*` |
 
-Without the Easypaisa API login, CartForge can't confirm Easypaisa payments by itself (Easypay's
+Without the Easypaisa API login, ShopsYard can't confirm Easypaisa payments by itself (Easypay's
 final redirect isn't signed): the order shows "Confirm this payment in the Easypay merchant portal"
 and you mark it paid by hand.
 
@@ -66,14 +66,14 @@ and you mark it paid by hand.
    timeline.
 
 Refunds on Stripe-paid orders go back to the card automatically. For the Pakistani gateways,
-refunds are recorded in CartForge and the money is returned from the provider's portal.
+refunds are recorded in ShopsYard and the money is returned from the provider's portal.
 
 **Security:**
 
 - Provider credentials are encrypted with `APP_ENCRYPTION_KEY`. They are never shown again, never
   logged, and only the store owner and administrators can change them.
 - Messages that fail verification are rejected and logged.
-- No card or wallet data passes through CartForge.
+- No card or wallet data passes through ShopsYard.
 
 ## Before going live (per store)
 

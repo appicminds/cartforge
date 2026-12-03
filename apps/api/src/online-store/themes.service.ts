@@ -1,6 +1,8 @@
-import { HttpStatus, Injectable } from "@nestjs/common";
+import { HttpStatus, Inject, Injectable } from "@nestjs/common";
+import sharp from "sharp";
 import { Prisma, type Theme } from "@cartforge/database";
 import {
+  ALT_TEMPLATE_KEYS,
   PRESETS,
   contrastProblems,
   defaultTheme,
@@ -18,17 +20,23 @@ import {
   type ThemeImage,
   type ThemePresetSummary,
   type ThemeSaveResult,
+  type TemplateAssignment,
+  type TemplateTargetKind,
   type ThemeSummary,
+  type ThemeTemplateNames,
   type ThemeVersionSummary,
 } from "@cartforge/types";
 import { AuditService } from "../audit/audit.service";
 import { AppException } from "../common/app-exception";
 import { sanitizeRichText } from "../common/sanitize-html";
+import { checksumOf, sniffImageType } from "../media/image-processor";
+import { STORAGE_DRIVER, type StorageDriver } from "../storage/storage.driver";
 import { mediaUrls } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
 import { CATALOG_TAG, StorefrontRevalidator } from "../storefront/revalidation";
 import { ThemePreviewTokens } from "../storefront/preview-token";
 import { MenusService } from "./menus.service";
+import { hasSampleContent } from "./sample/kits";
 
 type Actor = { user_id: string; request_id: string };
 const KEEP_VERSIONS = 30;
@@ -55,10 +63,16 @@ export class ThemesService {
     private readonly revalidator: StorefrontRevalidator,
     private readonly previews: ThemePreviewTokens,
     private readonly menus: MenusService,
+    @Inject(STORAGE_DRIVER) private readonly storage: StorageDriver,
   ) {}
 
   presets(): ThemePresetSummary[] {
-    return PRESETS.map(({ key, name, description }) => ({ key, name, description }));
+    return PRESETS.map(({ key, name, description }) => ({
+      key,
+      name,
+      description,
+      has_sample_content: hasSampleContent(key),
+    }));
   }
 
   private summary(t: Theme): ThemeSummary {
@@ -71,6 +85,7 @@ export class ThemesService {
       published_at: t.published_at?.toISOString() ?? null,
       has_unpublished_changes:
         t.role === "live" && JSON.stringify(t.data) !== JSON.stringify(t.live_data),
+      thumbnail_url: t.thumbnail_url,
     };
   }
 
@@ -191,6 +206,8 @@ export class ThemesService {
           name: `Copy of ${src.name}`.slice(0, 80),
           preset: src.preset,
           data: src.data as Prisma.InputJsonValue,
+          thumbnail_url: src.thumbnail_url,
+          thumbnail_at: src.thumbnail_at,
         },
       }),
     );
@@ -216,6 +233,53 @@ export class ThemesService {
     await this.audited(storeId, "theme.deleted", actor, id, { name: t.name }, (tx) =>
       tx.theme.delete({ where: { id } }),
     );
+    await this.dropThumbnail(storeId, t.thumbnail_url);
+  }
+
+  /**
+   * The editor's picture of the theme's home page. Re-encoded here (only real
+   * JPEG, PNG or WebP, at most 4000 × 4000), stored by content, and the old one
+   * removed when no other theme uses it. Doesn't count as an edit.
+   */
+  async setThumbnail(storeId: string, id: string, file: Buffer): Promise<ThemeSummary> {
+    const t = await this.find(storeId, id);
+    if (!sniffImageType(file))
+      throw AppException.validation([
+        { path: "file", message: "Send a PNG, JPEG or WebP picture.", code: "invalid_image" },
+      ]);
+    let body: Buffer;
+    try {
+      body = await sharp(file, { limitInputPixels: 4000 * 4000 })
+        .resize({ width: 800, withoutEnlargement: true })
+        .webp({ quality: 80 })
+        .toBuffer();
+    } catch {
+      throw AppException.validation([
+        { path: "file", message: "That picture couldn't be read.", code: "invalid_image" },
+      ]);
+    }
+    const stored = await this.storage.put(
+      `stores/${storeId}/theme-thumbnails/${checksumOf(body)}.webp`,
+      body,
+      "image/webp",
+    );
+    const updated = await this.prisma.theme.update({
+      where: { id },
+      // Keeps updated_at: a new picture isn't a change to the theme.
+      data: { thumbnail_url: stored.url, thumbnail_at: new Date(), updated_at: t.updated_at },
+    });
+    if (t.thumbnail_url !== stored.url) await this.dropThumbnail(storeId, t.thumbnail_url);
+    return this.summary(updated);
+  }
+
+  private async dropThumbnail(storeId: string, url: string | null) {
+    const hash = url?.match(/theme-thumbnails\/([0-9a-f]{64})\.webp/)?.[1];
+    if (!url || !hash) return;
+    const used = await this.prisma.theme.count({
+      where: { store_id: storeId, thumbnail_url: url },
+    });
+    if (used) return;
+    await this.storage.delete([{ key: `stores/${storeId}/theme-thumbnails/${hash}.webp`, url }]);
   }
 
   /** The editor's save: strict validation, rich text sanitized. */
@@ -350,6 +414,83 @@ export class ThemesService {
         ];
       }),
     );
+  }
+
+  // ───────────── Alternate templates ─────────────
+
+  /** Alternate template names of the live theme (saved draft and published). */
+  async templateNames(storeId: string): Promise<ThemeTemplateNames> {
+    await this.ensureLive(storeId);
+    const t = await this.prisma.theme.findFirst({ where: { store_id: storeId, role: "live" } });
+    const out: ThemeTemplateNames = { product: [], collection: [], page: [] };
+    if (!t) return out;
+    for (const raw of [t.data, t.live_data]) {
+      const d = validateTheme(raw, false).theme;
+      for (const k of ALT_TEMPLATE_KEYS)
+        out[k] = [...new Set([...out[k], ...Object.keys(d.alternates[k])])].sort();
+    }
+    return out;
+  }
+
+  private async target(storeId: string, kind: TemplateTargetKind, id: string) {
+    const where = { id, store_id: storeId };
+    const row =
+      kind === "product"
+        ? await this.prisma.product.findFirst({
+            where: { ...where, deleted_at: null },
+            select: { template_suffix: true },
+          })
+        : kind === "collection"
+          ? await this.prisma.collection.findFirst({ where, select: { template_suffix: true } })
+          : await this.prisma.page.findFirst({ where, select: { template_suffix: true } });
+    if (!row) throw AppException.notFound(kind[0]!.toUpperCase() + kind.slice(1));
+    return row;
+  }
+
+  async assignment(
+    storeId: string,
+    kind: TemplateTargetKind,
+    id: string,
+  ): Promise<TemplateAssignment> {
+    const [row, names] = await Promise.all([
+      this.target(storeId, kind, id),
+      this.templateNames(storeId),
+    ]);
+    return { template: row.template_suffix, available: names[kind] };
+  }
+
+  async assign(
+    storeId: string,
+    kind: TemplateTargetKind,
+    id: string,
+    template: string | null,
+    actor: Actor,
+  ): Promise<TemplateAssignment> {
+    await this.target(storeId, kind, id);
+    const names = await this.templateNames(storeId);
+    if (template && !names[kind].includes(template))
+      throw AppException.validation([
+        {
+          path: "template",
+          message: "Create this template in the theme editor first",
+          code: "unknown",
+        },
+      ]);
+    await this.audited(
+      storeId,
+      "theme.template_assigned",
+      actor,
+      id,
+      { kind, template },
+      async (tx) => {
+        const data = { template_suffix: template };
+        if (kind === "product") await tx.product.update({ where: { id }, data });
+        else if (kind === "collection") await tx.collection.update({ where: { id }, data });
+        else await tx.page.update({ where: { id }, data });
+      },
+    );
+    await this.refresh(storeId);
+    return { template, available: names[kind] };
   }
 
   // ───────────── Storefront ─────────────

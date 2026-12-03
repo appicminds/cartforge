@@ -1,4 +1,4 @@
-# CartForge — Task Breakdown (Products milestone)
+# ShopsYard — Task Breakdown (Products milestone)
 
 Format per PRD §28.1. Status: ☐ todo · ◐ in progress · ☑ done.
 Permissions referenced use the catalog in `packages/types/src/permissions.ts`.
@@ -299,7 +299,7 @@ after Next 2.
 
 ## P1 — SaaS platform: separate stores, sign-up and domains
 
-Goal: run CartForge as a hosted service like Shopify, while keeping the self-hosted edition (see
+Goal: run ShopsYard as a hosted service like Shopify, while keeping the self-hosted edition (see
 `PLAN.md` §2a). Requested by the product owner after Next 4.
 
 | ID    | Task                                                                                                                                                                      | Status | Evidence                                     |
@@ -421,7 +421,7 @@ product owner's market; Stripe doesn't onboard Pakistani businesses). See `PAYME
 
 **Decisions**
 
-- Money is converted at each adapter's boundary (CartForge keeps ISO/CLDR minor units; PKR has 0
+- Money is converted at each adapter's boundary (ShopsYard keeps ISO/CLDR minor units; PKR has 0
   decimals there; JazzCash counts paisa; Stripe uses its own decimal table).
 - Provider returns are cookie-free (store id in the URL) because gateways post back cross-site;
   a second same-site hop uses the browser's order cookie.
@@ -507,3 +507,32 @@ Goal (PRD §11): merchants design their store like Shopify's theme editor. See `
 | SB-05 | Editor: section/block tree, drag and arrows, click to select, undo/redo, autosave, desktop/phone, publish, history | ✅     | admin `online-store.spec`      |
 | SB-06 | Theme settings: typography, layout, buttons, cards, color schemes with contrast warnings, favicon, social links    | ✅     | admin `online-store.spec`      |
 | SB-07 | Menus (3 levels, linked by id) and content pages with templates                                                    | ✅     | `online-store.e2e`, admin spec |
+
+## Next 3b — Store builder (Round 2)
+
+| ID    | Task                                                                                                                                                                                                                                      | Status | Evidence                                                        |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------- |
+| SB-08 | Brand color builds the color schemes (WCAG AA for any color); image-only banners, banner slider, image grid                                                                                                                               | ✅     | theme-engine `theme.test`, admin spec                           |
+| SB-09 | Custom CSS per section and theme-wide: checked (no url/@import/escapes/“<”) and scoped                                                                                                                                                    | ✅     | `custom-css.test`, `online-store.e2e`                           |
+| SB-10 | Dynamic values (`{{ product.title }}`…) in text settings, HTML-escaped                                                                                                                                                                    | ✅     | `theme.test`, admin spec                                        |
+| SB-11 | Alternate templates for products, collections and pages; Theme template card; `?view=` in previews                                                                                                                                        | ✅     | `theme.test`, `online-store.e2e`, admin spec                    |
+| SB-12 | Blog: blogs, posts (drafts, scheduling, tags, images), storefront pages, templates, section, menus, sitemap                                                                                                                               | ✅     | `online-store.e2e`, admin spec                                  |
+| SB-13 | Custom section builder (columns, 12 block types incl. countdown, embed, product/collection cards)                                                                                                                                         | ✅     | `embed.test`, admin spec                                        |
+| SB-14 | Embed section: known providers only (Maps, Instagram, TikTok, Facebook, Forms, Typeform, Spotify, SoundCloud)                                                                                                                             | ✅     | `embed.test`, admin spec                                        |
+| SB-15 | Saved sections: save, reuse across pages and themes, delete                                                                                                                                                                               | ✅     | `online-store.e2e`, admin spec                                  |
+| SB-16 | Custom code section (HTML + CSS only): cleaned HTML on the page, scripts in a sandboxed frame                                                                                                                                             | ✅     | `custom-css.test`, admin spec                                   |
+| SB-17 | Noor preset (modest fashion, 2nd in the list) with "Add sample products": 12 collections, 51 products with photos from the Noor design, banners                                                                                           | ✅     | `sample-content.e2e`, `theme.test`, admin spec                  |
+| SB-18 | Theme library pictures: preset pictures, then a picture of your changes taken by the editor after each save                                                                                                                               | ✅     | `theme-thumbnail.e2e`, admin spec                               |
+| SB-19 | Product add-ons (Products → Add-ons): included default and paid upgrades, or a linked product as its own line; all/collections/products with per-product switch; priced on the server                                                     | ✅     | `commerce.e2e`, `sample-content.e2e`, storefront e2e            |
+| AD-01 | Settings area with its own menu (General, Checkout, Payments, Markets, Domains, Team); Settings → General: store details, business details, address, time zone, units, order ID prefix/suffix                                             | ✅     | `commerce.e2e`, admin `settings.spec`                           |
+| AD-02 | CSV import (products, customers, inventory) with preview and update-existing choice; reads Shopify/WooCommerce/any sheet. CSV export (products, customers, orders, inventory) in Shopify layout                                           | ✅     | `mapping.test`, `imports.e2e`, admin `csv.spec`                 |
+| SB-20 | Foundry product page from the Silsila design: photo badges/labels/caption, highlights, savings, swatches, low stock + notify me, offer, delivery date, cash-on-delivery first, WhatsApp, feature tiles; "Use latest layout" in the editor | ✅     | `product-page.e2e`, storefront `product-page.spec`, admin specs |
+
+## Go-live — own server
+
+| ID    | Task                                                                                                                    | Status | Evidence                         |
+| ----- | ----------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------- |
+| GL-01 | Product renamed to ShopsYard (website, admin, emails, two-factor issuer, "Powered by")                                  | ✅     | admin `site.spec`, `totp.test`   |
+| GL-02 | Server image and stack: Caddy (automatic HTTPS, on-demand for stores), API, admin, storefront, Postgres, Redis, backups | ✅     | `DEPLOY-SERVER.md`, local run    |
+| GL-03 | Images built by GitHub Actions to the private registry                                                                  | ✅     | `.github/workflows/images.yml`   |
+| GL-04 | Domains page: `_shopsyard-verify` (old record still accepted), A record for root domains, step-by-step instructions     | ✅     | `platform-saas.e2e`, `saas.spec` |

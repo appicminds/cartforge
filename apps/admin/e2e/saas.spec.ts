@@ -83,7 +83,11 @@ test("a merchant connects a custom domain", async ({ page }) => {
   // Two stores now, so sign-in lands on the picker.
   await expect(page).toHaveURL(/\/admin\/stores$/);
   await openStore(page, STORE);
-  await page.getByRole("link", { name: "Domains" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "Domains" })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name: "Domains" })).toBeVisible();
   await expect(page.getByText("Platform address")).toBeVisible();
   await page.getByRole("textbox", { name: "Domain" }).fill("lumen.shops.localhost");
@@ -98,7 +102,7 @@ test("a merchant connects a custom domain", async ({ page }) => {
   await expect(page.getByText(host, { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Waiting for DNS")).toBeVisible();
   const table = page.getByRole("table", { name: `DNS records for ${host}` });
-  await expect(table).toContainText(`_cartforge-verify.${host}`);
+  await expect(table).toContainText(`_shopsyard-verify.${host}`);
   await scan(page, "domains");
   // No DNS record exists, so verification explains what's missing.
   await page.getByRole("button", { name: "Verify" }).click();
@@ -140,4 +144,11 @@ test("store staff never see platform pages", async ({ page }) => {
   await expect(page.getByRole("link", { name: "All stores" })).toHaveCount(0);
   await page.goto("/admin/platform/stores");
   await expect(page.getByText("Platform administrators only")).toBeVisible();
+});
+
+test("sign-up starts with the email typed on the marketing site", async ({ page }) => {
+  await page.goto("/signup?email=new.seller%40example.com");
+  await expect(page.getByLabel("Email")).toHaveValue("new.seller@example.com");
+  await page.goto("/signup?email=not-an-email");
+  await expect(page.getByLabel("Email")).toHaveValue("");
 });

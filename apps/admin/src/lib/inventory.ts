@@ -6,6 +6,7 @@ import type {
   InventoryRow,
   ListResponse,
   ProductDetail,
+  StockAlertView,
   StockMovementSummary,
   StockState,
   VariantPlan,
@@ -159,3 +160,14 @@ export const REASON_LABEL: Record<string, string> = {
   returned: "Returned",
   other: "Other",
 };
+
+/** “Notify me when it's back” requests from shoppers. */
+export function useStockAlerts() {
+  const storeId = useStoreId();
+  return useQuery({
+    queryKey: storeKey(storeId, "inventory", "stock-alerts"),
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<StockAlertView[]>>("/inventory/stock-alerts", { storeId, signal }),
+  });
+}

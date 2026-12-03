@@ -1,0 +1,136 @@
+# Running ShopsYard on your own server
+
+One Linux server runs everything: the website and merchant admin at `https://DOMAIN`, every
+store at `https://<handle>.DOMAIN`, and merchants' own domains. Certificates are automatic.
+
+Files: `infrastructure/docker/` (`Dockerfile`, `entrypoint.sh`, `compose.yml`, `caddy/`).
+Images are built by GitHub Actions (`.github/workflows/images.yml`) and published, private, to
+`ghcr.io/appicminds/shopsyard-app` and `ghcr.io/appicminds/shopsyard-caddy`.
+
+## What runs
+
+| Container    | Job                                                                           |
+| ------------ | ----------------------------------------------------------------------------- |
+| `caddy`      | HTTPS on 80/443. `DOMAIN` → admin and API; every other host → storefront      |
+| `admin`      | Website, sign-up and the merchant admin                                       |
+| `api`        | REST API; uploaded images live in the `storage` volume                        |
+| `storefront` | All stores, found by host name                                                |
+| `scheduler`  | Starts and ends scheduled sales every 15 minutes                              |
+| `postgres`   | Database (`pgdata` volume)                                                    |
+| `redis`      | Sessions, rate limits                                                         |
+| `backup`     | Nightly `pg_dump` plus the secrets file, kept 14 days in the `backups` volume |
+| `init`       | First start only: creates the server's secrets in the `secrets` volume        |
+| `migrate`    | Every start: database migrations; promotes `PLATFORM_ADMIN_EMAIL`             |
+
+Secrets (`SESSION_SECRET`, `APP_ENCRYPTION_KEY`, the database password…) are generated **on the
+server** the first time and never leave it, except in the backups. **Never change
+`APP_ENCRYPTION_KEY`**: it unlocks stored payment credentials and two-factor secrets.
+
+## DNS (at the domain registrar)
+
+| Type  | Name     | Value         |
+| ----- | -------- | ------------- |
+| A     | `@`      | the server IP |
+| A     | `*`      | the server IP |
+| A     | `stores` | the server IP |
+| CNAME | `www`    | `DOMAIN`      |
+
+Merchants then connect their own domains from **Settings → Domains**: a TXT record
+(`_shopsyard-verify`), an A record to the server IP for a root domain, or a CNAME to
+`stores.DOMAIN` for a subdomain such as `www`.
+
+## First install
+
+1. **Server:** Ubuntu with Docker. Ports 80 and 443 open; nothing else listening on them.
+2. **Images:** push to the branch; wait for the "Server images" workflow to finish.
+3. **Registry login (once, on the server):** create a GitHub token (classic) with only the
+   `read:packages` scope. In the server's terminal (Hostinger: VPS → Browser terminal):
+
+   ```bash
+   docker login ghcr.io -u YOUR_GITHUB_USERNAME
+   ```
+
+   Paste the token when asked for the password. It is stored on the server only.
+
+4. **Start the project** (Hostinger Docker Manager, or `docker compose up -d` with the file)
+   named `shopsyard`, from `infrastructure/docker/compose.yml`, with these settings:
+
+   ```
+   DOMAIN=shopsyard.com
+   ACME_EMAIL=you@example.com
+   PLATFORM_IP=<server IPv4>
+   PLATFORM_ADMIN_EMAIL=you@example.com
+   ```
+
+5. **Your account:** open `https://DOMAIN/signup` and sign up with `PLATFORM_ADMIN_EMAIL`, then
+   restart the project once. That account becomes the platform admin (**Platform → All stores**).
+
+## Bringing a store over from another ShopsYard site
+
+Products (with images, variants, stock, categories and collections) copy through the admin API.
+Create the store on this server first (sign up), then on the server:
+
+```bash
+cd /opt/shopsyard && docker compose pull api
+docker compose run --rm -it --no-deps --entrypoint node \
+  -e FROM_API=https://cartforge-app.vercel.app -e TO_API=https://shopsyard.com -e MODE=copy \
+  -e FROM_STORE=<old handle> -e FROM_EMAIL=<old login> \
+  -e TO_STORE=<new handle> -e TO_EMAIL=<new login> \
+  api apps/api/scripts/move-products.mjs
+```
+
+Passwords are asked for and not shown. Add `-e DRY_RUN=1` to see the list first. Safe to re-run.
+Then the look of the store — the live theme with its logo, banners and every section, menus,
+pages, and blogs with their posts — with the same settings and `copy-store-design.mjs`
+(`-e PUBLISH=0` keeps the copied theme unpublished for a check first).
+Not copied: orders, customers, shipping, tax and payment settings (set these up again).
+
+## Updates
+
+Push to the branch, wait for the workflow, then pull and recreate (Hostinger: the project's
+**Update**, or `docker compose pull && docker compose up -d`). Migrations run on start.
+The server runs the `live` tag, which only the live branch publishes (`vars.LIVE_BRANCH`,
+default `claude/wonderful-cray-usln7h`, or `main`). Other branches publish `branch-<name>`
+and their commit SHA, so work on another branch never replaces what's live. Older servers
+whose compose file still says `latest` need `SHOPSYARD_TAG=live` in `/opt/shopsyard/.env`.
+To pin a version, set `SHOPSYARD_TAG` to a commit's short SHA.
+
+## Settings added later (email, storage keys)
+
+Extra settings go in `extra.env` in the `secrets` volume, read after the built-in ones. Example,
+sending email with Resend (the key is typed at the prompt, not shown):
+
+```bash
+docker run --rm -it -v shopsyard_secrets:/s alpine sh -c 'read -s -p "Resend API key: " k; echo; printf "EMAIL_PROVIDER=resend\nRESEND_API_KEY=%s\nEMAIL_FROM=\"ShopsYard <no-reply@shopsyard.com>\"\n" "$k" >> /s/extra.env'
+```
+
+Then restart the project. The sender's domain must be verified in Resend. Customer emails show the
+store's name as the sender ("Silsila Studio <no-reply@…>") and replies go to the store's contact email.
+
+## Backups
+
+- The `backup` container dumps the database every 24 hours into the `backups` volume and keeps 14
+  days. A copy of the secrets file sits next to each dump: a dump without its
+  `APP_ENCRYPTION_KEY` loses payment connections and two-factor sign-in.
+- Copy backups **off the server** too (provider snapshots, or object storage). List them:
+  `docker run --rm -v shopsyard_backups:/b alpine ls -lh /b`.
+- Restore into an empty database:
+  `docker compose exec -T postgres pg_restore -U shopsyard -d shopsyard --clean < file.dump`.
+- Uploaded images are in the `storage` volume; include it in server snapshots.
+
+## Certificates
+
+Caddy issues one certificate per host on first visit, after asking the API whether the host
+belongs to a store (`/api/v1/platform/domains/tls-check`), so random names never get one.
+Let's Encrypt allows about 50 new certificates per week for one registered domain (store
+subdomains count against `DOMAIN`); Caddy falls back to ZeroSSL when that runs out. With many
+sign-ups a week, move DNS to a provider Caddy can use for a wildcard certificate (Cloudflare).
+
+## Troubleshooting
+
+| Symptom                           | Look at                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------- |
+| Nothing loads                     | `docker compose ps`; Caddy logs; DNS points at the server                       |
+| Certificate errors on a new store | Caddy logs; `curl https://DOMAIN/api/v1/platform/domains/tls-check?domain=HOST` |
+| API restarting                    | `api` logs: it lists missing or invalid settings on start                       |
+| Emails not arriving               | `EMAIL_PROVIDER=resend` in `extra.env`; sender domain verified                  |

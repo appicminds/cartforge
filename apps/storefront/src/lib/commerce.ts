@@ -115,8 +115,17 @@ export const commerce = {
   /** Re-price the cart in another market (the shopper changed country). */
   setCartMarket: (token: string, marketId: string) =>
     call<CartView>("PUT", "/cart/market", { token, body: { market_id: marketId } }),
-  addLine: (token: string, variant_id: string, quantity: number) =>
-    call<CartView>("POST", "/cart/lines", { token, body: { variant_id, quantity } }),
+  addLine: (
+    token: string,
+    variant_id: string,
+    quantity: number,
+    properties: { name: string; value: string }[] = [],
+    addons: string[] = [],
+  ) =>
+    call<CartView>("POST", "/cart/lines", {
+      token,
+      body: { variant_id, quantity, properties, addons },
+    }),
   updateLine: (token: string, id: string, quantity: number) =>
     call<CartView>("PATCH", `/cart/lines/${encodeURIComponent(id)}`, { token, body: { quantity } }),
   removeLine: (token: string, id: string) =>
@@ -141,6 +150,12 @@ export const commerce = {
   startPayment: async (id: string, key: string) =>
     call<PaymentRedirect>("POST", `/orders/${encodeURIComponent(id)}/payment`, {
       headers: { "X-Order-Key": key, "X-Shopper-Origin": await shopperOrigin() },
+    }),
+  /** "Notify me when it's back" for a sold-out variant. */
+  stockAlert: async (variant_id: string, email: string) =>
+    call<{ saved: true }>("POST", "/stock-alerts", {
+      body: { variant_id, email },
+      headers: { "X-Shopper-IP": await shopperIp() },
     }),
   /** What the provider sent back, verified by the API. */
   paymentReturn: (provider: string, params: Record<string, string>, storeId?: string) =>

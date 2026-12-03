@@ -1,6 +1,6 @@
-# Deploying a CartForge demo to Vercel
+# Deploying a ShopsYard demo to Vercel
 
-This sets up a **hosted demo/staging environment**. CartForge itself remains a
+This sets up a **hosted demo/staging environment**. ShopsYard itself remains a
 self-hosted product (PRD §24); the Docker Compose distribution arrives in Next 10.
 
 ```
@@ -45,7 +45,7 @@ In the `cartforge-api` project → **Storage**:
 1. **Create Database → Neon (Postgres)**, pick a region, and connect it to `cartforge-api`
    for all environments. This adds `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
 2. **Create Database → Upstash (Redis)**, same region, connect to `cartforge-api`. This
-   adds `KV_URL`, which CartForge accepts as its Redis URL. If your integration doesn't
+   adds `KV_URL`, which ShopsYard accepts as its Redis URL. If your integration doesn't
    add `KV_URL`, copy the `rediss://…` connection string from the Upstash console into a
    `REDIS_URL` variable.
 3. **Settings → Functions → Function Region:** choose the region closest to the Neon
@@ -135,7 +135,7 @@ admin can still give someone a reset link (**All stores → Password reset link*
 
 1. Create a [Resend](https://resend.com) account, verify your sending domain, and create an API key.
 2. On `cartforge-api` set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY=<key>`,
-   `EMAIL_FROM="CartForge <no-reply@yourdomain.com>"` and `ADMIN_URL=https://cartforge-app.vercel.app`.
+   `EMAIL_FROM="ShopsYard <no-reply@yourdomain.com>"` and `ADMIN_URL=https://cartforge-app.vercel.app`.
 3. Redeploy the API.
 
 ## 5c. Live exchange rates for Markets (optional)
@@ -161,6 +161,18 @@ The theme editor shows the storefront in a frame. On the single-URL demo both ar
 so nothing is needed. If the admin runs on a different address from the storefront, set
 `ADMIN_URL` on `cartforge-storefront` (comma-separated if several). It is used for the
 storefront's `Content-Security-Policy: frame-ancestors`, so rebuild the storefront after changing it.
+
+## 5f. Public website
+
+The public website (home, pricing, legal pages) is part of the **admin** app
+(`apps/admin/src/app/(site)`), so it deploys with it; there's no extra project.
+
+- `/` shows the website. During a store or theme preview (`/?store=…`, `/?theme_preview=…`,
+  then remembered in a cookie) `/` shows the storefront instead; "Exit preview" returns to the
+  website. Store pages (`/products/…`, `/collections/…`) still go to the storefront.
+- Optional: `NEXT_PUBLIC_SITE_URL` on the admin project (e.g. `https://cartforge.com` once you
+  have a domain) for canonical links, the sitemap and sharing images. Default:
+  `https://cartforge-app.vercel.app`.
 
 ## 6. Sign in
 

@@ -54,6 +54,13 @@ export interface CartNotice {
   message: string;
 }
 
+/** A choice on a line. price_minor (per item, in the line's currency) is set for paid add-ons. */
+export interface LinePropertyView {
+  name: string;
+  value: string;
+  price_minor?: number;
+}
+
 export interface CartLineView {
   id: string;
   variant_id: string;
@@ -63,6 +70,10 @@ export interface CartLineView {
   /** "" for simple products. */
   variant_title: string;
   options: { option: string; value: string }[];
+  /** Shopper choices for this line (e.g. Sheila: Customized); price_minor = add-on price per item. */
+  properties: LinePropertyView[];
+  /** Set on an add-on line: it follows this line's quantity and can't be changed on its own. */
+  parent_line_id: string | null;
   image: { url: string; alt: string | null } | null;
   quantity: number;
   unit_price_minor: number;
@@ -162,6 +173,8 @@ export interface CheckoutView {
 export interface PlacedOrder {
   order_id: string;
   number: string;
+  /** Order ID as shown, e.g. "#1001" (the store's prefix and suffix). */
+  name: string;
   /** Secret for the order-status page; shown once. */
   access_key: string;
   total_minor: number;
@@ -195,6 +208,10 @@ export interface OrderLineView {
   variant_title: string;
   sku: string | null;
   options: { option: string; value: string }[];
+  /** Shopper choices from the cart (e.g. Sheila: Customized); price_minor = add-on price per item. */
+  properties: LinePropertyView[];
+  /** Set on an add-on item: the item it was bought with. */
+  parent_item_id: string | null;
   quantity: number;
   unit_price_minor: number;
   discount_minor: number;
@@ -217,6 +234,8 @@ export interface FulfillmentView {
 export interface OrderConfirmation {
   id: string;
   number: string;
+  /** Order ID as shown, e.g. "#1001". */
+  name: string;
   placed_at: string;
   currency: string;
   status: OrderStatus;
@@ -258,6 +277,8 @@ export interface OrderConfirmation {
 export interface OrderListItem {
   id: string;
   number: string;
+  /** Order ID as shown, e.g. "#1001". */
+  name: string;
   placed_at: string;
   email: string | null;
   customer_name: string | null;

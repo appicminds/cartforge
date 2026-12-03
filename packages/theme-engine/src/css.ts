@@ -1,9 +1,10 @@
+import { scopeCss } from "./custom-css";
 import { fontByKey, googleFontsUrl } from "./fonts";
 import { SCHEME_ID } from "./fields";
 import type { ColorScheme } from "./settings";
 import type { ThemeData } from "./theme";
 
-const RATIOS = { square: "1 / 1", portrait: "4 / 5", landscape: "4 / 3" } as const;
+const RATIOS = { square: "1 / 1", portrait: "4 / 5", tall: "2 / 3", landscape: "4 / 3" } as const;
 const SECTION_SPACE = { compact: "2.5rem", comfortable: "4rem", spacious: "6rem" } as const;
 
 const schemeVars = (c: ColorScheme) =>
@@ -29,6 +30,8 @@ export function themeCss(t: ThemeData): string {
     `--sf-heading-case:${s.heading_case === "uppercase" ? "uppercase" : "none"}`,
     `--sf-max-width:${Number(s.max_width)}px`,
     `--sf-radius:${radius >= 40 ? 999 : radius}px`,
+    // Boxes and panels (order summary, notices): rounded, never pill-shaped.
+    `--sf-box-radius:${Math.min(radius, 16)}px`,
     // Cards and images round gently even when buttons are pills.
     `--sf-card-radius:${Math.min(Math.round(radius / 2), 12)}px`,
     `--sf-card-ratio:${RATIOS[s.card_image_ratio as keyof typeof RATIOS] ?? RATIOS.portrait}`,
@@ -43,7 +46,9 @@ export function themeCss(t: ThemeData): string {
     s.button_style === "outline"
       ? ".sf-button:not([data-variant]){background:transparent;color:var(--sf-accent)}"
       : "";
-  return `:root{${vars}}${schemes}${outline}`;
+  // Theme-wide custom CSS (checked and unscoped); sections add their own when rendered.
+  const custom = typeof s.custom_css === "string" ? scopeCss(s.custom_css, null) : "";
+  return `:root{${vars}}${schemes}${outline}${custom}`;
 }
 
 /** The Google Fonts stylesheet the theme needs (null: system fonts only). */

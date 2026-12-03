@@ -1,3 +1,4 @@
+import { renderEmail } from "../mail/layout";
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { ERROR_CODES, PLATFORM_ERROR_CODES } from "@cartforge/types";
 import type { PasswordChange, PasswordReset } from "@cartforge/validation";
@@ -109,14 +110,19 @@ export class AccountService {
     });
     await this.mailer.send({
       to: user.email,
-      subject: "Reset your CartForge password",
-      text:
-        `Hi ${user.name},\n\nUse this link to choose a new password. It works once and expires in 1 hour:\n\n${url}\n\n` +
-        "If you didn't ask for this, ignore this email — your password stays the same.",
-      html:
-        `<p>Hi ${escapeHtml(user.name)},</p><p>Use this link to choose a new password. It works once and expires in 1 hour:</p>` +
-        `<p><a href="${escapeHtml(url)}">Choose a new password</a></p>` +
-        "<p>If you didn't ask for this, ignore this email — your password stays the same.</p>",
+      subject: "Reset your ShopsYard password",
+      ...renderEmail({
+        brand: { kind: "platform", name: "ShopsYard" },
+        preheader: "Choose a new password. The link works for 1 hour.",
+        heading: "Reset your password",
+        paragraphs: [
+          `Hi ${user.name},`,
+          "We got a request to reset the password for your ShopsYard account. Choose a new one below. The link works once and expires in 1 hour.",
+        ],
+        button: { label: "Choose a new password", url },
+        after: ["Didn't ask for this? You can ignore this email. Your password stays the same."],
+        footer: `Sent to ${user.email} because someone asked to reset this account's password.`,
+      }),
     });
   }
 
@@ -212,11 +218,19 @@ export class AccountService {
     const url = `${this.adminUrl}/verify-email?token=${token}`;
     return this.mailer.send({
       to: user.email,
-      subject: "Confirm your email for CartForge",
-      text: `Hi ${user.name},\n\nConfirm this is your email address:\n\n${url}\n\nThe link works for 3 days.`,
-      html:
-        `<p>Hi ${escapeHtml(user.name)},</p><p>Confirm this is your email address:</p>` +
-        `<p><a href="${escapeHtml(url)}">Confirm my email</a></p><p>The link works for 3 days.</p>`,
+      subject: "Confirm your email for ShopsYard",
+      ...renderEmail({
+        brand: { kind: "platform", name: "ShopsYard" },
+        preheader: "One click to confirm your email address.",
+        heading: "Confirm your email",
+        paragraphs: [
+          `Hi ${user.name},`,
+          "Welcome to ShopsYard. Please confirm this is your email address so we can reach you about your stores and orders.",
+        ],
+        button: { label: "Confirm my email", url },
+        after: ["The link works for 3 days."],
+        footer: `Sent to ${user.email} because it was used to sign up for ShopsYard.`,
+      }),
     });
   }
 
@@ -272,11 +286,4 @@ export class AccountService {
     });
     return { url: `${this.adminUrl}/reset-password?token=${token}`, expires };
   }
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
-  );
 }

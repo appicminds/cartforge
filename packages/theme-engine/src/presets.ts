@@ -72,6 +72,85 @@ const standardPages = (scheme = "scheme-1"): Partial<Record<TemplateKey, Section
   not_found: [sec("main_404", "main", { color_scheme: scheme })],
 });
 
+/** Foundry's product page: photos with labels, offer, delivery date, cash on delivery first. */
+const foundryProduct = (): SectionInstance[] => [
+  sec(
+    "main_product",
+    "main",
+    {
+      thumbnails: "large",
+      thumbnail_labels: true,
+      sale_badge: true,
+      badge_tags: "Bestseller, New",
+      caption: true,
+    },
+    [
+      ["title"],
+      ["highlights", { prefix: "spec:" }],
+      ["price", { show_savings: true }],
+      [
+        "variant_picker",
+        {
+          swatches: true,
+          size_guide_label: "Size guide",
+          size_guide_link: "/pages/size-guide",
+        },
+      ],
+      ["stock", { low_stock: 10, notify: true }],
+      ["addons", {}],
+      ["offer", { text: "Discount applies in cart.", button_label: "Add another" }],
+      ["delivery", { days: 4, skip_sundays: true, free_bar: true }],
+      [
+        "buy_buttons",
+        {
+          show_quantity: true,
+          show_stock: false,
+          show_buy_now: true,
+          layout: "buy_now_first",
+          buy_now_label: "Buy it now · Cash on Delivery",
+          buy_now_note: "pay when it arrives",
+        },
+      ],
+      ["whatsapp", {}],
+      ["feature", { icon: "cash", title: "Cash on delivery", text: "Pay when your order arrives" }],
+      [
+        "feature",
+        { icon: "box", title: "Careful packing", text: "Wrapped and checked before it ships" },
+      ],
+      ["feature", { icon: "return", title: "Easy exchange", text: "Swap the size or colour" }],
+      [
+        "feature",
+        { icon: "lock", title: "Secure checkout", text: "Cards, wallets and bank transfer" },
+      ],
+      ["description", { collapsible: true, open: true, heading: "Product details" }],
+      [
+        "collapsible",
+        {
+          heading: "Fabric & care",
+          content: "<p>Gentle wash in cold water, inside out. Iron on low heat. Don't bleach.</p>",
+        },
+      ],
+      [
+        "collapsible",
+        {
+          heading: "Delivery",
+          content:
+            "<p>Orders are packed within a working day and delivered in 2–5 working days. You'll get a tracking link by email.</p>",
+        },
+      ],
+      [
+        "collapsible",
+        {
+          heading: "Returns & exchange",
+          content:
+            "<p>Unworn items with their tags can be exchanged for another size or colour. Contact us to arrange it.</p>",
+        },
+      ],
+    ],
+  ),
+  sec("product_recommendations", "related", { columns: 4 }),
+];
+
 export const PRESETS: Preset[] = [
   {
     key: "foundry",
@@ -134,6 +213,576 @@ export const PRESETS: Preset[] = [
             sec("new_arrivals", "new", { limit: 8 }),
           ],
           ...standardPages(),
+          product: foundryProduct(),
+        },
+      ),
+  },
+  {
+    key: "noor",
+    name: "Noor",
+    description:
+      "Modest fashion: warm stone and black, a banner with best sellers, round collection pictures and tall product photos.",
+    build: () =>
+      theme(
+        {
+          primary_color: "#0b0b0b",
+          // Its own warm stone, sand and black palette.
+          auto_schemes: false,
+          sale_color: "#9b2c2c",
+          heading_font: "montserrat",
+          body_font: "montserrat",
+          heading_weight: "500",
+          heading_case: "normal",
+          button_radius: 40,
+          card_image_ratio: "tall",
+          card_text_align: "center",
+          card_second_image: true,
+          max_width: 1440,
+        },
+        [
+          {
+            id: "scheme-1",
+            name: "Stone",
+            background: "#f0eee9",
+            surface: "#e7e4e1",
+            text: "#0b0b0b",
+            muted: "#55504a",
+            accent: "#0b0b0b",
+            accent_text: "#ffffff",
+            border: "#dcd7cc",
+          },
+          {
+            id: "scheme-2",
+            name: "Sand",
+            background: "#e7e4e1",
+            surface: "#f0eee9",
+            text: "#0b0b0b",
+            muted: "#55504a",
+            accent: "#0b0b0b",
+            accent_text: "#ffffff",
+            border: "#d6d1c8",
+          },
+          {
+            id: "scheme-3",
+            name: "Black",
+            background: "#0b0b0b",
+            surface: "#1c1b19",
+            text: "#ffffff",
+            muted: "#cfc8bc",
+            accent: "#ffffff",
+            accent_text: "#0b0b0b",
+            border: "#38332c",
+          },
+        ],
+        [
+          sec("announcement_bar", "announcement", { color_scheme: "scheme-3" }, [
+            ["announcement", { text: "Made to your size and length, at no extra cost" }],
+            [
+              "announcement",
+              { text: "New in: the Oud & Coffee collection", link: "/collections/oud-and-coffee" },
+            ],
+            ["announcement", { text: "Every abaya comes with a matching sheila" }],
+          ]),
+          sec("header", "header", { layout: "center" }),
+        ],
+        [
+          sec("footer", "footer", { color_scheme: "scheme-3" }, [
+            [
+              "brand",
+              {
+                text: "<p>Abayas cut, stitched and finished in our own studio, made to your size and length. Every abaya comes with a matching sheila.</p>",
+              },
+            ],
+            ["menu", { heading: "Shop", menu: "main-menu" }],
+            ["menu", { heading: "Help", menu: "footer" }],
+          ]),
+        ],
+        {
+          home: [
+            sec("hero_products", "hero", {
+              button_label: "",
+              button_link: "/collections/oud-and-coffee",
+              list_heading: "Best sellers",
+              collection: "best-sellers",
+              limit: 12,
+              height: "large",
+            }),
+            sec("featured_collection", "oud-and-coffee", {
+              heading: "Oud & Coffee Collection",
+              collection: "oud-and-coffee",
+              limit: 8,
+              columns: 4,
+              view_all_label: "Browse",
+            }),
+            sec("collection_list", "featured", {
+              heading: "Explore our featured abaya collection",
+              collections: [
+                "new-in",
+                "black-abayas",
+                "printed-abayas",
+                "premium-abayas",
+                "best-sellers",
+                "oud-and-coffee",
+              ],
+              columns: 6,
+              image_ratio: "circle",
+            }),
+            sec("rich_text", "featured-in", { color_scheme: "scheme-2", width: "wide" }, [
+              ["heading", { heading: "Featured in", size: "small" }],
+              [
+                "text",
+                {
+                  text: "<p><em>“Elegant abayas that bring together tradition and modern style, each one made to measure in the studio.”</em></p><p>— Style Weekly</p>",
+                },
+              ],
+            ]),
+            sec("collection_list", "fabrics", {
+              heading: "Explore our abaya collection by fabric",
+              collections: [
+                "nada-abayas",
+                "jacquard-abayas",
+                "crepe-abayas",
+                "dantel-abayas",
+                "satin-abayas",
+                "linen-abayas",
+              ],
+              columns: 6,
+              image_ratio: "circle",
+            }),
+            ...(
+              [
+                ["new-in", "New in", "new-in"],
+                ["premium", "Premium abayas", "premium-abayas"],
+                ["printed", "Printed abayas", "printed-abayas"],
+                ["dantel", "Dantel abayas", "dantel-abayas"],
+                ["black", "Black abayas", "black-abayas"],
+              ] as const
+            ).map(([id, title, handle]) =>
+              sec("featured_collection", id, {
+                heading: title,
+                collection: handle,
+                limit: 8,
+                columns: 4,
+                view_all_label: "Shop now",
+              }),
+            ),
+            sec("rich_text", "about", { width: "wide" }, [
+              ["heading", { heading: "Abayas, made for you", size: "small" }],
+              [
+                "text",
+                {
+                  text: "<p>From everyday nada to hand-finished dantel lace and Turkish cupro, every abaya in our studio is cut to your size and length and paired with a matching sheila. Browse new arrivals, timeless black abayas and printed pieces for every day, then tell us your measurements: we'll make the rest.</p>",
+                },
+              ],
+            ]),
+            sec("image_with_text", "story", { image_position: "left", color_scheme: "scheme-2" }, [
+              ["heading", { heading: "Explore our abaya collection", size: "medium" }],
+              [
+                "text",
+                {
+                  text: "<p>Choose your size from XS to 2XL and your length from 52 to 60 inches. Pockets, side zips and nursing-friendly buttons can be added on request.</p>",
+                },
+              ],
+              ["buttons", { label: "Shop all abayas", link: "/products" }],
+            ]),
+            sec(
+              "multicolumn",
+              "services",
+              { heading: "", columns: 3, image_ratio: "portrait", alignment: "center" },
+              [
+                [
+                  "column",
+                  {
+                    title: "Ready to wear",
+                    text: "<p>In stock and shipped in 1–2 working days.</p>",
+                    link_label: "Shop now",
+                    link: "/collections/new-in",
+                  },
+                ],
+                [
+                  "column",
+                  {
+                    title: "Made to measure",
+                    text: "<p>Your size, your length, ready in 10–12 days.</p>",
+                    link_label: "Shop now",
+                    link: "/products",
+                  },
+                ],
+                [
+                  "column",
+                  {
+                    title: "Size guide",
+                    text: "<p>How to measure, step by step.</p>",
+                    link_label: "Read the guide",
+                    link: "/pages/size-guide",
+                  },
+                ],
+              ],
+            ),
+            sec(
+              "trust_badges",
+              "why-us",
+              { heading: "Why choose us", layout: "grid", color_scheme: "scheme-1" },
+              [
+                [
+                  "item",
+                  {
+                    icon: "tag",
+                    title: "Fair prices",
+                    text: "Occasion pieces without the occasion markup",
+                  },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "sparkle",
+                    title: "Variety of styles",
+                    text: "Black, printed, lace, velvet and more",
+                  },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "star",
+                    title: "Premium fabrics",
+                    text: "Nada, cupro, dantel, satin and jacquard",
+                  },
+                ],
+                [
+                  "item",
+                  { icon: "truck", title: "Free delivery", text: "On orders over a set amount" },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "return",
+                    title: "Easy exchanges",
+                    text: "Ready-to-wear pieces within 7 days",
+                  },
+                ],
+                [
+                  "item",
+                  { icon: "chat", title: "Help online", text: "Ask us about sizes and fabrics" },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "card",
+                    title: "Flexible payment",
+                    text: "Card, wallet or cash on delivery",
+                  },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "leaf",
+                    title: "Made to order",
+                    text: "Less waste: we make what you order",
+                  },
+                ],
+                [
+                  "item",
+                  {
+                    icon: "heart",
+                    title: "Giving back",
+                    text: "A share of every order goes to charity",
+                  },
+                ],
+              ],
+            ),
+            sec("image_with_text", "visit", { image_position: "right" }, [
+              ["heading", { heading: "Visit our studio", size: "medium" }],
+              [
+                "text",
+                {
+                  text: "<p>Try abayas on, feel the fabrics and get measured by our tailors.</p><p><strong>Open every day</strong><br>11 am – 10 pm</p>",
+                },
+              ],
+              ["buttons", { label: "Need help? Contact us", link: "/pages/contact" }],
+            ]),
+            sec("testimonials", "reviews", { heading: "Loved by our customers", columns: 3 }, [
+              [
+                "quote",
+                {
+                  quote: "The fit is perfect at my length, and the sheila matches beautifully.",
+                  author: "Mariam A.",
+                  detail: "Dubai",
+                  rating: 5,
+                },
+              ],
+              [
+                "quote",
+                {
+                  quote: "Beautiful lace work and very neat stitching. My third order this year.",
+                  author: "Fatima S.",
+                  detail: "Abu Dhabi",
+                  rating: 5,
+                },
+              ],
+              [
+                "quote",
+                {
+                  quote:
+                    "Ordered a made-to-measure abaya for my mother and it arrived exactly right.",
+                  author: "Zainab H.",
+                  detail: "Sharjah",
+                  rating: 5,
+                },
+              ],
+            ]),
+            sec("faq", "faq", { heading: "Frequently asked questions", columns: "2" }, [
+              [
+                "row",
+                {
+                  question: "Does every abaya come with a sheila?",
+                  answer:
+                    "<p>Yes. Each abaya comes with a matching sheila in the same or a coordinating fabric.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "How do I choose my length?",
+                  answer:
+                    "<p>Measure from the top of your shoulder to the floor, without shoes. Most customers choose between 54 and 58 inches.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "How long do made-to-measure orders take?",
+                  answer:
+                    "<p>Made-to-measure abayas are ready in 10–12 working days. Ready-to-wear pieces ship in 1–2 working days.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "Can I exchange my order?",
+                  answer:
+                    "<p>Ready-to-wear pieces can be exchanged within 7 days if unworn and with tags. Made-to-measure pieces can't be exchanged.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "Which fabrics do you use?",
+                  answer:
+                    "<p>Nada, crepe, Turkish cupro, satin, jacquard, dantel lace and velvet, chosen for comfort and drape.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "How do I care for my abaya?",
+                  answer:
+                    "<p>Dry clean, or hand wash cold and hang to dry. Iron on low heat, inside out.</p>",
+                },
+              ],
+            ]),
+            sec("trust_badges", "promises", { color_scheme: "scheme-2" }, [
+              [
+                "item",
+                { icon: "truck", title: "Free shipping", text: "On orders over a set amount" },
+              ],
+              [
+                "item",
+                {
+                  icon: "shield",
+                  title: "Quality guarantee",
+                  text: "Premium fabrics, checked by hand",
+                },
+              ],
+              [
+                "item",
+                {
+                  icon: "sparkle",
+                  title: "Hand-finished",
+                  text: "Every piece pressed and finished in the studio",
+                },
+              ],
+            ]),
+          ],
+          ...standardPages(),
+          collection: [sec("main_collection", "main", { layout: "centered" })],
+          product: [
+            sec("main_product", "main", { show_breadcrumbs: false }, [
+              ["title", { style: "spaced", split_code: true }],
+              ["price", { note: "Loved by our customers" }],
+              ["icon_text", { icon: "gift", text: "Paired with its sheila" }],
+              [
+                "variant_picker",
+                { size_guide_label: "Size guide", size_guide_link: "/pages/size-guide" },
+              ],
+              ["addons", {}],
+              ["buy_buttons", { show_quantity: false, show_stock: false, show_buy_now: true }],
+              ["contact", { label: "Speak to a stylist", link: "/pages/contact", icon: "chat" }],
+              ["description", { collapsible: true, heading: "The piece" }],
+              [
+                "collapsible",
+                {
+                  heading: "Size & fit",
+                  content:
+                    "<p>Relaxed fit with an open front. Choose your usual size and your length from shoulder to floor without shoes. Not sure? Speak to us and we'll help you choose.</p>",
+                },
+              ],
+              [
+                "collapsible",
+                {
+                  heading: "Fabric & care",
+                  content:
+                    "<p>Dry clean, or hand wash cold and hang to dry. Iron on low heat, inside out.</p>",
+                },
+              ],
+              [
+                "collapsible",
+                {
+                  heading: "Delivery & returns",
+                  content:
+                    "<p>Made-to-measure pieces are ready in 10–12 working days. Ready-to-wear pieces ship in 1–2 working days and can be exchanged within 7 days if unworn.</p>",
+                },
+              ],
+              [
+                "complementary",
+                {
+                  heading: "Complete your look",
+                  products: [
+                    "c-2510-139-pistachio-dust-lace-abaya",
+                    "c-2555-02-dark-orange-stripe-printed-abaya",
+                    "c-2595-black-embroidered-flowers-abaya",
+                  ],
+                },
+              ],
+            ]),
+            sec("testimonials", "reviews", { heading: "Loved by our customers", columns: 3 }, [
+              [
+                "quote",
+                {
+                  quote: "The fit is perfect at my length, and the sheila matches beautifully.",
+                  author: "Mariam A.",
+                  detail: "Dubai",
+                  rating: 5,
+                },
+              ],
+              [
+                "quote",
+                {
+                  quote: "Beautiful lace work and very neat stitching. My third order this year.",
+                  author: "Fatima S.",
+                  detail: "Abu Dhabi",
+                  rating: 5,
+                },
+              ],
+              [
+                "quote",
+                {
+                  quote:
+                    "Ordered a made-to-measure abaya for my mother and it arrived exactly right.",
+                  author: "Zainab H.",
+                  detail: "Sharjah",
+                  rating: 5,
+                },
+              ],
+            ]),
+            sec(
+              "comparison",
+              "why-us",
+              {
+                heading: "Why choose us",
+                subheading: "What sets our abayas apart",
+                us_label: "Us",
+                them_label: "Others",
+              },
+              [
+                [
+                  "row",
+                  {
+                    us: "Made to your measurements, at no extra cost",
+                    them: "Customisation charged as an extra",
+                  },
+                ],
+                [
+                  "row",
+                  { us: "Fine fabrics, chosen piece by piece", them: "Mass-produced fabrics" },
+                ],
+                [
+                  "row",
+                  { us: "Personal help from our stylists", them: "Little help once you've paid" },
+                ],
+                [
+                  "row",
+                  { us: "New designs every week", them: "The same designs season after season" },
+                ],
+                [
+                  "row",
+                  {
+                    us: "Made to order, so nothing goes to waste",
+                    them: "Fast fashion and overstock",
+                  },
+                ],
+                [
+                  "row",
+                  { us: "Pay by card, wallet or cash on delivery", them: "Card payment only" },
+                ],
+              ],
+            ),
+            sec("product_recommendations", "related", { show_recently_viewed: true, columns: 4 }),
+            sec("faq", "faq", { heading: "Questions, answered" }, [
+              [
+                "row",
+                {
+                  question: "Does every abaya come with a sheila?",
+                  answer:
+                    "<p>Yes. Each abaya comes with a matching sheila in the same or a coordinating fabric.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "How do I choose my length?",
+                  answer:
+                    "<p>Measure from the top of your shoulder to the floor, without shoes. Most customers choose between 54 and 58 inches.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "How long do made-to-measure orders take?",
+                  answer: "<p>Made-to-measure abayas are ready in 10–12 working days.</p>",
+                },
+              ],
+              [
+                "row",
+                {
+                  question: "Can I exchange my order?",
+                  answer:
+                    "<p>Ready-to-wear pieces can be exchanged within 7 days if unworn and with tags. Made-to-measure pieces can't be exchanged.</p>",
+                },
+              ],
+            ]),
+            sec("trust_badges", "promises", { color_scheme: "scheme-2" }, [
+              [
+                "item",
+                { icon: "truck", title: "Free shipping", text: "On orders over a set amount" },
+              ],
+              [
+                "item",
+                {
+                  icon: "shield",
+                  title: "Quality guarantee",
+                  text: "Premium fabrics, checked by hand",
+                },
+              ],
+              [
+                "item",
+                {
+                  icon: "sparkle",
+                  title: "Hand-finished",
+                  text: "Every piece pressed and finished in the studio",
+                },
+              ],
+            ]),
+          ],
         },
       ),
   },

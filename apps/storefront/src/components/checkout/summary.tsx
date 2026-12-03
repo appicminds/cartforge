@@ -7,13 +7,16 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
   const t = view.totals;
   const rate = t.tax_rate_bps ? ` (${(t.tax_rate_bps / 100).toLocaleString(locale)}%)` : "";
   return (
-    <section aria-labelledby="summary-h" className="rounded-[var(--sf-radius)] bg-surface p-6">
+    <section aria-labelledby="summary-h" className="rounded-[var(--sf-box-radius)] bg-surface p-6">
       <h2 id="summary-h" className="font-body text-lg font-semibold">
         Order summary
       </h2>
       <ul className="mt-4 divide-y divide-line">
         {view.cart.lines.map((l) => (
-          <li key={l.id} className="flex items-center gap-3 py-3">
+          <li
+            key={l.id}
+            className={`flex items-center gap-3 py-3 ${l.parent_line_id ? "!border-t-0 pl-6 pt-0" : ""}`}
+          >
             <div className="relative h-16 w-14 shrink-0 rounded-[var(--sf-card-radius)] bg-bg">
               {l.image && (
                 <img
@@ -28,8 +31,17 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
               </span>
             </div>
             <div className="min-w-0 flex-1 text-sm">
+              {l.parent_line_id && (
+                <p className="text-xs uppercase tracking-wide text-muted">Add-on</p>
+              )}
               <p className="font-medium">{l.product_title}</p>
               {l.variant_title && <p className="text-muted">{l.variant_title}</p>}
+              {l.properties?.map((p) => (
+                <p key={p.name} className="text-muted">
+                  {p.name}: {p.value}
+                  {p.price_minor ? ` (+${money(p.price_minor)})` : ""}
+                </p>
+              ))}
             </div>
             <p className="text-sm">{money(l.line_total_minor)}</p>
           </li>
@@ -77,7 +89,10 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
         <div className="flex items-baseline justify-between border-t border-line pt-3 text-base">
           <dt className="font-semibold">Total</dt>
           <dd className="text-xl font-semibold" data-testid="checkout-total">
-            <span className="mr-1 text-xs font-normal text-muted">{view.cart.currency}</span>
+            {/* The code clarifies "$"-style symbols; skip it when the price already shows it. */}
+            {!money(t.total_minor).includes(view.cart.currency) && (
+              <span className="mr-1 text-xs font-normal text-muted">{view.cart.currency}</span>
+            )}
             {money(t.total_minor)}
           </dd>
         </div>

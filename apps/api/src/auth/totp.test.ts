@@ -34,7 +34,7 @@ describe("TOTP", () => {
 
   it("builds an authenticator URL and readable recovery codes", () => {
     expect(otpauthUrl("ABC", "pat@example.com")).toBe(
-      "otpauth://totp/CartForge%3Apat%40example.com?secret=ABC&issuer=CartForge&algorithm=SHA1&digits=6&period=30",
+      "otpauth://totp/ShopsYard%3Apat%40example.com?secret=ABC&issuer=ShopsYard&algorithm=SHA1&digits=6&period=30",
     );
     const codes = newRecoveryCodes();
     expect(codes).toHaveLength(10);

@@ -1,5 +1,5 @@
 /*
- * CartForge design tokens (PRD §5.2): color, typography, spacing, radius,
+ * ShopsYard design tokens (PRD §5.2): color, typography, spacing, radius,
  * shadow, breakpoints, z-index. Raw values live on :root as CSS variables;
  * @theme exposes them to Tailwind utilities (bg-surface, text-fg-muted, …).
  * Import once from the app's global stylesheet after `@import "tailwindcss"`.

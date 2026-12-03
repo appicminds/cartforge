@@ -1,6 +1,6 @@
-# CartForge — Engineering Plan
+# ShopsYard — Engineering Plan
 
-Source of truth for scope: _CartForge Master PRD v1.0_. This document records how
+Source of truth for scope: _CartForge Master PRD v1.0_ (the product is now called ShopsYard). This document records how
 engineering will execute it: the sequence, the technical decisions the PRD leaves
 open, and the gaps found while reading it. Task-level breakdown lives in
 [`TASKS.md`](./TASKS.md).
@@ -49,7 +49,7 @@ and tax by region (Next 7); see `TASKS.md` and `PAYMENTS.md`.
 
 ## 2a. Editions: SaaS and self-hosted (decision 2026-11-20)
 
-The PRD describes a self-hosted product. The product owner decided CartForge also runs as a
+The PRD describes a self-hosted product. The product owner decided ShopsYard also runs as a
 hosted, Shopify-style service, **from the same codebase**. `CARTFORGE_EDITION` selects behaviour:
 
 | Topic              | `saas`                                                        | `self_hosted` (default)                                                             |
@@ -73,7 +73,7 @@ to another store. **Preview without a domain:** on the shared fallback address,
 the platform has a wildcard domain.
 
 **Custom domains.** The merchant adds a hostname, publishes a TXT record
-(`_cartforge-verify.<host>` = `cartforge-verify=<token>`) and points the host at
+(`_shopsyard-verify.<host>` = `shopsyard-verify=<token>`; the old `_cartforge-verify` record is still accepted) and points the host at
 `PLATFORM_CNAME_TARGET`. After verification the domain is attached through a `DomainProvider`
 (`none` = the operator's reverse proxy issues certificates on demand via the TLS-check endpoint;
 `vercel` = attached to the storefront project through the Vercel API). A hostname can be active
@@ -121,14 +121,14 @@ for only one store.
 ## 5. Admin design direction
 
 The admin follows the **interaction patterns and density of Shopify Admin** (PRD §5.3) using
-CartForge's own component library, tokens, icons (Lucide) and brand colours.
+ShopsYard's own component library, tokens, icons (Lucide) and brand colours.
 
 - Adopted: compact 13px type scale, 32px controls, hairline-edged cards, resource lists with
   status view tabs, clickable rows, two-column resource pages, a contextual save bar that
   overlays the top bar while there are unsaved changes, `/` to search, Ctrl/⌘+S to save.
 - Not used: Shopify Polaris packages, tokens or icons. Their license only permits use in apps that
   integrate with Shopify; stand-alone apps must be "visually distinct from Shopify products …
-  including the internal administration page of a Shopify merchant store". CartForge keeps its
+  including the internal administration page of a Shopify merchant store". ShopsYard keeps its
   own visual identity (dark navigation, ember primary, own logo) for that reason and per PRD §5.3.
 
 ## 6. Working agreements

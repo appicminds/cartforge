@@ -62,6 +62,7 @@ describe("storefront foundation (Next 2)", () => {
       currency: "USD",
       locale: expect.any(String),
       contact_email: expect.any(String),
+      whatsapp: null,
     });
   });
 

@@ -59,7 +59,7 @@ export async function normalizeError(res: Response, requestId: string): Promise<
     // Non-JSON error (proxy, gateway). Fall through to a generic message.
   }
   const rid = body?.request_id ?? res.headers.get("x-request-id") ?? requestId;
-  // Only trust CartForge's own envelope (always carries request_id). Errors from
+  // Only trust ShopsYard's own envelope (always carries request_id). Errors from
   // proxies/hosting (e.g. Vercel "deployment not found") get a neutral message.
   if (body?.error?.code && typeof body.request_id === "string") {
     return new ApiError(
@@ -82,7 +82,7 @@ export async function normalizeError(res: Response, requestId: string): Promise<
     return new ApiError(
       res.status,
       "SERVICE_UNAVAILABLE",
-      "CartForge's API isn't reachable right now. Please try again shortly, or contact your administrator.",
+      "ShopsYard's API isn't reachable right now. Please try again shortly, or contact your administrator.",
       rid,
     );
   }

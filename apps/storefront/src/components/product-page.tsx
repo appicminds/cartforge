@@ -2,6 +2,8 @@ import type { SectionInstance } from "@cartforge/theme-engine";
 import type { StorefrontProduct, StorefrontStore } from "@cartforge/types";
 import { Breadcrumbs } from "./breadcrumbs";
 import { ProductView } from "./product-view";
+import { storefront } from "@/lib/api";
+import { currentCart } from "@/lib/commerce";
 import { site } from "@/lib/config";
 import { breadcrumbJsonLd, jsonLd, productJsonLd } from "@/lib/seo";
 
@@ -23,6 +25,25 @@ export async function ProductPage({
   const { siteUrl } = await site();
   const url = `${siteUrl}/products/${product.handle}`;
   const category = product.categories[0];
+  // "Complete the look" blocks: their chosen products, loaded here (the view is client-side).
+  const related: Record<string, StorefrontProduct[]> = {};
+  for (const b of main?.blocks ?? []) {
+    if (b.type !== "complementary" || b.disabled) continue;
+    const handles = (Array.isArray(b.settings.products) ? b.settings.products : []) as string[];
+    const found = await Promise.all(
+      handles.filter((h) => h !== product.handle).map((h) => storefront.product(h)),
+    );
+    related[b.id] = found.flatMap((r) => (r.kind === "ok" ? [r.data] : []));
+  }
+  // Delivery estimate and offers: only fetched when the theme shows them.
+  const shown = new Set((main?.blocks ?? []).filter((b) => !b.disabled).map((b) => b.type));
+  const wantsExtras = shown.has("delivery") || shown.has("offer");
+  const [extras, cart] = await Promise.all([
+    wantsExtras ? storefront.productExtras(product.id) : null,
+    shown.has("delivery") && canBuy ? currentCart().catch(() => null) : null,
+  ]);
+  const cartSubtotal =
+    cart && cart.cart.currency === product.currency ? cart.cart.subtotal_minor : 0;
   const crumbs = [
     { name: "Home", href: "/" },
     category
@@ -48,9 +69,11 @@ export async function ProductPage({
           />
         </>
       )}
-      <div className="mb-6">
-        <Breadcrumbs items={crumbs} />
-      </div>
+      {main?.settings.show_breadcrumbs !== false && (
+        <div className="mb-6">
+          <Breadcrumbs items={crumbs} />
+        </div>
+      )}
       <ProductView
         product={product}
         locale={store.locale}
@@ -58,6 +81,17 @@ export async function ProductPage({
         blocks={main?.blocks.filter((b) => !b.disabled)}
         galleryRight={main?.settings.gallery_position === "right"}
         stickyInfo={main?.settings.sticky_info !== false}
+        related={related}
+        extras={extras}
+        cartSubtotal={cartSubtotal}
+        whatsapp={store.whatsapp ?? null}
+        gallery={{
+          thumbnails: main?.settings.thumbnails === "large" ? "large" : "small",
+          labels: main?.settings.thumbnail_labels === true,
+          saleBadge: main?.settings.sale_badge === true,
+          badgeTags: typeof main?.settings.badge_tags === "string" ? main.settings.badge_tags : "",
+          caption: main?.settings.caption === true,
+        }}
       />
     </div>
   );

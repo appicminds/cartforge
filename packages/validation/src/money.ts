@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatMinorUnits, minorDigits } from "@cartforge/checkout-engine";
 
 /**
  * Money is exchanged and stored as integer minor units (BE-005): USD 12.34 → 1234.
@@ -12,16 +13,9 @@ export const moneyMinorSchema = z
   .min(0, "Amount can't be negative")
   .max(MONEY_MAX_MINOR, "Amount is too large");
 
-/** Number of minor-unit digits for an ISO 4217 currency (USD 2, JPY 0, KWD 3). */
+/** Number of minor-unit digits for an ISO 4217 currency (USD 2, PKR 0, KWD 3). */
 export function currencyExponent(currency: string): number {
-  try {
-    return (
-      new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-        .maximumFractionDigits ?? 2
-    );
-  } catch {
-    return 2;
-  }
+  return minorDigits(currency);
 }
 
 /**
@@ -50,9 +44,7 @@ export function minorToDecimalString(minor: number | null | undefined, currency:
   return `${minor < 0 ? "-" : ""}${s.slice(0, -exp)}.${s.slice(-exp)}`;
 }
 
-/** Locale-aware display ("$12.34"). Converts via string to avoid float rounding. */
+/** Locale-aware display ("$12.34", "PKR 4,799"), the same in every browser. */
 export function formatMoney(minor: number, currency: string, locale?: string): string {
-  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(
-    Number(minorToDecimalString(minor, currency)),
-  );
+  return formatMinorUnits(minor, currency, locale);
 }

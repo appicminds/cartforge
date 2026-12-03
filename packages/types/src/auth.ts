@@ -13,6 +13,8 @@ export interface StoreMembershipSummary {
    * without a domain yet. Not a public shop address: the storefront marks it as a preview.
    */
   store_preview_url: string | null;
+  /** Where the theme editor previews the store (its platform address when it has one). */
+  store_editor_url: string | null;
   role_key: string;
   role_name: string;
   permissions: Permission[];
@@ -40,6 +42,29 @@ export interface StoreSummary {
   locale: string;
   timezone: string;
   contact_email: string | null;
+  phone: string | null;
+  /** WhatsApp number, digits only with the country code. */
+  whatsapp: string | null;
+  legal_name: string | null;
+  business_country: string | null;
+  address: StoreAddress | null;
+  unit_system: "metric" | "imperial";
+  weight_unit: "kg" | "g" | "lb" | "oz";
+  order_prefix: string;
+  order_suffix: string;
+  /** The store's address on the web (primary domain, else its ShopsYard subdomain). */
+  domain: string;
+  handle: string;
+  has_orders: boolean;
+}
+
+export interface StoreAddress {
+  address1: string;
+  address2: string | null;
+  city: string;
+  region: string | null;
+  postal_code: string | null;
+  country: string;
 }
 
 /** One signed-in browser or device (Your account → Signed-in devices). */
