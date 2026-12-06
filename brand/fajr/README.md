@@ -3,6 +3,23 @@
 Theme settings and logo files for the Fajr store, taken from *Fajr Brand Guidelines v1.0*
 (December 2026, palette option 03 "Plum & Gold").
 
+## Apply on the server (Hostinger)
+
+1. Hostinger → VPS → **Browser terminal**.
+2. Copy `apply-fajr-theme.sh` to the server (or paste its contents into a file there), then:
+
+   ```bash
+   bash apply-fajr-theme.sh
+   ```
+
+   It finds the store `fajr-abaya`, saves a backup of its theme next to the script, and writes
+   the Fajr settings as an **unpublished draft**. Shoppers see nothing yet. The logo, favicon,
+   social links and page content are left as they are.
+3. Admin → Online store → Themes → **Customize**: preview, upload the logo (Header section)
+   and favicon from this folder, then **Publish**. **Discard changes** undoes the draft.
+
+Set `SHOPSYARD_DIR` if the project isn't in `/opt/shopsyard`, or `HANDLE` for another store.
+
 ## Where each setting goes in the theme editor
 
 | Editor setting                              | Value                                   | Guide             |
