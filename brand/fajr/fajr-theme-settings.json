@@ -1,0 +1,78 @@
+{
+  "settings": {
+    "primary_color": "#30111c",
+    "auto_schemes": false,
+    "sale_color": "#8e6343",
+    "heading_font": "cormorant",
+    "body_font": "montserrat",
+    "base_size": 16,
+    "heading_weight": "500",
+    "heading_case": "normal",
+    "section_spacing": "spacious",
+    "button_radius": 0,
+    "button_style": "solid",
+    "card_image_ratio": "tall",
+    "card_image_fit": "cover",
+    "card_text_align": "center",
+    "card_show_vendor": false,
+    "card_sale_badge": true,
+    "custom_css": "/* Fajr: light serif headlines, tracked small capitals (Brand Guide p.22-23) */\nh1, h2, h3, h4 { font-weight: 400; letter-spacing: 0; }\n.sf-button { text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.8125rem; font-weight: 500; }\n"
+  },
+  "color_schemes": [
+    {
+      "id": "scheme-1",
+      "name": "Ivory",
+      "background": "#fbf3ec",
+      "surface": "#f3e7db",
+      "text": "#30111c",
+      "muted": "#7a5238",
+      "accent": "#30111c",
+      "accent_text": "#fbf3ec",
+      "border": "#e8d8be"
+    },
+    {
+      "id": "scheme-2",
+      "name": "Sand",
+      "background": "#f3e7db",
+      "surface": "#fbf3ec",
+      "text": "#30111c",
+      "muted": "#7a5238",
+      "accent": "#30111c",
+      "accent_text": "#fbf3ec",
+      "border": "#e8d8be"
+    },
+    {
+      "id": "scheme-3",
+      "name": "Plum",
+      "background": "#30111c",
+      "surface": "#3a0d2a",
+      "text": "#fbf3ec",
+      "muted": "#dab998",
+      "accent": "#dab998",
+      "accent_text": "#30111c",
+      "border": "#5b3a3c"
+    },
+    {
+      "id": "scheme-4",
+      "name": "Aubergine",
+      "background": "#3a0d2a",
+      "surface": "#30111c",
+      "text": "#fbf3ec",
+      "muted": "#dab998",
+      "accent": "#dab998",
+      "accent_text": "#30111c",
+      "border": "#5e3448"
+    },
+    {
+      "id": "scheme-5",
+      "name": "Gold",
+      "background": "#dab998",
+      "surface": "#e8d8be",
+      "text": "#30111c",
+      "muted": "#30111c",
+      "accent": "#30111c",
+      "accent_text": "#fbf3ec",
+      "border": "#8e6343"
+    }
+  ]
+}
