@@ -222,17 +222,11 @@ export class StoreTransferService {
         tags: src.tags,
         seo_title: src.seo_title,
         seo_description: src.seo_description,
-        badge: src.badge,
-        highlights: src.highlights,
-        fit_note: src.fit_note,
-        model_note: src.model_note,
-        care_html: src.care_html,
         category_ids,
         collection_ids,
         media: src.media.map((m) => ({
           media_asset_id: mediaIds.get(m.media_asset_id)!,
           alt_text: m.alt_text,
-          label: m.label,
         })),
         primary_media_id: primary ? mediaIds.get(primary) : undefined,
         ...(simple && d
@@ -259,9 +253,6 @@ export class StoreTransferService {
           .map((o) => ({
             name: o.name,
             values: [...o.values].sort((a, b) => a.position - b.position).map((v) => v.value),
-            swatches: Object.fromEntries(
-              o.values.filter((v) => v.swatch).map((v) => [v.value, v.swatch!]),
-            ),
           }));
         await this.variants.apply(created.id, productOptionsApplySchema.parse({ options }), ctx);
         const target = await this.products.get(ctx.store_id, created.id);

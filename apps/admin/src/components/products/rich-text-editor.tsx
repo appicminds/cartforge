@@ -22,8 +22,6 @@ export interface RichTextEditorProps {
   onChange: (html: string) => void;
   onBlur?: () => void;
   labelledBy: string;
-  /** The field's name, for the toolbar's label ("Description formatting"). */
-  name?: string;
   describedBy?: string;
   invalid?: boolean;
   disabled?: boolean;
@@ -63,15 +61,7 @@ function ToolButton({
   );
 }
 
-function Toolbar({
-  editor,
-  disabled,
-  name,
-}: {
-  editor: Editor;
-  disabled?: boolean;
-  name?: string;
-}) {
+function Toolbar({ editor, disabled }: { editor: Editor; disabled?: boolean }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -101,7 +91,7 @@ function Toolbar({
   return (
     <div
       role="toolbar"
-      aria-label={name ? `${name} formatting` : "Formatting"}
+      aria-label="Formatting"
       className="flex flex-wrap gap-0.5 border-b border-border p-1"
     >
       <ToolButton
@@ -192,7 +182,6 @@ export default function RichTextEditor({
   onChange,
   onBlur,
   labelledBy,
-  name,
   describedBy,
   invalid,
   disabled,
@@ -249,7 +238,7 @@ export default function RichTextEditor({
       )}
     >
       {editor ? (
-        <Toolbar editor={editor} disabled={disabled} name={name} />
+        <Toolbar editor={editor} disabled={disabled} />
       ) : (
         <div className="h-10 border-b border-border" />
       )}

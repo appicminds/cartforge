@@ -569,10 +569,7 @@ export class StorefrontService {
   }
 
   private toPublic(p: Row, currency: string, cats: CategoryMap): StorefrontProduct {
-    const images = p.media.map((m) => ({
-      ...storefrontMedia(m.asset, m.alt_text ?? m.asset.alt_text),
-      label: m.label ?? null,
-    }));
+    const images = p.media.map((m) => storefrontMedia(m.asset, m.alt_text ?? m.asset.alt_text));
     const imageIndex = new Map(p.media.map((m, i) => [m.media_asset_id, i]));
     const variants = p.variants.map((v) => {
       const level = v.inventory[0];
@@ -607,21 +604,7 @@ export class StorefrontService {
       compare_at_min_minor: compares.length ? Math.min(...compares) : null,
       available: variants.some((v) => v.available),
       images,
-      options: p.options.map((o) => {
-        const swatches = Object.fromEntries(
-          o.values.filter((v) => v.swatch).map((v) => [v.value, v.swatch!]),
-        );
-        return {
-          name: o.name,
-          values: o.values.map((v) => v.value),
-          ...(Object.keys(swatches).length && { swatches }),
-        };
-      }),
-      badge: p.badge,
-      highlights: p.highlights,
-      fit_note: p.fit_note,
-      model_note: p.model_note,
-      care_html: p.care_html,
+      options: p.options.map((o) => ({ name: o.name, values: o.values.map((v) => v.value) })),
       variants,
       tags: p.tags.map((t) => t.tag.name).sort(),
       categories: p.categories

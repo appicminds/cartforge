@@ -21,7 +21,6 @@ import {
   Badge,
   Button,
   Dialog,
-  Input,
   Label,
   Menu,
   Skeleton,
@@ -44,8 +43,6 @@ import {
 export interface GalleryItem {
   media_asset_id: string;
   alt_text: string | null;
-  /** Short caption under the storefront thumbnail ("Neckline"). */
-  label?: string | null;
   url: string;
   thumb_url: string | null;
   medium_url: string | null;
@@ -237,7 +234,7 @@ export function MediaGallery({
           },
         ]
       : []),
-    { label: "Edit alt text and label", icon: <Pencil />, onSelect: () => setEditing(item) },
+    { label: "Edit alt text", icon: <Pencil />, onSelect: () => setEditing(item) },
     {
       label: "Move earlier",
       icon: <ArrowLeft />,
@@ -478,12 +475,12 @@ export function MediaGallery({
       <AltTextDialog
         item={editing}
         onClose={() => setEditing(null)}
-        onSave={(alt, label) => {
+        onSave={(alt) => {
           if (!editing) return;
           onChange({
             ...value,
             items: value.items.map((i) =>
-              i.media_asset_id === editing.media_asset_id ? { ...i, alt_text: alt, label } : i,
+              i.media_asset_id === editing.media_asset_id ? { ...i, alt_text: alt } : i,
             ),
           });
           setEditing(null);
@@ -510,14 +507,10 @@ function AltTextDialog({
 }: {
   item: GalleryItem | null;
   onClose: () => void;
-  onSave: (alt: string | null, label: string | null) => void;
+  onSave: (alt: string | null) => void;
 }) {
   const [text, setText] = useState("");
-  const [label, setLabel] = useState("");
-  useEffect(() => {
-    setText(item?.alt_text ?? "");
-    setLabel(item?.label ?? "");
-  }, [item]);
+  useEffect(() => setText(item?.alt_text ?? ""), [item]);
   return (
     <Dialog
       open={Boolean(item)}
@@ -529,7 +522,7 @@ function AltTextDialog({
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => onSave(text.trim() || null, label.trim() || null)}>Done</Button>
+          <Button onClick={() => onSave(text.trim() || null)}>Done</Button>
         </>
       }
     >
@@ -550,19 +543,6 @@ function AltTextDialog({
               autoFocus
             />
             <p className="text-xs text-fg-subtle">{text.length}/500</p>
-            <Label htmlFor="media-label-input" className="mt-2">
-              Thumbnail label
-            </Label>
-            <Input
-              id="media-label-input"
-              value={label}
-              maxLength={30}
-              placeholder="e.g. Neckline"
-              onChange={(e) => setLabel(e.target.value)}
-            />
-            <p className="text-xs text-fg-subtle">
-              Optional. Shown on the thumbnail on your product page.
-            </p>
           </div>
         </div>
       )}

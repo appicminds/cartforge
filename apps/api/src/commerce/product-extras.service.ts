@@ -7,9 +7,6 @@ import { asTarget, discountStatus, type BuyJson } from "./discounts/discounts.se
 import type { ResolvedMarket } from "./markets/markets.service";
 import { CommerceSettingsService, toShippingConfig } from "./settings.service";
 
-/** "N people have ordered this" stays hidden below this many orders. */
-export const MIN_ORDER_COUNT = 10;
-
 /**
  * Product page extras (Foundry product page): the delivery estimate and live
  * offers in the shopper's market.
@@ -27,25 +24,13 @@ export class ProductExtrasService {
     market: ResolvedMarket,
     productId: string,
   ): Promise<StorefrontProductExtras> {
-    const [delivery, offers, order_count] = await Promise.all([
+    const [delivery, offers] = await Promise.all([
       this.delivery(storeId, market),
       this.offers(storeId, market, productId),
-      this.orderCount(storeId, productId),
     ]);
     // Restocked variants are emailed as shoppers browse (throttled); never blocks the page.
     void this.alerts.sweep(storeId);
-    return { delivery, offers, order_count };
-  }
-
-  /** Real orders that included the product, or null below MIN_ORDER_COUNT. */
-  private async orderCount(storeId: string, productId: string): Promise<number | null> {
-    const rows = await this.prisma.$queryRaw<{ n: bigint }[]>`
-      SELECT count(DISTINCT oi.order_id)::bigint AS n
-      FROM order_items oi JOIN orders o ON o.id = oi.order_id
-      WHERE oi.store_id = ${storeId}::uuid AND oi.product_id = ${productId}::uuid
-        AND o.status NOT IN ('canceled', 'refunded')`;
-    const n = Number(rows[0]?.n ?? 0);
-    return n >= MIN_ORDER_COUNT ? n : null;
+    return { delivery, offers };
   }
 
   /** The cheapest active method to the shopper's country (provinces and cities aside). */

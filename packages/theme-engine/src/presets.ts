@@ -88,7 +88,6 @@ const foundryProduct = (): SectionInstance[] => [
       ["title"],
       ["highlights", { prefix: "spec:" }],
       ["price", { show_savings: true }],
-      ["social_proof", {}],
       [
         "variant_picker",
         {
@@ -129,7 +128,6 @@ const foundryProduct = (): SectionInstance[] => [
         {
           heading: "Fabric & care",
           content: "<p>Gentle wash in cold water, inside out. Iron on low heat. Don't bleach.</p>",
-          product_care: true,
         },
       ],
       [

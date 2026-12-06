@@ -68,13 +68,6 @@ export const productMediaInputSchema = z
         .max(500)
         .nullish()
         .transform((v) => (v === undefined ? undefined : v || null)),
-      /** Short caption on the storefront thumbnail. */
-      label: z
-        .string()
-        .trim()
-        .max(30, "Labels can be up to 30 characters")
-        .nullish()
-        .transform((v) => (v === undefined ? undefined : v || null)),
     }),
   )
   .max(MAX_PRODUCT_MEDIA, `A product can have up to ${MAX_PRODUCT_MEDIA} images`)
@@ -117,20 +110,6 @@ const organizationFields = {
     .max(500)
     .nullish()
     .transform((v) => (v === undefined ? undefined : v || null)),
-};
-
-export const MAX_HIGHLIGHTS = 6;
-
-/** Product page details shown by the storefront theme (badge, spec chips, notes, care). */
-const pageDetailFields = {
-  badge: optionalText(24),
-  highlights: z
-    .array(z.string().trim().min(1).max(40, "Highlights can be up to 40 characters"))
-    .max(MAX_HIGHLIGHTS, `Up to ${MAX_HIGHLIGHTS} highlights`)
-    .optional(),
-  fit_note: optionalText(120),
-  model_note: optionalText(120),
-  care_html: z.string().max(20_000, "Fabric & care is too long").optional(),
 };
 
 /** Default-variant inventory fields for simple products (PRD §8.4 D). */
@@ -181,7 +160,6 @@ export const productCreateSchema = z
     ...pricingFields,
     ...inventoryFields,
     ...organizationFields,
-    ...pageDetailFields,
     /** Starting stock at the default location; recorded as an "initial" movement. */
     inventory_quantity: z.number().int().min(0).max(MAX_STOCK).optional(),
     media: productMediaInputSchema.optional(),
@@ -202,7 +180,6 @@ export const productUpdateSchema = z
     ...pricingFields,
     ...inventoryFields,
     ...organizationFields,
-    ...pageDetailFields,
     /** Replaces the product's image list (order = display order). */
     media: productMediaInputSchema.optional(),
     primary_media_id: uuidSchema.nullish(),

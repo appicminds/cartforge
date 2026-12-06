@@ -12,8 +12,6 @@ import {
   FeatureTiles,
   Highlights,
   OfferBox,
-  SizeGuide,
-  SocialProof,
   StockNotice,
   WhatsAppLink,
   describeOffer,
@@ -162,12 +160,12 @@ function Gallery({
                     </span>
                   </span>
                 )}
-                {(im.label || (options.labels && im.alt)) && (
+                {options.labels && im.alt && (
                   <span
                     aria-hidden
                     className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-black"
                   >
-                    {im.label || im.alt}
+                    {im.alt}
                   </span>
                 )}
                 <span className="sr-only">
@@ -210,7 +208,6 @@ export function ProductView({
   cartSubtotal = 0,
   whatsapp = null,
   gallery,
-  sizeGuide = null,
 }: {
   product: StorefrontProduct;
   locale?: string;
@@ -229,8 +226,6 @@ export function ProductView({
   /** Store WhatsApp number (digits) for the WhatsApp block. */
   whatsapp?: string | null;
   gallery?: GalleryOptions;
-  /** The size guide page, when the picker's link points at one of the store's pages. */
-  sizeGuide?: { title: string; html: string } | null;
 }) {
   const { variants, options, currency } = product;
   /** Markets: the merchant doesn't sell this product in the shopper's country. */
@@ -496,7 +491,7 @@ export function ProductView({
     b.settings.swatches === true && isColourOption(opt.name);
   /** A colour from the name, else the photo of a variant with that colour. */
   const swatchFor = (option: string, value: string) => {
-    const colour = options.find((o) => o.name === option)?.swatches?.[value] ?? swatchColour(value);
+    const colour = swatchColour(value);
     if (colour) return { colour, image: null };
     const v = variants.find(
       (x) =>
@@ -541,11 +536,8 @@ export function ProductView({
               {modernPicker(b) ? (
                 <>
                   <span className="font-semibold">{opt.name}:</span> {selection[opt.name]}
-                  {isSizeOption(opt.name) && (product.fit_note || text(b, "size_note")) && (
-                    <span className="text-muted">
-                      {" "}
-                      · {product.fit_note || text(b, "size_note")}
-                    </span>
+                  {isSizeOption(opt.name) && text(b, "size_note") && (
+                    <span className="text-muted"> · {text(b, "size_note")}</span>
                   )}
                 </>
               ) : (
@@ -556,19 +548,7 @@ export function ProductView({
             </legend>
             {opt.name === guideOption &&
               text(b, "size_guide_label") &&
-              text(b, "size_guide_link") &&
-              (sizeGuide ? (
-                <SizeGuide
-                  label={text(b, "size_guide_label")}
-                  title={sizeGuide.title}
-                  html={sizeGuide.html}
-                  className={
-                    modernPicker(b)
-                      ? "shrink-0 text-sm font-medium underline underline-offset-4"
-                      : "text-xs uppercase tracking-wider underline-offset-4 hover:underline"
-                  }
-                />
-              ) : (
+              text(b, "size_guide_link") && (
                 <Link
                   href={text(b, "size_guide_link")}
                   className={
@@ -579,7 +559,7 @@ export function ProductView({
                 >
                   {text(b, "size_guide_label")}
                 </Link>
-              ))}
+              )}
           </div>
           <div className={`flex flex-wrap ${swatchesFor(b, opt) ? "gap-3" : "gap-2"}`}>
             {opt.values.map((value) => {
@@ -950,14 +930,10 @@ export function ProductView({
       case "highlights":
         return (
           <Highlights
-            items={
-              product.highlights?.length
-                ? product.highlights
-                : highlightTags(
-                    product.tags,
-                    typeof b.settings.prefix === "string" ? b.settings.prefix : "spec:",
-                  )
-            }
+            items={highlightTags(
+              product.tags,
+              typeof b.settings.prefix === "string" ? b.settings.prefix : "spec:",
+            )}
           />
         );
       case "stock": {
@@ -1065,7 +1041,7 @@ export function ProductView({
           <Collapsible
             heading={text(b, "heading")}
             icon={text(b, "icon")}
-            html={(b.settings.product_care === true && product.care_html) || text(b, "content")}
+            html={text(b, "content")}
             open={b.settings.open === true}
           />
         );
@@ -1078,14 +1054,6 @@ export function ProductView({
         );
       case "share":
         return <ShareLinks title={product.title} />;
-      case "social_proof":
-        return (
-          <SocialProof
-            count={extras?.order_count ?? null}
-            min={typeof b.settings.min_orders === "number" ? b.settings.min_orders : 25}
-            noun={text(b, "noun")}
-          />
-        );
       default:
         return null;
     }
@@ -1096,18 +1064,15 @@ export function ProductView({
     .split(",")
     .map((t) => t.trim())
     .filter(Boolean);
-  // The product's own badge and caption win over tags.
-  const galleryBadge =
-    product.badge ||
-    wantedTags.find((t) => product.tags.some((pt) => pt.toLowerCase() === t.toLowerCase()));
-  const galleryCaption =
-    product.model_note ||
-    (gallery?.caption
-      ? product.tags
-          .find((t) => t.toLowerCase().startsWith("caption:"))
-          ?.slice("caption:".length)
-          .trim()
-      : undefined);
+  const galleryBadge = wantedTags.find((t) =>
+    product.tags.some((pt) => pt.toLowerCase() === t.toLowerCase()),
+  );
+  const galleryCaption = gallery?.caption
+    ? product.tags
+        .find((t) => t.toLowerCase().startsWith("caption:"))
+        ?.slice("caption:".length)
+        .trim()
+    : undefined;
 
   // Add-ons show on every theme: a theme without the block gets them above its buy buttons.
   const shown =
