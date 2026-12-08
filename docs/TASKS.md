@@ -528,6 +528,23 @@ Goal (PRD §11): merchants design their store like Shopify's theme editor. See `
 | AD-02 | CSV import (products, customers, inventory) with preview and update-existing choice; reads Shopify/WooCommerce/any sheet. CSV export (products, customers, orders, inventory) in Shopify layout                                           | ✅     | `mapping.test`, `imports.e2e`, admin `csv.spec`                 |
 | SB-20 | Foundry product page from the Silsila design: photo badges/labels/caption, highlights, savings, swatches, low stock + notify me, offer, delivery date, cash-on-delivery first, WhatsApp, feature tiles; "Use latest layout" in the editor | ✅     | `product-page.e2e`, storefront `product-page.spec`, admin specs |
 
+## Apps — app platform and Reviews (planned)
+
+Goal: merchants add features from **Admin → Apps**, like Shopify apps. First app: **Reviews**
+(star ratings, photo reviews, review-request emails, moderation, Google stars). See `APPS.md`.
+
+| ID    | Task                                                                                                                     | Status | Evidence |
+| ----- | ------------------------------------------------------------------------------------------------------------------------ | ------ | -------- |
+| AP-01 | App platform: catalog in `packages/types`, `store_apps`, install/uninstall (30-day keep)/settings API, `apps.manage`, `@RequiresApp` | ☐      |          |
+| AP-02 | Admin: Apps in the sidebar (installed apps), App Store cards and app page with Install                                   | ☐      |          |
+| RV-01 | Reviews schema: `reviews`, `review_media`, `review_requests`, `review_unsubscribes`; rating cache on products            | ☐      |          |
+| RV-02 | Admin moderation: tabs, filters, bulk actions, review page, public reply, feature, add by hand, `reviews.moderate`       | ☐      |          |
+| RV-03 | Storefront: Star rating block, Product reviews section, stars on product cards, Reviews carousel; JSON-LD; revalidation  | ☐      |          |
+| RV-04 | Review requests: cron + worker, request and reminder emails, write-a-review page with photos, unsubscribe                | ☐      |          |
+| RV-05 | "Write a review" on product pages with spam rules; thank-you discount code for photo reviews                             | ☐      |          |
+| RV-06 | CSV import (Judge.me, Shopify, Loox, Yotpo, any sheet) and export                                                        | ☐      |          |
+| RV-07 | E2E: install → order → delivered → email → review → published → stars on card; a11y                                     | ☐      |          |
+
 ## Go-live — own server
 
 | ID    | Task                                                                                                                    | Status | Evidence                         |

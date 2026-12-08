@@ -6,6 +6,7 @@ Self-hosted commerce platform — _Build commerce. Own everything._
 - Engineering plan & decisions: [`docs/PLAN.md`](docs/PLAN.md)
 - Task breakdown & status: [`docs/TASKS.md`](docs/TASKS.md)
 - Hosted demo on Vercel: [`docs/DEPLOY-VERCEL.md`](docs/DEPLOY-VERCEL.md)
+- Apps (App Store, Reviews app) plan: [`docs/APPS.md`](docs/APPS.md)
 
 ## Repository layout
 
