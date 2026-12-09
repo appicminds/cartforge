@@ -15,3 +15,4 @@ export * from "./sales.js";
 export * from "./online-store.js";
 export * from "./addons.js";
 export * from "./store-settings.js";
+export * from "./apps.js";

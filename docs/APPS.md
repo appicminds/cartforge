@@ -1,6 +1,6 @@
-# Apps (plan)
+# Apps
 
-Status: **plan, not built yet** (2026-12-08). Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); the Reviews app itself is planned. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews
@@ -9,11 +9,11 @@ same job as Judge.me on Shopify, but with its own name, screens and look.
 
 ## 1. Naming
 
-| Where                | Word                                    | Why                                                                                    |
-| -------------------- | --------------------------------------- | -------------------------------------------------------------------------------------- |
-| Merchant-facing UI   | **Apps**, **App Store**, **Installed**  | What Shopify, BigCommerce and Wix merchants already know                               |
+| Where                | Word                                                                                | Why                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Merchant-facing UI   | **Apps**, **App Store**, **Installed**                                              | What Shopify, BigCommerce and Wix merchants already know                         |
 | Code, API and tables | **extensions** (`extensions` module, `store_apps` table, app key such as `reviews`) | `apps/` in the monorepo is already admin/storefront/api/worker; avoids the clash |
-| Never                | "Plugins" (WordPress feel), "Add-ons"   | "Add-ons" is already product add-ons (SB-19, Products → Add-ons)                       |
+| Never                | "Plugins" (WordPress feel), "Add-ons"                                               | "Add-ons" is already product add-ons (SB-19, Products → Add-ons)                 |
 
 ## 2. App platform: phase 1 (first-party apps only)
 
@@ -27,16 +27,19 @@ No database table for the catalog itself.
 
 **Install state.** Table `store_apps`:
 
-| Column             | Notes                                                           |
-| ------------------ | --------------------------------------------------------------- |
-| `id`, `store_id`   | UUID; unique (`store_id`, `app_key`)                             |
-| `app_key`          | e.g. `reviews`                                                  |
-| `status`           | `installed` \| `disabled`                                       |
-| `settings`         | JSON, validated by the app's own Zod schema                     |
-| `installed_at`, `installed_by`, `updated_at` |                                       |
+| Column                                       | Notes                                       |
+| -------------------------------------------- | ------------------------------------------- |
+| `id`, `store_id`                             | UUID; unique (`store_id`, `app_key`)        |
+| `app_key`                                    | e.g. `reviews`                              |
+| `status`                                     | `installed` \| `uninstalled`                |
+| `uninstalled_at`                             | Data is deleted 30 days after this          |
+| `settings`                                   | JSON, validated by the app's own Zod schema |
+| `installed_at`, `installed_by`, `updated_at` |                                             |
 
 - **Install** creates the row with default settings. **Uninstall** keeps the app's data for 30
   days (shown in the confirm dialog) so a reinstall restores it; a daily cron then deletes it.
+- **Cron:** `GET /internal/cron/apps` (Bearer `CRON_SECRET`, daily on Vercel) deletes apps
+  uninstalled over 30 days ago, through each app's purge function in `extensions.service.ts`.
 - **Guard:** `@RequiresApp("reviews")` on an app's admin and storefront endpoints; storefront
   endpoints answer 404 when the app isn't installed. Theme blocks from an uninstalled app render
   nothing (and are marked "App not installed" in the editor).
@@ -44,6 +47,9 @@ No database table for the catalog itself.
   Each app adds its own permissions (Reviews: `reviews.moderate`).
 - **Admin:** sidebar entry **Apps** with an expandable list of installed apps (each opens its own
   pages under `/admin/apps/<key>`), plus **App Store** (cards → app page with "Install").
+  Inside an app: a header bar with the app's name and a menu (View in App Store, Uninstall),
+  then the app's own tabs. Layout follows the design reference the product owner shared;
+  colours, type and components are ShopsYard's own kit (`packages/ui`).
 - **Audit:** install, uninstall and settings changes go to `audit_logs`.
 - **Outbox:** `app.installed`, `app.uninstalled`, and per-app events (`review.published`…), so
   Next 9 webhooks can deliver them later.
@@ -94,22 +100,22 @@ All tables carry `store_id`, UUID keys, `created_at`/`updated_at`; every query f
 
 **`reviews`**
 
-| Column                    | Notes                                                                       |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `product_id`              | FK products, `onDelete: Cascade`                                            |
-| `variant_id`              | Nullable; the variant bought, shown as "Size: M"                            |
-| `order_id`, `customer_id` | Nullable; set for verified reviews                                          |
-| `rating`                  | SmallInt 1–5 (check constraint)                                             |
-| `title`, `body`           | `title` ≤ 120, `body` ≤ 5000; plain text, stored as typed, escaped on output |
-| `author_name`, `author_email` | Email lower-cased, never shown publicly                                 |
-| `author_country`          | ISO code from the order's shipping address                                  |
-| `status`                  | enum `pending`, `published`, `hidden`, `spam`                               |
-| `source`                  | enum `email_request`, `storefront`, `import`, `admin`                       |
-| `verified`                | Bool, true only when linked to an order line for this product               |
-| `featured`                | Bool                                                                        |
-| `reply_body`, `replied_at`, `replied_by` | Store's public reply                                         |
-| `published_at`            | Set on first publish                                                        |
-| `submitted_ip_hash`       | For spam limits; no raw IPs                                                 |
+| Column                                   | Notes                                                                        |
+| ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `product_id`                             | FK products, `onDelete: Cascade`                                             |
+| `variant_id`                             | Nullable; the variant bought, shown as "Size: M"                             |
+| `order_id`, `customer_id`                | Nullable; set for verified reviews                                           |
+| `rating`                                 | SmallInt 1–5 (check constraint)                                              |
+| `title`, `body`                          | `title` ≤ 120, `body` ≤ 5000; plain text, stored as typed, escaped on output |
+| `author_name`, `author_email`            | Email lower-cased, never shown publicly                                      |
+| `author_country`                         | ISO code from the order's shipping address                                   |
+| `status`                                 | enum `pending`, `published`, `hidden`, `spam`                                |
+| `source`                                 | enum `email_request`, `storefront`, `import`, `admin`                        |
+| `verified`                               | Bool, true only when linked to an order line for this product                |
+| `featured`                               | Bool                                                                         |
+| `reply_body`, `replied_at`, `replied_by` | Store's public reply                                                         |
+| `published_at`                           | Set on first publish                                                         |
+| `submitted_ip_hash`                      | For spam limits; no raw IPs                                                  |
 
 Indexes: (`store_id`, `product_id`, `status`, `published_at desc`), (`store_id`, `status`,
 `created_at desc`). Unique (`order_id`, `product_id`) where `order_id` is set: one verified review
@@ -134,25 +140,25 @@ read stars without a join. Zero/null when the app isn't installed.
 
 Admin (session + `X-Store-Id`, `@RequiresApp("reviews")`):
 
-| Method & path                                  | Permission         |
-| ---------------------------------------------- | ------------------ |
-| `GET /apps` · `POST /apps/:key/install` · `DELETE /apps/:key` · `PATCH /apps/:key/settings` | `apps.manage` (GET: `store.read`) |
-| `GET /reviews` (tabs, filters, search, cursor) · `GET /reviews/:id`                         | `products.read`   |
-| `PATCH /reviews/:id` (status, featured, reply) · `POST /reviews/bulk` · `DELETE /reviews/:id` | `reviews.moderate` |
-| `POST /reviews` (add by hand, source `admin`)                                               | `reviews.moderate` |
-| `POST /reviews/import` (steps) · `GET /reviews/export.csv`                                  | `reviews.moderate` |
-| `GET /reviews/stats` (average, count by stars, pending count for the sidebar badge)         | `products.read`   |
+| Method & path                                                                                 | Permission                        |
+| --------------------------------------------------------------------------------------------- | --------------------------------- |
+| `GET /apps` · `POST /apps/:key/install` · `DELETE /apps/:key` · `PATCH /apps/:key/settings`   | `apps.manage` (GET: `store.read`) |
+| `GET /reviews` (tabs, filters, search, cursor) · `GET /reviews/:id`                           | `products.read`                   |
+| `PATCH /reviews/:id` (status, featured, reply) · `POST /reviews/bulk` · `DELETE /reviews/:id` | `reviews.moderate`                |
+| `POST /reviews` (add by hand, source `admin`)                                                 | `reviews.moderate`                |
+| `POST /reviews/import` (steps) · `GET /reviews/export.csv`                                    | `reviews.moderate`                |
+| `GET /reviews/stats` (average, count by stars, pending count for the sidebar badge)           | `products.read`                   |
 
 Storefront (public, store resolved from host; 404 when not installed):
 
-| Method & path                                          | Notes                                                    |
-| ------------------------------------------------------ | -------------------------------------------------------- |
-| `GET /storefront/products/:handle/reviews`             | Published only; sort, stars filter, cursor; summary      |
-| `GET /storefront/reviews/featured`                     | For the home-page carousel                               |
-| `GET /storefront/review-requests/:token`               | Products to review for that order                        |
-| `POST /storefront/review-requests/:token/reviews`      | Verified review; photos sent with it (multipart, ≤ 5 × 5 MB, images only) into the media pipeline |
-| `POST /storefront/products/:handle/reviews`            | Unverified review, when allowed; rate-limited, honeypot  |
-| `POST /storefront/review-unsubscribe/:token`           |                                                          |
+| Method & path                                     | Notes                                                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `GET /storefront/products/:handle/reviews`        | Published only; sort, stars filter, cursor; summary                                               |
+| `GET /storefront/reviews/featured`                | For the home-page carousel                                                                        |
+| `GET /storefront/review-requests/:token`          | Products to review for that order                                                                 |
+| `POST /storefront/review-requests/:token/reviews` | Verified review; photos sent with it (multipart, ≤ 5 × 5 MB, images only) into the media pipeline |
+| `POST /storefront/products/:handle/reviews`       | Unverified review, when allowed; rate-limited, honeypot                                           |
+| `POST /storefront/review-unsubscribe/:token`      |                                                                                                   |
 
 Public responses never include email, IP hash, order or customer ids. Storefront pages that show
 reviews are revalidated (existing `revalidation.ts`) when a review on that product changes status.
@@ -200,24 +206,24 @@ is used", and `apps/worker` runs the same functions on the own-server deploy:
 
 ## 4. Build order
 
-| Step | Scope                                                                                                     |
-| ---- | --------------------------------------------------------------------------------------------------------- |
+| Step | Scope                                                                                                      |
+| ---- | ---------------------------------------------------------------------------------------------------------- |
 | 1    | App platform: catalog, `store_apps`, install/uninstall/settings API, `apps.manage`, admin Apps + App Store |
-| 2    | Reviews core: schema, rating cache, admin moderation list + review page + reply, add by hand              |
+| 2    | Reviews core: schema, rating cache, admin moderation list + review page + reply, add by hand               |
 | 3    | Storefront display: blocks/sections in theme-engine, storefront endpoints, JSON-LD, revalidation           |
 | 4    | Collecting: review requests (cron), email templates, write-a-review page with photo upload, unsubscribe    |
-| 5    | Storefront "Write a review", spam rules, thank-you discount                                               |
-| 6    | CSV import (Judge.me / Shopify / Loox / Yotpo / any) and export                                           |
-| 7    | Hardening: e2e across install → order → delivered → email → review → published → stars on card; a11y     |
+| 5    | Storefront "Write a review", spam rules, thank-you discount                                                |
+| 6    | CSV import (Judge.me / Shopify / Loox / Yotpo / any) and export                                            |
+| 7    | Hardening: e2e across install → order → delivered → email → review → published → stars on card; a11y       |
 
 Steps 1–3 are usable on their own (merchant adds or imports reviews, shop shows stars) and can go
 live before email collection is done.
 
-## 5. Open questions for the product owner
+## 5. Decisions (product owner, 2026-12-09)
 
-1. **App name** shown in the App Store: "Reviews" (plain, proposed) or a brand name?
-2. **Free or paid** on SaaS? Proposal: free for every plan in v1; billing comes with plans.
-3. **Default auto-publish**: 4★ and up (proposed), or everything, or nothing?
-4. **Delivered vs shipped**: many local couriers never get marked delivered; default to
-   "shipped + 7 days" for stores that never mark deliveries?
-5. Review-request **WhatsApp** (common in Pakistan/UAE) instead of or as well as email: v1 or later?
+1. **App name**: "Reviews".
+2. **Price**: free on every plan in v1.
+3. **Auto-publish**: 4★ and up by default.
+4. **Delivered vs shipped**: request 5 days after delivery; for orders never marked delivered,
+   7 days after shipping.
+5. **WhatsApp** review requests: later, not v1.

@@ -8,6 +8,7 @@ import {
   FileText,
   Globe,
   Home,
+  LayoutGrid,
   Layers,
   SquarePlus,
   Menu,
@@ -157,6 +158,18 @@ export const NAV: NavSection[] = [
     ],
   },
   {
+    label: "Apps",
+    items: [
+      {
+        label: "Apps",
+        href: "/admin/apps",
+        icon: LayoutGrid,
+        permission: PERMISSIONS.STORE_READ,
+        // Sub-items are the store's installed apps, added by the sidebar (useInstalledAppsNav).
+      },
+    ],
+  },
+  {
     label: "Platform",
     items: [
       { label: "All stores", href: "/admin/platform/stores", icon: Building2, platformOnly: true },
@@ -216,6 +229,9 @@ NAV.push({
     },
   ],
 });
+
+/** Where the installed apps hang in the menu. */
+export const APPS_HREF = "/admin/apps";
 
 /** The item whose hidden sub-pages include this one (Settings → General). */
 export function parentOf(item: NavItem): NavItem | undefined {

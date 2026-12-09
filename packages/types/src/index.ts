@@ -12,3 +12,4 @@ export * from "./discounts.js";
 export * from "./sales.js";
 export * from "./online-store.js";
 export * from "./imports.js";
+export * from "./apps.js";

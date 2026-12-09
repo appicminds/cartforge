@@ -392,6 +392,19 @@ See `SALES.md`. Viewing needs `store.read`; everything else `discounts.write`.
 | `GET /sales/product/:productId`   | The running or scheduled sale a product is in                                                         |
 | `GET /internal/cron/sales`        | `Authorization: Bearer $CRON_SECRET`; 404 without it                                                  |
 
+## Apps
+
+See `APPS.md`. Admin, store-scoped.
+
+| Endpoint                    | Notes                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /apps`                 | App Store: every app with `installed`, `installed_at`, `data_kept_until`              |
+| `GET /apps/:key`            | One app: description, features, access, tabs, and `settings` when installed           |
+| `POST /apps/:key/install`   | `apps.manage`. No body. Reinstalling within 30 days restores the settings; idempotent |
+| `DELETE /apps/:key`         | `apps.manage`. Keeps the data 30 days. `404 APP_NOT_INSTALLED` when not installed     |
+| `PATCH /apps/:key/settings` | `apps.manage`. Any subset of the app's settings; unknown fields → `422`               |
+| `GET /internal/cron/apps`   | Bearer `CRON_SECRET`: deletes data of apps uninstalled over 30 days ago               |
+
 ## Quick example
 
 ```bash

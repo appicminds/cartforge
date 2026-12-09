@@ -174,6 +174,7 @@ model Store {
   addon_groups        AddonGroup[]
   import_jobs         ImportJob[]
   stock_alerts        StockAlert[]
+  apps                StoreApp[]
   articles            Article[]
   variants            ProductVariant[]
   media               MediaAsset[]
@@ -1779,4 +1780,34 @@ model StockAlert {
   @@unique([variant_id, email])
   @@index([store_id, notified_at])
   @@map("stock_alerts")
+}
+
+// ───────────────────────────── Apps (docs/APPS.md) ─────────────────────────────
+
+enum StoreAppStatus {
+  installed
+  uninstalled
+}
+
+/// A store's install of a first-party app. The catalog itself is code (@cartforge/types APP_CATALOG).
+model StoreApp {
+  id             String         @id @default(uuid()) @db.Uuid
+  store_id       String         @db.Uuid
+  /// e.g. "reviews"
+  app_key        String         @db.VarChar(40)
+  status         StoreAppStatus @default(installed)
+  /// Validated by the app's own schema (@cartforge/validation APP_SETTINGS_SCHEMAS).
+  settings       Json           @default("{}")
+  installed_at   DateTime       @default(now()) @db.Timestamptz(3)
+  installed_by   String?        @db.Uuid
+  /// Set on uninstall; the app's data is deleted 30 days later unless it is reinstalled.
+  uninstalled_at DateTime?      @db.Timestamptz(3)
+  created_at     DateTime       @default(now()) @db.Timestamptz(3)
+  updated_at     DateTime       @updatedAt @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, app_key])
+  @@index([status, uninstalled_at])
+  @@map("store_apps")
 }

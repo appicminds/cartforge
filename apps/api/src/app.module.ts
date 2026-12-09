@@ -28,6 +28,7 @@ import { StorageModule } from "./storage/storage.module";
 import { StorefrontModule } from "./storefront/storefront.module";
 import { RedisModule } from "./redis/redis.service";
 import { StoresModule } from "./stores/stores.module";
+import { ExtensionsModule } from "./extensions/extensions.module";
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { StoresModule } from "./stores/stores.module";
     SalesModule,
     OnlineStoreModule,
     CommerceModule,
+    ExtensionsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],
 })
