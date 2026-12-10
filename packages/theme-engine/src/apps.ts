@@ -21,7 +21,11 @@ export function addReviewsToTheme(data: ThemeData, fixedIds = false): ThemeData 
       const title = m.blocks.findIndex((b) => b.type === "title");
       const blocks = [...m.blocks];
       const block = newBlock(main, "rating");
-      blocks.splice(title < 0 ? 0 : title + 1, 0, fixedIds ? { ...block, id: "star-rating" } : block);
+      blocks.splice(
+        title < 0 ? 0 : title + 1,
+        0,
+        fixedIds ? { ...block, id: "star-rating" } : block,
+      );
       out[at] = { ...m, blocks };
       changed = true;
     }
