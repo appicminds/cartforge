@@ -1,6 +1,6 @@
 # Apps
 
-Status: **step 1 (app platform) built** (2026-12-09); the Reviews app itself is planned. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); steps 3 to 7 are planned. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews

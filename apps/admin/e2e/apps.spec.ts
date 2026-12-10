@@ -82,6 +82,11 @@ test.describe("apps", () => {
     await page.getByRole("button", { name: "Install" }).click();
 
     // Lands inside the app, which now has its own place in the menu.
+    await expect(page).toHaveURL(/\/admin\/apps\/reviews\/reviews$/);
+    await page
+      .getByRole("navigation", { name: "Reviews" })
+      .getByRole("link", { name: "Settings" })
+      .click();
     await expect(page).toHaveURL(/\/admin\/apps\/reviews\/settings$/);
     await expect(page.getByRole("heading", { name: "Review requests" })).toBeVisible();
     await expect(sidebar(page).getByRole("link", { name: "Reviews" })).toHaveAttribute(

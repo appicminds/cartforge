@@ -37,6 +37,8 @@
   --cf-color-success-subtle: #e9f8ee;
   --cf-color-warning: #a16207;
   --cf-color-warning-subtle: #fdf6e3;
+  /* Review stars: amber, 3:1 on white so empty and filled stars read apart. */
+  --cf-color-rating: #d97706;
   --cf-color-danger: #b91c1c;
   --cf-color-danger-hover: #991b1b;
   --cf-color-danger-subtle: #fdecec;
@@ -109,6 +111,7 @@
   --color-success-subtle: var(--cf-color-success-subtle);
   --color-warning: var(--cf-color-warning);
   --color-warning-subtle: var(--cf-color-warning-subtle);
+  --color-rating: var(--cf-color-rating);
   --color-danger: var(--cf-color-danger);
   --color-danger-hover: var(--cf-color-danger-hover);
   --color-danger-subtle: var(--cf-color-danger-subtle);

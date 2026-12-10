@@ -405,6 +405,20 @@ See `APPS.md`. Admin, store-scoped.
 | `PATCH /apps/:key/settings` | `apps.manage`. Any subset of the app's settings; unknown fields → `422`               |
 | `GET /internal/cron/apps`   | Bearer `CRON_SECRET`: deletes data of apps uninstalled over 30 days ago               |
 
+### Reviews
+
+Needs the Reviews app installed (`404 APP_NOT_INSTALLED` otherwise). Reading needs `products.read`; changes need `reviews.moderate`. Every change refreshes the product's `rating_avg` / `rating_count` (published reviews only) and the storefront.
+
+| Endpoint              | Notes                                                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /reviews`        | Pages. `status` (pending, published, hidden, spam, all), `rating`, `product_id`, `verified`, `has_media`, `featured`, `q`, `sort` (newest, oldest, highest, lowest) |
+| `GET /reviews/stats`  | Average, published count, count per star, count per status. Optional `product_id`                                                                                   |
+| `GET /reviews/:id`    | One review, with the reviewer's email (staff only)                                                                                                                  |
+| `POST /reviews`       | Add a review by hand: marked as added by the store, never verified. `status` published (default) or pending                                                         |
+| `PATCH /reviews/:id`  | `status`, `featured`, `reply` (null removes the reply)                                                                                                              |
+| `POST /reviews/bulk`  | `{ ids (≤250), action }`: publish, hide, spam, pending, delete, feature, unfeature. Returns `{ updated }`                                                           |
+| `DELETE /reviews/:id` | Deletes the review and its photos. `204`                                                                                                                            |
+
 ## Quick example
 
 ```bash
