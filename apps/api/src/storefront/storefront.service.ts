@@ -172,6 +172,9 @@ export class StorefrontService {
       locale: store.locale,
       contact_email: store.contact_email,
       whatsapp: store.whatsapp,
+      coming_soon: store.coming_soon,
+      launch_at: store.launch_at?.toISOString() ?? null,
+      coming_soon_password: !!store.coming_soon_password,
     };
   }
 

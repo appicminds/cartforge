@@ -145,6 +145,12 @@ model Store {
   order_suffix      String      @default("") @db.VarChar(20)
   /// WhatsApp number for "Chat with us" links (international format, digits only).
   whatsapp          String?     @db.VarChar(20)
+  /// Coming-soon mode: shoppers see a "coming soon" page instead of the store.
+  coming_soon          Boolean   @default(false)
+  /// Optional password that lets testers past the coming-soon page (shown to staff).
+  coming_soon_password String?   @db.VarChar(100)
+  /// Opening date for the coming-soon countdown.
+  launch_at            DateTime? @db.Timestamptz(3)
   /// URL-safe, unique: the store's subdomain on the platform (e.g. "northwind").
   handle            String      @unique @db.VarChar(63)
   status            StoreStatus @default(active)

@@ -271,6 +271,66 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
       },
     ],
   },
+  {
+    key: "coming_soon",
+    name: "Coming soon page",
+    settings: [
+      {
+        type: "paragraph",
+        label:
+          "Shown to shoppers while coming-soon mode is on (Settings → Coming soon). The logo, colors and fonts come from the theme; the opening date and password from Settings.",
+      },
+      {
+        id: "cs_layout",
+        type: "select",
+        label: "Layout",
+        default: "split",
+        options: [
+          { value: "split", label: "Image beside the text" },
+          { value: "full", label: "Text over a full-screen image" },
+          { value: "minimal", label: "Text only" },
+        ],
+      },
+      { id: "cs_image", type: "image", label: "Image" },
+      { id: "cs_eyebrow", type: "text", label: "Small heading", default: "Coming soon", max: 40 },
+      {
+        id: "cs_heading",
+        type: "text",
+        label: "Heading",
+        default: "Something beautiful is on its way",
+        max: 90,
+      },
+      {
+        id: "cs_text",
+        type: "textarea",
+        label: "Text",
+        default:
+          "We're putting the finishing touches on our new store. Leave your email and be the first to know when we open.",
+        max: 400,
+      },
+      {
+        id: "cs_countdown",
+        type: "checkbox",
+        label: "Show a countdown to the opening date",
+        default: true,
+      },
+      { id: "cs_signup", type: "checkbox", label: "Show email signup", default: true },
+      {
+        id: "cs_signup_button",
+        type: "text",
+        label: "Signup button",
+        default: "Notify me",
+        max: 30,
+      },
+      {
+        id: "cs_social",
+        type: "checkbox",
+        label: "Show social and WhatsApp links",
+        default: true,
+        info: "Links come from Social media above; WhatsApp from Settings → General.",
+      },
+    ],
+  },
 ];
 
 export const GLOBAL_FIELDS: Field[] = GLOBAL_SETTINGS.flatMap((g) => g.settings);

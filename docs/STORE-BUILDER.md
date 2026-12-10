@@ -364,6 +364,28 @@ can switch off in Customize.
   in the Stripe dashboard. A button on the product page itself (Stripe's Express Checkout
   Element) is not built yet.
 
+## Coming soon (under construction)
+
+**Settings → Coming soon** closes the store to shoppers while it's being set up:
+
+- **On/off, opening date, password.** Stored on the store (`coming_soon`, `launch_at`,
+  `coming_soon_password`); `PUT /store/coming-soon`. Turning it on or off reaches shoppers within a
+  minute (the storefront caches the store lookup for 60 s).
+- **What shoppers see.** Every page is rewritten to `/coming-soon` (`noindex`, not cached): logo, small
+  heading, heading, text, a countdown to the opening date, "Notify me" email signup, social links and
+  WhatsApp, and "Have a password?" when a password is set. The store's header and footer are hidden.
+- **Look.** Customize → Theme settings → **Coming soon page**: layout (image beside the text, text over
+  a full-screen image, or text only), image, texts, and which parts show. Colours and fonts are the
+  theme's.
+- **Who still sees the store.** People with the password (a 30-day pass in the `cf_access` cookie;
+  changing the password ends old passes), staff through **Open the store past the page** (a 7-day
+  link, `?access=`), and the theme editor and theme preview links. A bar at the top reminds them the
+  page is on.
+- **Signups** become customers with email marketing on and the tag `coming-soon` (existing customers
+  are only opted in). Password guesses and signups are rate limited per shopper IP.
+- Still open while closed: `/robots.txt`, product images (`/api/v1/media/files/…`) and the page's
+  own form endpoints (`/api/coming-soon/unlock`, `/api/coming-soon/subscribe`).
+
 ## Not yet
 
 - Translations (with a Markets language setting).

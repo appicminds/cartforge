@@ -288,7 +288,12 @@ export class DomainsService {
     });
     if (!d) return null;
     const primary = d.store.domains[0]?.hostname ?? d.hostname;
-    return { store_id: d.store_id, name: d.store.name, url: this.originOf(primary) };
+    return {
+      store_id: d.store_id,
+      name: d.store.name,
+      url: this.originOf(primary),
+      coming_soon: d.store.coming_soon,
+    };
   }
 
   /**
@@ -303,7 +308,28 @@ export class DomainsService {
       include: { domains: { where: { is_primary: true, status: "active" } } },
     });
     if (!store) return null;
-    return { store_id: store.id, name: store.name, url: this.primaryUrl(store.domains) };
+    return {
+      store_id: store.id,
+      name: store.name,
+      url: this.primaryUrl(store.domains),
+      coming_soon: store.coming_soon,
+    };
+  }
+
+  /** Store id → active store: single-store installs (STOREFRONT_STORE_ID) need its coming-soon state. */
+  async resolveId(id: string): Promise<ResolvedStore | null> {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+    const store = await this.prisma.store.findFirst({
+      where: { id, status: "active" },
+      include: { domains: { where: { is_primary: true, status: "active" } } },
+    });
+    if (!store) return null;
+    return {
+      store_id: store.id,
+      name: store.name,
+      url: this.primaryUrl(store.domains),
+      coming_soon: store.coming_soon,
+    };
   }
 
   /** `<STOREFRONT_URL>/?store=<handle>` — how a store without a domain is previewed. */

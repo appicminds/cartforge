@@ -1,6 +1,7 @@
 import {
   Boxes,
   Building2,
+  Clock,
   Contact,
   CreditCard,
   FolderTree,
@@ -188,6 +189,12 @@ export const SETTINGS_NAV: NavItem[] = [
     label: "Markets",
     href: "/admin/settings/markets",
     icon: Earth,
+    permission: PERMISSIONS.STORE_READ,
+  },
+  {
+    label: "Coming soon",
+    href: "/admin/settings/coming-soon",
+    icon: Clock,
     permission: PERMISSIONS.STORE_READ,
   },
   {

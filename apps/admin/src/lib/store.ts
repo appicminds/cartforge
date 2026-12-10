@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DetailResponse, StoreSummary } from "@cartforge/types";
-import type { StoreSettingsInput } from "@cartforge/validation";
+import type { StoreComingSoonInput, StoreSettingsInput } from "@cartforge/validation";
 import { apiRequest } from "./api-client";
 import { meQueryKey, storeKey, useSession } from "./session";
 
@@ -31,5 +31,32 @@ export function useSaveStoreSettings() {
       // The store name also shows in the top bar and store list.
       void qc.invalidateQueries({ queryKey: meQueryKey });
     },
+  });
+}
+
+/** Settings → Coming soon: turn the coming-soon page on or off. */
+export function useSaveComingSoon() {
+  const storeId = useSession().store?.store_id;
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: StoreComingSoonInput) =>
+      apiRequest<DetailResponse<StoreSummary>>("/store/coming-soon", {
+        method: "PUT",
+        body,
+        storeId,
+      }).then((r) => r.data),
+    onSuccess: (data) => qc.setQueryData(storeKey(storeId, "settings"), data),
+  });
+}
+
+/** A link that shows the store past the coming-soon page (for staff, 7 days). */
+export function useStaffStoreLink() {
+  const storeId = useSession().store?.store_id;
+  return useMutation({
+    mutationFn: () =>
+      apiRequest<DetailResponse<{ url: string; expires_at: string }>>(
+        "/store/coming-soon/staff-link",
+        { method: "POST", storeId },
+      ).then((r) => r.data),
   });
 }
