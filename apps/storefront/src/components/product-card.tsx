@@ -2,13 +2,31 @@ import type { StorefrontProduct } from "@cartforge/types";
 import Link from "next/link";
 import { getTheme } from "@/lib/theme";
 import { LG_COLS } from "./theme/shared";
+import { discountPercent } from "@/lib/money";
 import { Price } from "./price";
+import { QuickAdd } from "./quick-add";
 
 export interface CardOptions {
   show_vendor: boolean;
   show_sale_badge: boolean;
+  /** "percent": −20%; "text": Sale. */
+  sale_badge_style: "percent" | "text";
+  quick_add: boolean;
   second_image: boolean;
   center: boolean;
+}
+
+/** The theme's product card settings. */
+export async function cardOptions(): Promise<CardOptions> {
+  const s = (await getTheme()).data.settings;
+  return {
+    show_vendor: s.card_show_vendor === true,
+    show_sale_badge: s.card_sale_badge !== false,
+    sale_badge_style: s.card_sale_badge_style === "text" ? "text" : "percent",
+    quick_add: s.card_quick_add !== false,
+    second_image: s.card_second_image === true,
+    center: s.card_text_align === "center",
+  };
 }
 
 export function ProductCard({
@@ -28,6 +46,8 @@ export function ProductCard({
     product.compare_at_min_minor !== null &&
     product.price_min_minor !== null &&
     product.compare_at_min_minor > product.price_min_minor;
+  const pct = discountPercent(product);
+  const quick = card.quick_add && product.available && product.market_available !== false;
   return (
     <li className="group relative flex flex-col">
       <div className="sf-card-media relative rounded-[var(--sf-card-radius)]">
@@ -45,7 +65,7 @@ export function ProductCard({
                 .join(", ") || undefined
             }
             sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
-            alt={img.alt ?? ""}
+            alt={img.alt || product.title}
             width={img.width ?? undefined}
             height={img.height ?? undefined}
             loading={priority ? "eager" : "lazy"}
@@ -85,11 +105,40 @@ export function ProductCard({
             </span>
           )}
           {product.available && onSale && card.show_sale_badge && (
-            <span className="rounded-full bg-sale px-2.5 py-1 text-xs font-medium text-white">
-              Sale
+            <span
+              className="rounded-full bg-sale px-2.5 py-1 text-xs font-semibold text-white"
+              data-testid="sale-badge"
+            >
+              {card.sale_badge_style === "percent" && pct ? (
+                <>
+                  <span aria-hidden>−{pct}%</span>
+                  <span className="sr-only">{pct}% off</span>
+                </>
+              ) : (
+                "Sale"
+              )}
             </span>
           )}
         </div>
+        {quick && (
+          <QuickAdd
+            locale={locale}
+            product={{
+              handle: product.handle,
+              title: product.title,
+              currency: product.currency,
+              image: img ? (img.thumb_url ?? img.medium_url ?? img.url) : null,
+              options: product.options,
+              variants: product.variants.map((v) => ({
+                id: v.id,
+                options: v.options,
+                price_minor: v.price_minor,
+                compare_at_minor: v.compare_at_minor,
+                available: v.available,
+              })),
+            }}
+          />
+        )}
       </div>
       <div className={`mt-3 flex flex-col gap-1 ${card.center ? "items-center text-center" : ""}`}>
         {card.show_vendor && product.vendor && (
@@ -120,13 +169,7 @@ export async function ProductGrid({
   eager?: number;
   columns?: number;
 }) {
-  const s = (await getTheme()).data.settings;
-  const card: CardOptions = {
-    show_vendor: s.card_show_vendor === true,
-    show_sale_badge: s.card_sale_badge !== false,
-    second_image: s.card_second_image === true,
-    center: s.card_text_align === "center",
-  };
+  const card = await cardOptions();
   return (
     <ul
       className={`grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 lg:gap-x-6 ${LG_COLS[Math.min(5, Math.max(2, columns))] ?? LG_COLS[4]}`}

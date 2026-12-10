@@ -91,7 +91,17 @@ export async function ProductPage({
           saleBadge: main?.settings.sale_badge === true,
           badgeTags: typeof main?.settings.badge_tags === "string" ? main.settings.badge_tags : "",
           caption: main?.settings.caption === true,
+          swipe: main?.settings.mobile_swipe !== false,
+          zoom: main?.settings.zoom !== false,
         }}
+        stickyBar={main?.settings.sticky_buy_bar !== false}
+        whatsappBanner={
+          main?.settings.whatsapp_banner === false
+            ? null
+            : (typeof main?.settings.whatsapp_banner_text === "string" &&
+                main.settings.whatsapp_banner_text.trim()) ||
+              "Need help choosing? Chat with us on WhatsApp"
+        }
       />
     </div>
   );

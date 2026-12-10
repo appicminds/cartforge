@@ -37,12 +37,24 @@ export async function generateMetadata(): Promise<Metadata> {
     getTheme(),
   ]);
   const fav = theme.images[String(theme.data.settings.favicon ?? "")];
+  const set = theme.data.settings;
+  const homeDescription =
+    typeof set.seo_home_description === "string" ? set.seo_home_description.trim() : "";
+  const verification =
+    typeof set.google_site_verification === "string"
+      ? // People often paste the whole tag; keep only the code.
+        (
+          set.google_site_verification.match(/content=["']([^"']+)["']/)?.[1] ??
+          set.google_site_verification
+        ).trim()
+      : "";
   return {
     ...((preview || theme.preview) && { robots: { index: false, follow: false } }),
     ...(fav && { icons: { icon: fav.medium_url ?? fav.url } }),
     metadataBase: new URL(siteUrl),
     title: { default: store.name, template: `%s | ${store.name}` },
-    description: `Shop ${store.name} online.`,
+    description: homeDescription || `Shop ${store.name} online.`,
+    ...(verification && { verification: { google: verification } }),
     openGraph: { siteName: store.name, type: "website" },
     formatDetection: { telephone: false },
   };

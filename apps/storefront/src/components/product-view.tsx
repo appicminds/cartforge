@@ -1,6 +1,6 @@
 "use client";
 
-import type { StorefrontImage, StorefrontProduct, StorefrontProductExtras } from "@cartforge/types";
+import type { StorefrontProduct, StorefrontProductExtras } from "@cartforge/types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
@@ -20,166 +20,10 @@ import {
   isSizeOption,
   swatchColour,
 } from "./product-extras";
+import { Gallery, type GalleryOptions } from "./product-gallery";
 import { Icon } from "./theme/icons";
 
-export interface GalleryOptions {
-  /** "large": four bigger thumbnails in a row. */
-  thumbnails: "small" | "large";
-  /** Photo descriptions (alt text) on the thumbnails. */
-  labels: boolean;
-  saleBadge: boolean;
-  /** Comma-separated product tags to show on the photo (first match). */
-  badgeTags: string;
-  /** Caption from a "caption:" tag. */
-  caption: boolean;
-}
-
-const DEFAULT_GALLERY: GalleryOptions = {
-  thumbnails: "small",
-  labels: false,
-  saleBadge: false,
-  badgeTags: "",
-  caption: false,
-};
-
-function Gallery({
-  images,
-  active,
-  onSelect,
-  title,
-  options = DEFAULT_GALLERY,
-  badge,
-  discount,
-  caption,
-}: {
-  images: StorefrontImage[];
-  active: number;
-  onSelect: (i: number) => void;
-  title: string;
-  options?: GalleryOptions;
-  /** e.g. "Bestseller" */
-  badge?: string;
-  /** Percent off, shown as −55% */
-  discount?: number | null;
-  caption?: string;
-}) {
-  const img = images[active];
-  if (!img) {
-    return (
-      <div className="sf-card-media flex items-center justify-center rounded-[var(--sf-card-radius)] text-muted">
-        <span>No image</span>
-      </div>
-    );
-  }
-  const large = options.thumbnails === "large";
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="relative overflow-hidden rounded-[var(--sf-card-radius)] bg-surface">
-        {badge && (
-          <span className="absolute left-3.5 top-3.5 z-10 rounded bg-white px-2.5 py-1 text-xs font-semibold text-[#1b1b1f]">
-            {badge}
-          </span>
-        )}
-        {discount ? (
-          <span className="absolute right-3.5 top-3.5 z-10 rounded bg-emerald-800 px-2.5 py-1 text-xs font-semibold text-white">
-            −{discount}%
-          </span>
-        ) : null}
-        {caption && !img.video && (
-          <span className="absolute bottom-3.5 left-3.5 z-10 rounded-full bg-[#1b1b1f]/80 px-3 py-1 text-xs text-white">
-            {caption}
-          </span>
-        )}
-        {img.video ? (
-          // No type attribute: Chrome plays H.264 .mov files but skips a "video/quicktime" source.
-          <video
-            key={img.video.url}
-            src={img.video.url}
-            poster={img.large_url ?? img.url}
-            controls
-            playsInline
-            muted
-            loop
-            // Started by the shopper choosing it, not on page load (saves their data).
-            autoPlay={active !== 0}
-            preload={active === 0 ? "metadata" : "auto"}
-            width={img.width ?? undefined}
-            height={img.height ?? undefined}
-            aria-label={img.alt ?? `${title} video`}
-            className="h-auto max-h-[80vh] w-full bg-black object-contain"
-          />
-        ) : (
-          <img
-            key={img.url}
-            src={img.large_url ?? img.url}
-            srcSet={
-              [
-                img.medium_url && `${img.medium_url} 600w`,
-                img.large_url && `${img.large_url} 1200w`,
-              ]
-                .filter(Boolean)
-                .join(", ") || undefined
-            }
-            sizes="(min-width: 1024px) 55vw, 100vw"
-            alt={img.alt ?? title}
-            width={img.width ?? undefined}
-            height={img.height ?? undefined}
-            fetchPriority="high"
-            className="h-auto w-full object-contain"
-          />
-        )}
-      </div>
-      {images.length > 1 && (
-        <ul
-          className={large ? "grid grid-cols-4 gap-2.5" : "grid grid-cols-5 gap-2"}
-          aria-label="Product images"
-        >
-          {images.map((im, i) => (
-            <li key={im.url}>
-              <button
-                type="button"
-                onClick={() => onSelect(i)}
-                aria-current={i === active ? "true" : undefined}
-                className={`relative block w-full overflow-hidden rounded-[var(--sf-card-radius)] bg-surface ${i === active ? "border-2 border-ink" : large ? "border border-line hover:border-ink" : "border-2 border-transparent hover:border-line"}`}
-              >
-                <img
-                  src={im.thumb_url ?? im.url}
-                  alt=""
-                  loading="lazy"
-                  className="aspect-square w-full object-cover"
-                />
-                {im.video && (
-                  <span
-                    aria-hidden
-                    className="absolute inset-0 flex items-center justify-center bg-black/20"
-                  >
-                    <span className="flex size-7 items-center justify-center rounded-full bg-white/90 text-black">
-                      <svg viewBox="0 0 24 24" className="ml-0.5 size-3.5 fill-current">
-                        <path d="M8 5v14l11-7z" />
-                      </svg>
-                    </span>
-                  </span>
-                )}
-                {options.labels && im.alt && (
-                  <span
-                    aria-hidden
-                    className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-black"
-                  >
-                    {im.alt}
-                  </span>
-                )}
-                <span className="sr-only">
-                  Show {im.video ? "video" : "image"} {i + 1} of {images.length}
-                  {im.alt ? `: ${im.alt}` : ""}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+export type { GalleryOptions };
 
 export interface InfoBlock {
   id: string;
@@ -208,6 +52,8 @@ export function ProductView({
   cartSubtotal = 0,
   whatsapp = null,
   gallery,
+  stickyBar = true,
+  whatsappBanner = null,
 }: {
   product: StorefrontProduct;
   locale?: string;
@@ -226,6 +72,10 @@ export function ProductView({
   /** Store WhatsApp number (digits) for the WhatsApp block. */
   whatsapp?: string | null;
   gallery?: GalleryOptions;
+  /** A buy bar at the bottom of the screen once the buy buttons scroll out of view. */
+  stickyBar?: boolean;
+  /** Text of the WhatsApp help banner at the top (shown when the store has a number). */
+  whatsappBanner?: string | null;
 }) {
   const { variants, options, currency } = product;
   /** Markets: the merchant doesn't sell this product in the shopper's country. */
@@ -298,6 +148,36 @@ export function ProductView({
   const compare = variant?.compare_at_minor == null ? null : variant.compare_at_minor + addonExtra;
   const onSale = price !== null && compare !== null && compare > price;
   const available = variant?.available ?? false;
+
+  const cannotBuy =
+    !canBuy || !inMarket || !available || !variant || price === null || addonBlocked;
+
+  // Sticky buy bar: shown once the theme's buy buttons have scrolled up out of view.
+  // A callback ref (state), so the check follows the element even if React replaces it.
+  const [buyEl, setBuyEl] = useState<HTMLDivElement | null>(null);
+  const [barOpen, setBarOpen] = useState(false);
+  const hasBuyBlock = blocks.some((b) => b.type === "buy_buttons");
+  useEffect(() => {
+    if (!stickyBar || !buyEl) return;
+    // A scroll check rather than an IntersectionObserver: a fast fling or a jump can pass
+    // the buttons without them ever being on screen, which an observer doesn't report.
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      setBarOpen(buyEl.getBoundingClientRect().bottom < 0);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    check();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [stickyBar, buyEl]);
 
   const text = (b: InfoBlock, k: string) =>
     typeof b.settings[k] === "string" ? (b.settings[k] as string) : "";
@@ -1084,59 +964,152 @@ export function ProductView({
         })()
       : blocks;
 
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16">
-      <div className={galleryRight ? "lg:order-2" : undefined}>
-        <Gallery
-          images={product.images}
-          active={Math.min(imageIndex, Math.max(product.images.length - 1, 0))}
-          onSelect={setImageIndex}
-          title={product.title}
-          options={gallery}
-          badge={galleryBadge}
-          discount={gallery?.saleBadge ? percentOff : null}
-          caption={galleryCaption}
-        />
-      </div>
+  const buyBlock = blocks.find((b) => b.type === "buy_buttons");
+  const buyNowText =
+    (buyBlock && typeof buyBlock.settings.buy_now_label === "string"
+      ? buyBlock.settings.buy_now_label
+      : "") || "Buy it now";
+  const chosen = hasOptions
+    ? options
+        .map((o) => selection[o.name])
+        .filter(Boolean)
+        .join(" · ")
+    : "";
 
-      <div
-        className={`flex flex-col gap-6 ${stickyInfo ? "lg:sticky lg:top-28 lg:self-start" : ""}`}
-      >
-        {shown.map((b, i) => {
-          // Feature tiles next to each other share one grid.
-          if (b.type === "feature") {
-            if (shown[i - 1]?.type === "feature") return null;
-            const run: InfoBlock[] = [];
-            for (let k = i; shown[k]?.type === "feature"; k++) run.push(shown[k]!);
-            return (
-              <div key={b.id} data-cf-block={b.id}>
-                <FeatureTiles
-                  items={run.map((f) => ({
-                    icon: text(f, "icon"),
-                    title: text(f, "title"),
-                    text: text(f, "text"),
-                  }))}
-                />
+  return (
+    <>
+      {whatsapp && whatsappBanner && (
+        <a
+          href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hi, I have a question about ${product.title}`)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mb-5 flex items-center gap-3 rounded-[var(--sf-box-radius)] border border-[#1f7a43]/25 bg-[#e9f6ee] px-4 py-2.5 text-sm text-[#14532d] hover:bg-[#dcf0e3]"
+          data-testid="whatsapp-banner"
+        >
+          <Icon name="whatsapp" className="h-5 w-5 shrink-0 text-[#1f7a43]" />
+          <span className="min-w-0 flex-1">{whatsappBanner}</span>
+          <span aria-hidden className="shrink-0 font-medium">
+            Chat ›
+          </span>
+          <span className="sr-only">(opens WhatsApp)</span>
+        </a>
+      )}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16">
+        <div className={galleryRight ? "lg:order-2" : undefined}>
+          <Gallery
+            images={product.images}
+            active={Math.min(imageIndex, Math.max(product.images.length - 1, 0))}
+            onSelect={setImageIndex}
+            title={product.title}
+            options={gallery}
+            badge={galleryBadge}
+            discount={gallery?.saleBadge ? percentOff : null}
+            caption={galleryCaption}
+          />
+        </div>
+
+        <div
+          className={`flex flex-col gap-6 ${stickyInfo ? "lg:sticky lg:top-28 lg:self-start" : ""}`}
+        >
+          {shown.map((b, i) => {
+            // Feature tiles next to each other share one grid.
+            if (b.type === "feature") {
+              if (shown[i - 1]?.type === "feature") return null;
+              const run: InfoBlock[] = [];
+              for (let k = i; shown[k]?.type === "feature"; k++) run.push(shown[k]!);
+              return (
+                <div key={b.id} data-cf-block={b.id}>
+                  <FeatureTiles
+                    items={run.map((f) => ({
+                      icon: text(f, "icon"),
+                      title: text(f, "title"),
+                      text: text(f, "text"),
+                    }))}
+                  />
+                </div>
+              );
+            }
+            const el = renderBlock(b);
+            // Collapsible tabs next to each other form one list (no gap, shared rules).
+            const prev = shown[i - 1];
+            const joined = prev && isTab(prev) && isTab(b);
+            return el ? (
+              <div
+                key={b.id}
+                ref={b.type === "buy_buttons" ? setBuyEl : undefined}
+                data-cf-block={b.id}
+                className={joined ? "-mt-6 [&_details]:border-t-0" : undefined}
+              >
+                {el}
               </div>
-            );
-          }
-          const el = renderBlock(b);
-          // Collapsible tabs next to each other form one list (no gap, shared rules).
-          const prev = shown[i - 1];
-          const joined = prev && isTab(prev) && isTab(b);
-          return el ? (
-            <div
-              key={b.id}
-              data-cf-block={b.id}
-              className={joined ? "-mt-6 [&_details]:border-t-0" : undefined}
-            >
-              {el}
-            </div>
-          ) : null;
-        })}
-        {!blocks.some((b) => b.type === "title") && <h1 className="sr-only">{product.title}</h1>}
+            ) : null;
+          })}
+          {!blocks.some((b) => b.type === "title") && <h1 className="sr-only">{product.title}</h1>}
+        </div>
       </div>
-    </div>
+      {stickyBar && hasBuyBlock && canBuy && (
+        <div
+          data-sticky-buy
+          data-open={barOpen}
+          aria-hidden={!barOpen}
+          inert={!barOpen}
+          className={`fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur transition-transform duration-300 ${barOpen ? "translate-y-0" : "pointer-events-none translate-y-full"}`}
+        >
+          {/* Only while open: hidden copies of the price would confuse screen readers. */}
+          {barOpen && (
+            <div className="sf-container flex flex-col gap-2 md:flex-row md:items-center md:gap-6">
+              <div className="flex min-w-0 items-baseline justify-between gap-3 text-sm md:flex-1 md:flex-col md:items-start md:gap-0.5">
+                {added?.ok ? (
+                  <span role="status" className="flex items-center gap-3">
+                    {added.message}
+                    <Link href="/cart" className="sf-link font-medium">
+                      View bag
+                    </Link>
+                  </span>
+                ) : (
+                  <>
+                    <span className="hidden truncate font-medium md:block">{product.title}</span>
+                    <span className="truncate text-muted">{chosen}</span>
+                    {price !== null && (
+                      <span className="shrink-0 font-semibold">
+                        {formatMoney(price * qty, currency, locale)}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+              {available && inMarket ? (
+                <div className="grid grid-cols-2 gap-2 md:w-[26rem]">
+                  <button
+                    type="button"
+                    className="sf-button w-full !px-3"
+                    data-variant="outline"
+                    disabled={cannotBuy || pending}
+                    onClick={() => add(false)}
+                    data-testid="sticky-add"
+                  >
+                    {pending ? "Adding…" : "Add to cart"}
+                  </button>
+                  <button
+                    type="button"
+                    className="sf-button w-full !px-3"
+                    disabled={cannotBuy || pending}
+                    onClick={() => add(true)}
+                    data-testid="sticky-buy-now"
+                  >
+                    {buyNowText}
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="sf-button w-full md:w-[26rem]" disabled>
+                  {!inMarket ? "Not available in your region" : "Sold out"}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

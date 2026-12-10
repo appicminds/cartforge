@@ -154,6 +154,20 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
       },
       { id: "card_show_vendor", type: "checkbox", label: "Show vendor", default: false },
       { id: "card_sale_badge", type: "checkbox", label: "Show “Sale” badge", default: true },
+      {
+        id: "card_sale_badge_style",
+        type: "select",
+        label: "Sale badge shows",
+        options: o(["percent", "The discount (−20%)"], ["text", "“Sale”"]),
+        default: "percent",
+      },
+      {
+        id: "card_quick_add",
+        type: "checkbox",
+        label: "Quick add to bag",
+        default: true,
+        info: "A bag button on each product: shoppers pick a size in a panel and add it without leaving the page.",
+      },
     ],
   },
   {
@@ -219,6 +233,41 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
         type: "link",
         label: "WhatsApp",
         placeholder: "https://wa.me/923001234567",
+      },
+    ],
+  },
+  {
+    key: "seo",
+    name: "Search engines",
+    settings: [
+      {
+        type: "paragraph",
+        label:
+          "How the home page shows in Google. Products, collections and categories use their own SEO fields.",
+      },
+      {
+        id: "seo_home_title",
+        type: "text",
+        label: "Home page title",
+        default: "",
+        max: 70,
+        info: "Leave empty to use the store name. About 50–60 characters.",
+      },
+      {
+        id: "seo_home_description",
+        type: "textarea",
+        label: "Home page description",
+        default: "",
+        max: 320,
+        info: "One or two sentences about what you sell. About 150–160 characters.",
+      },
+      {
+        id: "google_site_verification",
+        type: "text",
+        label: "Google Search Console verification code",
+        default: "",
+        max: 120,
+        info: "In Search Console choose “HTML tag” and paste the content value, e.g. “abc123…”.",
       },
     ],
   },

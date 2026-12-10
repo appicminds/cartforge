@@ -366,7 +366,7 @@ export function PaymentStep({
           Return to {view.shipping_required ? "shipping" : "information"}
         </Link>
         <SubmitButton
-          className="sf-button min-w-56"
+          className="sf-button w-full sm:w-auto sm:min-w-56"
           pending={pending}
           disabled={!view.payment_options.length}
           pendingLabel="Placing your order…"

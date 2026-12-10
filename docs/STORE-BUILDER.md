@@ -327,6 +327,43 @@ Back-in-stock requests are listed under **Inventory → Back in stock requests**
 when stock is added in Inventory, or within a few minutes when shoppers visit (for other changes).
 The reviews in the design (stars, rating bars, customer photos) will come with a reviews app.
 
+## Mobile shopping (every theme, on by default)
+
+Added for modest-fashion stores on Noor, but each is a theme setting that every store gets and
+can switch off in Customize.
+
+- **Header** (Header section → Phone layout): menu | logo in the middle | search | bag. The
+  account link moves into the menu. "Menu, logo, account and bag" keeps the older layout.
+- **Live search** (Header → Suggest products while typing): the search icon opens a full-screen
+  search; the desktop field drops down suggestions. Each shows photo, name, price (sale price,
+  struck-out price and −%) and "See all N results"; an empty state suggests colours and
+  fabrics. `GET /api/search?q=` on the storefront. The API's product search now matches every
+  word against the name, vendor, tags, option values (colours), categories and collections, with
+  name matches first.
+- **Product cards** (Theme settings → Product cards): the sale badge shows the discount
+  (−20%) or "Sale"; "Quick add to bag" puts a bag button on each card that opens a bottom
+  sheet. Nothing is pre-selected: the shopper must pick a size (and every other option) before
+  adding.
+- **Product page** (Product information section):
+  - Photos: swipe between them on phones, with a counter (2 / 5) and dots; tap to open them
+    full screen, with pinch, double-tap and drag to zoom. Gestures there never scroll the page.
+  - Buy bar: once the buy buttons scroll out of view, Add to cart and Buy it now sit side by
+    side at the bottom of the screen (no quantity).
+  - WhatsApp banner at the top, linking to the store's WhatsApp number (Settings → General);
+    hidden until a number is set. Its text is editable.
+- **Checkout on phones**: the order summary folds into a bar at the top ("Show order summary ·
+  total"); each line shows its options by name (Size: M · Length: 56"), add-ons, quantity and
+  the struck-out price when on sale. No sideways scrolling.
+- **Search engines** (Theme settings → Search engines): home page title and description, and
+  the Google Search Console verification code (the HTML-tag method; pasting the whole tag
+  works). Collection and category pages after the first get "– page N" titles; products,
+  collections and categories without a description get one made from their own details;
+  product photos without alt text use the product name; product structured data adds
+  condition and category.
+- **Apple Pay**: Stripe's hosted checkout already offers it on supported devices once it's on
+  in the Stripe dashboard. A button on the product page itself (Stripe's Express Checkout
+  Element) is not built yet.
+
 ## Not yet
 
 - Translations (with a Markets language setting).

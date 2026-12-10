@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, priceView } from "./money";
+import { discountPercent, formatMoney, priceView } from "./money";
 
 describe("money", () => {
   it("formats minor units using the currency's own digits", () => {
@@ -28,5 +28,18 @@ describe("money", () => {
         "USD",
       ),
     ).toBeNull();
+  });
+});
+
+describe("discountPercent", () => {
+  it("rounds the saving to a whole percent", () => {
+    expect(discountPercent({ price_min_minor: 40000, compare_at_min_minor: 50000 })).toBe(20);
+    expect(discountPercent({ price_min_minor: 333, compare_at_min_minor: 1000 })).toBe(67);
+  });
+  it("is null without a real discount", () => {
+    expect(discountPercent({ price_min_minor: 500, compare_at_min_minor: null })).toBeNull();
+    expect(discountPercent({ price_min_minor: 500, compare_at_min_minor: 500 })).toBeNull();
+    expect(discountPercent({ price_min_minor: null, compare_at_min_minor: 900 })).toBeNull();
+    expect(discountPercent({ price_min_minor: 999, compare_at_min_minor: 1000 })).toBeNull();
   });
 });

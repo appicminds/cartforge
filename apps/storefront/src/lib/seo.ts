@@ -34,6 +34,7 @@ export function productJsonLd(p: StorefrontProduct, url: string) {
             priceCurrency: p.currency,
             price: decimal(p.price_min_minor, p.currency),
             availability: availability(p.available),
+            itemCondition: "https://schema.org/NewCondition",
           };
   return {
     "@context": "https://schema.org",
@@ -43,6 +44,7 @@ export function productJsonLd(p: StorefrontProduct, url: string) {
     url,
     image: p.images.map((i) => i.large_url ?? i.url).slice(0, 10),
     brand: p.vendor ? { "@type": "Brand", name: p.vendor } : undefined,
+    category: p.categories[0]?.name,
     ...(offers ? { offers } : {}),
   };
 }

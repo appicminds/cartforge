@@ -18,14 +18,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await load((await params).handle);
   const image = p.images[0];
   const path = `/products/${p.handle}`;
+  // No description written: a short, unique one from the product's own details.
+  const description =
+    p.seo.description ||
+    [
+      p.title,
+      p.options.map((o) => `${o.name}: ${o.values.slice(0, 6).join(", ")}`).join(". "),
+      `Shop at ${(await storefront.store()).name}.`,
+    ]
+      .filter(Boolean)
+      .join(". ")
+      .slice(0, 160);
   return {
     title: p.seo.title,
-    description: p.seo.description || undefined,
+    description,
     alternates: { canonical: path },
     openGraph: {
       type: "website",
       title: p.seo.title,
-      description: p.seo.description || undefined,
+      description,
       url: path,
       images: image
         ? [{ url: image.large_url ?? image.url, alt: image.alt ?? p.title }]

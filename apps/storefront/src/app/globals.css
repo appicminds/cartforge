@@ -178,3 +178,13 @@
   padding-left: 1rem;
   color: var(--sf-muted);
 }
+
+/* The product page's sticky buy bar: keep the end of the page clear of it while it's open. */
+body:has([data-sticky-buy][data-open="true"]) {
+  padding-bottom: 7.5rem;
+}
+@media (min-width: 768px) {
+  body:has([data-sticky-buy][data-open="true"]) {
+    padding-bottom: 5rem;
+  }
+}

@@ -23,13 +23,17 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const { page } = parseListParams(await searchParams);
   const c = await load(handle);
   const path = `/collections/${c.handle}`;
+  // Each page of a long listing gets its own title; an empty description gets a useful one.
+  const title = page > 1 ? `${c.seo.title} – page ${page}` : c.seo.title;
+  const description =
+    c.seo.description || `Shop ${c.seo.title} at ${(await storefront.store()).name}.`;
   return {
-    title: c.seo.title,
-    description: c.seo.description || undefined,
+    title,
+    description,
     alternates: { canonical: page > 1 ? `${path}?page=${page}` : path },
     openGraph: {
-      title: c.seo.title,
-      description: c.seo.description || undefined,
+      title,
+      description,
       url: path,
       ...(c.image && {
         images: [{ url: c.image.large_url ?? c.image.url, alt: c.image.alt ?? "" }],

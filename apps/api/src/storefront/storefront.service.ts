@@ -217,8 +217,29 @@ export class StorefrontService {
       );
     }
     if (q.q) {
-      const like = `%${q.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-      where.push(Prisma.sql`(p.title ILIKE ${like} OR p.vendor ILIKE ${like})`);
+      // Every word must match somewhere: the name, vendor, a tag ("printed"), an option
+      // value (a colour), a category or a collection ("Satin"), so "black satin" finds
+      // black satin abayas.
+      const words = q.q.trim().split(/\s+/).filter(Boolean).slice(0, 8);
+      for (const word of words) {
+        const like = `%${word.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+        where.push(Prisma.sql`(
+          p.title ILIKE ${like} OR p.vendor ILIKE ${like}
+          OR EXISTS (SELECT 1 FROM product_tag_assignments ta JOIN product_tags t ON t.id = ta.tag_id
+                     WHERE ta.product_id = p.id AND t.name ILIKE ${like})
+          OR EXISTS (SELECT 1 FROM product_options po JOIN product_option_values pv ON pv.option_id = po.id
+                     WHERE po.product_id = p.id AND pv.value ILIKE ${like})
+          OR EXISTS (SELECT 1 FROM product_categories pc2 JOIN categories c2 ON c2.id = pc2.category_id
+                     WHERE pc2.product_id = p.id AND c2.name ILIKE ${like})
+          OR EXISTS (SELECT 1 FROM collection_products cp2 JOIN collections co ON co.id = cp2.collection_id
+                     WHERE cp2.product_id = p.id AND co.status = 'active' AND co.title ILIKE ${like})
+        )`);
+      }
+      // Best matches first: the whole phrase in the name, then every word in the name.
+      if (q.sort === "featured") {
+        const phrase = `%${q.q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+        featured = Prisma.sql`(p.title ILIKE ${phrase}) DESC, ${featured}`;
+      }
     }
     const order = q.sort === "featured" ? featured : this.sortSql(q.sort);
     // Prisma.join throws on an empty list, so only join when there is something to join.

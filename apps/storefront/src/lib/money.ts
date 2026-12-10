@@ -30,3 +30,14 @@ export function priceView(
     onSale,
   };
 }
+
+/** Whole percent off (20 for −20%), or null when the product isn't discounted. */
+export function discountPercent(p: {
+  price_min_minor: number | null;
+  compare_at_min_minor: number | null;
+}): number | null {
+  const { price_min_minor: price, compare_at_min_minor: was } = p;
+  if (price === null || was === null || was <= price || was <= 0) return null;
+  const pct = Math.round(((was - price) / was) * 100);
+  return pct >= 1 ? pct : null;
+}

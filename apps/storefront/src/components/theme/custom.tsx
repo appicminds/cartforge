@@ -6,8 +6,7 @@ import {
 } from "@cartforge/theme-engine";
 import Link from "next/link";
 import { storefront } from "@/lib/api";
-import { getTheme } from "@/lib/theme";
-import { ProductCard } from "../product-card";
+import { cardOptions, ProductCard } from "../product-card";
 import { Countdown } from "./countdown";
 import { Icon } from "./icons";
 import { bool, num, RichText, Shell, str, ThemeImg, ThemeLink, type SectionCtx } from "./shared";
@@ -162,19 +161,9 @@ async function Block({ b, ctx, h1 }: { b: BlockInstance; ctx: SectionCtx; h1: bo
       if (!str(s, "product")) return null;
       const r = await storefront.product(str(s, "product"));
       if (r.kind !== "ok") return null;
-      const t = (await getTheme()).data.settings;
       return (
         <ul className="w-full max-w-xs">
-          <ProductCard
-            product={r.data}
-            locale={ctx.store.locale}
-            card={{
-              show_vendor: t.card_show_vendor === true,
-              show_sale_badge: t.card_sale_badge !== false,
-              second_image: t.card_second_image === true,
-              center: t.card_text_align === "center",
-            }}
-          />
+          <ProductCard product={r.data} locale={ctx.store.locale} card={await cardOptions()} />
         </ul>
       );
     }
