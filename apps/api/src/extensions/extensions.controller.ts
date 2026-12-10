@@ -25,6 +25,7 @@ import { CurrentAuth, CurrentStore, Public, RequirePermissions } from "../auth/d
 import { AppException } from "../common/app-exception";
 import { ApiZodBody } from "../common/openapi";
 import type { AuthContext, StoreContext } from "../common/request-context";
+import { InvalidatesStorefront } from "../storefront/revalidation";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { API_ENV, type ApiEnv } from "../config/env";
 import { ExtensionsService, type ExtensionActor } from "./extensions.service";
@@ -65,6 +66,7 @@ export class ExtensionsController {
   }
 
   @Post(":key/install")
+  @InvalidatesStorefront()
   @RequirePermissions(PERMISSIONS.APPS_MANAGE)
   @ApiOperation({ summary: "Install an app (or reinstall it with its kept data)" })
   async install(
@@ -80,6 +82,7 @@ export class ExtensionsController {
   }
 
   @Delete(":key")
+  @InvalidatesStorefront()
   @RequirePermissions(PERMISSIONS.APPS_MANAGE)
   @ApiOperation({ summary: "Uninstall an app; its data is kept for 30 days" })
   async uninstall(

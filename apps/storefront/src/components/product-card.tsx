@@ -3,12 +3,15 @@ import Link from "next/link";
 import { getTheme } from "@/lib/theme";
 import { LG_COLS } from "./theme/shared";
 import { Price } from "./price";
+import { Stars, reviewCount } from "./reviews/stars";
 
 export interface CardOptions {
   show_vendor: boolean;
   show_sale_badge: boolean;
   second_image: boolean;
   center: boolean;
+  /** Stars under the title (Reviews app; products without reviews show none). */
+  show_rating?: boolean;
 }
 
 export function ProductCard({
@@ -103,6 +106,13 @@ export function ProductCard({
             {product.title}
           </Link>
         </h3>
+        {card.show_rating !== false && product.rating && (
+          <p className="flex items-center gap-1.5 text-xs text-muted">
+            <Stars rating={product.rating.average} size={13} />
+            <span aria-hidden>({product.rating.count})</span>
+            <span className="sr-only">{reviewCount(product.rating.count)}</span>
+          </p>
+        )}
         <Price product={product} currency={product.currency} locale={locale} />
       </div>
     </li>
@@ -126,6 +136,7 @@ export async function ProductGrid({
     show_sale_badge: s.card_sale_badge !== false,
     second_image: s.card_second_image === true,
     center: s.card_text_align === "center",
+    show_rating: s.card_show_rating !== false,
   };
   return (
     <ul

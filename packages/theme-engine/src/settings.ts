@@ -154,6 +154,13 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
       },
       { id: "card_show_vendor", type: "checkbox", label: "Show vendor", default: false },
       { id: "card_sale_badge", type: "checkbox", label: "Show “Sale” badge", default: true },
+      {
+        id: "card_show_rating",
+        type: "checkbox",
+        label: "Show star ratings",
+        default: true,
+        info: "Needs the Reviews app. Products without reviews show no stars.",
+      },
     ],
   },
   {

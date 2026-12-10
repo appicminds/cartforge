@@ -18,6 +18,12 @@ export function useApps() {
   });
 }
 
+/** Keys of the installed apps (the theme editor offers their sections and blocks). */
+export function useInstalledAppKeys(): string[] {
+  const apps = useApps().data;
+  return (apps ?? []).filter((a) => a.installed).map((a) => a.key);
+}
+
 export function useApp(key: string) {
   const storeId = useStoreId();
   return useQuery({

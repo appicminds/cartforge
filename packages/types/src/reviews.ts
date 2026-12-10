@@ -48,3 +48,47 @@ export interface ReviewStats {
 export interface ReviewBulkResult {
   updated: number;
 }
+
+// ───────────── Storefront (public: no email, order, customer or IP fields) ─────────────
+
+export type StorefrontReviewSort = "newest" | "highest" | "lowest" | "with_photos";
+
+/** A published review as shoppers see it. */
+export interface StorefrontReview {
+  id: string;
+  rating: number;
+  title: string | null;
+  body: string;
+  author_name: string;
+  verified: boolean;
+  featured: boolean;
+  variant_title: string | null;
+  media: { url: string; thumbnail_url: string | null; alt: string | null }[];
+  reply: { body: string; replied_at: string } | null;
+  submitted_at: string;
+}
+
+/** Star summary of a product's published reviews. */
+export interface StorefrontRatingSummary {
+  average: number;
+  count: number;
+  /** index 0 = 1★ … index 4 = 5★ */
+  by_rating: [number, number, number, number, number];
+}
+
+/** `GET /storefront/products/:handle/reviews`. */
+export interface StorefrontProductReviews {
+  summary: StorefrontRatingSummary;
+  data: StorefrontReview[];
+  meta: { page: number; page_size: number; total: number; total_pages: number };
+  /**
+   * For Google rich results: the same numbers without reviews the store added by hand
+   * (Google doesn't accept reviews a business writes itself). Null when none are left.
+   */
+  rich_results: { average: number; count: number; reviews: StorefrontReview[] } | null;
+}
+
+/** A review in the home-page carousel, with the product it is about. */
+export interface StorefrontFeaturedReview extends StorefrontReview {
+  product: { handle: string; title: string; image_url: string | null };
+}

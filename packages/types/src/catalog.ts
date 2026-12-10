@@ -359,6 +359,8 @@ export interface StorefrontProduct {
   template_suffix?: string | null;
   /** Add-on groups offered with this product (product page only). */
   addons?: StorefrontAddonGroup[];
+  /** Stars from published reviews; null without reviews or when the Reviews app isn't installed. */
+  rating?: { average: number; count: number } | null;
 }
 
 /** A choice offered with a product, e.g. Sheila: Standard (included) / Customized (+AED 50). */
@@ -394,6 +396,8 @@ export interface StorefrontStore {
   contact_email: string | null;
   /** WhatsApp number (digits with country code) for "Chat with us" links. */
   whatsapp?: string | null;
+  /** Installed apps whose theme blocks the storefront shows (e.g. "reviews"). */
+  apps?: string[];
 }
 
 /** Stock counts at or below this are shown on product pages ("Only 3 left"). */

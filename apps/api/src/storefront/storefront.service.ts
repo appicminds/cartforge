@@ -23,6 +23,7 @@ import {
 } from "../catalog/cover-images";
 import { storefrontMedia } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
+import { ExtensionsService } from "../extensions/extensions.service";
 import { MarketsService, type ResolvedMarket } from "../commerce/markets/markets.service";
 import { AddonsService } from "../catalog/addons.service";
 import { SalesService } from "../commerce/sales/sales.service";
@@ -96,7 +97,13 @@ export class StorefrontService {
     private readonly markets: MarketsService,
     private readonly sales: SalesService,
     private readonly addons: AddonsService,
+    private readonly extensions: ExtensionsService,
   ) {}
+
+  /** Product stars are shown only while the Reviews app is installed. */
+  private showsRatings(storeId: string): Promise<boolean> {
+    return this.extensions.isInstalled(storeId, "reviews");
+  }
 
   /** Add-on groups for a product page, priced in the shopper's market. */
   private productAddons(storeId: string, productId: string, market: ResolvedMarket) {
@@ -237,9 +244,10 @@ export class StorefrontService {
     const byId = new Map(rows.map((r) => [r.id, r]));
     const total = Number(countRow?.n ?? 0);
     const cats = rows.length ? await this.visibleCategories(storeId) : new Map();
+    const ratings = rows.length ? await this.showsRatings(storeId) : false;
     return {
       data: await this.inMarket(
-        ids.map((id) => this.toPublic(byId.get(id)!, market.pricing.store_currency, cats)),
+        ids.map((id) => this.toPublic(byId.get(id)!, market.pricing.store_currency, cats, ratings)),
         market,
       ),
       meta: {
@@ -264,7 +272,14 @@ export class StorefrontService {
     if (p) {
       const hidden = new Set(market.id && p.hidden_market_ids.includes(market.id) ? [p.id] : []);
       const [out] = await this.inMarket(
-        [this.toPublic(p, market.pricing.store_currency, await this.visibleCategories(storeId))],
+        [
+          this.toPublic(
+            p,
+            market.pricing.store_currency,
+            await this.visibleCategories(storeId),
+            await this.showsRatings(storeId),
+          ),
+        ],
         market,
         hidden,
       );
@@ -315,7 +330,14 @@ export class StorefrontService {
     });
     if (!p) throw AppException.notFound("Product");
     const [out] = await this.inMarket(
-      [this.toPublic(p, market.pricing.store_currency, await this.visibleCategories(storeId))],
+      [
+        this.toPublic(
+          p,
+          market.pricing.store_currency,
+          await this.visibleCategories(storeId),
+          await this.showsRatings(storeId),
+        ),
+      ],
       market,
     );
     return { ...out!, status: p.status, addons: await this.productAddons(storeId, p.id, market) };
@@ -568,7 +590,12 @@ export class StorefrontService {
     return ids;
   }
 
-  private toPublic(p: Row, currency: string, cats: CategoryMap): StorefrontProduct {
+  private toPublic(
+    p: Row,
+    currency: string,
+    cats: CategoryMap,
+    withRating: boolean,
+  ): StorefrontProduct {
     const images = p.media.map((m) => storefrontMedia(m.asset, m.alt_text ?? m.asset.alt_text));
     const imageIndex = new Map(p.media.map((m, i) => [m.media_asset_id, i]));
     const variants = p.variants.map((v) => {
@@ -619,6 +646,11 @@ export class StorefrontService {
       published_at: p.published_at?.toISOString() ?? null,
       template_suffix: p.template_suffix,
       updated_at: p.updated_at.toISOString(),
+      // Cached on the product by the Reviews app (published reviews only).
+      rating:
+        withRating && p.rating_count > 0
+          ? { average: Number(p.rating_avg), count: p.rating_count }
+          : null,
     };
   }
 }

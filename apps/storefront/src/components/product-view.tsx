@@ -21,6 +21,7 @@ import {
   swatchColour,
 } from "./product-extras";
 import { Icon } from "./theme/icons";
+import { Stars, formatRating, reviewCount } from "./reviews/stars";
 
 export interface GalleryOptions {
   /** "large": four bigger thumbnails in a row. */
@@ -673,6 +674,27 @@ export function ProductView({
       }
       case "price":
         return priceWithNote(b);
+      case "rating": {
+        // Reviews app (the block is only passed while it's installed).
+        const r = product.rating;
+        if (!r)
+          return b.settings.show_empty === true ? (
+            <p className="text-sm text-muted">No reviews yet</p>
+          ) : null;
+        return (
+          <a href="#reviews" className="inline-flex items-center gap-2 text-sm hover:underline">
+            <Stars rating={r.average} label="" />
+            <span>
+              <span className="sr-only">Rated </span>
+              {formatRating(Math.round(r.average * 10) / 10)}
+              <span className="sr-only"> out of 5</span>
+              {b.settings.show_count !== false && (
+                <span className="text-muted"> ({reviewCount(r.count)})</span>
+              )}
+            </span>
+          </a>
+        );
+      }
       case "steps": {
         const steps = ["step_1", "step_2", "step_3", "step_4"]
           .map((k) => text(b, k))

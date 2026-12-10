@@ -1,6 +1,6 @@
 # Apps
 
-Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); steps 3 to 7 are planned. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); steps 4 to 7 are planned. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews
@@ -173,9 +173,16 @@ Minimal) and in the custom section builder:
 - **Section → Product reviews**: heading, summary with breakdown bars, photo strip, list with
   sort/filter, "Write a review" button, reviews per page (5–20), color scheme.
 - **Product card → stars** setting on product grids, collection, search and related products.
-- **Section → Reviews carousel**: featured or latest 4★+ reviews with product links. Noor and
-  Foundry presets switch their Testimonials section to it when the app is installed (the old
-  section keeps working for stores without the app).
+- **Section → Reviews carousel**: featured or latest 4★+ reviews with product links. Merchants
+  add it from "Add section" (Apps); typed-in Testimonials keep working alongside it.
+
+As built (step 3): app sections and blocks carry `requires_app`; the editor offers them and the
+storefront renders them only while the app is installed. Every preset carries the Star rating
+block and the Product reviews section, and the first install adds both to the store's existing
+themes (draft and published), so stars appear without opening the editor. Uninstalling hides
+them; nothing is removed from the theme. Star colour follows the theme's accent colour (a
+separate star-colour setting is not built). "Load more", sort and the stars filter use a server
+action; the first page is part of the cached product page.
 
 Stars are SVG with `aria-label="4.6 out of 5 stars"`; colors meet WCAG AA against the scheme.
 

@@ -1,3 +1,4 @@
+import { addReviewsToTheme } from "./apps";
 import { defaults } from "./fields";
 import { SECTIONS, TEMPLATE_KEYS, type TemplateKey } from "./sections";
 import { GLOBAL_FIELDS, type ColorScheme } from "./settings";
@@ -966,6 +967,15 @@ export const PRESETS: Preset[] = [
       ),
   },
 ];
+
+// Every preset has the Reviews app's pieces (shown only while the app is installed).
+for (const p of PRESETS) {
+  const build = p.build;
+  p.build = () => {
+    const t = build();
+    return addReviewsToTheme(t, true) ?? t;
+  };
+}
 
 export const presetByKey = (key: string) => PRESETS.find((p) => p.key === key);
 

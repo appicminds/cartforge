@@ -13,6 +13,7 @@ import type {
   ReviewListQuery,
   ReviewUpdateInput,
 } from "@cartforge/validation";
+import { addReviewsToTheme, type ThemeData } from "@cartforge/theme-engine";
 import { AuditService } from "../audit/audit.service";
 import { AppException } from "../common/app-exception";
 import { OutboxService } from "../common/outbox.service";
@@ -288,6 +289,23 @@ export class ReviewsService {
   }
 
   /** Uninstall + 30 days: every review of the store goes, and the star averages reset. */
+  /** Puts the review blocks into each theme's draft and published version (Reviews app setup). */
+  async addToThemes(tx: Tx, storeId: string): Promise<void> {
+    const themes = await tx.theme.findMany({ where: { store_id: storeId } });
+    for (const t of themes) {
+      const data = addReviewsToTheme(t.data as unknown as ThemeData);
+      const live = t.live_data ? addReviewsToTheme(t.live_data as unknown as ThemeData) : null;
+      if (!data && !live) continue;
+      await tx.theme.update({
+        where: { id: t.id },
+        data: {
+          ...(data && { data: data as unknown as Prisma.InputJsonValue }),
+          ...(live && { live_data: live as unknown as Prisma.InputJsonValue }),
+        },
+      });
+    }
+  }
+
   async purgeStore(tx: Tx, storeId: string): Promise<void> {
     const ids = (
       await tx.review.findMany({ where: { store_id: storeId }, select: { id: true } })

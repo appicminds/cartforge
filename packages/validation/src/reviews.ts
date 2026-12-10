@@ -72,3 +72,20 @@ export const reviewCreateSchema = z
   })
   .strict();
 export type ReviewCreateInput = z.infer<typeof reviewCreateSchema>;
+
+/** Storefront: a product's published reviews ("Load more" asks for the next page). */
+export const storefrontReviewsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(500).default(1),
+    page_size: z.coerce.number().int().min(1).max(20).default(5),
+    sort: z.enum(["newest", "highest", "lowest", "with_photos"]).default("newest"),
+    rating: z.coerce.number().int().min(1).max(5).optional(),
+  })
+  .strict();
+export type StorefrontReviewsQuery = z.infer<typeof storefrontReviewsQuerySchema>;
+
+/** Storefront: reviews for the home-page carousel. */
+export const storefrontFeaturedReviewsQuerySchema = z
+  .object({ limit: z.coerce.number().int().min(1).max(12).default(8) })
+  .strict();
+export type StorefrontFeaturedReviewsQuery = z.infer<typeof storefrontFeaturedReviewsQuerySchema>;

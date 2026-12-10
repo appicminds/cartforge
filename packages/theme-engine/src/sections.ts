@@ -56,6 +56,8 @@ export interface BlockDef {
   settings: Field[];
   /** At most this many of this block in one section. */
   limit?: number;
+  /** Offered and shown only while this app is installed (e.g. "reviews"). */
+  requires_app?: string;
 }
 
 export interface SectionDef {
@@ -71,7 +73,8 @@ export interface SectionDef {
     | "custom"
     | "main"
     | "header"
-    | "footer";
+    | "footer"
+    | "apps";
   settings: Field[];
   blocks?: BlockDef[];
   max_blocks?: number;
@@ -81,6 +84,8 @@ export interface SectionDef {
   main?: TemplateKey;
   /** At most this many per list (header: 1). */
   limit?: number;
+  /** Offered and shown only while this app is installed (e.g. "reviews"). */
+  requires_app?: string;
   /** What a newly added section starts with. */
   preset?: {
     settings?: Record<string, unknown>;
@@ -1336,6 +1341,67 @@ export const SECTION_DEFS: SectionDef[] = [
   },
 
   // ───────────── Main sections (one per template) ─────────────
+  // ───────────── Apps (shown while the app is installed) ─────────────
+  {
+    type: "product_reviews",
+    name: "Product reviews",
+    category: "apps",
+    requires_app: "reviews",
+    enabled_on: { templates: ["product"] },
+    limit: 1,
+    settings: [
+      heading("Customer reviews"),
+      {
+        id: "page_size",
+        type: "range",
+        label: "Reviews per page",
+        min: 3,
+        max: 20,
+        default: 5,
+      },
+      {
+        id: "show_breakdown",
+        type: "checkbox",
+        label: "Show bars for each star rating",
+        default: true,
+      },
+      {
+        id: "show_photos",
+        type: "checkbox",
+        label: "Show customers’ photos above the reviews",
+        default: true,
+      },
+      {
+        id: "show_empty",
+        type: "checkbox",
+        label: "Show the section when there are no reviews yet",
+        default: true,
+      },
+      scheme(),
+    ],
+  },
+  {
+    type: "reviews_carousel",
+    name: "Reviews carousel",
+    category: "apps",
+    requires_app: "reviews",
+    enabled_on: { templates: "*" },
+    settings: [
+      heading("What our customers say"),
+      {
+        id: "limit",
+        type: "range",
+        label: "Reviews to show",
+        min: 3,
+        max: 12,
+        default: 8,
+        info: "Featured reviews first, then the newest with 4 stars and up.",
+      },
+      columns(3, 1, 4),
+      { id: "show_product", type: "checkbox", label: "Show the product", default: true },
+      scheme("scheme-2"),
+    ],
+  },
   {
     type: "main_product",
     name: "Product information",
@@ -1431,6 +1497,26 @@ export const SECTION_DEFS: SectionDef[] = [
             label: "Show a product code at the start of the name after it",
             default: false,
             info: "“C 3007 Black Dantel Abaya” shows as “Black Dantel Abaya C 3007”.",
+          },
+        ],
+      },
+      {
+        type: "rating",
+        name: "Star rating",
+        limit: 1,
+        requires_app: "reviews",
+        settings: [
+          {
+            id: "show_count",
+            type: "checkbox",
+            label: "Show the number of reviews",
+            default: true,
+          },
+          {
+            id: "show_empty",
+            type: "checkbox",
+            label: "Show “No reviews yet” when there are none",
+            default: false,
           },
         ],
       },
@@ -2031,6 +2117,14 @@ export const SECTIONS: Record<string, SectionDef> = Object.fromEntries(
 export const MAIN_SECTION: Partial<Record<TemplateKey, string>> = Object.fromEntries(
   SECTION_DEFS.filter((d) => d.main).map((d) => [d.main!, d.type]),
 );
+
+/** Whether an app's section or block may be offered and shown (always true for theme ones). */
+export function appAllows(
+  def: { requires_app?: string },
+  installedApps: readonly string[],
+): boolean {
+  return !def.requires_app || installedApps.includes(def.requires_app);
+}
 
 export function canAddTo(
   def: SectionDef,

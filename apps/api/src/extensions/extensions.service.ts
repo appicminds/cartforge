@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import type { Prisma, StoreApp } from "@cartforge/database";
 import {
+  APP_KEYS,
   APP_CATALOG,
   APP_DATA_RETENTION_DAYS,
   APP_ERROR_CODES,
@@ -36,6 +37,8 @@ export type PurgeFn = (tx: Prisma.TransactionClient, storeId: string) => Promise
 export class ExtensionsService {
   /** Each app's module registers what it owns (Reviews: its reviews and photos). */
   private readonly purgers = new Map<AppKey, PurgeFn>();
+  /** What an app sets up on its first install (Reviews: its blocks in the store's themes). */
+  private readonly setups = new Map<AppKey, PurgeFn>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -45,6 +48,11 @@ export class ExtensionsService {
 
   registerPurger(key: AppKey, fn: PurgeFn): void {
     this.purgers.set(key, fn);
+  }
+
+  /** Runs in the install transaction, the first time only (not on a reinstall). */
+  registerFirstInstall(key: AppKey, fn: PurgeFn): void {
+    this.setups.set(key, fn);
   }
 
   /** The catalog entry, or 404 for an unknown key. */
@@ -81,6 +89,16 @@ export class ExtensionsService {
     return row?.status === "installed";
   }
 
+  /** Keys of the apps installed on the store (for the storefront). */
+  async installedKeys(storeId: string): Promise<AppKey[]> {
+    const rows = await this.prisma.storeApp.findMany({
+      where: { store_id: storeId, status: "installed" },
+      select: { app_key: true },
+      orderBy: { app_key: "asc" },
+    });
+    return rows.map((r) => r.app_key as AppKey).filter((k) => APP_KEYS.includes(k));
+  }
+
   /** Throws 404 APP_NOT_INSTALLED unless the app is installed. */
   async assertInstalled(storeId: string, key: AppKey): Promise<void> {
     if (!(await this.isInstalled(storeId, key))) throw notInstalled(key);
@@ -112,6 +130,7 @@ export class ExtensionsService {
               installed_by: actor.user_id,
             },
           });
+      if (!existing) await this.setups.get(app.key)?.(tx, actor.store_id);
       await this.record(tx, "app.installed", saved, actor, { reinstall: Boolean(existing) });
       return saved;
     });
