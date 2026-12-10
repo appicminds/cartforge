@@ -1,0 +1,74 @@
+import { z } from "zod";
+import { REVIEW_STATUSES } from "@cartforge/types";
+import { paginationQuerySchema } from "./common.js";
+
+const bool = z.enum(["true", "false"]).transform((v) => v === "true");
+
+/** Apps → Reviews list: tab, filters, search, sort, page. */
+export const reviewListQuerySchema = paginationQuerySchema
+  .extend({
+    status: z.enum([...REVIEW_STATUSES, "all"]).default("all"),
+    rating: z.coerce.number().int().min(1).max(5).optional(),
+    product_id: z.string().uuid().optional(),
+    verified: bool.optional(),
+    has_media: bool.optional(),
+    featured: bool.optional(),
+    /** Name, email, title, text or product title. */
+    q: z.string().trim().max(200).optional(),
+    sort: z.enum(["newest", "oldest", "highest", "lowest"]).default("newest"),
+  })
+  .strict();
+export type ReviewListQuery = z.infer<typeof reviewListQuerySchema>;
+
+/** Change one review: status, featured, or the store's public reply (null removes it). */
+export const reviewUpdateSchema = z
+  .object({
+    status: z.enum(REVIEW_STATUSES).optional(),
+    featured: z.boolean().optional(),
+    reply: z.string().trim().max(2000).nullable().optional(),
+  })
+  .strict()
+  .refine((d) => Object.keys(d).length > 0, "Nothing to change");
+export type ReviewUpdateInput = z.infer<typeof reviewUpdateSchema>;
+
+/** The same change on many reviews (Select all → Publish). */
+export const reviewBulkSchema = z
+  .object({
+    ids: z.array(z.string().uuid()).min(1, "Choose at least one review").max(250),
+    action: z.enum(["publish", "hide", "spam", "pending", "delete", "feature", "unfeature"]),
+  })
+  .strict();
+export type ReviewBulkInput = z.infer<typeof reviewBulkSchema>;
+
+/**
+ * A review the store adds by hand (e.g. from an email or a market stall). Marked
+ * "added by the store", never verified, and kept out of Google rich results.
+ */
+export const reviewCreateSchema = z
+  .object({
+    product_id: z.string().uuid("Choose a product"),
+    rating: z.number().int().min(1, "Choose 1 to 5 stars").max(5, "Choose 1 to 5 stars"),
+    title: z
+      .string()
+      .trim()
+      .max(120)
+      .nullish()
+      .transform((v) => v || null),
+    body: z.string().trim().max(5000).default(""),
+    author_name: z.string().trim().min(1, "Enter the reviewer's name").max(80),
+    author_email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email("Enter a valid email")
+      .max(254)
+      .nullish()
+      .transform((v) => v || null),
+    submitted_at: z.coerce
+      .date()
+      .refine((d) => d.getTime() <= Date.now() + 60_000, "Can't be in the future")
+      .optional(),
+    status: z.enum(["published", "pending"]).default("published"),
+  })
+  .strict();
+export type ReviewCreateInput = z.infer<typeof reviewCreateSchema>;

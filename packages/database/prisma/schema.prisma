@@ -175,6 +175,7 @@ model Store {
   import_jobs         ImportJob[]
   stock_alerts        StockAlert[]
   apps                StoreApp[]
+  reviews             Review[]
   articles            Article[]
   variants            ProductVariant[]
   media               MediaAsset[]
@@ -316,8 +317,12 @@ model Product {
   /// Next 8 (Markets): markets this product isn't sold in.
   hidden_market_ids String[]      @default([]) @db.Uuid
   deleted_at        DateTime?     @db.Timestamptz(3)
+  /// Reviews app: average of published reviews (0 when none) and their count.
+  rating_avg        Decimal       @default(0) @db.Decimal(3, 2)
+  rating_count      Int           @default(0)
 
   store       Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  reviews     Review[]
   variants    ProductVariant[]
   media       ProductMedia[]
   options     ProductOption[]
@@ -411,6 +416,7 @@ model MediaAsset {
   derivatives   MediaDerivative[]
   references    MediaReference[]
   product_media ProductMedia[]
+  review_media  ReviewMedia[]
 
   @@index([store_id, created_at])
   @@map("media_assets")
@@ -1810,4 +1816,81 @@ model StoreApp {
   @@unique([store_id, app_key])
   @@index([status, uninstalled_at])
   @@map("store_apps")
+}
+
+// ───────────────────────────── Reviews app (docs/APPS.md §3) ─────────────────────────────
+
+enum ReviewStatus {
+  pending
+  published
+  hidden
+  spam
+}
+
+enum ReviewSource {
+  email_request
+  storefront
+  import
+  admin
+}
+
+model Review {
+  id                String       @id @default(uuid()) @db.Uuid
+  store_id          String       @db.Uuid
+  product_id        String       @db.Uuid
+  /// The variant bought, e.g. "Size: M" (copied, so later variant edits don't change it).
+  variant_title     String?      @db.VarChar(200)
+  order_id          String?      @db.Uuid
+  customer_id       String?      @db.Uuid
+  /// 1–5 (check constraint in the migration).
+  rating            Int          @db.SmallInt
+  /// Plain text as typed; escaped when shown.
+  title             String?      @db.VarChar(120)
+  body              String       @default("") @db.VarChar(5000)
+  author_name       String       @db.VarChar(80)
+  /// Lower-cased. Never shown publicly.
+  author_email      String?      @db.VarChar(254)
+  author_country    String?      @db.Char(2)
+  status            ReviewStatus @default(pending)
+  source            ReviewSource
+  /// True only when linked to an order that included this product.
+  verified          Boolean      @default(false)
+  featured          Boolean      @default(false)
+  reply_body        String?      @db.VarChar(2000)
+  replied_at        DateTime?    @db.Timestamptz(3)
+  replied_by        String?      @db.Uuid
+  /// First time it was published.
+  published_at      DateTime?    @db.Timestamptz(3)
+  /// For spam limits on the storefront form; never a raw IP.
+  submitted_ip_hash String?      @db.Char(64)
+  /// When the review was written (imported reviews keep their original date).
+  submitted_at      DateTime     @default(now()) @db.Timestamptz(3)
+  created_at        DateTime     @default(now()) @db.Timestamptz(3)
+  updated_at        DateTime     @updatedAt @db.Timestamptz(3)
+
+  store   Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  product Product       @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  media   ReviewMedia[]
+
+  /// One verified review per product per order (NULL order_ids don't collide).
+  @@unique([order_id, product_id])
+  @@index([store_id, product_id, status, published_at(sort: Desc)])
+  @@index([store_id, status, submitted_at(sort: Desc)])
+  @@map("reviews")
+}
+
+model ReviewMedia {
+  id             String   @id @default(uuid()) @db.Uuid
+  store_id       String   @db.Uuid
+  review_id      String   @db.Uuid
+  media_asset_id String   @db.Uuid
+  position       Int      @default(0)
+  created_at     DateTime @default(now()) @db.Timestamptz(3)
+
+  review Review     @relation(fields: [review_id], references: [id], onDelete: Cascade)
+  asset  MediaAsset @relation(fields: [media_asset_id], references: [id], onDelete: Cascade)
+
+  @@unique([review_id, media_asset_id])
+  @@index([review_id, position])
+  @@map("review_media")
 }

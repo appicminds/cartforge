@@ -63,7 +63,10 @@ export const APP_CATALOG: readonly AppDefinition[] = [
       "Adds review blocks to your theme",
     ],
     pricing: "Free",
-    tabs: [{ key: "settings", label: "Settings" }],
+    tabs: [
+      { key: "reviews", label: "Reviews" },
+      { key: "settings", label: "Settings" },
+    ],
   },
 ];
 

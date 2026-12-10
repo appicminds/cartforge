@@ -24,14 +24,8 @@ export interface ExtensionActor {
 
 const DAY_MS = 86_400_000;
 
-/**
- * Deletes an app's own data for one store. Each app registers what it owns here
- * (Reviews adds its tables in step 2). Runs inside the purge transaction.
- */
-type PurgeFn = (tx: Prisma.TransactionClient, storeId: string) => Promise<void>;
-const PURGERS: Record<AppKey, PurgeFn> = {
-  reviews: async () => {},
-};
+/** Deletes an app's own data for one store. Runs inside the purge transaction. */
+export type PurgeFn = (tx: Prisma.TransactionClient, storeId: string) => Promise<void>;
 
 /**
  * The app platform, phase 1 (docs/APPS.md §2): first-party apps from a fixed catalog,
@@ -40,11 +34,18 @@ const PURGERS: Record<AppKey, PurgeFn> = {
  */
 @Injectable()
 export class ExtensionsService {
+  /** Each app's module registers what it owns (Reviews: its reviews and photos). */
+  private readonly purgers = new Map<AppKey, PurgeFn>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
   ) {}
+
+  registerPurger(key: AppKey, fn: PurgeFn): void {
+    this.purgers.set(key, fn);
+  }
 
   /** The catalog entry, or 404 for an unknown key. */
   definition(key: string): AppDefinition {
@@ -187,20 +188,22 @@ export class ExtensionsService {
     for (const row of due) {
       const key = findApp(row.app_key)?.key;
       await this.prisma.$transaction(async (tx) => {
-        if (key) await PURGERS[key](tx, row.store_id);
-        // Only if still uninstalled: a reinstall in the meantime wins.
+        // Delete the install row first, only if still uninstalled: the delete locks
+        // it, so a reinstall in the meantime wins and its data is left alone.
         const { count } = await tx.storeApp.deleteMany({
           where: { id: row.id, status: "uninstalled" },
         });
-        if (count)
-          await this.audit.recordIn(tx, {
-            action: "app.data_deleted",
-            resource_type: "store_app",
-            resource_id: row.id,
-            store_id: row.store_id,
-            actor_user_id: null,
-            metadata: { app_key: row.app_key },
-          });
+        if (!count) return;
+        const purge = key ? this.purgers.get(key) : undefined;
+        if (purge) await purge(tx, row.store_id);
+        await this.audit.recordIn(tx, {
+          action: "app.data_deleted",
+          resource_type: "store_app",
+          resource_id: row.id,
+          store_id: row.store_id,
+          actor_user_id: null,
+          metadata: { app_key: row.app_key },
+        });
         purged += count;
       });
     }
