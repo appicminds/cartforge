@@ -315,6 +315,8 @@ export class ReviewsService {
         where: { store_id: storeId, resource_type: "review", resource_id: { in: ids } },
       });
     await tx.review.deleteMany({ where: { store_id: storeId } });
+    // Review requests go too; unsubscribes stay, so a reinstall still respects them.
+    await tx.reviewRequest.deleteMany({ where: { store_id: storeId } });
     await tx.product.updateMany({
       where: { store_id: storeId, rating_count: { gt: 0 } },
       data: { rating_avg: 0, rating_count: 0 },

@@ -29,7 +29,8 @@ export interface UploadedFile {
 
 export interface MediaActor {
   store_id: string;
-  user_id: string;
+  /** null: a customer (review photos from the storefront). */
+  user_id: string | null;
   request_id?: string;
 }
 
@@ -251,12 +252,18 @@ export class MediaService {
     file: UploadedFile,
     altText: string | null,
     actor: MediaActor,
+    origin: "library" | "review" = "library",
   ): Promise<MediaAssetSummary> {
     const checksum = checksumOf(file.buffer);
 
     // Same bytes already in this store → reuse; never store a second copy.
     const existing = await this.findByChecksum(actor.store_id, checksum);
-    if (existing) return toMediaSummary(existing, { deduplicated: true });
+    if (existing) {
+      // Staff uploading a picture a customer sent puts it in the library.
+      if (origin === "library" && existing.origin !== "library")
+        await this.prisma.mediaAsset.update({ where: { id: existing.id }, data: { origin } });
+      return toMediaSummary(existing, { deduplicated: true });
+    }
 
     let image;
     try {
@@ -305,6 +312,7 @@ export class MediaService {
             checksum_sha256: checksum,
             alt_text: altText,
             created_by: actor.user_id,
+            origin,
             derivatives: {
               create: derivs.map((d) => ({
                 name: d.name,
@@ -355,6 +363,7 @@ export class MediaService {
   ): Promise<Omit<ListResponse<MediaAssetSummary>, "request_id">> {
     const where: Prisma.MediaAssetWhereInput = storeScoped(storeId, {
       ...LIVE,
+      origin: "library",
       ...(q.type && { mime_type: { startsWith: q.type === "video" ? "video/" : "image/" } }),
       ...(q.q && {
         OR: [

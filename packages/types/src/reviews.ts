@@ -92,3 +92,49 @@ export interface StorefrontProductReviews {
 export interface StorefrontFeaturedReview extends StorefrontReview {
   product: { handle: string; title: string; image_url: string | null };
 }
+
+// ───────────── Review requests: the write-a-review page (docs/APPS.md §3.3) ─────────────
+
+/** The customer's own review of one product, as written through their link. */
+export interface ReviewRequestOwnReview {
+  id: string;
+  rating: number;
+  title: string | null;
+  body: string;
+  author_name: string;
+  /** "pending" until the store approves it (lower ratings), else "published". */
+  status: "pending" | "published" | "hidden";
+  media: { id: string; url: string; thumbnail_url: string | null }[];
+}
+
+/** A product from the order that can be reviewed through the link. */
+export interface ReviewRequestProduct {
+  product_id: string;
+  handle: string;
+  title: string;
+  variant_title: string | null;
+  image_url: string | null;
+  review: ReviewRequestOwnReview | null;
+}
+
+/** What the write-a-review page shows (GET /storefront/review-requests/:token). */
+export interface ReviewRequestView {
+  order_name: string;
+  /** "Ayesha", for the greeting; null when unknown. */
+  first_name: string | null;
+  /** Suggested public name ("Ayesha K."). */
+  author_name: string;
+  expires_at: string;
+  /** The customer asked for no more review emails (the link still works). */
+  unsubscribed: boolean;
+  products: ReviewRequestProduct[];
+}
+
+export interface ReviewRequestSubmitResult {
+  review: ReviewRequestOwnReview;
+}
+
+/** Most photos on one review. */
+export const REVIEW_MAX_PHOTOS = 5;
+/** Largest review photo, in bytes. */
+export const REVIEW_PHOTO_MAX_BYTES = 5 * 1024 * 1024;

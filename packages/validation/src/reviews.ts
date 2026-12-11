@@ -89,3 +89,43 @@ export const storefrontFeaturedReviewsQuerySchema = z
   .object({ limit: z.coerce.number().int().min(1).max(12).default(8) })
   .strict();
 export type StorefrontFeaturedReviewsQuery = z.infer<typeof storefrontFeaturedReviewsQuerySchema>;
+
+const formInt = (min: number, max: number) =>
+  z.preprocess(
+    (v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v),
+    z.number().int().min(min).max(max),
+  );
+const optionalText = (max: number) =>
+  z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() : v),
+    z.string().max(max).optional().default(""),
+  );
+
+/**
+ * A review written through the link in a review-request email (multipart fields;
+ * photos come as files). `keep_media_ids`: photos of the earlier review to keep when
+ * editing, comma-separated.
+ */
+export const reviewRequestSubmitSchema = z
+  .object({
+    product_id: z.uuid({ message: "Choose a product" }),
+    rating: formInt(1, 5).describe("Stars, 1–5"),
+    title: optionalText(120),
+    body: optionalText(5000),
+    author_name: z.preprocess(
+      (v) => (typeof v === "string" ? v.trim() : v),
+      z.string().min(1, "Enter the name to show").max(80),
+    ),
+    keep_media_ids: z.preprocess(
+      (v) =>
+        typeof v === "string"
+          ? v
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : (v ?? []),
+      z.array(z.uuid()).max(5),
+    ),
+  })
+  .strict();
+export type ReviewRequestSubmitInput = z.infer<typeof reviewRequestSubmitSchema>;

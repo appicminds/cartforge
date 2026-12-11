@@ -111,20 +111,26 @@ case "$role" in
 
   scheduler)
     load_env
-    # Starts and ends scheduled sales every 15 minutes.
+    # Scheduled jobs: sales every 15 minutes, review-request emails hourly,
+    # and the data of apps uninstalled 30+ days ago once a day.
     as_node node -e '
-      const run = async () => {
+      const run = (job) => async () => {
         try {
-          const r = await fetch("http://api:4000/api/v1/internal/cron/sales", {
+          const r = await fetch(`http://api:4000/api/v1/internal/cron/${job}`, {
             headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
           });
-          console.log(new Date().toISOString(), "sales", r.status);
+          console.log(new Date().toISOString(), job, r.status);
         } catch (e) {
-          console.error(new Date().toISOString(), "sales failed:", e.message);
+          console.error(new Date().toISOString(), job, "failed:", e.message);
         }
       };
-      setTimeout(run, 60_000);
-      setInterval(run, 15 * 60_000);
+      const every = (job, minutes) => {
+        setTimeout(run(job), 60_000);
+        setInterval(run(job), minutes * 60_000);
+      };
+      every("sales", 15);
+      every("reviews", 60);
+      every("apps", 24 * 60);
     '
     ;;
 

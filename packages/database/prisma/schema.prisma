@@ -176,6 +176,8 @@ model Store {
   stock_alerts        StockAlert[]
   apps                StoreApp[]
   reviews             Review[]
+  review_requests     ReviewRequest[]
+  review_unsubscribes ReviewUnsubscribe[]
   articles            Article[]
   variants            ProductVariant[]
   media               MediaAsset[]
@@ -411,6 +413,8 @@ model MediaAsset {
   created_at        DateTime    @default(now()) @db.Timestamptz(3)
   updated_at        DateTime    @updatedAt @db.Timestamptz(3)
   deleted_at        DateTime?   @db.Timestamptz(3)
+  /// "library": uploaded by staff, listed in Content → Files · "review": a customer's review photo, kept out of the library.
+  origin            String      @default("library") @db.VarChar(20)
 
   store         Store             @relation(fields: [store_id], references: [id], onDelete: Cascade)
   derivatives   MediaDerivative[]
@@ -1893,4 +1897,60 @@ model ReviewMedia {
   @@unique([review_id, media_asset_id])
   @@index([review_id, position])
   @@map("review_media")
+}
+
+enum ReviewRequestStatus {
+  /// Waiting for its send date.
+  scheduled
+  /// Email sent; the link works until expires_at.
+  sent
+  /// The customer wrote at least one review from it.
+  completed
+  /// Not sent: unsubscribed, nothing left to review, or the order was canceled.
+  skipped
+}
+
+/// One review-request email per order (docs/APPS.md §3.3). The link in it is signed
+/// with the request id (no secret is stored), so the reminder reuses the same link.
+model ReviewRequest {
+  id               String              @id @default(uuid()) @db.Uuid
+  store_id         String              @db.Uuid
+  order_id         String              @unique @db.Uuid
+  /// Lower-cased copy of the order's email.
+  email            String              @db.VarChar(254)
+  status           ReviewRequestStatus @default(scheduled)
+  /// "delivered" or "shipped": what due_at was counted from.
+  trigger          String              @db.VarChar(20)
+  due_at           DateTime            @db.Timestamptz(3)
+  sent_at          DateTime?           @db.Timestamptz(3)
+  reminder_due_at  DateTime?           @db.Timestamptz(3)
+  reminder_sent_at DateTime?           @db.Timestamptz(3)
+  completed_at     DateTime?           @db.Timestamptz(3)
+  /// The link stops working after this (set when sent).
+  expires_at       DateTime?           @db.Timestamptz(3)
+  /// Why it was skipped: unsubscribed · nothing_to_review · order_canceled.
+  skip_reason      String?             @db.VarChar(40)
+  created_at       DateTime            @default(now()) @db.Timestamptz(3)
+  updated_at       DateTime            @updatedAt @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@index([status, due_at])
+  @@index([status, reminder_due_at])
+  @@index([store_id, created_at(sort: Desc)])
+  @@map("review_requests")
+}
+
+/// Customers who asked for no more review emails from a store.
+model ReviewUnsubscribe {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  /// Lower-cased.
+  email      String   @db.VarChar(254)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, email])
+  @@map("review_unsubscribes")
 }

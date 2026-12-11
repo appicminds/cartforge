@@ -1,6 +1,6 @@
 # Apps
 
-Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); steps 4 to 7 are planned. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); steps 5 to 7 are planned. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews
@@ -197,6 +197,27 @@ is used", and `apps/worker` runs the same functions on the own-server deploy:
 - Emails go through the existing `mail/` module and store branding (`store-brand.ts`): review
   request, reminder, reply notification, thank-you code, new-review alert to the store (daily
   digest, on/off). Every customer email has the unsubscribe link.
+
+As built (step 4):
+
+- The cron is `GET /internal/cron/reviews` (Vercel Cron sends GET), daily at 09:00 UTC on Vercel
+  and hourly from the Docker `scheduler` service, which now also runs the daily apps purge. There
+  is no separate worker job: the scheduler calls the same endpoint.
+- A request is created for orders whose first shipment is after the app was installed (and no
+  more than 60 days ago), so installing never emails old customers. While a request waits, its
+  date is recomputed each run: latest delivery + `request_delay_days`, else latest shipment +
+  `request_after_shipped_days`. Canceled and refunded orders, unsubscribed addresses and orders
+  with nothing left to review are skipped (`skip_reason`).
+- The link is `/reviews/write/<token>`: the request id plus an HMAC over it (SESSION_SECRET), so
+  nothing secret is stored and the reminder reuses the same link. It works for 90 days after
+  sending, and stops when the app is uninstalled. Up to 5 products per order.
+- Rewriting through the link keeps a review the store hid or marked spam as it is; otherwise the
+  auto-publish rule applies again (a lower new rating goes back to pending).
+- Photos are resized in the browser (longest side 1600 px, JPEG) before upload, then go through
+  the media pipeline as `media_assets.origin = 'review'`, which keeps them out of Content → Files.
+- Unsubscribing is a button on `/reviews/unsubscribe/<token>` (so link scanners can't trigger
+  it). Emails also carry a `List-Unsubscribe` header to that page. Unsubscribes are kept when the
+  app's data is purged, so a reinstall still respects them.
 
 ### 3.6 Abuse and privacy
 

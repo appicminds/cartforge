@@ -18,6 +18,7 @@ import type {
   StorefrontFeaturedReview,
   StorefrontProductReviews,
   StorefrontReviewSort,
+  ReviewRequestView,
 } from "@cartforge/types";
 import { marketForCountry } from "@cartforge/checkout-engine/markets";
 import { cookies, headers } from "next/headers";
@@ -259,6 +260,12 @@ export const storefront = {
     return r?.kind === "ok" ? r.data : { delivery: null, offers: [] };
   }),
   /** Reviews app: a product's published reviews (null when the app isn't installed). */
+  /** The write-a-review page behind a review-request link; null when the link is invalid or expired. */
+  reviewRequest: async (token: string): Promise<ReviewRequestView | null> => {
+    if (!/^[\w-]{22}\.[\w-]{22}$/.test(token)) return null;
+    const r = await get<ReviewRequestView>(`/review-requests/${token}`, { fresh: true });
+    return r.kind === "ok" ? r.data : null;
+  },
   productReviews: cache(
     async (handle: string, q: ReviewsQuery = {}): Promise<StorefrontProductReviews | null> => {
       const qs = new URLSearchParams();
