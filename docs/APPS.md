@@ -1,6 +1,6 @@
 # Apps
 
-Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); steps 5 to 7 are planned. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); steps 6 and 7 are planned. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews
@@ -218,6 +218,24 @@ As built (step 4):
 - Unsubscribing is a button on `/reviews/unsubscribe/<token>` (so link scanners can't trigger
   it). Emails also carry a `List-Unsubscribe` header to that page. Unsubscribes are kept when the
   app's data is purged, so a reinstall still respects them.
+
+As built (step 5):
+
+- "Write a review" sits in the product reviews section when Settings → "Reviews from the product
+  page" is not off. `customers` asks shoppers to sign in first (checked only when the button is
+  pressed, so product pages stay cached; after signing in they come back to `?review=1` and the
+  form opens). `anyone` also asks for an email address, which is never shown.
+- A signed-in customer who bought the product gets a verified review tied to that order; one
+  review per email per product (spam excluded).
+- Spam rules, for every source: more than one link or a blocked word (English and romanized Urdu,
+  also with digits for letters) → `pending`. The product page form also holds back reviews sent
+  under 3 s after opening and caps 3 per product per IP per day (IP stored only as a salted
+  hash), 20 per IP per hour per store. A filled honeypot field → `spam`, though the shopper is
+  told it awaits approval.
+- Thank-you discount (off by default): when a photo review from an email link or the product
+  page is published, automatically or by the merchant, the reviewer gets a single-use
+  `THANKS-XXXXXXXX` code for N% off (default 10 %, 30 days), verified buyers only by default.
+  At most one code per email per 30 days, one per review. Codes appear under Discounts.
 
 ### 3.6 Abuse and privacy
 

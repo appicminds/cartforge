@@ -129,3 +129,30 @@ export const reviewRequestSubmitSchema = z
   })
   .strict();
 export type ReviewRequestSubmitInput = z.infer<typeof reviewRequestSubmitSchema>;
+
+/**
+ * A review from the product page's "Write a review" form (multipart; photos as files).
+ * `website` is a honeypot (people leave it empty); `elapsed_ms` is how long the form was open.
+ */
+export const storefrontReviewSubmitSchema = z
+  .object({
+    rating: formInt(1, 5),
+    title: optionalText(120),
+    body: optionalText(5000),
+    author_name: z.preprocess(
+      (v) => (typeof v === "string" ? v.trim() : v),
+      z.string().min(1, "Enter the name to show").max(80),
+    ),
+    /** Required unless a signed-in customer writes it (their account email is used). */
+    author_email: z.preprocess(
+      (v) => (typeof v === "string" ? v.trim().toLowerCase() || undefined : v),
+      z.email("Enter a valid email address").max(254).optional(),
+    ),
+    website: z.string().max(500).optional().default(""),
+    elapsed_ms: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v),
+      z.number().int().min(0).max(86_400_000).optional(),
+    ),
+  })
+  .strict();
+export type StorefrontReviewSubmitInput = z.infer<typeof storefrontReviewSubmitSchema>;

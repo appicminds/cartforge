@@ -6,7 +6,11 @@ import type {
   StorefrontRatingSummary,
   StorefrontReview,
 } from "@cartforge/types";
-import type { StorefrontFeaturedReviewsQuery, StorefrontReviewsQuery } from "@cartforge/validation";
+import type {
+  ReviewsSettings,
+  StorefrontFeaturedReviewsQuery,
+  StorefrontReviewsQuery,
+} from "@cartforge/validation";
 import { AppException } from "../common/app-exception";
 import { ExtensionsService } from "../extensions/extensions.service";
 import { mediaUrls } from "../media/media.mapper";
@@ -46,6 +50,10 @@ export class ReviewsStorefrontService {
     q: StorefrontReviewsQuery,
   ): Promise<StorefrontProductReviews> {
     await this.extensions.assertInstalled(storeId, "reviews");
+    const settings = (await this.extensions.settingsOf(
+      storeId,
+      "reviews",
+    )) as ReviewsSettings | null;
     const product = await this.prisma.product.findFirst({
       where: { store_id: storeId, handle, status: "active", deleted_at: null },
       select: { id: true },
@@ -88,6 +96,7 @@ export class ReviewsStorefrontService {
 
     const richCount = rich._count;
     return {
+      form: settings?.storefront_form ?? "off",
       summary: summarize(byRating),
       data: rows.map(toPublic),
       meta: {

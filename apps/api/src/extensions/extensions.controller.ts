@@ -97,6 +97,8 @@ export class ExtensionsController {
     };
   }
 
+  // Settings such as who may write reviews change what the storefront shows.
+  @InvalidatesStorefront()
   @Patch(":key/settings")
   @RequirePermissions(PERMISSIONS.APPS_MANAGE)
   @ApiOperation({ summary: "Change some of an installed app's settings" })

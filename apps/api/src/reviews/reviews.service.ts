@@ -19,6 +19,7 @@ import { AppException } from "../common/app-exception";
 import { OutboxService } from "../common/outbox.service";
 import { mediaUrls } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
+import { ReviewRewardsService } from "./review-rewards.service";
 
 export interface ReviewActor {
   store_id: string;
@@ -67,6 +68,7 @@ export class ReviewsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly rewards: ReviewRewardsService,
   ) {}
 
   async list(
@@ -212,6 +214,7 @@ export class ReviewsService {
           await this.emit(tx, actor.store_id, "review.published", id, before.product_id);
       }
     });
+    if (input.status === "published") await this.rewards.afterPublish(actor.store_id, [id]);
     return this.get(actor.store_id, id);
   }
 
@@ -225,6 +228,12 @@ export class ReviewsService {
 
   /** One action on many reviews of this store; ids from other stores are ignored. */
   async bulk(input: ReviewBulkInput, actor: ReviewActor): Promise<ReviewBulkResult> {
+    const result = await this.applyBulk(input, actor);
+    if (input.action === "publish") await this.rewards.afterPublish(actor.store_id, input.ids);
+    return result;
+  }
+
+  private applyBulk(input: ReviewBulkInput, actor: ReviewActor): Promise<ReviewBulkResult> {
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.review.findMany({
         where: { id: { in: input.ids }, store_id: actor.store_id },

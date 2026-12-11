@@ -1,13 +1,16 @@
 import { Module, type OnModuleInit } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { ExtensionsService } from "../extensions/extensions.service";
+import { CommerceModule } from "../commerce/commerce.module";
 import { MediaModule } from "../media/media.module";
 import {
   ReviewPhotosInterceptor,
   ReviewRequestsController,
   ReviewRequestsCronController,
 } from "./review-requests.controller";
+import { ReviewFormService } from "./review-form.service";
 import { ReviewRequestsService } from "./review-requests.service";
+import { ReviewRewardsService } from "./review-rewards.service";
 import { ReviewsStorefrontController } from "./reviews-storefront.controller";
 import { ReviewsStorefrontService } from "./reviews-storefront.service";
 import { ReviewsController } from "./reviews.controller";
@@ -15,7 +18,7 @@ import { ReviewsService } from "./reviews.service";
 
 /** The Reviews app (docs/APPS.md §3). */
 @Module({
-  imports: [AuthModule, MediaModule],
+  imports: [AuthModule, MediaModule, CommerceModule],
   controllers: [
     ReviewsController,
     ReviewsStorefrontController,
@@ -26,6 +29,8 @@ import { ReviewsService } from "./reviews.service";
     ReviewsService,
     ReviewsStorefrontService,
     ReviewRequestsService,
+    ReviewFormService,
+    ReviewRewardsService,
     ReviewPhotosInterceptor,
   ],
   exports: [ReviewsService, ReviewRequestsService],

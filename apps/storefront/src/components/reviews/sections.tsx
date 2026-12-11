@@ -12,6 +12,7 @@ import {
 } from "../theme/shared";
 import { ReviewsBrowser } from "./reviews-browser";
 import { Stars } from "./stars";
+import { WriteProductReview } from "./write-product-review";
 
 type Props = { section: SectionInstance; ctx: SectionCtx };
 
@@ -30,6 +31,9 @@ export async function ProductReviewsSection({ section, ctx }: Props) {
     <Shell section={section} as="section" label={title}>
       <div id="reviews" className="sf-section sf-container scroll-mt-24">
         <SectionHeading title={title} />
+        {reviews.form !== "off" && (
+          <WriteProductReview handle={product.handle} mode={reviews.form} />
+        )}
         {empty ? (
           <p className="text-muted">No reviews yet.</p>
         ) : (

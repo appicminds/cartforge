@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Prisma, type ReviewStatus } from "@cartforge/database";
 import {
-  REVIEW_MAX_PHOTOS,
   type ReviewRequestOwnReview,
   type ReviewRequestProduct,
   type ReviewRequestView,
@@ -21,6 +20,9 @@ import { mediaUrls } from "../media/media.mapper";
 import { MediaService, type UploadedFile } from "../media/media.service";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { reviewFlags } from "./review-checks";
+import { setReviewPhotos, uploadReviewPhotos } from "./review-photos";
+import { ReviewRewardsService } from "./review-rewards.service";
 import { readReviewRequestToken, reviewRequestToken } from "./review-token";
 import { ReviewsService } from "./reviews.service";
 
@@ -137,6 +139,7 @@ export class ReviewRequestsService {
     private readonly media: MediaService,
     private readonly reviews: ReviewsService,
     private readonly outbox: OutboxService,
+    private readonly rewards: ReviewRewardsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -534,21 +537,11 @@ export class ReviewRequestsService {
     const kept = (existing?.media ?? [])
       .map((m) => m.media_asset_id)
       .filter((id) => input.keep_media_ids.includes(id));
-    if (kept.length + files.length > REVIEW_MAX_PHOTOS)
-      throw AppException.validation([
-        { path: "photos", message: `Add up to ${REVIEW_MAX_PHOTOS} photos`, code: "too_many" },
-      ]);
-
-    // Photos go through the media pipeline first (checked, resized, stored).
-    const uploaded: string[] = [];
-    for (const f of files) {
-      const a = await this.media.upload(f, null, { store_id: storeId, user_id: null }, "review");
-      if (!kept.includes(a.id) && !uploaded.includes(a.id)) uploaded.push(a.id);
-    }
-    const mediaIds = [...kept, ...uploaded].slice(0, REVIEW_MAX_PHOTOS);
+    const mediaIds = await uploadReviewPhotos(this.media, storeId, files, kept);
 
     const min = settings.auto_publish_min_rating;
-    const auto = min > 0 && input.rating >= min;
+    // Links and bad language always wait for the store, whatever the rating.
+    const auto = min > 0 && input.rating >= min && !reviewFlags(input.title, input.body).length;
     const now = new Date();
     const id = await this.prisma.$transaction(async (tx) => {
       const locked =
@@ -583,7 +576,7 @@ export class ReviewRequestsService {
               submitted_at: now,
             },
           });
-      await this.setPhotos(tx, storeId, row.id, mediaIds);
+      await setReviewPhotos(tx, storeId, row.id, mediaIds);
       await this.reviews.refreshRatings(tx, [product.id]);
       if (r.status !== "completed")
         await tx.reviewRequest.update({
@@ -595,36 +588,12 @@ export class ReviewRequestsService {
         await this.emit(tx, storeId, "review.published", row);
       return row.id;
     });
+    await this.rewards.afterPublish(storeId, [id]);
     const saved = await this.prisma.review.findUniqueOrThrow({
       where: { id },
       include: OWN_INCLUDE,
     });
     return ownReview(saved);
-  }
-
-  private async setPhotos(tx: Tx, storeId: string, reviewId: string, ids: string[]) {
-    await tx.reviewMedia.deleteMany({ where: { review_id: reviewId } });
-    await tx.mediaReference.deleteMany({
-      where: { store_id: storeId, resource_type: "review", resource_id: reviewId },
-    });
-    if (!ids.length) return;
-    await tx.reviewMedia.createMany({
-      data: ids.map((media_asset_id, position) => ({
-        store_id: storeId,
-        review_id: reviewId,
-        media_asset_id,
-        position,
-      })),
-    });
-    await tx.mediaReference.createMany({
-      data: ids.map((media_asset_id) => ({
-        store_id: storeId,
-        media_asset_id,
-        resource_type: "review",
-        resource_id: reviewId,
-      })),
-      skipDuplicates: true,
-    });
   }
 
   private emit(tx: Tx, storeId: string, event: string, row: { id: string; product_id: string }) {

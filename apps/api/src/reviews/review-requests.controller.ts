@@ -28,8 +28,15 @@ import {
   type DetailResponse,
   type ReviewRequestSubmitResult,
   type ReviewRequestView,
+  type StorefrontReviewSubmitResult,
 } from "@cartforge/types";
-import { reviewRequestSubmitSchema, type ReviewRequestSubmitInput } from "@cartforge/validation";
+import {
+  handleSchema,
+  reviewRequestSubmitSchema,
+  storefrontReviewSubmitSchema,
+  type ReviewRequestSubmitInput,
+  type StorefrontReviewSubmitInput,
+} from "@cartforge/validation";
 import { RateLimitService } from "../auth/rate-limit.service";
 import { Public } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
@@ -37,6 +44,7 @@ import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { API_ENV, type ApiEnv } from "../config/env";
 import { StorefrontService } from "../storefront/storefront.service";
 import { InvalidatesStorefront } from "../storefront/revalidation";
+import { ReviewFormService } from "./review-form.service";
 import { ReviewRequestsService, type ReviewCronResult } from "./review-requests.service";
 
 const NO_STORE = "private, no-store";
@@ -97,7 +105,10 @@ function mapError(err: unknown): AppException {
   );
 }
 
-/** The link in review-request emails (docs/APPS.md §3.3). Public; the signed token is the key. */
+/**
+ * Shoppers writing reviews (docs/APPS.md §3.3): through the signed link in review-request
+ * emails, and the product page's form. Public.
+ */
 @ApiTags("storefront")
 @ApiHeader({ name: "X-Store-Id", required: true, description: "Store (UUID)" })
 @Public()
@@ -106,6 +117,7 @@ export class ReviewRequestsController {
   constructor(
     private readonly storefront: StorefrontService,
     private readonly requests: ReviewRequestsService,
+    private readonly form: ReviewFormService,
     private readonly limits: RateLimitService,
   ) {}
 
@@ -148,6 +160,37 @@ export class ReviewRequestsController {
     }));
     const review = await this.requests.submit(store.id, token, input, files);
     return { data: { review }, request_id: String(req.id) };
+  }
+
+  @Post("products/:handle/reviews")
+  @HttpCode(HttpStatus.CREATED)
+  @InvalidatesStorefront()
+  @UseInterceptors(ReviewPhotosInterceptor)
+  @ApiConsumes("multipart/form-data")
+  @ApiHeader({ name: "X-Customer-Token", required: false })
+  @ApiOperation({ summary: "A review from the product page's form, when the store allows it" })
+  async writeOnProduct(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param("handle", new ZodValidationPipe(handleSchema)) handle: string,
+  ): Promise<DetailResponse<StorefrontReviewSubmitResult>> {
+    res.setHeader("Cache-Control", NO_STORE);
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    // Storefront servers share an IP; they forward the shopper's.
+    const ip = req.get("x-shopper-ip")?.slice(0, 64) || req.ip;
+    await this.limits.hit(`review-form:${store.id}:${ip}`, 20, 3600);
+    const input = new ZodValidationPipe(storefrontReviewSubmitSchema).transform(
+      req.body ?? {},
+    ) as StorefrontReviewSubmitInput;
+    const files = ((req.files as Express.Multer.File[] | undefined) ?? []).map((f) => ({
+      buffer: f.buffer,
+      originalname: f.originalname,
+    }));
+    const data = await this.form.submit(store.id, handle, input, files, {
+      customerToken: req.get("x-customer-token") ?? undefined,
+      ip,
+    });
+    return { data, request_id: String(req.id) };
   }
 
   @Post("review-unsubscribe/:token")

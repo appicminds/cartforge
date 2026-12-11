@@ -24,6 +24,17 @@ export const reviewsSettingsSchema = z
     storefront_form: z.enum(["off", "customers", "anyone"]).default("off"),
     /** Daily email to the store about new reviews. */
     new_review_digest: z.boolean().default(true),
+    /**
+     * Thank-you discount: a one-use code emailed after a review with photos is published.
+     * Never depends on the rating.
+     */
+    thank_you_enabled: z.boolean().default(false),
+    /** Percent off the next order. */
+    thank_you_percent: z.number().int().min(1).max(90).default(10),
+    /** Days the code works. */
+    thank_you_valid_days: z.number().int().min(1).max(365).default(30),
+    /** Only reviews from real orders earn a code (reviews from the product-page form don't). */
+    thank_you_verified_only: z.boolean().default(true),
   })
   .strict();
 

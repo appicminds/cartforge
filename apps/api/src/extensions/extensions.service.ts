@@ -89,6 +89,15 @@ export class ExtensionsService {
     return row?.status === "installed";
   }
 
+  /** An installed app's settings with defaults filled in; null when it isn't installed. */
+  async settingsOf(storeId: string, key: AppKey): Promise<Record<string, unknown> | null> {
+    const row = await this.prisma.storeApp.findUnique({
+      where: { store_id_app_key: { store_id: storeId, app_key: key } },
+      select: { status: true, settings: true },
+    });
+    return row?.status === "installed" ? readAppSettings(key, row.settings) : null;
+  }
+
   /** Keys of the apps installed on the store (for the storefront). */
   async installedKeys(storeId: string): Promise<AppKey[]> {
     const rows = await this.prisma.storeApp.findMany({

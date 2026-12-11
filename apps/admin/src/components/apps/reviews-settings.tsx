@@ -10,20 +10,22 @@ import { useAppAction } from "@/lib/apps";
 import { useSession } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-guard";
 
-const DAY_FIELDS = [
-  "request_delay_days",
-  "request_after_shipped_days",
-  "reminder_delay_days",
-] as const;
-type DayField = (typeof DAY_FIELDS)[number];
-/** Day counts are typed as text so a field can be cleared while editing. */
+/** Number fields and their allowed range (the same as the API's). */
+const NUMBERS = {
+  request_delay_days: [1, 60],
+  request_after_shipped_days: [1, 60],
+  reminder_delay_days: [1, 30],
+  thank_you_percent: [1, 90],
+  thank_you_valid_days: [1, 365],
+} as const;
+type DayField = keyof typeof NUMBERS;
+const NUMBER_FIELDS = Object.keys(NUMBERS) as DayField[];
+/** Numbers are typed as text so a field can be cleared while editing. */
 type Draft = Omit<ReviewsSettings, DayField> & Record<DayField, string>;
 
 const toDraft = (s: ReviewsSettings): Draft => ({
   ...s,
-  request_delay_days: String(s.request_delay_days),
-  request_after_shipped_days: String(s.request_after_shipped_days),
-  reminder_delay_days: String(s.reminder_delay_days),
+  ...(Object.fromEntries(NUMBER_FIELDS.map((k) => [k, String(s[k])])) as Record<DayField, string>),
 });
 
 const AUTO_PUBLISH = [
@@ -49,15 +51,15 @@ export function ReviewsSettingsForm({ app }: { app: StoreAppDetail }) {
   useUnsavedChangesGuard(dirty);
 
   const local: Partial<Record<DayField, string>> = {};
-  const max: Record<DayField, number> = {
-    request_delay_days: 60,
-    request_after_shipped_days: 60,
-    reminder_delay_days: 30,
-  };
-  for (const f of DAY_FIELDS) {
+  for (const f of NUMBER_FIELDS) {
+    if (f.startsWith("thank_you_") && !d.thank_you_enabled) continue;
+    const [lo, hi] = NUMBERS[f];
     const n = Number(d[f]);
-    if (!/^\d+$/.test(d[f].trim()) || n < 1 || n > max[f])
-      local[f] = `Enter a number of days from 1 to ${max[f]}`;
+    if (!/^\d+$/.test(d[f].trim()) || n < lo || n > hi)
+      local[f] =
+        f === "thank_you_percent"
+          ? `Enter a percentage from ${lo} to ${hi}`
+          : `Enter a number of days from ${lo} to ${hi}`;
   }
   const server: Record<string, string> = {};
   if (action.error instanceof ApiError)
@@ -69,12 +71,12 @@ export function ReviewsSettingsForm({ app }: { app: StoreAppDetail }) {
       toast.error("Check the highlighted fields.");
       return;
     }
-    const next: ReviewsSettings = {
+    const next = {
       ...d,
-      request_delay_days: Number(d.request_delay_days),
-      request_after_shipped_days: Number(d.request_after_shipped_days),
-      reminder_delay_days: Number(d.reminder_delay_days),
-    };
+      ...Object.fromEntries(
+        NUMBER_FIELDS.map((k) => [k, /^\d+$/.test(d[k].trim()) ? Number(d[k]) : saved[k]]),
+      ),
+    } as unknown as ReviewsSettings;
     const body = Object.fromEntries(
       Object.entries(next).filter(([k, v]) => saved[k as keyof ReviewsSettings] !== v),
     );
@@ -95,7 +97,7 @@ export function ReviewsSettingsForm({ app }: { app: StoreAppDetail }) {
     );
   };
 
-  const days = (k: DayField, label: string, hint: string) => (
+  const days = (k: DayField, label: string, hint?: string) => (
     <Field label={label} hint={hint} error={e[k]}>
       {({ id, describedBy, invalid }) => (
         <Input
@@ -171,7 +173,7 @@ export function ReviewsSettingsForm({ app }: { app: StoreAppDetail }) {
             </Field>
             <Field
               label="“Write a review” button on product pages"
-              hint="Reviews from this button aren't marked as verified buyer."
+              hint="Signed-in customers who bought the product are marked as verified buyer. Reviews with links or bad language always wait for you."
             >
               {({ id, describedBy }) => (
                 <Select
@@ -188,6 +190,35 @@ export function ReviewsSettingsForm({ app }: { app: StoreAppDetail }) {
                 </Select>
               )}
             </Field>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Thank-you discount"
+            description="After a review with photos is published, its writer gets a one-use code for their next order by email. It never depends on the rating."
+          />
+          <CardBody className="flex flex-col gap-4">
+            <Toggle
+              label="Send a thank-you code for photo reviews"
+              description="Each code is a discount you'll find under Discounts. One per customer every 30 days."
+              checked={d.thank_you_enabled}
+              onChange={(v) => set("thank_you_enabled", v)}
+            />
+            {d.thank_you_enabled && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {days("thank_you_percent", "Percent off", "Off the whole next order.")}
+                  {days("thank_you_valid_days", "Days the code works")}
+                </div>
+                <Toggle
+                  label="Only for verified buyers"
+                  description="Reviews from the product page by people who didn't buy here don't get a code."
+                  checked={d.thank_you_verified_only}
+                  onChange={(v) => set("thank_you_verified_only", v)}
+                />
+              </>
+            )}
           </CardBody>
         </Card>
 

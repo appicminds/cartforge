@@ -77,6 +77,9 @@ export interface StorefrontRatingSummary {
 }
 
 /** `GET /storefront/products/:handle/reviews`. */
+/** Who may use the product page's "Write a review" form. */
+export type ReviewFormMode = "off" | "customers" | "anyone";
+
 export interface StorefrontProductReviews {
   summary: StorefrontRatingSummary;
   data: StorefrontReview[];
@@ -86,6 +89,14 @@ export interface StorefrontProductReviews {
    * (Google doesn't accept reviews a business writes itself). Null when none are left.
    */
   rich_results: { average: number; count: number; reviews: StorefrontReview[] } | null;
+  /** Who may write a review from the product page (the store's Reviews settings). */
+  form: ReviewFormMode;
+}
+
+/** What the product page's form gets back. Pending reviews wait for the store's approval. */
+export interface StorefrontReviewSubmitResult {
+  status: "published" | "pending";
+  verified: boolean;
 }
 
 /** A review in the home-page carousel, with the product it is about. */
