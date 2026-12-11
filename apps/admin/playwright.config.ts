@@ -30,5 +30,13 @@ export default defineConfig({
       reuseExistingServer: true,
       timeout: 60_000,
     },
+    {
+      // The theme editor previews the store in a frame: STOREFRONT_URL (default port 3100).
+      command: "npx next start --port 3100",
+      cwd: "../storefront",
+      port: 3100,
+      reuseExistingServer: true,
+      timeout: 60_000,
+    },
   ],
 });

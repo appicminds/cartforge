@@ -26,7 +26,30 @@ async function firstProduct(page: Page) {
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeVisible();
 }
 
+const RUN = Date.now().toString(36);
+const MAIN_STORE = "00000000-0000-4000-8000-000000000001";
+
 test.describe("Accessibility (WCAG 2.1 AA)", () => {
+  // The seed has no catalog and this file runs first: give the lists a product with stock.
+  test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage();
+    await signIn(page, "admin@cartforge.test");
+    const csrf = (await page.context().cookies()).find((c) => c.name === "cf_csrf")!.value;
+    const res = await page.request.post("/api/v1/products", {
+      data: {
+        title: `A11y Lamp ${RUN}`,
+        price_minor: 2500,
+        status: "active",
+        sku: `A11Y-${RUN}`,
+        inventory_tracking: true,
+        inventory_quantity: 5,
+      },
+      headers: { "X-CSRF-Token": csrf, "X-Store-Id": MAIN_STORE },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    await page.close();
+  });
+
   test("login", async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByRole("heading", { name: "Sign in to your store" })).toBeVisible();
