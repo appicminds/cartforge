@@ -543,7 +543,7 @@ Goal: merchants add features from **Admin → Apps**, like Shopify apps. First a
 | RV-04 | Review requests: cron + worker, request and reminder emails, write-a-review page with photos, unsubscribe                             | ✅     | `review-requests.e2e`, storefront `review-requests.spec`                                  |
 | RV-05 | "Write a review" on product pages with spam rules; thank-you discount code for photo reviews                                          | ✅     | `review-form.e2e`, `review-checks`, storefront `review-form.spec`                         |
 | RV-06 | CSV import (Judge.me, Shopify, Loox, Yotpo, any sheet) and export                                                                     | ✅     | `review-import.e2e`, `review-import-mapping`, admin `reviews.spec`                        |
-| RV-07 | E2E: install → order → delivered → email → review → published → stars on card; a11y                                                   | ☐      |                                                                                           |
+| RV-07 | E2E: install → order → delivered → email → review → published → stars on card; a11y                                                   | ✅     | storefront `review-journey.spec`, `reviews-hardening.e2e`                                 |
 
 ## Go-live — own server
 

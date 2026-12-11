@@ -158,6 +158,18 @@ export class ReviewFormService {
         : "pending";
 
     const row = await this.prisma.$transaction(async (tx) => {
+      // Two submits at once (a double click, a retry): one review, the other gets 409.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`review-form:${storeId}:${product.id}:${email}`}, 0))`;
+      const again = await tx.review.findFirst({
+        where: {
+          store_id: storeId,
+          product_id: product.id,
+          author_email: email,
+          status: { not: "spam" },
+        },
+        select: { id: true },
+      });
+      if (again) throw already();
       const r = await tx.review.create({
         data: {
           store_id: storeId,

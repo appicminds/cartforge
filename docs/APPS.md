@@ -1,6 +1,6 @@
 # Apps
 
-Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); step 7 is planned. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); **step 7 (hardening and the full-journey test) built** (2026-12-11). Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews
@@ -254,6 +254,22 @@ As built (step 6):
   webhooks.
 - Importing the same file twice adds nothing: a review with the same product, name, stars and
   date is skipped. The export (`reviews_export_<date>.csv`) reads back the same way.
+
+As built (step 7):
+
+- One browser test walks the whole journey (storefront `review-journey.spec`): Reviews
+  installed → checkout → shipped and marked delivered → five days skipped by moving the
+  delivery date back → the cron sends the request → the review is written from the link with a
+  photo → published → stars under the title, in the reviews section, in JSON-LD and on the
+  product card; axe (WCAG 2.1 AA) at each page. The storefront's Playwright config gives an API
+  it starts a `CRON_SECRET`.
+- Double submits of the product page form (and two imports of one file at once) make one
+  review: the duplicate check runs again under a lock inside the saving transaction.
+- Review photos nothing uses any more (the review was deleted or edited, a submit failed, the
+  app's data was purged) are removed from storage by the reviews cron a day later, in every
+  store. Pictures staff also uploaded to Files are library files and never swept.
+- `reviews-hardening.e2e` checks that product reviews, featured reviews, product pages and
+  search answers carry no emails, IP hashes, order or customer ids.
 
 ### 3.6 Abuse and privacy
 

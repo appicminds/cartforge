@@ -1,10 +1,8 @@
-import { createHmac } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { deflateSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { CatalogApi, RUN, STORE } from "./catalog-api";
+import { png } from "./png";
+import { reviewToken as token, sql } from "./settings";
 
 /**
  * Reviews app, step 4 (docs/APPS.md §3.3): the write-a-review page a review-request
@@ -13,71 +11,6 @@ import { CatalogApi, RUN, STORE } from "./catalog-api";
  */
 
 const API = process.env.API_URL ?? "http://localhost:4000";
-
-/** Settings the API runs with: the environment, else the repo's .env. */
-function setting(name: string, fallback: string): string {
-  if (process.env[name]) return process.env[name]!;
-  try {
-    const line = readFileSync("../../.env", "utf8")
-      .split("\n")
-      .find((l) => l.startsWith(`${name}=`));
-    if (line) return line.slice(name.length + 1).trim();
-  } catch {
-    // no .env
-  }
-  return fallback;
-}
-const DATABASE_URL = setting(
-  "DATABASE_URL",
-  "postgresql://cartforge:cartforge@localhost:5432/cartforge",
-);
-const sql = (q: string) =>
-  execFileSync("psql", [DATABASE_URL.replace(/\?.*$/, ""), "-qtAc", q], {
-    encoding: "utf8",
-  }).trim();
-
-/** Same signing as the API (src/reviews/review-token.ts). */
-function token(id: string) {
-  const sig = createHmac("sha256", setting("SESSION_SECRET", ""))
-    .update(`review-request:${id}`)
-    .digest()
-    .subarray(0, 16);
-  return `${Buffer.from(id.replace(/-/g, ""), "hex").toString("base64url")}.${sig.toString("base64url")}`;
-}
-
-/** A small solid-colour PNG (no binary fixtures in the repo). */
-function png(w: number, h: number, rgb: [number, number, number]) {
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc = (b: Buffer) => {
-    let c = 0xffffffff;
-    for (const x of b) c = crcTable[(c ^ x) & 0xff]! ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type: string, data: Buffer) => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length);
-    const td = Buffer.concat([Buffer.from(type), data]);
-    const c = Buffer.alloc(4);
-    c.writeUInt32BE(crc(td));
-    return Buffer.concat([len, td, c]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr.set([8, 2, 0, 0, 0], 8);
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(w).fill(rgb).flat())]);
-  const raw = Buffer.concat(Array(h).fill(row));
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", ihdr),
-    chunk("IDAT", deflateSync(raw)),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
 
 test.describe("write a review from the email link", () => {
   let api: CatalogApi;

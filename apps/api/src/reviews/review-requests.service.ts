@@ -43,6 +43,8 @@ export interface ReviewCronResult {
   sent: number;
   reminded: number;
   skipped: number;
+  /** Review photos nothing used any more, removed from storage. */
+  photos_removed: number;
 }
 
 const ORDER_SELECT = {
@@ -147,7 +149,13 @@ export class ReviewRequestsService {
 
   /** One pass: schedule new orders, send due requests, then due reminders (tests pass one store). */
   async run(now = new Date(), onlyStoreId?: string): Promise<ReviewCronResult> {
-    const result: ReviewCronResult = { scheduled: 0, sent: 0, reminded: 0, skipped: 0 };
+    const result: ReviewCronResult = {
+      scheduled: 0,
+      sent: 0,
+      reminded: 0,
+      skipped: 0,
+      photos_removed: 0,
+    };
     const apps = await this.prisma.storeApp.findMany({
       where: {
         app_key: "reviews",
@@ -165,7 +173,7 @@ export class ReviewRequestsService {
       );
       result.scheduled += await this.schedule(a.store_id, s, since, now);
     }
-    if (!settings.size) return result;
+    if (!settings.size) return this.sweep(result, now);
     const stores = [...settings.keys()];
 
     const due = await this.prisma.reviewRequest.findMany({
@@ -193,6 +201,15 @@ export class ReviewRequestsService {
     for (const r of reminders) {
       if (await this.sendReminder(r, settings.get(r.store_id)!, now)) result.reminded++;
     }
+    return this.sweep(result, now);
+  }
+
+  /**
+   * Every store, installed or not: photos of deleted or edited reviews, and of submits
+   * that failed, once a day has passed (so a review being written keeps its photos).
+   */
+  private async sweep(result: ReviewCronResult, now: Date): Promise<ReviewCronResult> {
+    result.photos_removed = await this.media.sweepUnusedReviewPhotos(new Date(now.getTime() - DAY));
     return result;
   }
 

@@ -45,7 +45,8 @@ describe("review form and thank-you discount", () => {
   const place = async (key: string, email: string, customerToken?: string) => {
     const cart = (await sf("post", "/cart").expect(201)).body.data.token as string;
     const c = (m: "post" | "patch", p: string) => {
-      const r = http()[m](`/api/v1/storefront${p}`)
+      const r = http()
+        [m](`/api/v1/storefront${p}`)
         .set("X-Store-Id", storeId)
         .set("X-Cart-Token", cart);
       return customerToken ? r.set("X-Customer-Token", customerToken) : r;
@@ -313,7 +314,9 @@ describe("review form and thank-you discount", () => {
       .expect(200);
     expect(res.body.data.review.status).toBe("pending");
     const id = res.body.data.review.id as string;
-    expect((await prisma.review.findUniqueOrThrow({ where: { id } })).reward_discount_id).toBeNull();
+    expect(
+      (await prisma.review.findUniqueOrThrow({ where: { id } })).reward_discount_id,
+    ).toBeNull();
 
     sent.length = 0;
     await owner.patch(`/reviews/${id}`, { status: "published" }).expect(200);

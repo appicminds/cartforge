@@ -202,7 +202,20 @@ export class ReviewImportsService implements OnModuleInit, ImportHandler<ReviewD
       if (id && !photos.includes(id)) photos.push(id);
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
+      // The same file imported twice at once still adds each review once.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`review-import:${storeId}:${sameKey(productId, item.rating, item.author_name, at)}`}, 0))`;
+      const again = await tx.review.findFirst({
+        where: {
+          store_id: storeId,
+          product_id: productId,
+          rating: item.rating,
+          author_name: { equals: item.author_name, mode: "insensitive" },
+          submitted_at: at,
+        },
+        select: { id: true },
+      });
+      if (again) return "skipped" as const;
       const r = await tx.review.create({
         data: {
           store_id: storeId,
@@ -225,8 +238,8 @@ export class ReviewImportsService implements OnModuleInit, ImportHandler<ReviewD
         select: { id: true },
       });
       await setReviewPhotos(tx, storeId, r.id, photos);
+      return "created" as const;
     });
-    return "created";
   }
 
   /** Stars and counts on the products that got reviews. */

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { CRON_SECRET } from "./e2e/settings";
 
 const PORT = Number(process.env.STOREFRONT_PORT ?? 3100);
 
@@ -21,6 +22,8 @@ export default defineConfig({
     {
       command: "node --env-file-if-exists=../../.env ../api/dist/main.js",
       url: "http://localhost:4000/api/v1/health/ready",
+      // The review journey runs the review-request cron, which needs a secret.
+      env: { ...(process.env as Record<string, string>), CRON_SECRET },
       reuseExistingServer: true,
       timeout: 60_000,
     },

@@ -402,15 +402,15 @@ See `SALES.md`. Viewing needs `store.read`; everything else `discounts.write`.
 
 See `APPS.md`. Admin, store-scoped.
 
-| Endpoint                     | Notes                                                                                                |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `GET /apps`                  | App Store: every app with `installed`, `installed_at`, `data_kept_until`                             |
-| `GET /apps/:key`             | One app: description, features, access, tabs, and `settings` when installed                          |
-| `POST /apps/:key/install`    | `apps.manage`. No body. Reinstalling within 30 days restores the settings; idempotent                |
-| `DELETE /apps/:key`          | `apps.manage`. Keeps the data 30 days. `404 APP_NOT_INSTALLED` when not installed                    |
-| `PATCH /apps/:key/settings`  | `apps.manage`. Any subset of the app's settings; unknown fields → `422`                              |
-| `GET /internal/cron/apps`    | Bearer `CRON_SECRET`: deletes data of apps uninstalled over 30 days ago                              |
-| `GET /internal/cron/reviews` | Bearer `CRON_SECRET`: schedules review requests, sends due requests and reminders (100 each per run) |
+| Endpoint                     | Notes                                                                                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /apps`                  | App Store: every app with `installed`, `installed_at`, `data_kept_until`                                                                                                 |
+| `GET /apps/:key`             | One app: description, features, access, tabs, and `settings` when installed                                                                                              |
+| `POST /apps/:key/install`    | `apps.manage`. No body. Reinstalling within 30 days restores the settings; idempotent                                                                                    |
+| `DELETE /apps/:key`          | `apps.manage`. Keeps the data 30 days. `404 APP_NOT_INSTALLED` when not installed                                                                                        |
+| `PATCH /apps/:key/settings`  | `apps.manage`. Any subset of the app's settings; unknown fields → `422`                                                                                                  |
+| `GET /internal/cron/apps`    | Bearer `CRON_SECRET`: deletes data of apps uninstalled over 30 days ago                                                                                                  |
+| `GET /internal/cron/reviews` | Bearer `CRON_SECRET`: schedules review requests, sends due requests and reminders (100 each per run), and removes review photos nothing has used for a day (200 per run) |
 
 ### Reviews
 
@@ -424,7 +424,7 @@ Needs the Reviews app installed (`404 APP_NOT_INSTALLED` otherwise). Reading nee
 | `POST /reviews`                 | Add a review by hand: marked as added by the store, never verified. `status` published (default) or pending                                                                                                                                                                                                                                                                                                                     |
 | `PATCH /reviews/:id`            | `status`, `featured`, `reply` (null removes the reply)                                                                                                                                                                                                                                                                                                                                                                          |
 | `POST /reviews/bulk`            | `{ ids (≤250), action }`: publish, hide, spam, pending, delete, feature, unfeature. Returns `{ updated }`                                                                                                                                                                                                                                                                                                                       |
-| `DELETE /reviews/:id`           | Deletes the review and its photos. `204`                                                                                                                                                                                                                                                                                                                                                                                        |
+| `DELETE /reviews/:id`           | Deletes the review; its photos are removed from storage by the reviews cron a day later. `204`                                                                                                                                                                                                                                                                                                                                  |
 | `GET /reviews/export.csv`       | `reviews.moderate`. Every review as CSV, newest first, with reviewers' emails, order name and photo links. The import reads it back                                                                                                                                                                                                                                                                                             |
 | `POST /imports/reviews/preview` | `reviews.moderate`. Multipart `file` (CSV, ≤ 15 MB, ≤ 20,000 rows): Judge.me, Shopify Product Reviews, Loox, Yotpo or any sheet. Finds each row's product by handle, SKU, product link or a unique name; nothing is saved yet. Then `POST /imports/:id/start` and `/step` as for other imports. Reviews keep their date and status, `source=import`; ones already in the store (same product, name, stars and date) are skipped |
 

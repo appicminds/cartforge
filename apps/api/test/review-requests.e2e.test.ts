@@ -144,7 +144,7 @@ describe("review requests", () => {
   it("asks nothing while Reviews isn't installed", async () => {
     const id = await place(["lamp"]);
     await ship(id);
-    expect(await run(30)).toEqual({ scheduled: 0, sent: 0, reminded: 0, skipped: 0 });
+    expect(await run(30)).toMatchObject({ scheduled: 0, sent: 0, reminded: 0, skipped: 0 });
     expect(await prisma.reviewRequest.count({ where: { order_id: id } })).toBe(0);
     await owner.post("/apps/reviews/install").expect(201);
   });
