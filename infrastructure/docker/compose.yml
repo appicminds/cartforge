@@ -6,6 +6,7 @@
 #   PLATFORM_IP          this server's public IPv4 (shown to merchants for root domains)
 #   PLATFORM_ADMIN_EMAIL your own account; becomes platform admin once it exists
 #   SHOPSYARD_TAG        image tag to run (default: live = the live branch; or a commit SHA)
+#   AUTO_UPDATE_MINUTES  how often the server checks for a new "live" image (default 3; 0 = off)
 # Secrets are generated on the server on first start (volume "secrets").
 name: shopsyard
 
@@ -174,6 +175,42 @@ services:
             echo "$$now backup FAILED"
           fi
           sleep 86400
+        done
+
+  # Automatic deploys: every few minutes, pull the images; when main has published new ones,
+  # restart the app on them (migrations run first, as on every start). Needs the server's
+  # `docker login ghcr.io` (docs/DEPLOY-SERVER.md). It never restarts itself or the database.
+  updater:
+    image: docker:27-cli
+    restart: unless-stopped
+    environment:
+      EVERY: ${AUTO_UPDATE_MINUTES:-3}
+      TAG: ${SHOPSYARD_TAG:-live}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /root/.docker:/root/.docker:ro
+      - .:/project:ro
+    working_dir: /project
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        [ "$$EVERY" = 0 ] && { echo "automatic updates off"; exec sleep infinity; }
+        app=ghcr.io/appicminds/shopsyard-app:$$TAG
+        caddy=ghcr.io/appicminds/shopsyard-caddy:$$TAG
+        ids() { docker image inspect -f '{{.Id}}' $$app $$caddy 2>/dev/null | tr '\n' ' '; }
+        echo "checking $$app every $$EVERY minutes"
+        while true; do
+          sleep $$(( EVERY * 60 ))
+          before=$$(ids)
+          docker pull -q $$app >/dev/null && docker pull -q $$caddy >/dev/null || { echo "$$(date -u +%FT%TZ) pull failed"; continue; }
+          [ "$$(ids)" = "$$before" ] && continue
+          echo "$$(date -u +%FT%TZ) new version: updating"
+          if docker compose -p shopsyard up -d init migrate api admin storefront scheduler caddy; then
+            echo "$$(date -u +%FT%TZ) updated"
+            docker image prune -f >/dev/null
+          else
+            echo "$$(date -u +%FT%TZ) update FAILED: see docker compose logs migrate api"
+          fi
         done
 
 volumes:

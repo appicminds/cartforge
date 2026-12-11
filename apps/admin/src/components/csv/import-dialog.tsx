@@ -40,7 +40,9 @@ const TEMPLATES: Record<ImportKind, string> = {
 };
 
 function downloadTemplate(kind: ImportKind) {
-  const url = URL.createObjectURL(new Blob([String.fromCharCode(0xfeff), TEMPLATES[kind]], { type: "text/csv" }));
+  const url = URL.createObjectURL(
+    new Blob([String.fromCharCode(0xfeff), TEMPLATES[kind]], { type: "text/csv" }),
+  );
   const a = document.createElement("a");
   a.href = url;
   a.download = `${kind}_template.csv`;

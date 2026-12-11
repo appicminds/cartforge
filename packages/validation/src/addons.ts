@@ -23,7 +23,11 @@ export const addonOptionSchema = z
   .strict()
   .superRefine((o, ctx) => {
     if (o.kind === "fixed" && o.price_minor === null)
-      ctx.addIssue({ code: "custom", path: ["price_minor"], message: "Enter a price (0 = included)" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["price_minor"],
+        message: "Enter a price (0 = included)",
+      });
     if (o.kind === "product" && !o.linked_variant_id)
       ctx.addIssue({ code: "custom", path: ["linked_variant_id"], message: "Choose a product" });
   });
@@ -39,19 +43,28 @@ export const addonGroupSchema = z
     product_ids: z.array(uuidSchema).max(500).default([]),
     excluded_product_ids: z.array(uuidSchema).max(500).default([]),
     active: z.boolean().default(true),
-    options: z
-      .array(addonOptionSchema)
-      .min(1, "Add at least one option")
-      .max(MAX_ADDON_OPTIONS),
+    options: z.array(addonOptionSchema).min(1, "Add at least one option").max(MAX_ADDON_OPTIONS),
   })
   .strict()
   .superRefine((g, ctx) => {
     if (g.options.filter((o) => o.is_default).length > 1)
-      ctx.addIssue({ code: "custom", path: ["options"], message: "Only one option can be the default" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["options"],
+        message: "Only one option can be the default",
+      });
     if (g.applies_to === "collections" && !g.collection_ids.length)
-      ctx.addIssue({ code: "custom", path: ["collection_ids"], message: "Choose at least one collection" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["collection_ids"],
+        message: "Choose at least one collection",
+      });
     if (g.applies_to === "products" && !g.product_ids.length)
-      ctx.addIssue({ code: "custom", path: ["product_ids"], message: "Choose at least one product" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["product_ids"],
+        message: "Choose at least one product",
+      });
   });
 export type AddonGroupInput = z.output<typeof addonGroupSchema>;
 
