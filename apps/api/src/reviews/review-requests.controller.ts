@@ -40,6 +40,7 @@ import {
 import { RateLimitService } from "../auth/rate-limit.service";
 import { Public } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
+import { ApiZodMultipartBody } from "../common/openapi";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { API_ENV, type ApiEnv } from "../config/env";
 import { StorefrontService } from "../storefront/storefront.service";
@@ -54,6 +55,12 @@ function tokenParam(token: string): string {
   if (!TOKEN.test(token)) throw AppException.notFound("Review request");
   return token;
 }
+
+const PHOTOS_BODY = {
+  field: "photos",
+  max: REVIEW_MAX_PHOTOS,
+  description: "Up to 5 images (JPEG, PNG, WebP), each up to 5 MB",
+};
 
 /**
  * The write-a-review form: text fields plus up to 5 images in "photos", each up to
@@ -144,6 +151,7 @@ export class ReviewRequestsController {
   @InvalidatesStorefront()
   @UseInterceptors(ReviewPhotosInterceptor)
   @ApiConsumes("multipart/form-data")
+  @ApiZodMultipartBody(reviewRequestSubmitSchema, PHOTOS_BODY)
   @ApiOperation({ summary: "Write, or rewrite, the review of one product (up to 5 photos)" })
   async submit(
     @Req() req: Request,
@@ -167,6 +175,7 @@ export class ReviewRequestsController {
   @InvalidatesStorefront()
   @UseInterceptors(ReviewPhotosInterceptor)
   @ApiConsumes("multipart/form-data")
+  @ApiZodMultipartBody(storefrontReviewSubmitSchema, PHOTOS_BODY)
   @ApiHeader({ name: "X-Customer-Token", required: false })
   @ApiOperation({ summary: "A review from the product page's form, when the store allows it" })
   async writeOnProduct(

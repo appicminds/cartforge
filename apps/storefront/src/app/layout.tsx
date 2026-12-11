@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { defaultTheme, themeCss } from "@cartforge/theme-engine";
 import { cookies, headers } from "next/headers";
-import { NO_STORE_HEADER, PREVIEW_HEADER } from "@/lib/site-headers";
+import { COMING_SOON_HEADER, NO_STORE_HEADER, PREVIEW_HEADER } from "@/lib/site-headers";
 import { PreviewBar } from "@/components/preview-bar";
 import { EditorBridge } from "@/components/theme/editor-bridge";
 import { GroupSections } from "@/components/theme/render";
@@ -37,12 +37,24 @@ export async function generateMetadata(): Promise<Metadata> {
     getTheme(),
   ]);
   const fav = theme.images[String(theme.data.settings.favicon ?? "")];
+  const set = theme.data.settings;
+  const homeDescription =
+    typeof set.seo_home_description === "string" ? set.seo_home_description.trim() : "";
+  const verification =
+    typeof set.google_site_verification === "string"
+      ? // People often paste the whole tag; keep only the code.
+        (
+          set.google_site_verification.match(/content=["']([^"']+)["']/)?.[1] ??
+          set.google_site_verification
+        ).trim()
+      : "";
   return {
     ...((preview || theme.preview) && { robots: { index: false, follow: false } }),
     ...(fav && { icons: { icon: fav.medium_url ?? fav.url } }),
     metadataBase: new URL(siteUrl),
     title: { default: store.name, template: `%s | ${store.name}` },
-    description: `Shop ${store.name} online.`,
+    description: homeDescription || `Shop ${store.name} online.`,
+    ...(verification && { verification: { google: verification } }),
     openGraph: { siteName: store.name, type: "website" },
     formatDetection: { telephone: false },
   };
@@ -73,6 +85,31 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     getTheme(),
   ]);
   const cartCount = Math.max(0, Number.parseInt(jar.get(CART_COUNT_COOKIE)?.value ?? "0", 10) || 0);
+  const comingSoon = (await headers()).get(COMING_SOON_HEADER);
+  const themeHead = (
+    <head>
+      {/* Validated, enum/hex-only values (see @cartforge/theme-engine). */}
+      <style dangerouslySetInnerHTML={{ __html: theme.css }} />
+      {theme.fontsUrl && (
+        <>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+          <link rel="stylesheet" href={theme.fontsUrl} />
+        </>
+      )}
+    </head>
+  );
+  // Coming-soon mode: the page stands alone, without the store's header and footer.
+  if (comingSoon === "closed")
+    return (
+      <html lang={store.locale}>
+        {themeHead}
+        <body>
+          {theme.preview && <EditorBridge />}
+          <main id="main">{children}</main>
+        </body>
+      </html>
+    );
   return (
     <html lang={store.locale}>
       <head>
@@ -94,6 +131,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           Skip to content
         </a>
         {preview && <PreviewBar storeName={store.name} />}
+        {comingSoon === "pass" && (
+          <div
+            className="bg-ink px-4 py-2 text-center text-xs text-bg"
+            data-testid="coming-soon-bar"
+          >
+            Coming-soon mode is on: shoppers see the{" "}
+            <a href="/coming-soon" className="underline underline-offset-2">
+              coming-soon page
+            </a>
+            . You can see the store because you have a pass.
+          </div>
+        )}
         {theme.preview && <EditorBridge />}
         <GroupSections group="header" cartCount={cartCount} />
         <main id="main" className="flex-1">

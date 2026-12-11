@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EnvValidationError, loadApiEnv } from "./env.js";
 
@@ -67,7 +68,7 @@ describe("loadApiEnv", () => {
 
 describe(".env.example", () => {
   it("starts the API as it is, so copying it is enough for local development", () => {
-    const text = readFileSync(new URL("../../../.env.example", import.meta.url), "utf8");
+    const text = readFileSync(join(__dirname, "../../../.env.example"), "utf8");
     const vars = Object.fromEntries(
       text
         .split("\n")

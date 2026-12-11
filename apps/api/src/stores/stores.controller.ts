@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Put, Req } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Post, Put, Req } from "@nestjs/common";
 import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import type { Prisma, Store } from "@cartforge/database";
@@ -8,7 +8,12 @@ import {
   type StoreAddress,
   type StoreSummary,
 } from "@cartforge/types";
-import { storeSettingsSchema, type StoreSettingsInput } from "@cartforge/validation";
+import {
+  storeComingSoonSchema,
+  storeSettingsSchema,
+  type StoreComingSoonInput,
+  type StoreSettingsInput,
+} from "@cartforge/validation";
 import { AuditService } from "../audit/audit.service";
 import { CurrentAuth, CurrentStore, RequirePermissions } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
@@ -16,8 +21,10 @@ import { ApiZodBody } from "../common/openapi";
 import type { AuthContext, StoreContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { API_ENV, type ApiEnv } from "../config/env";
+import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { InvalidatesStorefront } from "../storefront/revalidation";
+import { StoreAccessService } from "../storefront/store-access.service";
 
 const readAddress = (json: unknown): StoreAddress | null => {
   if (!json || typeof json !== "object") return null;
@@ -43,6 +50,8 @@ export class StoresController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly domains: DomainsService,
+    private readonly access: StoreAccessService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -109,6 +118,70 @@ export class StoresController {
     return { data: await this.view(store), request_id: String(req.id) };
   }
 
+  @Put("coming-soon")
+  @RequirePermissions(PERMISSIONS.STORE_SETTINGS_WRITE)
+  @InvalidatesStorefront()
+  @ApiZodBody(storeComingSoonSchema)
+  @ApiOperation({
+    summary: "Turn coming-soon mode on or off, with its password and opening date.",
+  })
+  async comingSoon(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() scope: StoreContext,
+    @Body(new ZodValidationPipe(storeComingSoonSchema)) body: StoreComingSoonInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<StoreSummary>> {
+    const store = await this.prisma.$transaction(async (tx) => {
+      const before = await tx.store.findUniqueOrThrow({ where: { id: scope.store_id } });
+      const next = await tx.store.update({
+        where: { id: scope.store_id },
+        data: {
+          coming_soon: body.enabled,
+          coming_soon_password: body.password,
+          launch_at: body.launch_at ? new Date(body.launch_at) : null,
+        },
+      });
+      await this.audit.recordIn(tx, {
+        action: "store.coming_soon_updated",
+        resource_type: "store",
+        resource_id: scope.store_id,
+        store_id: scope.store_id,
+        actor_user_id: auth.user_id,
+        // Never the password itself.
+        metadata: {
+          enabled: body.enabled,
+          was_enabled: before.coming_soon,
+          password_changed: before.coming_soon_password !== body.password,
+          launch_at: body.launch_at,
+        },
+        request_id: String(req.id),
+      });
+      return next;
+    });
+    return { data: await this.view(store), request_id: String(req.id) };
+  }
+
+  @Post("coming-soon/staff-link")
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.STORE_READ)
+  @ApiOperation({
+    summary: "A link that shows the store past the coming-soon page (valid 7 days).",
+  })
+  async staffLink(
+    @CurrentStore() scope: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<{ url: string; expires_at: string }>> {
+    const pass = this.access.staffPass(scope.store_id);
+    const base = await this.domains.storefrontLink(scope.store_id, "/");
+    if (!base) throw AppException.notFound("Storefront address");
+    const url = new URL(base);
+    url.searchParams.set("access", pass.token);
+    return {
+      data: { url: url.toString(), expires_at: pass.expires.toISOString() },
+      request_id: String(req.id),
+    };
+  }
+
   private async view(store: Store): Promise<StoreSummary> {
     const [domains, order] = await Promise.all([
       this.prisma.storeDomain.findMany({
@@ -138,6 +211,11 @@ export class StoresController {
       order_suffix: store.order_suffix,
       domain: live?.hostname ?? `${store.handle}.${this.env.PLATFORM_DOMAIN}`,
       has_orders: !!order,
+      coming_soon: {
+        enabled: store.coming_soon,
+        password: store.coming_soon_password,
+        launch_at: store.launch_at?.toISOString() ?? null,
+      },
     };
   }
 }

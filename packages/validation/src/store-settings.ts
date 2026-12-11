@@ -74,3 +74,31 @@ export const storeSettingsSchema = z
   })
   .strict();
 export type StoreSettingsInput = z.output<typeof storeSettingsSchema>;
+
+/** Settings → Coming soon. */
+export const storeComingSoonSchema = z
+  .object({
+    enabled: z.boolean(),
+    password: z
+      .string()
+      .trim()
+      .max(100)
+      .nullish()
+      .refine((v) => !v || v.length >= 4, "Use at least 4 characters")
+      .transform((v) => (v ? v : null)),
+    launch_at: z
+      .string()
+      .datetime({ offset: true, message: "Choose a valid date and time" })
+      .nullish()
+      .transform((v) => (v ? v : null)),
+  })
+  .strict();
+export type StoreComingSoonInput = z.output<typeof storeComingSoonSchema>;
+
+/** Storefront: the coming-soon page's password form. */
+export const storefrontAccessSchema = z
+  .object({ password: z.string().min(1, "Enter the password").max(100) })
+  .strict();
+
+/** Storefront: "Notify me" email signup (coming-soon page). */
+export const storefrontSubscribeSchema = z.object({ email: emailSchema }).strict();

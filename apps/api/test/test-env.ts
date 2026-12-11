@@ -32,6 +32,8 @@ export const TEST_ENV: Record<string, string> = {
   APP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
   STORAGE_DRIVER: "local",
   STORAGE_LOCAL_PATH: path.join(os.tmpdir(), "cartforge-test-storage"),
+  // Links in emails (order status, password reset) need a storefront address.
+  STOREFRONT_URL: "https://shop.example.test",
   MEDIA_MAX_BYTES: String(1024 * 1024), // 1 MB: lets tests exercise the size limit cheaply
 };
 

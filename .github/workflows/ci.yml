@@ -60,6 +60,12 @@ jobs:
         run: pnpm --filter @cartforge/admin exec playwright install --with-deps chromium
       - name: E2E (Sprint 0 exit gate)
         run: pnpm test:e2e
+        env:
+          # As deployed: sign-up on, stores at <handle>.shops.localhost, and the
+          # storefront (the theme editor's preview) on port 3100.
+          CARTFORGE_EDITION: saas
+          PLATFORM_DOMAIN: shops.localhost
+          STOREFRONT_URL: http://localhost:3100
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

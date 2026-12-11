@@ -3,6 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 
 const RUN = Date.now().toString(36).toUpperCase();
+/** An 8×8 PNG, for the media library. */
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWM4uagOK2IYWhIA10l6QYTNqzYAAAAASUVORK5CYII=";
 
 async function scan(page: Page, label: string) {
   const r = await new AxeBuilder({ page })
@@ -97,6 +100,19 @@ test("customize a theme in the editor", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 2, name: "Image banner (image only)" }),
   ).toBeVisible();
+  // A fresh database has an empty library: put one picture in it first.
+  const csrf = (await page.context().cookies()).find((c) => c.name === "cf_csrf")!.value;
+  const upload = await page.request.post("/api/v1/media", {
+    multipart: {
+      file: {
+        name: `banner-${RUN}.png`,
+        mimeType: "image/png",
+        buffer: Buffer.from(PNG, "base64"),
+      },
+    },
+    headers: { "X-CSRF-Token": csrf, "X-Store-Id": "00000000-0000-4000-8000-000000000001" },
+  });
+  expect(upload.ok(), await upload.text()).toBe(true);
   await page.getByRole("button", { name: "Image", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Choose an image" })

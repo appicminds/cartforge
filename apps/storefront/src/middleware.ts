@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { publicUrl } from "./lib/public-url";
 import {
+  ACCESS_COOKIE,
+  ACCESS_PARAM,
+  COMING_SOON_HEADER,
   NO_STORE_HEADER,
   PREVIEW_COOKIE,
   PREVIEW_HEADER,
@@ -39,7 +42,10 @@ const TOKEN_RE = /^[\w-]{10,600}\.[\w-]{20,100}$/;
 /** Cart cookies belong to one store; changing the previewed store starts a fresh cart. */
 const CART_COOKIES = ["cf_cart", "cf_cart_count"];
 
-type Entry = { store: { store_id: string; url: string | null } | null; until: number };
+type Entry = {
+  store: { store_id: string; url: string | null; coming_soon?: boolean } | null;
+  until: number;
+};
 const cache = new Map<string, Entry>();
 
 /** `key` is `host=<hostname>` or `handle=<store handle>`. */
@@ -57,8 +63,7 @@ async function resolve(key: string): Promise<Entry["store"]> {
         signal: AbortSignal.timeout(3000),
       },
     );
-    if (res.ok)
-      store = ((await res.json()) as { data: { store_id: string; url: string | null } }).data;
+    if (res.ok) store = ((await res.json()) as { data: NonNullable<Entry["store"]> }).data;
     else if (res.status !== 404) return hit?.store ?? null; // API trouble: keep the last answer
   } catch {
     return hit?.store ?? null;
@@ -67,6 +72,40 @@ async function resolve(key: string): Promise<Entry["store"]> {
   cache.set(key, { store, until: Date.now() + (store ? TTL_MS : NEGATIVE_TTL_MS) });
   return store;
 }
+
+/** Coming-soon passes the API has checked: `<store id> <token>` → allowed until. */
+const passes = new Map<string, { ok: boolean; until: number }>();
+
+async function passAllowed(storeId: string, token: string): Promise<boolean> {
+  const key = `${storeId} ${token}`;
+  const hit = passes.get(key);
+  if (hit && hit.until > Date.now()) return hit.ok;
+  let ok = false;
+  try {
+    const res = await fetch(`${API_URL}/api/v1/storefront/access/check`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-Store-Id": storeId,
+      },
+      body: JSON.stringify({ token }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return hit?.ok ?? false;
+    ok = ((await res.json()) as { data: { allowed: boolean } }).data.allowed;
+  } catch {
+    return hit?.ok ?? false;
+  }
+  if (passes.size > 5000) passes.clear();
+  passes.set(key, { ok, until: Date.now() + TTL_MS });
+  return ok;
+}
+
+/** While a store is closed these still work: the page itself, its forms, robots.txt, images. */
+const OPEN_WHEN_CLOSED =
+  /^\/(?:coming-soon|api\/coming-soon\/[a-z]+|robots\.txt|api\/v1\/media\/files\/.+)$/;
 
 export async function middleware(req: NextRequest) {
   // Behind the admin's rewrite (single-URL demo) the original host is forwarded.
@@ -93,6 +132,28 @@ export async function middleware(req: NextRequest) {
     previewHandle && HANDLE_RE.test(previewHandle)
       ? await resolve(`handle=${previewHandle}`)
       : null;
+  // `?access=<pass>` (a staff link): keep the pass in a cookie, then load the page without it.
+  const accessParam = req.nextUrl.searchParams.get(ACCESS_PARAM);
+  if (accessParam !== null) {
+    const url = publicUrl(
+      req.nextUrl,
+      raw.split(",")[0]!.trim(),
+      req.headers.get("x-forwarded-proto"),
+    );
+    url.searchParams.delete(ACCESS_PARAM);
+    const res = NextResponse.redirect(url, 307);
+    res.headers.set("Cache-Control", "no-store");
+    if (TOKEN_RE.test(accessParam))
+      res.cookies.set(ACCESS_COOKIE, accessParam, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: url.protocol === "https:",
+        path: "/",
+        maxAge: 7 * 24 * 60 * 60,
+      });
+    return res;
+  }
+
   const storeId = found?.store_id ?? preview?.store_id ?? (onPlatform ? "" : FALLBACK_STORE);
   const siteUrl = found?.url ?? FALLBACK_URL;
 
@@ -122,8 +183,34 @@ export async function middleware(req: NextRequest) {
     if (view && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(view) && view.length <= 30)
       headers.set(TEMPLATE_VIEW_HEADER, view);
   }
+  headers.delete(COMING_SOON_HEADER);
+
+  // Coming-soon mode: shoppers without a pass see the coming-soon page on every address.
+  const entry =
+    found ?? preview ?? (storeId === FALLBACK_STORE ? await resolve(`id=${storeId}`) : null);
+  if (entry?.coming_soon) {
+    const pass = req.cookies.get(ACCESS_COOKIE)?.value;
+    const allowed =
+      (!!pass && TOKEN_RE.test(pass) && (await passAllowed(storeId, pass))) ||
+      (themePreview && (await passAllowed(storeId, themeToken)));
+    if (allowed) headers.set(COMING_SOON_HEADER, "pass");
+    else if (!OPEN_WHEN_CLOSED.test(req.nextUrl.pathname)) {
+      headers.set(COMING_SOON_HEADER, "closed");
+      const res = NextResponse.rewrite(new URL("/coming-soon", req.url), {
+        request: { headers },
+      });
+      res.headers.set("X-Robots-Tag", "noindex");
+      res.headers.set("Cache-Control", "private, no-store");
+      return res;
+    } else headers.set(COMING_SOON_HEADER, "closed");
+  }
+
+  // The page always stands alone (no store header/footer), also when viewed with a pass.
+  if (req.nextUrl.pathname === "/coming-soon") headers.set(COMING_SOON_HEADER, "closed");
+
   const res = NextResponse.next({ request: { headers } });
-  if (preview || themePreview) res.headers.set("X-Robots-Tag", "noindex");
+  if (preview || themePreview || entry?.coming_soon) res.headers.set("X-Robots-Tag", "noindex");
+  if (entry?.coming_soon) res.headers.set("Cache-Control", "private, no-store");
   if (themePreview) res.headers.set("Cache-Control", "private, no-store");
   // The previewed store was suspended or renamed: end the preview quietly.
   if (previewHandle && !preview) {

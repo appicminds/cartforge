@@ -327,6 +327,70 @@ Back-in-stock requests are listed under **Inventory → Back in stock requests**
 when stock is added in Inventory, or within a few minutes when shoppers visit (for other changes).
 The reviews in the design (stars, rating bars, customer photos) will come with a reviews app.
 
+## Mobile shopping (every theme, on by default)
+
+Added for modest-fashion stores on Noor, but each is a theme setting that every store gets and
+can switch off in Customize.
+
+- **Header** (Header section → Phone layout): menu | logo in the middle | search | bag. The
+  account link moves into the menu. "Menu, logo, account and bag" keeps the older layout.
+- **Live search** (Header → Suggest products while typing): the search icon opens a full-screen
+  search; the desktop field drops down suggestions. Each shows photo, name, price (sale price,
+  struck-out price and −%) and "See all N results"; an empty state suggests colours and
+  fabrics. `GET /api/search?q=` on the storefront. The API's product search now matches every
+  word against the name, vendor, tags, option values (colours), categories and collections, with
+  name matches first.
+- **Product cards** (Theme settings → Product cards): the sale badge shows the discount
+  (−20%) or "Sale"; "Quick add to bag" puts a bag button on each card that opens a bottom
+  sheet. Nothing is pre-selected: the shopper must pick a size (and every other option) before
+  adding.
+- **Product page** (Product information section):
+  - Photos: swipe between them on phones, with a counter (2 / 5) and dots; tap to open them
+    full screen, with pinch, double-tap and drag to zoom. Gestures there never scroll the page.
+  - Buy bar: once the buy buttons scroll out of view, Add to cart and Buy it now sit side by
+    side at the bottom of the screen (no quantity).
+  - WhatsApp banner at the top, linking to the store's WhatsApp number (Settings → General);
+    hidden until a number is set. Its text is editable.
+- **Checkout on phones**: the order summary folds into a bar at the top ("Show order summary ·
+  total"); each line shows its options by name (Size: M · Length: 56"), add-ons, quantity and
+  the struck-out price when on sale. No sideways scrolling.
+- **Search engines** (Theme settings → Search engines): home page title and description, and
+  the Google Search Console verification code (the HTML-tag method; pasting the whole tag
+  works). Collection and category pages after the first get "– page N" titles; products,
+  collections and categories without a description get one made from their own details;
+  product photos without alt text use the product name; product structured data adds
+  condition and category.
+- **Apple Pay**: Stripe's hosted checkout already offers it on supported devices once it's on
+  in the Stripe dashboard. A button on the product page itself (Stripe's Express Checkout
+  Element) is not built yet.
+
+## Coming soon (under construction)
+
+**Settings → Coming soon** closes the store to shoppers while it's being set up:
+
+- **On/off, opening date, password.** Stored on the store (`coming_soon`, `launch_at`,
+  `coming_soon_password`); `PUT /store/coming-soon`. Turning it on or off reaches shoppers within a
+  minute (the storefront caches the store lookup for 60 s).
+- **What shoppers see.** Every page is rewritten to `/coming-soon` (`noindex`, not cached): logo, small
+  heading, heading, text, a countdown to the opening date, "Notify me" email signup, social links and
+  WhatsApp, and "Have a password?" when a password is set. The store's header and footer are hidden.
+- **Look.** Customize → Theme settings → **Coming soon page**: layout, image, texts, and which parts
+  show. Colours and fonts are the theme's. Layouts: **product photos around the text** (the default:
+  up to 8 of the store's product photos float around the edges on wide screens, 3 fan out above the
+  heading on phones; text only when the store has fewer than 3 photos), **image beside the text**,
+  **text over a full-screen image** (both fall back to the collage without an image), and **text
+  only**. Every layout has a top bar (logo, "Opens <date>") and a bottom bar (copyright, password),
+  countdown tiles, a one-line email field with the button inside, and a "You're on the list"
+  confirmation.
+- **Who still sees the store.** People with the password (a 30-day pass in the `cf_access` cookie;
+  changing the password ends old passes), staff through **Open the store past the page** (a 7-day
+  link, `?access=`), and the theme editor and theme preview links. A bar at the top reminds them the
+  page is on.
+- **Signups** become customers with email marketing on and the tag `coming-soon` (existing customers
+  are only opted in). Password guesses and signups are rate limited per shopper IP.
+- Still open while closed: `/robots.txt`, product images (`/api/v1/media/files/…`) and the page's
+  own form endpoints (`/api/coming-soon/unlock`, `/api/coming-soon/subscribe`).
+
 ## Not yet
 
 - Translations (with a Markets language setting).

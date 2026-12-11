@@ -74,6 +74,7 @@ describe("structured data", () => {
       priceCurrency: "USD",
       price: "19.99",
       availability: "https://schema.org/InStock",
+      itemCondition: "https://schema.org/NewCondition",
     });
     expect(ld.brand).toEqual({ "@type": "Brand", name: "Acme" });
   });

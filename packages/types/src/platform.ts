@@ -86,6 +86,8 @@ export interface ResolvedStore {
   name: string;
   /** https://<primary domain>, used for canonical links and sitemaps. */
   url: string | null;
+  /** Coming-soon mode: shoppers without an access pass see the coming-soon page. */
+  coming_soon?: boolean;
 }
 
 /** One batch of a platform admin product transfer (POST /platform/stores/:id/transfer-products). */

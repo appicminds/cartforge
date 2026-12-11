@@ -45,8 +45,8 @@ describe("review form and thank-you discount", () => {
   const place = async (key: string, email: string, customerToken?: string) => {
     const cart = (await sf("post", "/cart").expect(201)).body.data.token as string;
     const c = (m: "post" | "patch", p: string) => {
-      const r = http()
-        [m](`/api/v1/storefront${p}`)
+      const agent = http();
+      const r = agent[m](`/api/v1/storefront${p}`)
         .set("X-Store-Id", storeId)
         .set("X-Cart-Token", cart);
       return customerToken ? r.set("X-Customer-Token", customerToken) : r;

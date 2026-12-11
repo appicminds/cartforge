@@ -155,6 +155,20 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
       { id: "card_show_vendor", type: "checkbox", label: "Show vendor", default: false },
       { id: "card_sale_badge", type: "checkbox", label: "Show “Sale” badge", default: true },
       {
+        id: "card_sale_badge_style",
+        type: "select",
+        label: "Sale badge shows",
+        options: o(["percent", "The discount (−20%)"], ["text", "“Sale”"]),
+        default: "percent",
+      },
+      {
+        id: "card_quick_add",
+        type: "checkbox",
+        label: "Quick add to bag",
+        default: true,
+        info: "A bag button on each product: shoppers pick a size in a panel and add it without leaving the page.",
+      },
+      {
         id: "card_show_rating",
         type: "checkbox",
         label: "Show star ratings",
@@ -226,6 +240,102 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
         type: "link",
         label: "WhatsApp",
         placeholder: "https://wa.me/923001234567",
+      },
+    ],
+  },
+  {
+    key: "seo",
+    name: "Search engines",
+    settings: [
+      {
+        type: "paragraph",
+        label:
+          "How the home page shows in Google. Products, collections and categories use their own SEO fields.",
+      },
+      {
+        id: "seo_home_title",
+        type: "text",
+        label: "Home page title",
+        default: "",
+        max: 70,
+        info: "Leave empty to use the store name. About 50–60 characters.",
+      },
+      {
+        id: "seo_home_description",
+        type: "textarea",
+        label: "Home page description",
+        default: "",
+        max: 320,
+        info: "One or two sentences about what you sell. About 150–160 characters.",
+      },
+      {
+        id: "google_site_verification",
+        type: "text",
+        label: "Google Search Console verification code",
+        default: "",
+        max: 120,
+        info: "In Search Console choose “HTML tag” and paste the content value, e.g. “abc123…”.",
+      },
+    ],
+  },
+  {
+    key: "coming_soon",
+    name: "Coming soon page",
+    settings: [
+      {
+        type: "paragraph",
+        label:
+          "Shown to shoppers while coming-soon mode is on (Settings → Coming soon). The logo, colors and fonts come from the theme; the opening date and password from Settings.",
+      },
+      {
+        id: "cs_layout",
+        type: "select",
+        label: "Layout",
+        default: "collage",
+        options: [
+          { value: "collage", label: "Product photos around the text" },
+          { value: "split", label: "Image beside the text" },
+          { value: "full", label: "Text over a full-screen image" },
+          { value: "minimal", label: "Text only" },
+        ],
+      },
+      { id: "cs_image", type: "image", label: "Image" },
+      { id: "cs_eyebrow", type: "text", label: "Small heading", default: "Coming soon", max: 40 },
+      {
+        id: "cs_heading",
+        type: "text",
+        label: "Heading",
+        default: "Something beautiful is on its way",
+        max: 90,
+      },
+      {
+        id: "cs_text",
+        type: "textarea",
+        label: "Text",
+        default:
+          "We're putting the finishing touches on our new store. Leave your email and be the first to know when we open.",
+        max: 400,
+      },
+      {
+        id: "cs_countdown",
+        type: "checkbox",
+        label: "Show a countdown to the opening date",
+        default: true,
+      },
+      { id: "cs_signup", type: "checkbox", label: "Show email signup", default: true },
+      {
+        id: "cs_signup_button",
+        type: "text",
+        label: "Signup button",
+        default: "Notify me",
+        max: 30,
+      },
+      {
+        id: "cs_social",
+        type: "checkbox",
+        label: "Show social and WhatsApp links",
+        default: true,
+        info: "Links come from Social media above; WhatsApp from Settings → General.",
       },
     ],
   },

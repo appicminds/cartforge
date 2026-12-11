@@ -90,40 +90,40 @@ export default async function CheckoutPage({ searchParams }: Props) {
     : null;
 
   return (
-    <div className="sf-container py-8 md:py-12">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-16">
-        <div className="flex flex-col gap-6">
-          <div>
-            <h1 className="text-3xl md:text-4xl">Checkout</h1>
-            <nav aria-label="Checkout steps" className="mt-3 text-sm">
-              <ol className="flex flex-wrap items-center gap-2">
-                <li>
-                  <Link href="/cart" className="sf-link text-muted">
-                    Cart
+    <div className="sf-container py-5 md:py-12">
+      <div className="mb-5 md:mb-8">
+        <h1 className="text-2xl md:text-4xl">Checkout</h1>
+        <nav aria-label="Checkout steps" className="mt-3 text-sm">
+          <ol className="flex flex-wrap items-center gap-2">
+            <li>
+              <Link href="/cart" className="sf-link text-muted">
+                Cart
+              </Link>
+            </li>
+            {steps.map((s, i) => (
+              <li key={s.key} className="flex items-center gap-2">
+                <span aria-hidden className="text-muted">
+                  ›
+                </span>
+                {i < current ? (
+                  <Link href={`/checkout?step=${s.key}`} className="sf-link text-muted">
+                    {s.label}
                   </Link>
-                </li>
-                {steps.map((s, i) => (
-                  <li key={s.key} className="flex items-center gap-2">
-                    <span aria-hidden className="text-muted">
-                      ›
-                    </span>
-                    {i < current ? (
-                      <Link href={`/checkout?step=${s.key}`} className="sf-link text-muted">
-                        {s.label}
-                      </Link>
-                    ) : (
-                      <span
-                        aria-current={i === current ? "step" : undefined}
-                        className={i === current ? "font-semibold" : "text-muted"}
-                      >
-                        {s.label}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </nav>
-          </div>
+                ) : (
+                  <span
+                    aria-current={i === current ? "step" : undefined}
+                    className={i === current ? "font-semibold" : "text-muted"}
+                  >
+                    {s.label}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </nav>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-16">
+        <div className="flex min-w-0 flex-col gap-6">
           <CartNotices notices={view.cart.notices} />
           {!view.cart.ready && (
             <p
@@ -176,7 +176,7 @@ export default async function CheckoutPage({ searchParams }: Props) {
             <PaymentStep view={view} locale={store.locale} idempotencyKey={randomUUID()} />
           )}
         </div>
-        <aside className="flex flex-col gap-3 lg:sticky lg:top-28 lg:self-start">
+        <aside className="order-first flex min-w-0 flex-col gap-3 lg:order-none lg:sticky lg:top-28 lg:self-start">
           <OrderSummary view={view} locale={store.locale} />
           {holdUntil && (
             <p className="text-sm text-muted">We’re holding your items until {holdUntil}.</p>

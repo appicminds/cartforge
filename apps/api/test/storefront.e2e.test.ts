@@ -64,6 +64,9 @@ describe("storefront foundation (Next 2)", () => {
       contact_email: expect.any(String),
       whatsapp: null,
       apps: expect.any(Array),
+      coming_soon: false,
+      launch_at: null,
+      coming_soon_password: false,
     });
   });
 

@@ -56,6 +56,17 @@ export interface StoreSummary {
   domain: string;
   handle: string;
   has_orders: boolean;
+  /** Coming-soon mode (Settings → Coming soon). */
+  coming_soon: StoreComingSoon;
+}
+
+/** Shoppers see a "coming soon" page instead of the store while `enabled`. */
+export interface StoreComingSoon {
+  enabled: boolean;
+  /** Lets testers past the page; staff see it so they can share it. */
+  password: string | null;
+  /** Opening date (ISO) for the page's countdown. */
+  launch_at: string | null;
 }
 
 export interface StoreAddress {

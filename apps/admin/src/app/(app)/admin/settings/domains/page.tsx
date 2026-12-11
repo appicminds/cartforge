@@ -171,13 +171,13 @@ export default function DomainsPage() {
                     <div className="mt-2 text-sm">
                       <ol className="list-decimal space-y-1 pl-5 text-fg-muted">
                         <li>
-                          Sign in where you bought the domain (GoDaddy, Namecheap, Cloudflare…)
-                          and open its <strong>DNS</strong> settings.
+                          Sign in where you bought the domain (GoDaddy, Namecheap, Cloudflare…) and
+                          open its <strong>DNS</strong> settings.
                         </li>
                         <li>
-                          Add each record below. If the provider adds the domain for you, enter
-                          only the first part of the name, such as <code>@</code>,{" "}
-                          <code>www</code> or <code>_shopsyard-verify</code>.
+                          Add each record below. If the provider adds the domain for you, enter only
+                          the first part of the name, such as <code>@</code>, <code>www</code> or{" "}
+                          <code>_shopsyard-verify</code>.
                         </li>
                         <li>
                           Remove any other A or CNAME record with the same name, then choose{" "}

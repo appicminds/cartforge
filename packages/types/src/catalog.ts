@@ -398,6 +398,12 @@ export interface StorefrontStore {
   whatsapp?: string | null;
   /** Installed apps whose theme blocks the storefront shows (e.g. "reviews"). */
   apps?: string[];
+  /** Coming-soon mode: the storefront shows its "coming soon" page to shoppers. */
+  coming_soon?: boolean;
+  /** Opening date (ISO) for the coming-soon countdown. */
+  launch_at?: string | null;
+  /** Whether the coming-soon page offers a password field. */
+  coming_soon_password?: boolean;
 }
 
 /** Stock counts at or below this are shown on product pages ("Only 3 left"). */

@@ -38,6 +38,7 @@ export function productJsonLd(
             priceCurrency: p.currency,
             price: decimal(p.price_min_minor, p.currency),
             availability: availability(p.available),
+            itemCondition: "https://schema.org/NewCondition",
           };
   return {
     "@context": "https://schema.org",
@@ -47,6 +48,7 @@ export function productJsonLd(
     url,
     image: p.images.map((i) => i.large_url ?? i.url).slice(0, 10),
     brand: p.vendor ? { "@type": "Brand", name: p.vendor } : undefined,
+    category: p.categories[0]?.name,
     ...(offers ? { offers } : {}),
     // Reviews app: customers' reviews only (never ones the store added itself).
     ...(reviews && reviews.count > 0

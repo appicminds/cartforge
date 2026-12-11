@@ -25,6 +25,7 @@ import { MailModule } from "./mail/mail.module";
 import { StaffModule } from "./staff/staff.module";
 import { ProductsModule } from "./products/products.module";
 import { StorageModule } from "./storage/storage.module";
+import { StoreAccessModule } from "./storefront/store-access.module";
 import { StorefrontModule } from "./storefront/storefront.module";
 import { RedisModule } from "./redis/redis.service";
 import { StoresModule } from "./stores/stores.module";
@@ -54,6 +55,7 @@ import { ReviewsModule } from "./reviews/reviews.module";
     AddonsModule,
     ImportsModule,
     StorefrontModule,
+    StoreAccessModule,
     OrdersModule,
     ProductsModule,
     StaffModule,

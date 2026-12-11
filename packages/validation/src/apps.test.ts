@@ -11,6 +11,10 @@ describe("app settings", () => {
       auto_publish_min_rating: 4,
       storefront_form: "off",
       new_review_digest: true,
+      thank_you_enabled: false,
+      thank_you_percent: 10,
+      thank_you_valid_days: 30,
+      thank_you_verified_only: true,
     });
   });
 

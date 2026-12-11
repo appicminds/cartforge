@@ -2,42 +2,8 @@ import type { SectionInstance } from "@cartforge/theme-engine";
 import type { StorefrontMenuItem } from "@cartforge/types";
 import Link from "next/link";
 import { AnnouncementRotator } from "./announcement";
+import { DesktopSearch, MenuSearch, MobileSearchButton } from "./live-search";
 import { bool, num, Shell, str, ThemeLink, type SectionCtx } from "./shared";
-
-function SearchForm({ id }: { id: string }) {
-  return (
-    <form action="/search" method="get" role="search" className="relative">
-      <label htmlFor={id} className="sr-only">
-        Search products
-      </label>
-      <input
-        id={id}
-        name="q"
-        type="search"
-        placeholder="Search"
-        className="sf-field w-full pr-10 text-sm md:w-56"
-      />
-      <button
-        type="submit"
-        className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-muted hover:text-ink"
-      >
-        <svg
-          aria-hidden
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-        >
-          <circle cx="11" cy="11" r="7" />
-          <path d="M20 20l-3.5-3.5" />
-        </svg>
-        <span className="sr-only">Search</span>
-      </button>
-    </form>
-  );
-}
 
 function CartLink({ count }: { count: number }) {
   return (
@@ -74,11 +40,11 @@ function CartLink({ count }: { count: number }) {
   );
 }
 
-function AccountLink() {
+function AccountLink({ className = "" }: { className?: string }) {
   return (
     <Link
       href="/account"
-      className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-surface"
+      className={`h-10 w-10 items-center justify-center rounded-full hover:bg-surface ${className || "flex"}`}
     >
       <svg
         aria-hidden
@@ -145,11 +111,20 @@ export function HeaderSection({
   const logoId = typeof s.logo === "string" ? s.logo : null;
   const logo = logoId ? ctx.theme.images[logoId] : undefined;
   const width = num(s, "logo_width", 140);
+  const search = bool(s, "show_search");
+  // Live suggestions are on unless the theme turned them off (older themes don't have the setting).
+  const live = s.live_search !== false;
+  // Phones: menu | logo (centered) | search | bag. "left" keeps the older menu | logo … account | bag.
+  const mobileCenter = str(s, "mobile_layout") !== "left";
+  const row = mobileCenter
+    ? `grid grid-cols-[1fr_auto_1fr] gap-2 ${center ? "lg:gap-6" : "lg:flex lg:gap-6"}`
+    : `flex gap-6 ${center ? "lg:grid lg:grid-cols-[1fr_auto_1fr]" : ""}`;
   return (
     <Shell section={section} className={`z-30 ${bool(s, "sticky") ? "sticky top-0" : "relative"}`}>
       <header className="border-b border-line bg-bg/95 backdrop-blur">
         <div
-          className={`sf-container flex h-16 items-center gap-6 md:h-20 ${center ? "lg:grid lg:grid-cols-[1fr_auto_1fr]" : ""}`}
+          className={`sf-container h-16 items-center md:h-20 ${row}`}
+          data-mobile-layout={mobileCenter ? "center" : "left"}
         >
           {/* Mobile menu: <details> works without JavaScript. */}
           <details className="group lg:hidden">
@@ -168,10 +143,30 @@ export function HeaderSection({
               <span className="sr-only">Menu</span>
             </summary>
             <div className="absolute inset-x-0 top-full max-h-[80vh] overflow-y-auto border-b border-line bg-bg p-4 shadow-lg">
-              {bool(s, "show_search") && <SearchForm id="search-mobile" />}
-              <nav aria-label="Mobile" className="mt-4">
+              {search && !mobileCenter && <MenuSearch />}
+              <nav aria-label="Mobile" className={mobileCenter ? "" : "mt-4"}>
                 <MobileItems items={items} />
               </nav>
+              {mobileCenter && (
+                <Link
+                  href="/account"
+                  className="mt-2 flex items-center gap-2 border-t border-line pt-4 text-base"
+                >
+                  <svg
+                    aria-hidden
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                  >
+                    <circle cx="12" cy="8" r="3.5" />
+                    <path d="M4.5 20a7.5 7.5 0 0 1 15 0" strokeLinecap="round" />
+                  </svg>
+                  Account
+                </Link>
+              )}
             </div>
           </details>
 
@@ -223,7 +218,7 @@ export function HeaderSection({
 
           <Link
             href="/"
-            className={`shrink-0 font-heading text-xl font-semibold tracking-tight md:text-2xl ${center ? "lg:order-2 lg:text-center" : "lg:order-1"}`}
+            className={`shrink-0 font-heading text-xl font-semibold tracking-tight md:text-2xl ${mobileCenter ? "max-w-[44vw] justify-self-center truncate text-center lg:max-w-none" : ""} ${center ? "lg:order-2 lg:text-center" : "lg:order-1"}`}
           >
             {logo ? (
               <img
@@ -231,20 +226,27 @@ export function HeaderSection({
                 alt={ctx.store.name}
                 width={width}
                 style={{ width, height: "auto", maxHeight: 64 }}
-                className="object-contain"
+                className="max-w-full object-contain"
               />
             ) : (
               ctx.store.name
             )}
           </Link>
 
-          <div className="ml-auto flex items-center gap-3 lg:order-3 lg:justify-self-end">
-            {bool(s, "show_search") && (
+          <div
+            className={`ml-auto flex items-center lg:order-3 lg:gap-3 lg:justify-self-end ${mobileCenter ? "gap-0.5 justify-self-end" : "gap-3"}`}
+          >
+            {search && (
               <div className="hidden lg:block">
-                <SearchForm id="search-desktop" />
+                <DesktopSearch live={live} />
               </div>
             )}
-            <AccountLink />
+            {search && mobileCenter && (
+              <div className="lg:hidden">
+                <MobileSearchButton live={live} />
+              </div>
+            )}
+            <AccountLink className={mobileCenter ? "hidden lg:flex" : "flex"} />
             <CartLink count={cartCount} />
           </div>
         </div>

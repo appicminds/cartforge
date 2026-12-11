@@ -17,3 +17,9 @@ export const THEME_PREVIEW_COOKIE = "cf_theme_preview";
 export const THEME_PREVIEW_PARAM = "theme_preview";
 /** Theme previews only: `?view=<name>` shows that alternate template (editor). */
 export const TEMPLATE_VIEW_HEADER = "x-cf-template-view";
+/** Coming-soon mode: "closed" = show the coming-soon page; "pass" = a staff/tester pass is in use. */
+export const COMING_SOON_HEADER = "x-cf-coming-soon";
+/** Holds a coming-soon pass (from the password form or a staff link). */
+export const ACCESS_COOKIE = "cf_access";
+/** `?access=<pass>`: a staff link from the admin; kept in ACCESS_COOKIE. */
+export const ACCESS_PARAM = "access";
