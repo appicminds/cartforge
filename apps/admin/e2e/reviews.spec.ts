@@ -7,6 +7,7 @@ const STORE = "00000000-0000-4000-8000-000000000001";
 const ORIGIN = "http://localhost:3000";
 const RUN = Math.random().toString(36).slice(2, 7);
 const PRODUCT = `Review Lamp ${RUN}`;
+let productHandle = "";
 
 async function scan(page: Page, label: string) {
   const r = await new AxeBuilder({ page })
@@ -52,11 +53,12 @@ async function seed() {
     if (!page.length) break;
     await api("POST", "/reviews/bulk", { ids: page.map((r) => r.id), action: "delete" });
   }
-  const product = await api<{ id: string }>("POST", "/products", {
+  const product = await api<{ id: string; handle: string }>("POST", "/products", {
     title: PRODUCT,
     price_minor: 4200,
     status: "active",
   });
+  productHandle = product.handle;
   const add = (body: object) => api("POST", "/reviews", { product_id: product.id, ...body });
   await add({
     rating: 5,
@@ -186,5 +188,56 @@ test.describe("reviews", () => {
     await expect(page.getByRole("button", { name: "Add review" })).toHaveCount(0);
     await expect(page.getByLabel("Select all reviews on this page")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Hide" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Import" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Export" })).toHaveCount(0);
+  });
+
+  test("import a Judge.me export, then export every review", async ({ page }) => {
+    await signIn(page, "owner@cartforge.test");
+    await openStore(page, "Northwind Goods");
+    await page.goto("/admin/apps/reviews/reviews");
+    await page.getByRole("button", { name: "Import" }).click();
+    const dialog = page.getByRole("dialog", { name: "Import reviews" });
+    await expect(dialog).toContainText("Judge.me");
+    const csv =
+      "title,body,rating,review_date,source,curated,reviewer_name,reviewer_email,product_id,product_handle,reply,reply_date,picture_urls,ip_address,location\n" +
+      `So warm,"Lovely light, ${RUN}.",5,2023-05-01 10:00:00 UTC,web,ok,Rumi ${RUN},rumi@example.com,1,${productHandle},Thanks!,,,,\n` +
+      `,,4,2023-05-02,web,not-yet,Hafiz ${RUN},,1,${productHandle},,,,,\n` +
+      `Old,Gone,5,2023-05-03,web,ok,Attar,,1,no-such-product-${RUN},,,,,\n`;
+    await dialog.getByLabel("CSV file").setInputFiles({
+      name: "judgeme_reviews.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv),
+    });
+    await expect(dialog.getByText("Judge.me export")).toBeVisible();
+    await expect(dialog.getByRole("list", { name: "First rows" })).toContainText(
+      `Rumi ${RUN} on ${PRODUCT}`,
+    );
+    await expect(dialog.getByRole("list", { name: "Problems found" })).toContainText(
+      `No product with handle "no-such-product-${RUN}".`,
+    );
+    await scan(page, "import preview");
+    await dialog.getByRole("button", { name: "Import 2 reviews" }).click();
+    await expect(dialog.getByText("Import finished")).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.getByRole("list", { name: "Import results" })).toContainText("2Added");
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    // Kept their status and are marked as imported.
+    await page.getByRole("tab", { name: /^All/ }).click();
+    await page.getByLabel("Search reviews").fill(RUN);
+    const rumi = reviewByAuthor(page, `Rumi ${RUN}`);
+    await expect(rumi).toContainText("Imported");
+    await expect(rumi).toContainText("Thanks!");
+    await page.getByRole("tab", { name: /^Pending/ }).click();
+    await expect(reviewByAuthor(page, `Hafiz ${RUN}`)).toBeVisible();
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/^reviews_export_\d{4}-\d{2}-\d{2}\.csv$/);
+    const text = await (await import("node:fs/promises")).readFile(await file.path(), "utf8");
+    expect(text).toContain("product_handle,product_title,rating");
+    expect(text).toContain(`Rumi ${RUN}`);
+    expect(text).toContain("rumi@example.com");
   });
 });

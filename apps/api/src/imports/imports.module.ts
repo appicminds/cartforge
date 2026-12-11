@@ -12,5 +12,6 @@ import { ImportsService } from "./imports.service";
   imports: [CatalogModule, InventoryModule, MediaModule, ProductsModule],
   controllers: [ImportsController],
   providers: [ImportsService, ExportsService],
+  exports: [ImportsService],
 })
 export class ImportsModule {}

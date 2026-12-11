@@ -1,6 +1,6 @@
 # Apps
 
-Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); steps 6 and 7 are planned. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); step 7 is planned. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews
@@ -146,7 +146,7 @@ Admin (session + `X-Store-Id`, `@RequiresApp("reviews")`):
 | `GET /reviews` (tabs, filters, search, cursor) · `GET /reviews/:id`                           | `products.read`                   |
 | `PATCH /reviews/:id` (status, featured, reply) · `POST /reviews/bulk` · `DELETE /reviews/:id` | `reviews.moderate`                |
 | `POST /reviews` (add by hand, source `admin`)                                                 | `reviews.moderate`                |
-| `POST /reviews/import` (steps) · `GET /reviews/export.csv`                                    | `reviews.moderate`                |
+| `POST /imports/reviews/preview` + import steps · `GET /reviews/export.csv`                    | `reviews.moderate`                |
 | `GET /reviews/stats` (average, count by stars, pending count for the sidebar badge)           | `products.read`                   |
 
 Storefront (public, store resolved from host; 404 when not installed):
@@ -236,6 +236,24 @@ As built (step 5):
   page is published, automatically or by the merchant, the reviewer gets a single-use
   `THANKS-XXXXXXXX` code for N% off (default 10 %, 30 days), verified buyers only by default.
   At most one code per email per 30 days, one per review. Codes appear under Discounts.
+
+As built (step 6):
+
+- Import uses the store's CSV import jobs (upload → preview → steps with progress), as a
+  `reviews` kind that the Reviews app registers; it needs the app installed and
+  `reviews.moderate`. Apps → Reviews has Import and Export buttons.
+- Formats are recognised from the columns (Judge.me, Shopify Product Reviews, Loox, Yotpo,
+  ShopsYard's own export, else "Spreadsheet"). Each row's product is found by handle, SKU,
+  product link (`/products/<handle>`) or a product name only one product has; rows without a
+  match (or store reviews with no product) are listed and left out.
+- Reviews keep their original date, status (published, pending, hidden, spam; unknown values
+  publish), reply and up to 5 photo links (downloaded like product images, kept out of Files; a
+  link that fails is a warning). Dates in the future become today.
+- Imported reviews are verified only when this store has an order with that email and product
+  (so "verified" always means a purchase here). Imports don't send thank-you codes or review
+  webhooks.
+- Importing the same file twice adds nothing: a review with the same product, name, stars and
+  date is skipped. The export (`reviews_export_<date>.csv`) reads back the same way.
 
 ### 3.6 Abuse and privacy
 

@@ -1,6 +1,14 @@
 /** CSV import and export (Products, Customers, Inventory; Orders export only). */
-export type ImportKind = "products" | "customers" | "inventory";
-export type ImportFormat = "shopify" | "woocommerce" | "shopsyard" | "spreadsheet";
+export type ImportKind = "products" | "customers" | "inventory" | "reviews";
+export type ImportFormat =
+  | "shopify"
+  | "woocommerce"
+  | "shopsyard"
+  | "spreadsheet"
+  /** Review apps' exports (Reviews app). */
+  | "judgeme"
+  | "loox"
+  | "yotpo";
 
 export interface ImportIssueView {
   /** Spreadsheet row (the header is row 1). */
@@ -17,13 +25,13 @@ export interface ImportPreview {
   format: ImportFormat;
   /** Every column and what it's read as (null = not used). */
   columns: { header: string; used_as: string | null }[];
-  /** Products, customers or stock counts found. */
+  /** Products, customers, stock counts or reviews found. */
   total: number;
   /** Of those, how many already exist (same handle, email or SKU). */
   existing: number;
   /** Variants across all products (products only). */
   variants: number;
-  /** Image links to download (products only). */
+  /** Image links to download (products and reviews). */
   images: number;
   issues: ImportIssueView[];
   issue_counts: { errors: number; warnings: number };

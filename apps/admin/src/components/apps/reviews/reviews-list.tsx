@@ -17,7 +17,15 @@ import {
   Tabs,
   useToast,
 } from "@cartforge/ui";
-import { useReviewAction, useReviewStats, useReviews, type ReviewListParams } from "@/lib/reviews";
+import { ExportButton } from "@/components/csv/export-button";
+import { ImportButton } from "@/components/csv/import-button";
+import {
+  useRefreshReviews,
+  useReviewAction,
+  useReviewStats,
+  useReviews,
+  type ReviewListParams,
+} from "@/lib/reviews";
 import { useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { AddReviewDialog } from "./add-review-dialog";
@@ -40,6 +48,7 @@ export function ReviewsList() {
   const canModerate = can(PERMISSIONS.REVIEWS_MODERATE);
   const stats = useReviewStats();
   const action = useReviewAction();
+  const refresh = useRefreshReviews();
 
   const [tab, setTab] = useState<Tab | null>(null);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -129,13 +138,16 @@ export function ReviewsList() {
           <EmptyState
             icon={<MessageSquareText />}
             title="No reviews yet"
-            description="Reviews from your customers will show here. You'll be able to ask for them after each order. Until then, you can add reviews you've got by email or in person."
+            description="Reviews show here once customers start writing them. Moving from another reviews app? Import your reviews from its CSV export. You can also add reviews you've got by email or in person."
             action={
               canModerate && (
-                <Button onClick={() => setAdding(true)}>
-                  <Plus aria-hidden />
-                  Add review
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <ImportButton kind="reviews" onDone={refresh} />
+                  <Button onClick={() => setAdding(true)}>
+                    <Plus aria-hidden />
+                    Add review
+                  </Button>
+                </div>
               )
             }
           />
@@ -150,10 +162,14 @@ export function ReviewsList() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-fg">Reviews</h2>
         {canModerate && (
-          <Button onClick={() => setAdding(true)}>
-            <Plus aria-hidden />
-            Add review
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <ImportButton kind="reviews" onDone={refresh} />
+            <ExportButton path="/reviews/export.csv" />
+            <Button onClick={() => setAdding(true)}>
+              <Plus aria-hidden />
+              Add review
+            </Button>
+          </div>
         )}
       </div>
 

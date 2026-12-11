@@ -11,9 +11,10 @@ import {
   Post,
   Query,
   Req,
+  Res,
 } from "@nestjs/common";
 import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import {
   PERMISSIONS,
   type DetailResponse,
@@ -118,6 +119,20 @@ export class ReviewsController {
       data: await this.reviews.bulk(body, actor(auth, store, req)),
       request_id: String(req.id),
     };
+  }
+
+  @Get("export.csv")
+  @RequirePermissions(PERMISSIONS.REVIEWS_MODERATE)
+  @ApiOperation({
+    summary: "All reviews as CSV, with reviewers' emails (the import reads it back)",
+  })
+  async export(@CurrentStore() store: StoreContext, @Res() res: Response) {
+    const csv = await this.reviews.exportCsv(store.store_id);
+    const day = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="reviews_export_${day}.csv"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(csv);
   }
 
   @Get(":id")

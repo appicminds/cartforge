@@ -96,3 +96,10 @@ export function useReviewAction() {
     onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews") }),
   });
 }
+
+/** Reloads the reviews list and counts (after an import). */
+export function useRefreshReviews() {
+  const qc = useQueryClient();
+  const storeId = useSession().store?.store_id;
+  return () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews") });
+}

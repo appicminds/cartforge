@@ -6,6 +6,7 @@ import {
   type ImportKind,
   type ImportPreview,
 } from "@cartforge/types";
+import type { CsvTable } from "./csv";
 import {
   categoryCreateSchema,
   collectionCreateSchema,
@@ -49,7 +50,38 @@ const STEP_BUDGET_MS = 12_000;
 const MAX_ROWS = 20_000;
 const MAX_ISSUES = 500;
 
-type Outcome = "created" | "updated" | "skipped";
+export type ImportOutcome = "created" | "updated" | "skipped";
+type Outcome = ImportOutcome;
+
+/**
+ * An import kind that lives in another module (an app), e.g. reviews. The module
+ * registers it on start-up; upload, preview, steps and progress work as for products.
+ */
+export interface ImportHandler<T extends { row: number } = { row: number }> {
+  /** Where downloaded pictures go: the store's Files, or kept out of it (review photos). */
+  media_origin: "library" | "review";
+  /** Throws when this store can't import these now (e.g. the app isn't installed). */
+  check(storeId: string): Promise<void>;
+  /** Reads the rows (and may look things up, e.g. which product each row is for). */
+  parse(table: CsvTable, storeId: string): Promise<ParsedImport<T>>;
+  /** Spreadsheet rows whose item is already in the store. */
+  existing(storeId: string, items: T[]): Promise<Set<number>>;
+  describe(item: T): { title: string; detail: string };
+  label(item: T): string;
+  images(items: T[]): number;
+  save(
+    item: T,
+    ctx: {
+      actor: ImportActor;
+      update_existing: boolean;
+      note: (level: ImportIssue["level"], message: string) => void;
+      /** Downloads a picture link once per step (null when it fails; a warning is noted). */
+      image: (src: string, alt: string) => Promise<string | null>;
+    },
+  ): Promise<ImportOutcome>;
+  /** After each step, with the items saved in it. */
+  afterStep?(storeId: string, saved: T[]): Promise<void>;
+}
 
 const errorText = (err: unknown) => {
   if (err instanceof AppException) {
@@ -79,6 +111,13 @@ export class ImportsService {
     private readonly revalidator: StorefrontRevalidator,
   ) {}
 
+  private readonly handlers = new Map<ImportKind, ImportHandler>();
+
+  /** For apps: adds an import kind (see ImportHandler). */
+  register<T extends { row: number }>(kind: ImportKind, handler: ImportHandler<T>): void {
+    this.handlers.set(kind, handler as unknown as ImportHandler);
+  }
+
   // ───────────── Preview ─────────────
 
   async preview(
@@ -103,6 +142,8 @@ export class ImportsService {
           code: "too_large",
         },
       ]);
+    const handler = this.handlers.get(kind);
+    if (handler) return this.previewWith(kind, handler, table, file, actor);
     const store = await this.prisma.store.findUniqueOrThrow({
       where: { id: actor.store_id },
       select: { currency: true },
@@ -153,6 +194,58 @@ export class ImportsService {
         warnings: parsed.issues.filter((i) => i.level === "warning").length,
       },
       sample: parsed.items.slice(0, 5).map((item) => this.describe(kind, item, existing)),
+    };
+  }
+
+  /** Preview for a registered kind (an app's import). */
+  private async previewWith(
+    kind: ImportKind,
+    handler: ImportHandler,
+    table: CsvTable,
+    file: { originalname: string },
+    actor: ImportActor,
+  ): Promise<ImportPreview> {
+    await handler.check(actor.store_id);
+    const parsed = await handler.parse(table, actor.store_id);
+    if (!parsed.columns.some((c) => c.used_as))
+      throw AppException.validation([
+        {
+          path: "file",
+          message: "None of the columns were recognised. The first row must hold column names.",
+          code: "no_columns",
+        },
+      ]);
+    const existing = await handler.existing(actor.store_id, parsed.items);
+    const job = await this.prisma.importJob.create({
+      data: {
+        store_id: actor.store_id,
+        kind,
+        file_name: file.originalname.slice(0, 255) || "import.csv",
+        format: parsed.format,
+        items: parsed.items as unknown as Prisma.InputJsonValue,
+        issues: parsed.issues.slice(0, MAX_ISSUES) as unknown as Prisma.InputJsonValue,
+        total: parsed.items.length,
+        created_by: actor.user_id,
+      },
+    });
+    return {
+      id: job.id,
+      kind,
+      file_name: job.file_name,
+      format: parsed.format,
+      columns: parsed.columns,
+      total: parsed.items.length,
+      existing: existing.size,
+      variants: 0,
+      images: handler.images(parsed.items),
+      issues: parsed.issues.slice(0, 200),
+      issue_counts: {
+        errors: parsed.issues.filter((i) => i.level === "error").length,
+        warnings: parsed.issues.filter((i) => i.level === "warning").length,
+      },
+      sample: parsed.items
+        .slice(0, 5)
+        .map((item) => ({ ...handler.describe(item), exists: existing.has(item.row) })),
     };
   }
 
@@ -267,6 +360,7 @@ export class ImportsService {
         "This import has already started.",
         HttpStatus.CONFLICT,
       );
+    await this.handlers.get(job.kind as ImportKind)?.check(actor.store_id);
     await this.prisma.importJob.update({
       where: { id },
       data: { status: "running", update_existing: updateExisting },
@@ -293,6 +387,8 @@ export class ImportsService {
     const cache: StepCache = { categories: new Map(), collections: new Map(), images: new Map() };
     let position = job.position;
     const kind = job.kind as ImportKind;
+    const handler = this.handlers.get(kind);
+    const saved: { row: number }[] = [];
 
     while (position < items.length && Date.now() - started < STEP_BUDGET_MS) {
       const item = items[position]!;
@@ -300,8 +396,14 @@ export class ImportsService {
         if (issues.length < MAX_ISSUES) issues.push({ row: item.row, level, message });
       };
       try {
-        const outcome =
-          kind === "products"
+        const outcome = handler
+          ? await handler.save(item, {
+              actor,
+              update_existing: job.update_existing,
+              note,
+              image: (src, alt) => this.imageId(src, alt, actor, cache, note, handler.media_origin),
+            })
+          : kind === "products"
             ? await this.importProduct(item as ProductDraft, job, actor, cache, note)
             : kind === "customers"
               ? await this.importCustomer(
@@ -311,16 +413,24 @@ export class ImportsService {
                 )
               : await this.importStock(item as InventoryDraft, job, actor, note);
         counts[outcome]++;
+        if (outcome !== "skipped") saved.push(item);
       } catch (err) {
         counts.failed++;
-        note("error", `${this.label(kind, item)}: ${errorText(err)}`);
+        note(
+          "error",
+          `${handler ? handler.label(item) : this.label(kind, item)}: ${errorText(err)}`,
+        );
         this.log.warn(`Import ${id} row ${item.row}: ${errorText(err)}`);
       }
       position++;
     }
 
+    if (handler?.afterStep && saved.length)
+      await handler
+        .afterStep(actor.store_id, saved)
+        .catch((err: unknown) => this.log.warn(`Import ${id} after step: ${errorText(err)}`));
     const done = position >= items.length;
-    const saved = await this.prisma.importJob.update({
+    const savedJob = await this.prisma.importJob.update({
       where: { id },
       data: {
         position,
@@ -331,7 +441,7 @@ export class ImportsService {
     });
     if (kind !== "customers" && (counts.created || counts.updated))
       await this.revalidator.notify([`${CATALOG_TAG}:${actor.store_id}`]).catch(() => undefined);
-    return this.view(saved);
+    return this.view(savedJob);
   }
 
   private label(kind: ImportKind, item: ProductDraft | CustomerDraft | InventoryDraft) {
@@ -677,6 +787,7 @@ export class ImportsService {
     actor: ImportActor,
     cache: StepCache,
     note: (level: ImportIssue["level"], message: string) => void,
+    origin: "library" | "review" = "library",
   ): Promise<string | null> {
     if (cache.images.has(src)) return cache.images.get(src)!;
     try {
@@ -685,6 +796,7 @@ export class ImportsService {
         { buffer: file.buffer, originalname: file.name } as never,
         alt.slice(0, 500),
         actor,
+        origin,
       );
       cache.images.set(src, asset.id);
       return asset.id;

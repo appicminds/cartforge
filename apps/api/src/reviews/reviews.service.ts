@@ -19,6 +19,7 @@ import { AppException } from "../common/app-exception";
 import { OutboxService } from "../common/outbox.service";
 import { mediaUrls } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
+import { exportReviews } from "./review-export";
 import { ReviewRewardsService } from "./review-rewards.service";
 
 export interface ReviewActor {
@@ -280,6 +281,11 @@ export class ReviewsService {
   }
 
   /** Recomputes the star average and count of published reviews for these products. */
+  /** Apps → Reviews → Export. */
+  exportCsv(storeId: string): Promise<string> {
+    return exportReviews(this.prisma, storeId);
+  }
+
   async refreshRatings(tx: Tx, productIds: string[]): Promise<void> {
     if (!productIds.length) return;
     await tx.$executeRaw`

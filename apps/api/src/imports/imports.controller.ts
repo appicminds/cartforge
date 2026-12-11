@@ -45,6 +45,7 @@ const KIND_PERMISSION: Record<ImportKind, Permission> = {
   products: PERMISSIONS.PRODUCTS_WRITE,
   customers: PERMISSIONS.CUSTOMERS_WRITE,
   inventory: PERMISSIONS.INVENTORY_ADJUST,
+  reviews: PERMISSIONS.REVIEWS_MODERATE,
 };
 const startSchema = z.object({ update_existing: z.boolean().default(false) }).strict();
 const CSV_BODY: Parameters<typeof ApiBody>[0] = {
@@ -139,6 +140,23 @@ export class ImportsController {
     @Req() req: Request,
   ): Promise<DetailResponse<ImportPreview>> {
     return this.preview("inventory", auth, store, req);
+  }
+
+  @Post("imports/reviews/preview")
+  @RequirePermissions(PERMISSIONS.REVIEWS_MODERATE)
+  @UseInterceptors(CsvUploadInterceptor)
+  @ApiConsumes("multipart/form-data")
+  @ApiBody(CSV_BODY)
+  @ApiOperation({
+    summary:
+      "Reviews app: read a reviews CSV (Judge.me, Shopify Product Reviews, Loox, Yotpo or any sheet); nothing is saved yet",
+  })
+  previewReviews(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ImportPreview>> {
+    return this.preview("reviews", auth, store, req);
   }
 
   @Get("imports/:id")
