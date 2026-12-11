@@ -9,6 +9,7 @@ import { TEST_ENV } from "./test-env";
 describe("coming soon", () => {
   let app: INestApplication;
   let edition: string | undefined;
+  let storefrontUrl: string | undefined;
   let owner: ReturnType<typeof api>;
   let storeId = "";
   let handle = "";
@@ -24,6 +25,9 @@ describe("coming soon", () => {
   beforeAll(async () => {
     edition = process.env.CARTFORGE_EDITION;
     process.env.CARTFORGE_EDITION = "saas";
+    // Staff links need a storefront address: this store has no domain, so the shared preview.
+    storefrontUrl = process.env.STOREFRONT_URL;
+    process.env.STOREFRONT_URL = "https://shop.example.test";
     app = await createTestApp();
     const merchant = await login(app, "other@cartforge.test");
     const created = (
@@ -42,6 +46,8 @@ describe("coming soon", () => {
   afterAll(async () => {
     if (edition === undefined) delete process.env.CARTFORGE_EDITION;
     else process.env.CARTFORGE_EDITION = edition;
+    if (storefrontUrl === undefined) delete process.env.STOREFRONT_URL;
+    else process.env.STOREFRONT_URL = storefrontUrl;
     await prisma.$disconnect();
     await app.close();
   });
@@ -108,6 +114,7 @@ describe("coming soon", () => {
 
     const staff = (await owner.post("/store/coming-soon/staff-link").expect(200)).body.data;
     const token = new URL(staff.url).searchParams.get("access")!;
+    expect(staff.url).toMatch(/^https:\/\/shop\.example\.test\/\?store=/);
     expect(await check(token)).toBe(true);
   });
 

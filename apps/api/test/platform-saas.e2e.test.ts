@@ -262,6 +262,7 @@ describe("platform / SaaS edition (P1)", () => {
           store_id: graceStore.store_id,
           name: `Grace Goods ${RUN}`,
           url: `https://${host}`,
+          coming_soon: false,
         });
       }
       await http().get("/api/v1/storefront/resolve?host=nope.example.org").expect(404);
