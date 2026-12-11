@@ -284,8 +284,9 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
         id: "cs_layout",
         type: "select",
         label: "Layout",
-        default: "split",
+        default: "collage",
         options: [
+          { value: "collage", label: "Product photos around the text" },
           { value: "split", label: "Image beside the text" },
           { value: "full", label: "Text over a full-screen image" },
           { value: "minimal", label: "Text only" },

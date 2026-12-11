@@ -374,9 +374,14 @@ can switch off in Customize.
 - **What shoppers see.** Every page is rewritten to `/coming-soon` (`noindex`, not cached): logo, small
   heading, heading, text, a countdown to the opening date, "Notify me" email signup, social links and
   WhatsApp, and "Have a password?" when a password is set. The store's header and footer are hidden.
-- **Look.** Customize → Theme settings → **Coming soon page**: layout (image beside the text, text over
-  a full-screen image, or text only), image, texts, and which parts show. Colours and fonts are the
-  theme's.
+- **Look.** Customize → Theme settings → **Coming soon page**: layout, image, texts, and which parts
+  show. Colours and fonts are the theme's. Layouts: **product photos around the text** (the default:
+  up to 8 of the store's product photos float around the edges on wide screens, 3 fan out above the
+  heading on phones; text only when the store has fewer than 3 photos), **image beside the text**,
+  **text over a full-screen image** (both fall back to the collage without an image), and **text
+  only**. Every layout has a top bar (logo, "Opens <date>") and a bottom bar (copyright, password),
+  countdown tiles, a one-line email field with the button inside, and a "You're on the list"
+  confirmation.
 - **Who still sees the store.** People with the password (a 30-day pass in the `cf_access` cookie;
   changing the password ends old passes), staff through **Open the store past the page** (a 7-day
   link, `?access=`), and the theme editor and theme preview links. A bar at the top reminds them the

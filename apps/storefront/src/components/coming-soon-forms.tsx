@@ -34,20 +34,25 @@ export function Countdown({ to, light = false }: { to: string; light?: boolean }
     <div
       role="timer"
       aria-label="Time until we open"
-      className="grid max-w-md grid-cols-4 gap-2 sm:gap-3"
+      className="grid w-full max-w-md grid-cols-4 gap-2 sm:gap-3"
       data-testid="coming-soon-countdown"
     >
       {UNITS.map((u, i) => (
         <div
           key={u.label}
-          className={`rounded-[var(--sf-radius)] border px-1 py-3 text-center ${
-            light ? "border-white/30 bg-white/10" : "border-line bg-surface"
+          className={`flex aspect-[5/6] flex-col items-center justify-center gap-1 rounded-2xl border sm:aspect-square ${
+            light ? "border-white/25 bg-white/10 backdrop-blur-md" : "border-line bg-surface"
           }`}
         >
-          <span className="block font-heading text-2xl tabular-nums sm:text-3xl" aria-hidden>
+          <span
+            className="block font-heading text-3xl leading-none tabular-nums sm:text-4xl"
+            aria-hidden
+          >
             {parts ? String(parts[i]).padStart(2, "0") : "--"}
           </span>
-          <span className={`text-[11px] uppercase tracking-widest ${light ? "" : "text-muted"}`}>
+          <span
+            className={`text-[10px] font-medium uppercase tracking-[0.2em] ${light ? "text-white/75" : "text-muted"}`}
+          >
             {u.label}
           </span>
         </div>
@@ -75,22 +80,55 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; message
 export function SignupForm({ button, light = false }: { button: string; light?: boolean }) {
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const email = String(new FormData(e.currentTarget).get("email") ?? "").trim();
-    if (!email) return setError("Enter your email.");
+    const value = String(new FormData(e.currentTarget).get("email") ?? "").trim();
+    if (!value) return setError("Enter your email.");
     setState("sending");
     setError(null);
-    const r = await post("/api/coming-soon/subscribe", { email });
-    if (r.ok) return setState("done");
+    const r = await post("/api/coming-soon/subscribe", { email: value });
+    if (r.ok) {
+      setEmail(value);
+      return setState("done");
+    }
     setState("idle");
     setError(r.message ?? "Something went wrong. Please try again.");
   }
   if (state === "done")
     return (
-      <p role="status" className="text-base font-medium" data-testid="coming-soon-subscribed">
-        Thank you! We'll email you as soon as we open.
-      </p>
+      <div
+        role="status"
+        className={`flex w-full max-w-md items-center gap-3 rounded-2xl border p-4 text-left ${
+          light ? "border-white/25 bg-white/10 backdrop-blur-md" : "border-line bg-surface"
+        }`}
+        data-testid="coming-soon-subscribed"
+      >
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+          style={{
+            background: light ? "#fff" : "var(--sf-text)",
+            color: light ? "#111" : "var(--sf-bg)",
+          }}
+          aria-hidden
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            className="h-5 w-5"
+          >
+            <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+        <span className="flex flex-col">
+          <span className="font-medium">You&apos;re on the list</span>
+          <span className={`text-sm ${light ? "text-white/80" : "text-muted"}`}>
+            We&apos;ll email {email} as soon as we open.
+          </span>
+        </span>
+      </div>
     );
   return (
     <form
@@ -99,7 +137,11 @@ export function SignupForm({ button, light = false }: { button: string; light?: 
       className="w-full max-w-md"
       data-testid="coming-soon-signup"
     >
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div
+        className={`flex items-center gap-1 rounded-full border p-1.5 transition-colors focus-within:border-current ${
+          light ? "border-white/35 bg-white/10 backdrop-blur-md" : "border-line bg-surface"
+        }`}
+      >
         <label htmlFor="cs-email" className="sr-only">
           Email
         </label>
@@ -113,11 +155,13 @@ export function SignupForm({ button, light = false }: { button: string; light?: 
           placeholder="Your email"
           aria-invalid={!!error}
           aria-describedby={error ? "cs-email-error" : undefined}
-          className={`sf-field min-w-0 flex-1 ${light ? "border-white/40 bg-white/10 text-white placeholder:text-white/70" : ""}`}
+          className={`h-11 min-w-0 flex-1 bg-transparent px-4 text-base outline-none ${
+            light ? "text-white placeholder:text-white/70" : "placeholder:text-muted"
+          }`}
         />
         <button
           type="submit"
-          className="sf-button shrink-0"
+          className="sf-button h-11 shrink-0 !rounded-full !px-5"
           style={light ? { background: "#fff", color: "#111", borderColor: "#fff" } : undefined}
           disabled={state === "sending"}
         >
@@ -125,7 +169,7 @@ export function SignupForm({ button, light = false }: { button: string; light?: 
         </button>
       </div>
       {error && (
-        <p id="cs-email-error" role="alert" className="mt-2 text-sm text-sale">
+        <p id="cs-email-error" role="alert" className="mt-2 px-4 text-sm text-sale">
           {error}
         </p>
       )}
