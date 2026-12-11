@@ -1,0 +1,105 @@
+"use client";
+
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  DetailResponse,
+  ListResponse,
+  ReviewBulkResult,
+  ReviewStats,
+  ReviewView,
+} from "@cartforge/types";
+import type { ReviewBulkInput, ReviewListQuery, ReviewUpdateInput } from "@cartforge/validation";
+import { apiRequest } from "./api-client";
+import { storeKey, useSession } from "./session";
+
+const useStoreId = () => useSession().store?.store_id;
+
+export type ReviewListParams = Partial<ReviewListQuery> &
+  Pick<ReviewListQuery, "page" | "page_size" | "status" | "sort">;
+
+export function useReviews(params: ReviewListParams, opts: { enabled?: boolean } = {}) {
+  const storeId = useStoreId();
+  return useQuery({
+    queryKey: storeKey(storeId, "reviews", "list", params),
+    enabled: Boolean(storeId) && opts.enabled !== false,
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      apiRequest<ListResponse<ReviewView>>("/reviews", {
+        storeId,
+        signal,
+        query: Object.fromEntries(
+          Object.entries(params).filter(([, v]) => v !== undefined && v !== ""),
+        ),
+      }),
+  });
+}
+
+export function useReviewStats() {
+  const storeId = useStoreId();
+  return useQuery({
+    queryKey: storeKey(storeId, "reviews", "stats"),
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<ReviewStats>>("/reviews/stats", { storeId, signal }).then(
+        (r) => r.data,
+      ),
+  });
+}
+
+/** What the Add review dialog sends (dates as ISO text). */
+export interface ReviewCreateBody {
+  product_id: string;
+  rating: number;
+  title?: string | null;
+  body?: string;
+  author_name: string;
+  author_email?: string | null;
+  submitted_at?: string;
+  status?: "published" | "pending";
+}
+
+export type ReviewAction =
+  | { kind: "update"; id: string; body: ReviewUpdateInput }
+  | { kind: "delete"; id: string }
+  | { kind: "bulk"; body: ReviewBulkInput }
+  | { kind: "create"; body: ReviewCreateBody };
+
+/** Every change refreshes the list, the counts and the stars summary. */
+export function useReviewAction() {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: ReviewAction): Promise<ReviewView | ReviewBulkResult | null> => {
+      switch (a.kind) {
+        case "update":
+          return apiRequest<DetailResponse<ReviewView>>(`/reviews/${a.id}`, {
+            method: "PATCH",
+            body: a.body,
+            storeId,
+          }).then((r) => r.data);
+        case "delete":
+          return apiRequest(`/reviews/${a.id}`, { method: "DELETE", storeId }).then(() => null);
+        case "bulk":
+          return apiRequest<DetailResponse<ReviewBulkResult>>("/reviews/bulk", {
+            method: "POST",
+            body: a.body,
+            storeId,
+          }).then((r) => r.data);
+        case "create":
+          return apiRequest<DetailResponse<ReviewView>>("/reviews", {
+            method: "POST",
+            body: a.body,
+            storeId,
+          }).then((r) => r.data);
+      }
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews") }),
+  });
+}
+
+/** Reloads the reviews list and counts (after an import). */
+export function useRefreshReviews() {
+  const qc = useQueryClient();
+  const storeId = useSession().store?.store_id;
+  return () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews") });
+}

@@ -20,6 +20,10 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   assetPrefix: "/sf-static",
+  experimental: {
+    // Review photos (up to 5, resized in the browser first) go through a server action.
+    serverActions: { bodySizeLimit: "26mb" },
+  },
   async rewrites() {
     return [
       // Images stored by the API's local driver are served by the API.
@@ -39,6 +43,15 @@ const config: NextConfig = {
       {
         // Private order links must not leak through the Referer header.
         source: "/orders/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
+      {
+        // Review-request links carry a private token.
+        source: "/reviews/:path*",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },

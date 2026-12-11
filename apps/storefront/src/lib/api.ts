@@ -15,6 +15,10 @@ import type {
   StorefrontMarket,
   StorefrontSitemap,
   StorefrontStore,
+  StorefrontFeaturedReview,
+  StorefrontProductReviews,
+  StorefrontReviewSort,
+  ReviewRequestView,
 } from "@cartforge/types";
 import { marketForCountry } from "@cartforge/checkout-engine/markets";
 import { cookies, headers } from "next/headers";
@@ -78,6 +82,27 @@ async function list<T>(path: string): Promise<ListResponse<T>> {
   if (!res.ok)
     throw new StorefrontApiError(res.status, `Storefront API ${path} answered ${res.status}`);
   return (await res.json()) as ListResponse<T>;
+}
+
+/** A response that isn't `{ data }`-shaped; null on 404 (e.g. an app that isn't installed). */
+async function raw<T>(path: string): Promise<T | null> {
+  const { storeId } = await site();
+  const res = await fetch(`${config.apiUrl}/api/v1/storefront${path}`, {
+    headers: { "X-Store-Id": storeId, Accept: "application/json" },
+    cache: "force-cache",
+    next: { tags: tagsFor(storeId), revalidate: REVALIDATE_SECONDS },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok)
+    throw new StorefrontApiError(res.status, `Storefront API ${path} answered ${res.status}`);
+  return (await res.json()) as T;
+}
+
+export interface ReviewsQuery {
+  page?: number;
+  page_size?: number;
+  sort?: StorefrontReviewSort;
+  rating?: number;
 }
 
 const emptyMeta = () => ({ page: 1, page_size: 24, total: 0, total_pages: 0 });
@@ -233,6 +258,27 @@ export const storefront = {
       `/products/${encodeURIComponent(id)}/extras${market ? `?market=${market}` : ""}`,
     ).catch(() => null);
     return r?.kind === "ok" ? r.data : { delivery: null, offers: [] };
+  }),
+  /** Reviews app: a product's published reviews (null when the app isn't installed). */
+  /** The write-a-review page behind a review-request link; null when the link is invalid or expired. */
+  reviewRequest: async (token: string): Promise<ReviewRequestView | null> => {
+    if (!/^[\w-]{22}\.[\w-]{22}$/.test(token)) return null;
+    const r = await get<ReviewRequestView>(`/review-requests/${token}`, { fresh: true });
+    return r.kind === "ok" ? r.data : null;
+  },
+  productReviews: cache(
+    async (handle: string, q: ReviewsQuery = {}): Promise<StorefrontProductReviews | null> => {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(q)) if (v !== undefined) qs.set(k, String(v));
+      return raw<StorefrontProductReviews>(
+        `/products/${encodeURIComponent(handle)}/reviews${qs.size ? `?${qs}` : ""}`,
+      );
+    },
+  ),
+  /** Reviews app: featured and recent 4★+ reviews ([] when the app isn't installed). */
+  featuredReviews: cache(async (limit: number): Promise<StorefrontFeaturedReview[]> => {
+    const r = await raw<{ data: StorefrontFeaturedReview[] }>(`/reviews/featured?limit=${limit}`);
+    return r?.data ?? [];
   }),
   /** Never cached: drafts must not leak into the shared cache. */
   preview: (id: string, token: string) =>

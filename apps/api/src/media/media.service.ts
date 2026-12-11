@@ -29,7 +29,8 @@ export interface UploadedFile {
 
 export interface MediaActor {
   store_id: string;
-  user_id: string;
+  /** null: a customer (review photos from the storefront). */
+  user_id: string | null;
   request_id?: string;
 }
 
@@ -251,12 +252,18 @@ export class MediaService {
     file: UploadedFile,
     altText: string | null,
     actor: MediaActor,
+    origin: "library" | "review" = "library",
   ): Promise<MediaAssetSummary> {
     const checksum = checksumOf(file.buffer);
 
     // Same bytes already in this store → reuse; never store a second copy.
     const existing = await this.findByChecksum(actor.store_id, checksum);
-    if (existing) return toMediaSummary(existing, { deduplicated: true });
+    if (existing) {
+      // Staff uploading a picture a customer sent puts it in the library.
+      if (origin === "library" && existing.origin !== "library")
+        await this.prisma.mediaAsset.update({ where: { id: existing.id }, data: { origin } });
+      return toMediaSummary(existing, { deduplicated: true });
+    }
 
     let image;
     try {
@@ -305,6 +312,7 @@ export class MediaService {
             checksum_sha256: checksum,
             alt_text: altText,
             created_by: actor.user_id,
+            origin,
             derivatives: {
               create: derivs.map((d) => ({
                 name: d.name,
@@ -355,6 +363,7 @@ export class MediaService {
   ): Promise<Omit<ListResponse<MediaAssetSummary>, "request_id">> {
     const where: Prisma.MediaAssetWhereInput = storeScoped(storeId, {
       ...LIVE,
+      origin: "library",
       ...(q.type && { mime_type: { startsWith: q.type === "video" ? "video/" : "image/" } }),
       ...(q.q && {
         OR: [
@@ -430,6 +439,39 @@ export class MediaService {
       ];
     });
     await this.safeDelete(objects);
+  }
+
+  /**
+   * Review photos (kept out of Files) that nothing uses any more and were added before
+   * `before`: marked deleted and removed from storage, a batch at a time. A picture
+   * staff also uploaded to Files is a library file, and never swept.
+   */
+  async sweepUnusedReviewPhotos(before: Date, limit = 200): Promise<number> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      UPDATE "media_assets" a SET "deleted_at" = now(), "updated_at" = now()
+      WHERE a."id" IN (
+        SELECT m."id" FROM "media_assets" m
+        WHERE m."origin" = 'review' AND m."deleted_at" IS NULL AND m."created_at" < ${before}
+          AND NOT EXISTS (SELECT 1 FROM "media_references" r WHERE r."media_asset_id" = m."id")
+          AND NOT EXISTS (SELECT 1 FROM "review_media" rm WHERE rm."media_asset_id" = m."id")
+        ORDER BY m."created_at"
+        LIMIT ${limit}
+      )
+        AND NOT EXISTS (SELECT 1 FROM "media_references" r WHERE r."media_asset_id" = a."id")
+        AND NOT EXISTS (SELECT 1 FROM "review_media" rm WHERE rm."media_asset_id" = a."id")
+      RETURNING a."id"`;
+    if (!rows.length) return 0;
+    const assets = await this.prisma.mediaAsset.findMany({
+      where: { id: { in: rows.map((r) => r.id) } },
+      include: { derivatives: true },
+    });
+    await this.safeDelete(
+      assets.flatMap((a) => [
+        { key: a.storage_key, url: a.url },
+        ...a.derivatives.map((d) => ({ key: d.storage_key, url: d.url })),
+      ]),
+    );
+    return rows.length;
   }
 
   async get(storeId: string, id: string) {

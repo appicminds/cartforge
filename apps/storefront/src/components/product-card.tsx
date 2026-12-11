@@ -5,6 +5,7 @@ import { LG_COLS } from "./theme/shared";
 import { discountPercent } from "@/lib/money";
 import { Price } from "./price";
 import { QuickAdd } from "./quick-add";
+import { Stars, reviewCount } from "./reviews/stars";
 
 export interface CardOptions {
   show_vendor: boolean;
@@ -14,6 +15,8 @@ export interface CardOptions {
   quick_add: boolean;
   second_image: boolean;
   center: boolean;
+  /** Stars under the title (Reviews app; products without reviews show none). */
+  show_rating?: boolean;
 }
 
 /** The theme's product card settings. */
@@ -26,6 +29,7 @@ export async function cardOptions(): Promise<CardOptions> {
     quick_add: s.card_quick_add !== false,
     second_image: s.card_second_image === true,
     center: s.card_text_align === "center",
+    show_rating: s.card_show_rating !== false,
   };
 }
 
@@ -152,6 +156,13 @@ export function ProductCard({
             {product.title}
           </Link>
         </h3>
+        {card.show_rating !== false && product.rating && (
+          <p className="flex items-center gap-1.5 text-xs text-muted">
+            <Stars rating={product.rating.average} size={13} />
+            <span aria-hidden>({product.rating.count})</span>
+            <span className="sr-only">{reviewCount(product.rating.count)}</span>
+          </p>
+        )}
         <Price product={product} currency={product.currency} locale={locale} />
       </div>
     </li>

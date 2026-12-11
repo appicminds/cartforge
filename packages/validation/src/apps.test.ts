@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { appSettingsPatchSchema, readAppSettings, reviewsSettingsSchema } from "./apps.js";
+
+describe("app settings", () => {
+  it("gives the defaults agreed for a fresh Reviews install", () => {
+    expect(reviewsSettingsSchema.parse({})).toEqual({
+      request_delay_days: 5,
+      request_after_shipped_days: 7,
+      reminder_enabled: true,
+      reminder_delay_days: 5,
+      auto_publish_min_rating: 4,
+      storefront_form: "off",
+      new_review_digest: true,
+      thank_you_enabled: false,
+      thank_you_percent: 10,
+      thank_you_valid_days: 30,
+      thank_you_verified_only: true,
+    });
+  });
+
+  it("keeps valid stored values and drops unknown or broken ones", () => {
+    const s = readAppSettings("reviews", {
+      auto_publish_min_rating: 0,
+      storefront_form: "nonsense",
+      old_field: true,
+    });
+    expect(s.auto_publish_min_rating).toBe(0);
+    expect(s.storefront_form).toBe("off");
+    expect(s).not.toHaveProperty("old_field");
+    expect(readAppSettings("reviews", null)).toEqual(reviewsSettingsSchema.parse({}));
+  });
+
+  it("accepts a partial change and rejects unknown fields and out-of-range values", () => {
+    const patch = appSettingsPatchSchema("reviews");
+    expect(patch.parse({ reminder_enabled: false })).toEqual({ reminder_enabled: false });
+    expect(patch.safeParse({ colour: "red" }).success).toBe(false);
+    expect(patch.safeParse({ auto_publish_min_rating: 6 }).success).toBe(false);
+  });
+});

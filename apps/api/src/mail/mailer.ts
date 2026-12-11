@@ -10,6 +10,8 @@ export interface Email {
   replyTo?: string;
   /** Sender name shown in the inbox (a store's name); the address stays EMAIL_FROM's. */
   fromName?: string;
+  /** Extra headers, e.g. List-Unsubscribe. */
+  headers?: Record<string, string>;
 }
 
 /** EMAIL_FROM with another display name: "Silsila Studio <no-reply@shopsyard.com>". */
@@ -66,6 +68,7 @@ export class Mailer {
           text: email.text,
           html: email.html,
           ...(email.replyTo ? { reply_to: email.replyTo } : {}),
+          ...(email.headers ? { headers: email.headers } : {}),
         }),
         signal: AbortSignal.timeout(10_000),
       });

@@ -1,0 +1,178 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+} from "@nestjs/common";
+import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
+import type { Request, Response } from "express";
+import {
+  PERMISSIONS,
+  type DetailResponse,
+  type ListResponse,
+  type ReviewBulkResult,
+  type ReviewStats,
+  type ReviewView,
+} from "@cartforge/types";
+import {
+  reviewBulkSchema,
+  reviewCreateSchema,
+  reviewListQuerySchema,
+  reviewUpdateSchema,
+  uuidSchema,
+  type ReviewBulkInput,
+  type ReviewCreateInput,
+  type ReviewListQuery,
+  type ReviewUpdateInput,
+} from "@cartforge/validation";
+import { CurrentAuth, CurrentStore, RequirePermissions } from "../auth/decorators";
+import { AppException } from "../common/app-exception";
+import { ApiZodBody } from "../common/openapi";
+import type { AuthContext, StoreContext } from "../common/request-context";
+import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { RequiresApp } from "../extensions/requires-app";
+import { InvalidatesStorefront } from "../storefront/revalidation";
+import type { ReviewActor } from "./reviews.service";
+import { ReviewsService } from "./reviews.service";
+
+const uuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Review") });
+const actor = (auth: AuthContext, store: StoreContext, req: Request): ReviewActor => ({
+  store_id: store.store_id,
+  user_id: auth.user_id,
+  request_id: String(req.id),
+});
+
+/** Apps → Reviews (docs/APPS.md §3.3). Only while the store has the app installed. */
+@ApiTags("reviews")
+@ApiCookieAuth()
+@ApiHeader({ name: "X-Store-Id", required: true, description: "Store scope (UUID)" })
+@RequiresApp("reviews")
+@InvalidatesStorefront()
+@Controller("reviews")
+export class ReviewsController {
+  constructor(private readonly reviews: ReviewsService) {}
+
+  @Get()
+  @RequirePermissions(PERMISSIONS.PRODUCTS_READ)
+  @ApiOperation({ summary: "Reviews, by tab (status), filters, search and sort" })
+  async list(
+    @CurrentStore() store: StoreContext,
+    @Query(new ZodValidationPipe(reviewListQuerySchema)) query: ReviewListQuery,
+    @Req() req: Request,
+  ): Promise<ListResponse<ReviewView>> {
+    return { ...(await this.reviews.list(store.store_id, query)), request_id: String(req.id) };
+  }
+
+  @Get("stats")
+  @RequirePermissions(PERMISSIONS.PRODUCTS_READ)
+  @ApiOperation({ summary: "Average, stars breakdown and how many reviews are in each tab" })
+  async stats(
+    @CurrentStore() store: StoreContext,
+    @Query("product_id") productId: string | undefined,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewStats>> {
+    if (productId !== undefined && !uuidSchema.safeParse(productId).success)
+      throw AppException.validation([{ path: "product_id", message: "Invalid product" }]);
+    return {
+      data: await this.reviews.stats(store.store_id, productId),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post()
+  @RequirePermissions(PERMISSIONS.REVIEWS_MODERATE)
+  @ApiOperation({ summary: "Add a review by hand (not verified)" })
+  @ApiZodBody(reviewCreateSchema)
+  async create(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Body(new ZodValidationPipe(reviewCreateSchema)) body: ReviewCreateInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewView>> {
+    return {
+      data: await this.reviews.create(body, actor(auth, store, req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("bulk")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.REVIEWS_MODERATE)
+  @ApiOperation({ summary: "Publish, hide, mark as spam, feature or delete many reviews" })
+  @ApiZodBody(reviewBulkSchema)
+  async bulk(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Body(new ZodValidationPipe(reviewBulkSchema)) body: ReviewBulkInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewBulkResult>> {
+    return {
+      data: await this.reviews.bulk(body, actor(auth, store, req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Get("export.csv")
+  @RequirePermissions(PERMISSIONS.REVIEWS_MODERATE)
+  @ApiOperation({
+    summary: "All reviews as CSV, with reviewers' emails (the import reads it back)",
+  })
+  async export(@CurrentStore() store: StoreContext, @Res() res: Response) {
+    const csv = await this.reviews.exportCsv(store.store_id);
+    const day = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="reviews_export_${day}.csv"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(csv);
+  }
+
+  @Get(":id")
+  @RequirePermissions(PERMISSIONS.PRODUCTS_READ)
+  @ApiOperation({ summary: "One review" })
+  async get(
+    @CurrentStore() store: StoreContext,
+    @Param("id", uuid) id: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewView>> {
+    return { data: await this.reviews.get(store.store_id, id), request_id: String(req.id) };
+  }
+
+  @Patch(":id")
+  @RequirePermissions(PERMISSIONS.REVIEWS_MODERATE)
+  @ApiOperation({ summary: "Publish, hide, feature or reply to a review" })
+  @ApiZodBody(reviewUpdateSchema)
+  async update(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", uuid) id: string,
+    @Body(new ZodValidationPipe(reviewUpdateSchema)) body: ReviewUpdateInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewView>> {
+    return {
+      data: await this.reviews.update(id, body, actor(auth, store, req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Delete(":id")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(PERMISSIONS.REVIEWS_MODERATE)
+  @ApiOperation({ summary: "Delete a review" })
+  async remove(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", uuid) id: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.reviews.remove(id, actor(auth, store, req));
+  }
+}

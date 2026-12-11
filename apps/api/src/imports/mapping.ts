@@ -1,4 +1,5 @@
 import { currencyExponent, slugify } from "@cartforge/validation";
+import type { ImportFormat } from "@cartforge/types";
 import type { CsvTable } from "./csv";
 
 /**
@@ -20,15 +21,15 @@ export interface ColumnUse {
   used_as: string | null;
 }
 
-export type SourceFormat = "shopify" | "woocommerce" | "shopsyard" | "spreadsheet";
+export type SourceFormat = ImportFormat;
 
 /** Header → comparison key: "Variant Compare At Price" → "variantcompareatprice". */
 export const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-type FieldSpec = Record<string, { label: string; aliases: string[] }>;
+export type FieldSpec = Record<string, { label: string; aliases: string[] }>;
 
 /** Finds the column for each field (first alias that matches wins). */
-function locate<F extends FieldSpec>(headers: string[], spec: F) {
+export function locate<F extends FieldSpec>(headers: string[], spec: F) {
   const keys = headers.map(norm);
   const at = {} as Record<keyof F, number>;
   const used = new Map<number, string>();
@@ -44,7 +45,7 @@ function locate<F extends FieldSpec>(headers: string[], spec: F) {
   return { at, used };
 }
 
-const columnsReport = (headers: string[], used: Map<number, string>): ColumnUse[] =>
+export const columnsReport = (headers: string[], used: Map<number, string>): ColumnUse[] =>
   headers.map((header, i) => ({ header, used_as: used.get(i) ?? null }));
 
 // ───────────── Value parsing ─────────────

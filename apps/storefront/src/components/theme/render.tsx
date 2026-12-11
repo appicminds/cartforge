@@ -1,4 +1,6 @@
 import {
+  SECTIONS,
+  appAllows,
   fillSection,
   templateFor,
   type SectionInstance,
@@ -25,6 +27,7 @@ import {
   NewArrivals,
   ProductRecommendations,
 } from "./products";
+import { ProductReviewsSection, ReviewsCarousel } from "../reviews/sections";
 import { Shell, type SectionCtx } from "./shared";
 import {
   Comparison,
@@ -70,7 +73,14 @@ const COMPONENTS: Record<string, (p: Props) => ReactNode | Promise<ReactNode>> =
   spacer: Spacer,
   announcement_bar: AnnouncementBar,
   footer: FooterSection,
+  // Apps: rendered only while the app is installed (see `shown`).
+  product_reviews: ProductReviewsSection,
+  reviews_carousel: ReviewsCarousel,
 };
+
+/** Hidden sections, and app sections whose app isn't installed, aren't rendered. */
+const shown = (s: SectionInstance, apps: readonly string[]) =>
+  !s.disabled && appAllows(SECTIONS[s.type] ?? {}, apps);
 
 async function baseCtx(extra: Partial<SectionCtx> = {}): Promise<Omit<SectionCtx, "first">> {
   const [store, theme] = await Promise.all([storefront.store(), getTheme()]);
@@ -110,8 +120,9 @@ export async function TemplateSections({
       "product.category": product.categories[0]?.name ?? "",
     });
   }
+  const apps = ctx.store.apps ?? [];
   const sections = templateFor(ctx.theme.data, template, await viewOr(suffix))
-    .filter((s) => !s.disabled)
+    .filter((s) => shown(s, apps))
     .map((s) => fillSection(s, values));
   return (
     <>
@@ -139,7 +150,7 @@ export async function GroupSections({
 }) {
   const ctx = { ...(await baseCtx()), first: false };
   const sections = ctx.theme.data.groups[group]
-    .filter((s) => !s.disabled)
+    .filter((s) => shown(s, ctx.store.apps ?? []))
     .map((s) => fillSection(s, { "store.name": ctx.store.name }));
   return (
     <>

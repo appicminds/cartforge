@@ -4,8 +4,24 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { cn, IconButton } from "@cartforge/ui";
+import { appIcon } from "@/components/apps/app-parts";
+import { useApps } from "@/lib/apps";
 import { useSession } from "@/lib/session";
-import { NAV, SETTINGS_NAV, findNavItem, type NavItem } from "./nav";
+import { APPS_HREF, NAV, SETTINGS_NAV, findNavItem, type NavItem } from "./nav";
+
+/** Installed apps as menu items under Apps, and the one this page belongs to. */
+function useInstalledAppsNav(pathname: string) {
+  const { store } = useSession();
+  const apps = useApps();
+  const items: NavItem[] =
+    store && apps.data
+      ? apps.data
+          .filter((a) => a.installed)
+          .map((a) => ({ label: a.name, href: `${APPS_HREF}/${a.key}`, icon: appIcon(a.key) }))
+      : [];
+  const active = items.find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`));
+  return { items, active };
+}
 
 function Brand({ collapsed }: { collapsed: boolean }) {
   return (
@@ -24,7 +40,8 @@ function Brand({ collapsed }: { collapsed: boolean }) {
 function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const { can, user, store } = useSession();
-  const active = findNavItem(pathname);
+  const apps = useInstalledAppsNav(pathname);
+  const active = apps.active ?? findNavItem(pathname);
   const visible = (i: NavItem) =>
     i.platformOnly
       ? user.is_platform_admin
@@ -49,7 +66,11 @@ function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
               ))}
             <ul className="flex flex-col gap-0.5">
               {items.map((item) => {
-                const children = item.childrenHidden ? [] : (item.children ?? []).filter(visible);
+                const children = item.childrenHidden
+                  ? []
+                  : item.href === APPS_HREF
+                    ? apps.items
+                    : (item.children ?? []).filter(visible);
                 const inside =
                   item.childrenHidden && (item.children ?? []).some((c) => c === active);
                 const childActive = children.some((c) => c === active);

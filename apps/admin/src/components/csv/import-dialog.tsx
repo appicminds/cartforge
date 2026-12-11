@@ -18,6 +18,12 @@ const WORDS: Record<ImportKind, { one: string; many: string; key: string; title:
     key: "SKU or handle",
     title: "Import stock counts",
   },
+  reviews: {
+    one: "review",
+    many: "reviews",
+    key: "product, name and date",
+    title: "Import reviews",
+  },
 };
 
 const FORMAT: Record<ImportPreview["format"], string> = {
@@ -25,6 +31,14 @@ const FORMAT: Record<ImportPreview["format"], string> = {
   woocommerce: "WooCommerce export",
   shopsyard: "ShopsYard export",
   spreadsheet: "Spreadsheet",
+  judgeme: "Judge.me export",
+  loox: "Loox export",
+  yotpo: "Yotpo export",
+};
+
+const INTRO: Partial<Record<ImportKind, string>> = {
+  reviews:
+    "Upload a CSV file. Exports from Judge.me, Shopify Product Reviews, Loox and Yotpo work as they are, and so do your own spreadsheets. Reviews keep their dates and are marked “Imported”.",
 };
 
 /** A small file showing the columns we understand, for people starting from scratch. */
@@ -37,6 +51,9 @@ const TEMPLATES: Record<ImportKind, string> = {
     "First Name,Last Name,Email,Phone,Accepts Email Marketing,Default Address Address1,Default Address City,Default Address Province Code,Default Address Country Code,Default Address Zip,Tags,Note\n" +
     "Ayesha,Khan,ayesha@example.com,+92 300 1234567,yes,12 Mall Road,Lahore,PB,PK,54000,vip,\n",
   inventory: "SKU,Handle,Option1 Value,Option2 Value,On hand\nBA-S-52,,,,5\n,black-abaya,M,52,2\n",
+  reviews:
+    "product_handle,rating,title,body,author_name,author_email,submitted_at,status,reply,photo_urls\n" +
+    'black-abaya,5,Beautiful,"Soft fabric, true to size.",Ayesha K.,ayesha@example.com,2024-03-05,published,Thank you!,https://example.com/photo.jpg\n',
 };
 
 function downloadTemplate(kind: ImportKind) {
@@ -172,7 +189,8 @@ export function ImportDialog({
       description={
         preview
           ? undefined
-          : "Upload a CSV file. Exports from Shopify or WooCommerce work as they are, and so do your own spreadsheets."
+          : (INTRO[kind] ??
+            "Upload a CSV file. Exports from Shopify or WooCommerce work as they are, and so do your own spreadsheets.")
       }
       className="max-w-2xl"
       footer={
@@ -304,7 +322,12 @@ export function ImportDialog({
                 ))}
               </ul>
             </details>
-            {kind !== "inventory" && preview.existing > 0 && (
+            {kind === "reviews" && preview.existing > 0 && (
+              <p className="text-xs text-fg-muted">
+                Reviews already in your store (same product, name, stars and date) are skipped.
+              </p>
+            )}
+            {(kind === "products" || kind === "customers") && preview.existing > 0 && (
               <Toggle
                 label={`Update ${w.many} that already exist`}
                 description={`Matched by ${w.key}. Off: they're skipped and left as they are.`}
@@ -312,9 +335,10 @@ export function ImportDialog({
                 onChange={setUpdate}
               />
             )}
-            {kind === "products" && preview.images > 0 && (
+            {(kind === "products" || kind === "reviews") && preview.images > 0 && (
               <p className="text-xs text-fg-muted">
-                Pictures are downloaded from their links, so large files take a few minutes.
+                {kind === "reviews" ? "Photos" : "Pictures"} are downloaded from their links, so
+                large files take a few minutes.
               </p>
             )}
           </>

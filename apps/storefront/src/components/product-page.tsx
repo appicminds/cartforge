@@ -1,4 +1,4 @@
-import type { SectionInstance } from "@cartforge/theme-engine";
+import { SECTIONS, appAllows, type SectionInstance } from "@cartforge/theme-engine";
 import type { StorefrontProduct, StorefrontStore } from "@cartforge/types";
 import { Breadcrumbs } from "./breadcrumbs";
 import { ProductView } from "./product-view";
@@ -23,6 +23,17 @@ export async function ProductPage({
   main?: SectionInstance;
 }) {
   const { siteUrl } = await site();
+  const apps = store.apps ?? [];
+  // App blocks (e.g. Star rating) show only while their app is installed.
+  const blockDefs = SECTIONS.main_product?.blocks ?? [];
+  const blocks = main?.blocks.filter(
+    (b) => !b.disabled && appAllows(blockDefs.find((d) => d.type === b.type) ?? {}, apps),
+  );
+  // Reviews app: Google's review data (same cached call as the Product reviews section).
+  const reviews =
+    structuredData && apps.includes("reviews")
+      ? await storefront.productReviews(product.handle).catch(() => null)
+      : null;
   const url = `${siteUrl}/products/${product.handle}`;
   const category = product.categories[0];
   // "Complete the look" blocks: their chosen products, loaded here (the view is client-side).
@@ -57,7 +68,9 @@ export async function ProductPage({
         <>
           <script
             type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: jsonLd(productJsonLd(product, url)) }}
+            dangerouslySetInnerHTML={{
+              __html: jsonLd(productJsonLd(product, url, reviews?.rich_results)),
+            }}
           />
           <script
             type="application/ld+json"
@@ -78,7 +91,7 @@ export async function ProductPage({
         product={product}
         locale={store.locale}
         canBuy={canBuy}
-        blocks={main?.blocks.filter((b) => !b.disabled)}
+        blocks={blocks}
         galleryRight={main?.settings.gallery_position === "right"}
         stickyInfo={main?.settings.sticky_info !== false}
         related={related}

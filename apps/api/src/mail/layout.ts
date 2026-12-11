@@ -52,6 +52,8 @@ export interface EmailContent {
   after?: string[];
   /** Small print in the footer, e.g. why the email was sent. */
   footer?: string;
+  /** A link under the footer text, e.g. "Unsubscribe from review emails". */
+  footerLink?: { label: string; url: string };
 }
 
 const esc = (s: string) =>
@@ -163,7 +165,7 @@ ${c.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0
       ${items}${totals}${note}${button}${after}
     </td></tr>
     <tr><td style="padding:20px 4px 0;font:12px/1.6 ${FONT};color:${MUTED}">
-      ${c.footer ? `${textHtml(c.footer)}<br>` : ""}${footer}
+      ${c.footer ? `${textHtml(c.footer)}<br>` : ""}${c.footerLink ? `<a href="${esc(c.footerLink.url)}" style="color:${MUTED}">${esc(c.footerLink.label)}</a><br>` : ""}${footer}
     </td></tr>
   </table>
 </td></tr></table>
@@ -185,6 +187,7 @@ ${c.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0
     ...(c.after ?? []).flatMap((s) => [s, ""]),
     "—",
     ...(c.footer ? [c.footer] : []),
+    ...(c.footerLink ? [`${c.footerLink.label}: ${c.footerLink.url}`] : []),
     ...(c.brand.kind === "platform"
       ? [c.brand.name]
       : [

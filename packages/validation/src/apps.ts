@@ -1,0 +1,75 @@
+import { z } from "zod";
+import type { AppKey } from "@cartforge/types";
+
+/**
+ * Reviews app settings (docs/APPS.md §3.1). Every field has a default, so `parse({})`
+ * gives the settings of a fresh install, and settings saved by an older version
+ * pick up new fields with their defaults.
+ */
+export const reviewsSettingsSchema = z
+  .object({
+    /** Days after the shipment is marked delivered before the review request is sent. */
+    request_delay_days: z.number().int().min(1).max(60).default(5),
+    /**
+     * Stores that never mark deliveries: days after shipping instead. Used when the
+     * order's shipment has no delivery date.
+     */
+    request_after_shipped_days: z.number().int().min(1).max(60).default(7),
+    /** One reminder if nothing was written. */
+    reminder_enabled: z.boolean().default(true),
+    reminder_delay_days: z.number().int().min(1).max(30).default(5),
+    /** Publish automatically from this many stars up; 0 = every review waits for approval. */
+    auto_publish_min_rating: z.number().int().min(0).max(5).default(4),
+    /** Who can write a review from the product page (email requests always work). */
+    storefront_form: z.enum(["off", "customers", "anyone"]).default("off"),
+    /** Daily email to the store about new reviews. */
+    new_review_digest: z.boolean().default(true),
+    /**
+     * Thank-you discount: a one-use code emailed after a review with photos is published.
+     * Never depends on the rating.
+     */
+    thank_you_enabled: z.boolean().default(false),
+    /** Percent off the next order. */
+    thank_you_percent: z.number().int().min(1).max(90).default(10),
+    /** Days the code works. */
+    thank_you_valid_days: z.number().int().min(1).max(365).default(30),
+    /** Only reviews from real orders earn a code (reviews from the product-page form don't). */
+    thank_you_verified_only: z.boolean().default(true),
+  })
+  .strict();
+
+export type ReviewsSettings = z.infer<typeof reviewsSettingsSchema>;
+
+/** Each app's settings schema. A new app adds its entry here. */
+export const APP_SETTINGS_SCHEMAS = {
+  reviews: reviewsSettingsSchema,
+} as const satisfies Record<AppKey, z.ZodTypeAny>;
+
+/**
+ * PATCH body: any subset of the app's settings. Defaults are stripped (Zod's
+ * `.partial()` would still fill them in, so saving one field would reset the others).
+ */
+export function appSettingsPatchSchema(key: AppKey) {
+  const shape = APP_SETTINGS_SCHEMAS[key].shape as Record<string, z.ZodTypeAny>;
+  const fields = Object.fromEntries(
+    Object.entries(shape).map(([name, field]) => [
+      name,
+      (field instanceof z.ZodDefault ? (field.unwrap() as z.ZodTypeAny) : field).optional(),
+    ]),
+  );
+  return z.object(fields).strict();
+}
+
+/** Stored settings with defaults filled in. Unknown or invalid stored values fall back to defaults. */
+export function readAppSettings(key: AppKey, stored: unknown): Record<string, unknown> {
+  const schema = APP_SETTINGS_SCHEMAS[key];
+  const base = stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
+  const defaults = schema.parse({}) as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...defaults };
+  for (const [field, value] of Object.entries(base)) {
+    if (!(field in defaults)) continue;
+    const one = schema.pick({ [field]: true } as never).safeParse({ [field]: value });
+    if (one.success) out[field] = (one.data as Record<string, unknown>)[field];
+  }
+  return out;
+}

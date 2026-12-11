@@ -168,6 +168,13 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
         default: true,
         info: "A bag button on each product: shoppers pick a size in a panel and add it without leaving the page.",
       },
+      {
+        id: "card_show_rating",
+        type: "checkbox",
+        label: "Show star ratings",
+        default: true,
+        info: "Needs the Reviews app. Products without reviews show no stars.",
+      },
     ],
   },
   {

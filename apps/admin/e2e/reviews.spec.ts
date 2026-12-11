@@ -1,0 +1,243 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { openStore, signIn } from "./helpers";
+import { API } from "./order-helpers";
+
+const STORE = "00000000-0000-4000-8000-000000000001";
+const ORIGIN = "http://localhost:3000";
+const RUN = Math.random().toString(36).slice(2, 7);
+const PRODUCT = `Review Lamp ${RUN}`;
+let productHandle = "";
+
+async function scan(page: Page, label: string) {
+  const r = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(
+    r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`),
+    label,
+  ).toEqual([]);
+}
+
+async function ownerApi() {
+  const login = await fetch(`${API}/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: ORIGIN },
+    body: JSON.stringify({ email: "owner@cartforge.test", password: "CartForge!dev1" }),
+  });
+  const cookies = login.headers.getSetCookie().map((c) => c.split(";")[0]!);
+  const csrf = cookies.find((c) => c.startsWith("cf_csrf="))!.split("=")[1]!;
+  return async <T = unknown>(method: string, path: string, body?: unknown): Promise<T> => {
+    const res = await fetch(`${API}${path}`, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        cookie: cookies.join("; "),
+        "x-csrf-token": csrf,
+        "x-store-id": STORE,
+        origin: ORIGIN,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+    return res.status === 204 ? (undefined as T) : ((await res.json()) as { data: T }).data;
+  };
+}
+
+/** Reviews installed on Northwind with exactly three reviews of a fresh product. */
+async function seed() {
+  const api = await ownerApi();
+  await api("POST", "/apps/reviews/install");
+  for (;;) {
+    const page = await api<{ id: string }[]>("GET", "/reviews?status=all&page_size=100");
+    if (!page.length) break;
+    await api("POST", "/reviews/bulk", { ids: page.map((r) => r.id), action: "delete" });
+  }
+  const product = await api<{ id: string; handle: string }>("POST", "/products", {
+    title: PRODUCT,
+    price_minor: 4200,
+    status: "active",
+  });
+  productHandle = product.handle;
+  const add = (body: object) => api("POST", "/reviews", { product_id: product.id, ...body });
+  await add({
+    rating: 5,
+    title: "Lovely warm light",
+    body: "Brightens the whole reading corner.",
+    author_name: "Ada Lovelace",
+    author_email: "ada@example.com",
+    submitted_at: new Date(Date.now() - 3 * 86400_000).toISOString(),
+  });
+  await add({
+    rating: 4,
+    body: "Good lamp, the cable is a little short.",
+    author_name: "Cy Twombly",
+    submitted_at: new Date(Date.now() - 2 * 86400_000).toISOString(),
+  });
+  await add({
+    rating: 2,
+    title: "Arrived scratched",
+    body: "The base had a scratch out of the box.",
+    author_name: "Ben Okri",
+    status: "pending",
+  });
+}
+
+const reviewByAuthor = (page: Page, name: string) => page.getByRole("article", { name });
+
+test.describe("reviews", () => {
+  test.beforeAll(seed);
+
+  test("moderate reviews: publish, reply, search, bulk hide, add and delete", async ({ page }) => {
+    await signIn(page, "owner@cartforge.test");
+    await openStore(page, "Northwind Goods");
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await nav.getByRole("link", { name: "Apps", exact: true }).click();
+    await nav.getByRole("link", { name: "Reviews" }).click();
+
+    // Opens on Pending because a review is waiting.
+    await expect(page).toHaveURL(/\/admin\/apps\/reviews\/reviews$/);
+    await expect(page.getByRole("tab", { name: "Pending (1)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const summary = page.getByRole("region", { name: "Rating summary" });
+    await expect(summary).toContainText("4.5");
+    await expect(summary).toContainText("Based on 2 published reviews");
+    await expect(reviewByAuthor(page, "Ben Okri")).toContainText("Arrived scratched");
+    await expect(reviewByAuthor(page, "Ada Lovelace")).toHaveCount(0);
+    await scan(page, "Pending reviews");
+
+    // Publish the waiting review: the average now counts it.
+    await reviewByAuthor(page, "Ben Okri").getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Review published")).toBeVisible();
+    await expect(summary).toContainText("3.7");
+    await expect(page.getByRole("tab", { name: "Pending (0)" })).toBeVisible();
+    await expect(page.getByText("You're all caught up.")).toBeVisible();
+
+    await page.getByRole("tab", { name: "Published (3)" }).click();
+    await expect(page.getByRole("article")).toHaveCount(3);
+
+    // Reply publicly to one review.
+    const ada = reviewByAuthor(page, "Ada Lovelace");
+    await ada.getByRole("button", { name: "More actions for the review by Ada Lovelace" }).click();
+    await page.getByRole("menuitem", { name: "Reply publicly" }).click();
+    await ada.getByLabel("Public reply").fill("Thank you, Ada!");
+    await ada.getByRole("button", { name: "Post reply" }).click();
+    await expect(page.getByText("Reply posted")).toBeVisible();
+    await expect(ada.getByText("Your reply")).toBeVisible();
+    await expect(ada).toContainText("Thank you, Ada!");
+
+    // Search and filters.
+    await page.getByLabel("Search reviews").fill("cable");
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await expect(reviewByAuthor(page, "Cy Twombly")).toBeVisible();
+    await page.getByLabel("Search reviews").fill("");
+    await page.getByLabel("Filter by rating").selectOption("5");
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await page.getByLabel("Filter by rating").selectOption("");
+    await page.getByLabel("Sort reviews").selectOption("lowest");
+    await expect(page.getByRole("article").first()).toContainText("Ben Okri");
+
+    // Select all → Hide.
+    await page.getByLabel("Select all reviews on this page").check();
+    const bulk = page.getByRole("region", { name: "Bulk actions" });
+    await expect(bulk).toContainText("3 selected");
+    await bulk.getByRole("button", { name: "Hide" }).click();
+    await expect(page.getByText("Hid 3 reviews")).toBeVisible();
+    await expect(page.getByText("No published reviews")).toBeVisible();
+    await expect(summary).toContainText("Based on 0 published reviews");
+
+    // Add a review by hand: checks first, then a real one.
+    await page.getByRole("button", { name: "Add review" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add review" });
+    await dialog.getByRole("button", { name: "Add review" }).click();
+    await expect(dialog.getByText("Choose a product")).toBeVisible();
+    await expect(dialog.getByText("Choose 1 to 5 stars")).toBeVisible();
+    await expect(dialog.getByText("Enter the reviewer's name")).toBeVisible();
+    await scan(page, "Add review dialog");
+    await dialog.getByRole("searchbox").fill(RUN);
+    await dialog.getByRole("radio", { name: PRODUCT }).click();
+    await expect(dialog.getByRole("button", { name: "Change product" })).toBeVisible();
+    await dialog.getByRole("radio", { name: "5 stars" }).check({ force: true });
+    await dialog.getByLabel("Reviewer's name").fill("Dee Walker");
+    await dialog.getByLabel("Review", { exact: true }).fill("Bought two at the market.");
+    await dialog.getByRole("button", { name: "Add review" }).click();
+    await expect(page.getByText("Review published")).toBeVisible();
+    const dee = reviewByAuthor(page, "Dee Walker");
+    await expect(dee).toContainText("Added by the store");
+    await expect(dee).not.toContainText("Verified buyer");
+    await expect(summary).toContainText("Based on 1 published review");
+
+    // Delete it.
+    await dee.getByRole("button", { name: "More actions for the review by Dee Walker" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete review" }).click();
+    await expect(page.getByText("Review deleted")).toBeVisible();
+    await expect(dee).toHaveCount(0);
+    await page.getByRole("tab", { name: "Hidden (3)" }).click();
+    await expect(page.getByRole("article")).toHaveCount(3);
+    await scan(page, "Hidden reviews");
+  });
+
+  test("staff who can't moderate see reviews but no actions", async ({ page }) => {
+    await signIn(page, "catalog@cartforge.test");
+    await page.goto("/admin/apps/reviews/reviews");
+    await page.getByRole("tab", { name: /^All/ }).click();
+    await expect(page.getByRole("article").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add review" })).toHaveCount(0);
+    await expect(page.getByLabel("Select all reviews on this page")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Hide" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Import" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Export" })).toHaveCount(0);
+  });
+
+  test("import a Judge.me export, then export every review", async ({ page }) => {
+    await signIn(page, "owner@cartforge.test");
+    await openStore(page, "Northwind Goods");
+    await page.goto("/admin/apps/reviews/reviews");
+    await page.getByRole("button", { name: "Import" }).click();
+    const dialog = page.getByRole("dialog", { name: "Import reviews" });
+    await expect(dialog).toContainText("Judge.me");
+    const csv =
+      "title,body,rating,review_date,source,curated,reviewer_name,reviewer_email,product_id,product_handle,reply,reply_date,picture_urls,ip_address,location\n" +
+      `So warm,"Lovely light, ${RUN}.",5,2023-05-01 10:00:00 UTC,web,ok,Rumi ${RUN},rumi@example.com,1,${productHandle},Thanks!,,,,\n` +
+      `,,4,2023-05-02,web,not-yet,Hafiz ${RUN},,1,${productHandle},,,,,\n` +
+      `Old,Gone,5,2023-05-03,web,ok,Attar,,1,no-such-product-${RUN},,,,,\n`;
+    await dialog.getByLabel("CSV file").setInputFiles({
+      name: "judgeme_reviews.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv),
+    });
+    await expect(dialog.getByText("Judge.me export")).toBeVisible();
+    await expect(dialog.getByRole("list", { name: "First rows" })).toContainText(
+      `Rumi ${RUN} on ${PRODUCT}`,
+    );
+    await expect(dialog.getByRole("list", { name: "Problems found" })).toContainText(
+      `No product with handle "no-such-product-${RUN}".`,
+    );
+    await scan(page, "import preview");
+    await dialog.getByRole("button", { name: "Import 2 reviews" }).click();
+    await expect(dialog.getByText("Import finished")).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.getByRole("list", { name: "Import results" })).toContainText("2Added");
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    // Kept their status and are marked as imported.
+    await page.getByRole("tab", { name: /^All/ }).click();
+    await page.getByLabel("Search reviews").fill(RUN);
+    const rumi = reviewByAuthor(page, `Rumi ${RUN}`);
+    await expect(rumi).toContainText("Imported");
+    await expect(rumi).toContainText("Thanks!");
+    await page.getByRole("tab", { name: /^Pending/ }).click();
+    await expect(reviewByAuthor(page, `Hafiz ${RUN}`)).toBeVisible();
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/^reviews_export_\d{4}-\d{2}-\d{2}\.csv$/);
+    const text = await (await import("node:fs/promises")).readFile(await file.path(), "utf8");
+    expect(text).toContain("product_handle,product_title,rating");
+    expect(text).toContain(`Rumi ${RUN}`);
+    expect(text).toContain("rumi@example.com");
+  });
+});

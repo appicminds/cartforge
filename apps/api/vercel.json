@@ -20,6 +20,14 @@
     {
       "path": "/api/v1/internal/cron/sales",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/v1/internal/cron/apps",
+      "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/v1/internal/cron/reviews",
+      "schedule": "0 9 * * *"
     }
   ]
 }

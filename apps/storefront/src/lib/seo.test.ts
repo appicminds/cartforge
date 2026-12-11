@@ -35,6 +35,37 @@ const product = (over: Partial<StorefrontProduct> = {}): StorefrontProduct => ({
 });
 
 describe("structured data", () => {
+  it("adds customers' ratings and reviews (Reviews app) only when there are some", () => {
+    const review = {
+      id: "r",
+      rating: 4,
+      title: "Boils fast",
+      body: "Quiet too.",
+      author_name: "Ayesha K.",
+      verified: true,
+      featured: false,
+      variant_title: null,
+      media: [],
+      reply: null,
+      submitted_at: "2026-12-01T10:00:00.000Z",
+    };
+    const ld = productJsonLd(product(), "u", { average: 4.5, count: 2, reviews: [review] });
+    expect(ld).toMatchObject({
+      aggregateRating: { "@type": "AggregateRating", ratingValue: 4.5, reviewCount: 2 },
+      review: [
+        {
+          "@type": "Review",
+          author: { "@type": "Person", name: "Ayesha K." },
+          datePublished: "2026-12-01",
+          reviewRating: { "@type": "Rating", ratingValue: 4 },
+          name: "Boils fast",
+          reviewBody: "Quiet too.",
+        },
+      ],
+    });
+    expect(productJsonLd(product(), "u", null)).not.toHaveProperty("aggregateRating");
+  });
+
   it("describes a single-price product as an Offer", () => {
     const ld = productJsonLd(product(), "https://shop.test/products/kettle");
     expect(ld.offers).toEqual({

@@ -39,6 +39,11 @@ export const PERMISSIONS = {
   CONTENT_WRITE: "content.write",
   THEMES_WRITE: "themes.write",
 
+  /** Install and uninstall apps, and change their settings. */
+  APPS_MANAGE: "apps.manage",
+  /** Reviews app: publish, hide, reply to, add and delete reviews. */
+  REVIEWS_MODERATE: "reviews.moderate",
+
   DEVELOPER_API_KEYS: "developer.api_keys",
   DEVELOPER_WEBHOOKS: "developer.webhooks",
 

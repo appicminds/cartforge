@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EnvValidationError, loadApiEnv } from "./env.js";
 
@@ -61,5 +63,19 @@ describe("loadApiEnv", () => {
 
   it("rejects a wrong-length encryption key", () => {
     expect(() => loadApiEnv({ ...valid, APP_ENCRYPTION_KEY: "abc" })).toThrow(EnvValidationError);
+  });
+});
+
+describe(".env.example", () => {
+  it("starts the API as it is, so copying it is enough for local development", () => {
+    const text = readFileSync(join(__dirname, "../../../.env.example"), "utf8");
+    const vars = Object.fromEntries(
+      text
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith("#") && l.includes("="))
+        .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+    );
+    expect(() => loadApiEnv(vars)).not.toThrow();
   });
 });

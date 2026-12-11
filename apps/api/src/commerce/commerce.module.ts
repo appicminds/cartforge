@@ -62,6 +62,6 @@ import { ProductExtrasService } from "./product-extras.service";
     ReservationsService,
     ProductExtrasService,
   ],
-  exports: [ReservationsService],
+  exports: [ReservationsService, CustomerAccountsService],
 })
 export class CommerceModule {}

@@ -1,0 +1,158 @@
+import { z } from "zod";
+import { REVIEW_STATUSES } from "@cartforge/types";
+import { paginationQuerySchema } from "./common.js";
+
+const bool = z.enum(["true", "false"]).transform((v) => v === "true");
+
+/** Apps → Reviews list: tab, filters, search, sort, page. */
+export const reviewListQuerySchema = paginationQuerySchema
+  .extend({
+    status: z.enum([...REVIEW_STATUSES, "all"]).default("all"),
+    rating: z.coerce.number().int().min(1).max(5).optional(),
+    product_id: z.string().uuid().optional(),
+    verified: bool.optional(),
+    has_media: bool.optional(),
+    featured: bool.optional(),
+    /** Name, email, title, text or product title. */
+    q: z.string().trim().max(200).optional(),
+    sort: z.enum(["newest", "oldest", "highest", "lowest"]).default("newest"),
+  })
+  .strict();
+export type ReviewListQuery = z.infer<typeof reviewListQuerySchema>;
+
+/** Change one review: status, featured, or the store's public reply (null removes it). */
+export const reviewUpdateSchema = z
+  .object({
+    status: z.enum(REVIEW_STATUSES).optional(),
+    featured: z.boolean().optional(),
+    reply: z.string().trim().max(2000).nullable().optional(),
+  })
+  .strict()
+  .refine((d) => Object.keys(d).length > 0, "Nothing to change");
+export type ReviewUpdateInput = z.infer<typeof reviewUpdateSchema>;
+
+/** The same change on many reviews (Select all → Publish). */
+export const reviewBulkSchema = z
+  .object({
+    ids: z.array(z.string().uuid()).min(1, "Choose at least one review").max(250),
+    action: z.enum(["publish", "hide", "spam", "pending", "delete", "feature", "unfeature"]),
+  })
+  .strict();
+export type ReviewBulkInput = z.infer<typeof reviewBulkSchema>;
+
+/**
+ * A review the store adds by hand (e.g. from an email or a market stall). Marked
+ * "added by the store", never verified, and kept out of Google rich results.
+ */
+export const reviewCreateSchema = z
+  .object({
+    product_id: z.string().uuid("Choose a product"),
+    rating: z.number().int().min(1, "Choose 1 to 5 stars").max(5, "Choose 1 to 5 stars"),
+    title: z
+      .string()
+      .trim()
+      .max(120)
+      .nullish()
+      .transform((v) => v || null),
+    body: z.string().trim().max(5000).default(""),
+    author_name: z.string().trim().min(1, "Enter the reviewer's name").max(80),
+    author_email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email("Enter a valid email")
+      .max(254)
+      .nullish()
+      .transform((v) => v || null),
+    submitted_at: z.coerce
+      .date()
+      .refine((d) => d.getTime() <= Date.now() + 60_000, "Can't be in the future")
+      .optional(),
+    status: z.enum(["published", "pending"]).default("published"),
+  })
+  .strict();
+export type ReviewCreateInput = z.infer<typeof reviewCreateSchema>;
+
+/** Storefront: a product's published reviews ("Load more" asks for the next page). */
+export const storefrontReviewsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(500).default(1),
+    page_size: z.coerce.number().int().min(1).max(20).default(5),
+    sort: z.enum(["newest", "highest", "lowest", "with_photos"]).default("newest"),
+    rating: z.coerce.number().int().min(1).max(5).optional(),
+  })
+  .strict();
+export type StorefrontReviewsQuery = z.infer<typeof storefrontReviewsQuerySchema>;
+
+/** Storefront: reviews for the home-page carousel. */
+export const storefrontFeaturedReviewsQuerySchema = z
+  .object({ limit: z.coerce.number().int().min(1).max(12).default(8) })
+  .strict();
+export type StorefrontFeaturedReviewsQuery = z.infer<typeof storefrontFeaturedReviewsQuerySchema>;
+
+const formInt = (min: number, max: number) =>
+  z.preprocess(
+    (v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v),
+    z.number().int().min(min).max(max),
+  );
+const optionalText = (max: number) =>
+  z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() : v),
+    z.string().max(max).optional().default(""),
+  );
+
+/**
+ * A review written through the link in a review-request email (multipart fields;
+ * photos come as files). `keep_media_ids`: photos of the earlier review to keep when
+ * editing, comma-separated.
+ */
+export const reviewRequestSubmitSchema = z
+  .object({
+    product_id: z.uuid({ message: "Choose a product" }),
+    rating: formInt(1, 5).describe("Stars, 1–5"),
+    title: optionalText(120),
+    body: optionalText(5000),
+    author_name: z.preprocess(
+      (v) => (typeof v === "string" ? v.trim() : v),
+      z.string().min(1, "Enter the name to show").max(80),
+    ),
+    keep_media_ids: z.preprocess(
+      (v) =>
+        typeof v === "string"
+          ? v
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : (v ?? []),
+      z.array(z.uuid()).max(5),
+    ),
+  })
+  .strict();
+export type ReviewRequestSubmitInput = z.infer<typeof reviewRequestSubmitSchema>;
+
+/**
+ * A review from the product page's "Write a review" form (multipart; photos as files).
+ * `website` is a honeypot (people leave it empty); `elapsed_ms` is how long the form was open.
+ */
+export const storefrontReviewSubmitSchema = z
+  .object({
+    rating: formInt(1, 5),
+    title: optionalText(120),
+    body: optionalText(5000),
+    author_name: z.preprocess(
+      (v) => (typeof v === "string" ? v.trim() : v),
+      z.string().min(1, "Enter the name to show").max(80),
+    ),
+    /** Required unless a signed-in customer writes it (their account email is used). */
+    author_email: z.preprocess(
+      (v) => (typeof v === "string" ? v.trim().toLowerCase() || undefined : v),
+      z.email("Enter a valid email address").max(254).optional(),
+    ),
+    website: z.string().max(500).optional().default(""),
+    elapsed_ms: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v),
+      z.number().int().min(0).max(86_400_000).optional(),
+    ),
+  })
+  .strict();
+export type StorefrontReviewSubmitInput = z.infer<typeof storefrontReviewSubmitSchema>;

@@ -37,6 +37,7 @@ import {
   DYNAMIC_SOURCES,
   MAX_ALTERNATES,
   allSections,
+  appAllows,
   canAddTo,
   instantiateSection,
   newBlock,
@@ -65,6 +66,7 @@ import {
   Select,
   useToast,
 } from "@cartforge/ui";
+import { useInstalledAppKeys } from "@/lib/apps";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -1588,9 +1590,12 @@ function AddBlockMenu({
   onAdd: (type: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const apps = useInstalledAppKeys();
   const full = section.blocks.length >= (def.max_blocks ?? 50);
   const available = (def.blocks ?? []).filter(
-    (b) => !b.limit || section.blocks.filter((x) => x.type === b.type).length < b.limit,
+    (b) =>
+      appAllows(b, apps) &&
+      (!b.limit || section.blocks.filter((x) => x.type === b.type).length < b.limit),
   );
   if (full || !available.length) return null;
   if (available.length === 1)
@@ -1641,6 +1646,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   layout: "Layout",
   header: "Header",
   footer: "Footer",
+  apps: "Apps",
 };
 
 function AddSectionDialog({
@@ -1657,11 +1663,13 @@ function AddSectionDialog({
   data: ThemeData;
 }) {
   const [q, setQ] = useState("");
+  const apps = useInstalledAppKeys();
   const list = where ? listOf(data, where) : [];
   const defs = where
     ? SECTION_DEFS.filter(
         (d) =>
           canAddTo(d, "group" in where ? { group: where.group } : { template: where.template }) &&
+          appAllows(d, apps) &&
           (!d.limit || list.filter((s) => s.type === d.type).length < d.limit) &&
           (!q || d.name.toLowerCase().includes(q.toLowerCase())),
       )

@@ -21,6 +21,7 @@ import {
 import { Public } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { ExtensionsService } from "../extensions/extensions.service";
 import { PreviewTokens } from "./preview-token";
 import { StorefrontRedirect, StorefrontService } from "./storefront.service";
 
@@ -49,6 +50,7 @@ export class StorefrontController {
   constructor(
     private readonly storefront: StorefrontService,
     private readonly previews: PreviewTokens,
+    private readonly extensions: ExtensionsService,
   ) {}
 
   @Get("store")
@@ -59,7 +61,10 @@ export class StorefrontController {
   ): Promise<DetailResponse<StorefrontStore>> {
     const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
     res.setHeader("Cache-Control", CACHE);
-    return { data: store, request_id: String(req.id) };
+    return {
+      data: { ...store, apps: await this.extensions.installedKeys(store.id) },
+      request_id: String(req.id),
+    };
   }
 
   @Get("categories")
