@@ -19,8 +19,8 @@ const str = (v: unknown, fallback: string) =>
  * under the text in the middle. [left/right %, top %, width px, rotation°].
  */
 const SPOTS: { side: "left" | "right"; x: number; y: number; w: number; r: number }[] = [
-  { side: "left", x: 4, y: 9, w: 150, r: -4 },
-  { side: "right", x: 6, y: 6, w: 170, r: 3 },
+  { side: "left", x: 4, y: 13, w: 150, r: -4 },
+  { side: "right", x: 6, y: 12, w: 165, r: 3 },
   { side: "left", x: 13, y: 41, w: 120, r: 2 },
   { side: "right", x: 3, y: 42, w: 135, r: -3 },
   { side: "left", x: 3, y: 63, w: 160, r: 3 },
@@ -92,7 +92,7 @@ export default async function ComingSoonPage() {
       src={logo.medium_url ?? logo.url}
       alt={store.name}
       style={{ width: 132, height: "auto", maxHeight: 56 }}
-      className={`object-contain ${full ? "brightness-0 invert" : ""}`}
+      className={`object-contain object-left ${full ? "brightness-0 invert" : ""}`}
     />
   ) : (
     <p className="font-heading text-xl font-semibold tracking-tight">{store.name}</p>
@@ -102,9 +102,11 @@ export default async function ComingSoonPage() {
   const topBar = (
     <header className="relative z-10 flex items-center justify-between gap-4 px-5 py-5 md:px-8">
       {brand}
-      <p className={`text-right text-[11px] font-medium uppercase tracking-[0.2em] ${muted}`}>
-        {launchText ? `Opens ${launchText}` : str(s.cs_eyebrow, "Coming soon")}
-      </p>
+      {launchText && (
+        <p className={`text-right text-[11px] font-medium uppercase tracking-[0.2em] ${muted}`}>
+          Opens {launchText}
+        </p>
+      )}
     </header>
   );
 
