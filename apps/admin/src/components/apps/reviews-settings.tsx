@@ -7,6 +7,7 @@ import { Button, Card, CardBody, CardHeader, Field, Input, Select, useToast } fr
 import { Toggle } from "@/components/toggle";
 import { ApiError } from "@/lib/api-client";
 import { useAppAction } from "@/lib/apps";
+import { useRefreshReviews } from "@/lib/reviews";
 import { useSession } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-guard";
 
@@ -42,6 +43,7 @@ export function ReviewsSettingsForm({ app }: { app: StoreAppDetail }) {
   const { can } = useSession();
   const canEdit = can(PERMISSIONS.APPS_MANAGE);
   const action = useAppAction();
+  const refresh = useRefreshReviews();
   const [saved, setSaved] = useState(app.settings as ReviewsSettings);
   const [d, setD] = useState<Draft>(() => toDraft(saved));
   useEffect(() => setD(toDraft(saved)), [saved]);
@@ -77,14 +79,19 @@ export function ReviewsSettingsForm({ app }: { app: StoreAppDetail }) {
         NUMBER_FIELDS.map((k) => [k, /^\d+$/.test(d[k].trim()) ? Number(d[k]) : saved[k]]),
       ),
     } as unknown as ReviewsSettings;
-    const body = Object.fromEntries(
-      Object.entries(next).filter(([k, v]) => saved[k as keyof ReviewsSettings] !== v),
+    const body: Partial<ReviewsSettings> = Object.fromEntries(
+      Object.entries(next).filter(
+        ([k, v]) => JSON.stringify(saved[k as keyof ReviewsSettings]) !== JSON.stringify(v),
+      ),
     );
+    // Saving here ticks "Check when review requests go out" on the Dashboard.
+    if (!saved.setup_done.includes("requests")) body.setup_done = [...saved.setup_done, "requests"];
     action.mutate(
       { kind: "settings", key: app.key, body },
       {
         onSuccess: (a) => {
           setSaved(a.settings as ReviewsSettings);
+          refresh();
           toast.success("Settings saved");
         },
         onError: (err) =>
@@ -193,7 +200,7 @@ export function ReviewsSettingsForm({ app }: { app: StoreAppDetail }) {
           </CardBody>
         </Card>
 
-        <Card>
+        <Card id="thank-you" className="scroll-mt-24">
           <CardHeader
             title="Thank-you discount"
             description="After a review with photos is published, its writer gets a one-use code for their next order by email. It never depends on the rating."

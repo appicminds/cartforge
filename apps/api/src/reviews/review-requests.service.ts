@@ -16,6 +16,7 @@ import { API_ENV, type ApiEnv } from "../config/env";
 import { renderEmail } from "../mail/layout";
 import { Mailer } from "../mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
+import { reviewEmailBrand } from "./review-brand";
 import { mediaUrls } from "../media/media.mapper";
 import { MediaService, type UploadedFile } from "../media/media.service";
 import { DomainsService } from "../platform/domains.service";
@@ -312,7 +313,7 @@ export class ReviewRequestsService {
       },
     });
     if (!claimed.count) return "raced";
-    await this.email(r, order, items, "request");
+    await this.email(r, order, items, "request", s);
     return "sent";
   }
 
@@ -334,7 +335,7 @@ export class ReviewRequestsService {
     if (!order || order.status === "canceled" || order.status === "refunded") return false;
     const items = await this.openItems(r.store_id, order);
     if (!items.length) return false;
-    await this.email(r, order, items, "reminder");
+    await this.email(r, order, items, "reminder", s);
     return true;
   }
 
@@ -362,6 +363,7 @@ export class ReviewRequestsService {
     order: OrderRow,
     items: ReturnType<typeof reviewableItems>,
     kind: "request" | "reminder",
+    s: ReviewsSettings,
   ): Promise<void> {
     try {
       const store = await this.prisma.store.findUnique({
@@ -406,7 +408,7 @@ export class ReviewRequestsService {
             : `A quick reminder from ${store.name}`,
         headers: { "List-Unsubscribe": `<${unsubscribe}>` },
         ...renderEmail({
-          brand,
+          brand: reviewEmailBrand(brand, s),
           ...content,
           items: items.map((i) => ({
             title: i.product_title,

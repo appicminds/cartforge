@@ -1,6 +1,6 @@
 # Apps
 
-Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); **step 7 (hardening and the full-journey test) built** (2026-12-11). **Phase 2 (steps 8–17: the rest of the design reference) planned** (2026-12-12), see section 6. Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); **step 7 (hardening and the full-journey test) built** (2026-12-11). **Phase 2 (steps 8–17: the rest of the design reference) planned** (2026-12-12), see section 6; **step 8 (tab bar, Dashboard, Getting started, Branding) built** (2026-12-12). Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews
@@ -384,7 +384,28 @@ Plan" button, Limit popup, Refer & Earn, Development Store, the "rate this app" 
 
 Each step ends with its tests, docs and a push, as in phase 1, and can go live on its own.
 
-### 6.5 Decisions for phase 2 (defaults; product owner to confirm)
+### 6.5 As built: step 8
+
+- **Tabs:** Dashboard (the app's home), Reviews, Settings. Tabs for later steps are added as each
+  is built, so there's never an empty tab. Settings has General and Branding pages.
+- **Dashboard** (`GET /reviews/dashboard`): period buttons (30 days, 90 days, custom dates); tiles
+  for requests sent, reminders, answered with a review, response rate, and reviews collected,
+  with photos, text only, verified buyers; average rating with the star breakdown; shortcuts;
+  the five newest pending reviews with the Reviews tab's actions; empty states for a new store and
+  for nothing pending. Imported reviews don't count as collected. Opens, clicks and sales from
+  review emails come with email tracking in step 10.
+- **Getting started:** five steps (colours, request timing, reviews on the product page, photo
+  discount, import). Steps tick from the store's data (a colour set, the Product reviews section
+  in the live theme, the discount on, an import) or when the merchant saves that page; the last two
+  can be skipped. The checklist can be hidden and shown again.
+- **Branding:** star colour and email button colour each "Use theme" (default) or a hex colour;
+  widget font is the theme's body or heading font, so no extra font loads. Stars on every
+  storefront widget and product card use `--sf-review-star` (falls back to the theme accent);
+  review sections use `--sf-review-font`. Review request, reminder and thank-you emails use the
+  button colour, with white or dark text by contrast. Logo upload is left for the email editor
+  (step 10); emails already use the theme's logo.
+
+### 6.6 Decisions for phase 2 (defaults; product owner to confirm)
 
 1. **Sales tile**: one figure, "Sales from review emails": orders placed within 7 days of
    clicking a review email. The reference's Retention / Conversion / Acquisition split waits until

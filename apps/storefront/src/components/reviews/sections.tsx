@@ -29,7 +29,7 @@ export async function ProductReviewsSection({ section, ctx }: Props) {
   const title = str(s, "heading") || "Customer reviews";
   return (
     <Shell section={section} as="section" label={title}>
-      <div id="reviews" className="sf-section sf-container scroll-mt-24">
+      <div id="reviews" className="sf-reviews sf-section sf-container scroll-mt-24">
         <SectionHeading title={title} />
         {reviews.form !== "off" && (
           <WriteProductReview handle={product.handle} mode={reviews.form} />
@@ -61,7 +61,7 @@ export async function ReviewsCarousel({ section }: Props) {
   const title = str(s, "heading");
   return (
     <Shell section={section} as="section" label={title || "Customer reviews"}>
-      <div className="sf-section sf-container">
+      <div className="sf-reviews sf-section sf-container">
         {title && <SectionHeading title={title} />}
         {/* Scrolls sideways on phones; a grid on wider screens. */}
         <ul

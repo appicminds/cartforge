@@ -303,7 +303,6 @@ export class ReviewsService {
       WHERE p."id" = s."id"`;
   }
 
-  /** Uninstall + 30 days: every review of the store goes, and the star averages reset. */
   /** Puts the review blocks into each theme's draft and published version (Reviews app setup). */
   async addToThemes(tx: Tx, storeId: string): Promise<void> {
     const themes = await tx.theme.findMany({ where: { store_id: storeId } });
@@ -321,6 +320,7 @@ export class ReviewsService {
     }
   }
 
+  /** Uninstall + 30 days: every review of the store goes, and the star averages reset. */
   async purgeStore(tx: Tx, storeId: string): Promise<void> {
     const ids = (
       await tx.review.findMany({ where: { store_id: storeId }, select: { id: true } })

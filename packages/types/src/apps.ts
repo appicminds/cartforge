@@ -64,6 +64,7 @@ export const APP_CATALOG: readonly AppDefinition[] = [
     ],
     pricing: "Free",
     tabs: [
+      { key: "dashboard", label: "Dashboard" },
       { key: "reviews", label: "Reviews" },
       { key: "settings", label: "Settings" },
     ],

@@ -47,6 +47,13 @@
 }
 
 @layer components {
+  /* Reviews app: star colour and font from Reviews → Settings → Branding, else the theme's. */
+  .sf-stars {
+    color: var(--sf-review-star, var(--sf-accent));
+  }
+  .sf-reviews {
+    font-family: var(--sf-review-font, inherit);
+  }
   .sf-container {
     width: 100%;
     max-width: var(--sf-max-width);

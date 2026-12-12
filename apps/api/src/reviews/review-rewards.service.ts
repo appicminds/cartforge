@@ -5,6 +5,7 @@ import { readAppSettings, type ReviewsSettings } from "@cartforge/validation";
 import { renderEmail } from "../mail/layout";
 import { Mailer } from "../mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
+import { reviewEmailBrand } from "./review-brand";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -140,7 +141,7 @@ export class ReviewRewardsService {
       replyTo: store.contact_email ?? undefined,
       subject: `A thank-you from ${store.name}: ${s.thank_you_percent}% off your next order`,
       ...renderEmail({
-        brand: await this.brands.of(storeId, store.name),
+        brand: reviewEmailBrand(await this.brands.of(storeId, store.name), s),
         preheader: `Your code for ${s.thank_you_percent}% off: ${discount.code}`,
         heading: "Thank you for your review",
         paragraphs: [

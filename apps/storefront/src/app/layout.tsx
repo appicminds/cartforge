@@ -9,6 +9,7 @@ import { CART_COUNT_COOKIE } from "@/lib/commerce";
 import { storefront } from "@/lib/api";
 import { site } from "@/lib/config";
 import { getTheme } from "@/lib/theme";
+import { reviewStyleCss } from "@/lib/review-style";
 import "./globals.css";
 
 /**
@@ -89,7 +90,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const themeHead = (
     <head>
       {/* Validated, enum/hex-only values (see @cartforge/theme-engine). */}
-      <style dangerouslySetInnerHTML={{ __html: theme.css }} />
+      <style dangerouslySetInnerHTML={{ __html: theme.css + reviewStyleCss(store) }} />
       {theme.fontsUrl && (
         <>
           <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -114,7 +115,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={store.locale}>
       <head>
         {/* Validated, enum/hex-only values (see @cartforge/theme-engine). */}
-        <style dangerouslySetInnerHTML={{ __html: theme.css }} />
+        <style dangerouslySetInnerHTML={{ __html: theme.css + reviewStyleCss(store) }} />
         {theme.fontsUrl && (
           <>
             <link rel="preconnect" href="https://fonts.googleapis.com" />

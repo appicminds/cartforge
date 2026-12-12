@@ -68,8 +68,9 @@ export function ReviewCard({
   canModerate,
 }: {
   review: ReviewView;
-  selected: boolean;
-  onSelect: (checked: boolean) => void;
+  selected?: boolean;
+  /** Without it the card has no select box (e.g. on the Dashboard). */
+  onSelect?: (checked: boolean) => void;
   canModerate: boolean;
 }) {
   const toast = useToast();
@@ -108,12 +109,12 @@ export function ReviewCard({
         selected && "bg-primary-subtle/40",
       )}
     >
-      {canModerate && (
+      {canModerate && onSelect && (
         <input
           type="checkbox"
           aria-label={`Select review by ${review.author_name}`}
           className="mt-1 size-4 shrink-0 accent-primary"
-          checked={selected}
+          checked={selected ?? false}
           onChange={(e) => onSelect(e.target.checked)}
         />
       )}

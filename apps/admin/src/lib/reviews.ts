@@ -5,6 +5,7 @@ import type {
   DetailResponse,
   ListResponse,
   ReviewBulkResult,
+  ReviewsDashboard,
   ReviewStats,
   ReviewView,
 } from "@cartforge/types";
@@ -43,6 +44,22 @@ export function useReviewStats() {
       apiRequest<DetailResponse<ReviewStats>>("/reviews/stats", { storeId, signal }).then(
         (r) => r.data,
       ),
+  });
+}
+
+/** Dashboard for a period of whole days (YYYY-MM-DD, inclusive). Refreshed by every review change. */
+export function useReviewsDashboard(range: { from: string; to: string }) {
+  const storeId = useStoreId();
+  return useQuery<ReviewsDashboard>({
+    queryKey: storeKey(storeId, "reviews", "dashboard", range),
+    enabled: Boolean(storeId),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<ReviewsDashboard>>("/reviews/dashboard", {
+        storeId,
+        signal,
+        query: range,
+      }).then((r) => r.data),
   });
 }
 

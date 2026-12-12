@@ -49,7 +49,9 @@ export function AppFrame({ app, children }: { app: StoreAppDetail; children: Rea
   const action = useAppAction();
   const [confirm, setConfirm] = useState(false);
   const base = `/admin/apps/${app.key}`;
-  const current = app.tabs.find((t) => path === `${base}/${t.key}`)?.key ?? app.tabs[0]?.key;
+  const current =
+    app.tabs.find((t) => path === `${base}/${t.key}` || path.startsWith(`${base}/${t.key}/`))
+      ?.key ?? app.tabs[0]?.key;
 
   const uninstall = () =>
     action.mutate(

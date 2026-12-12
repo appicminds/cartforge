@@ -16,6 +16,7 @@ import { ReviewRewardsService } from "./review-rewards.service";
 import { ReviewsStorefrontController } from "./reviews-storefront.controller";
 import { ReviewsStorefrontService } from "./reviews-storefront.service";
 import { ReviewsController } from "./reviews.controller";
+import { ReviewsDashboardService } from "./reviews-dashboard.service";
 import { ReviewsService } from "./reviews.service";
 
 /** The Reviews app (docs/APPS.md §3). */
@@ -29,6 +30,7 @@ import { ReviewsService } from "./reviews.service";
   ],
   providers: [
     ReviewsService,
+    ReviewsDashboardService,
     ReviewsStorefrontService,
     ReviewRequestsService,
     ReviewFormService,

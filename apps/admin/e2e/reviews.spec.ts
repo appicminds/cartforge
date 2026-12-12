@@ -8,6 +8,7 @@ const ORIGIN = "http://localhost:3000";
 const RUN = Math.random().toString(36).slice(2, 7);
 const PRODUCT = `Review Lamp ${RUN}`;
 let productHandle = "";
+let productId = "";
 
 async function scan(page: Page, label: string) {
   const r = await new AxeBuilder({ page })
@@ -59,6 +60,7 @@ async function seed() {
     status: "active",
   });
   productHandle = product.handle;
+  productId = product.id;
   const add = (body: object) => api("POST", "/reviews", { product_id: product.id, ...body });
   await add({
     rating: 5,
@@ -94,6 +96,11 @@ test.describe("reviews", () => {
     const nav = page.getByRole("navigation", { name: "Main" });
     await nav.getByRole("link", { name: "Apps", exact: true }).click();
     await nav.getByRole("link", { name: "Reviews" }).click();
+    await expect(page).toHaveURL(/\/admin\/apps\/reviews\/dashboard$/);
+    await page
+      .getByRole("navigation", { name: "Reviews" })
+      .getByRole("link", { name: "Reviews" })
+      .click();
 
     // Opens on Pending because a review is waiting.
     await expect(page).toHaveURL(/\/admin\/apps\/reviews\/reviews$/);
@@ -239,5 +246,95 @@ test.describe("reviews", () => {
     expect(text).toContain("product_handle,product_title,rating");
     expect(text).toContain(`Rumi ${RUN}`);
     expect(text).toContain("rumi@example.com");
+  });
+
+  test("dashboard: counts, approve a pending review, getting started and branding", async ({
+    page,
+  }) => {
+    const api = await ownerApi();
+    await api("PATCH", "/apps/reviews/settings", {
+      star_color: null,
+      setup_done: [],
+      setup_skipped: [],
+      setup_hidden: false,
+    });
+    try {
+      await signIn(page, "owner@cartforge.test");
+      await openStore(page, "Northwind Goods");
+      await page.goto("/admin/apps/reviews/dashboard");
+      await expect(
+        page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }),
+      ).toBeVisible();
+      const tiles = page.getByRole("region", { name: "Reviews", exact: true });
+      await expect(tiles.getByRole("listitem")).toHaveCount(4);
+      await expect(tiles).toContainText("Reviews collected");
+      await expect(page.getByRole("region", { name: "Review requests" })).toContainText(
+        "Response rate",
+      );
+      await expect(page.getByRole("complementary", { name: "Rating and shortcuts" })).toContainText(
+        "Average rating",
+      );
+
+      // A review waiting for approval shows here, with the same actions as the Reviews tab.
+      await api("POST", "/reviews", {
+        product_id: productId,
+        rating: 3,
+        body: "Fine, a bit dim.",
+        author_name: `Hafiz Dash ${RUN}`,
+        status: "pending",
+      });
+      await page.reload();
+      const hafiz = reviewByAuthor(page, `Hafiz Dash ${RUN}`);
+      await expect(hafiz).toBeVisible();
+      await scan(page, "Dashboard");
+      await hafiz.getByRole("button", { name: "Publish" }).click();
+      await expect(page.getByText("Review published")).toBeVisible();
+      await expect(hafiz).toHaveCount(0);
+
+      // Getting started → Branding: pick a star colour; the step ticks.
+      await page.getByRole("button", { name: "Last 90 days" }).click();
+      await expect(page.getByRole("button", { name: "Last 90 days" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await page.getByRole("link", { name: "Choose your star and brand colours" }).click();
+      await expect(page).toHaveURL(/\/admin\/apps\/reviews\/settings\/branding$/);
+      const star = page.getByRole("group", { name: "Star colour" });
+      await expect(star.getByRole("radio", { name: /Use theme/ })).toBeChecked();
+      await star.getByRole("radio", { name: "Choose a colour" }).check();
+      await star.getByLabel("Star colour: hex code").fill("blue");
+      await expect(star.getByText("Enter a hex code")).toBeVisible();
+      await star.getByLabel("Star colour: hex code").fill("#e11d48");
+      await scan(page, "Branding");
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Branding saved")).toBeVisible();
+      await page.reload();
+      await expect(star.getByLabel("Star colour: hex code")).toHaveValue("#e11d48");
+
+      await page
+        .getByRole("navigation", { name: "Reviews" })
+        .getByRole("link", { name: "Dashboard" })
+        .click();
+      await expect(
+        page.getByRole("link", { name: "Choose your star and brand colours (done)" }),
+      ).toBeVisible();
+
+      // Skip an optional step, then hide the checklist and bring it back.
+      await page.getByRole("button", { name: "Skip: Offer a discount for photo reviews" }).click();
+      await expect(
+        page.getByRole("link", { name: "Offer a discount for photo reviews (skipped)" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Hide", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Getting started" })).toHaveCount(0);
+      await page.getByRole("button", { name: "Show the getting-started checklist" }).click();
+      await expect(page.getByRole("heading", { name: "Getting started" })).toBeVisible();
+    } finally {
+      await api("PATCH", "/apps/reviews/settings", {
+        star_color: null,
+        setup_done: [],
+        setup_skipped: [],
+        setup_hidden: false,
+      });
+    }
   });
 });
