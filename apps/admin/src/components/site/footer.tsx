@@ -2,13 +2,20 @@ import Link from "next/link";
 import { FEATURES, LOGIN_URL, SIGNUP_URL } from "@/lib/site/site";
 import { Logo } from "./logo";
 
-const COLUMNS: { title: string; links: { href: string; label: string; external?: boolean }[] }[] = [
-  { title: "Features", links: FEATURES.map((f) => ({ href: f.href, label: f.title })) },
+type FooterLink = { href: string; label: string; external?: boolean };
+
+const COLUMNS: { title: string; links: FooterLink[] }[] = [
+  {
+    title: "Features",
+    links: [
+      ...FEATURES.map((f) => ({ href: f.href, label: f.title })),
+      { href: "/run-your-business#analytics", label: "Analytics" },
+    ],
+  },
   {
     title: "ShopsYard",
     links: [
-      { href: "/#editions", label: "Cloud or self-hosted" },
-      { href: "/self-hosted", label: "Self-hosted" },
+      { href: "/pricing#compare", label: "Compare plans" },
       { href: "/#themes", label: "Themes" },
       { href: "/pricing", label: "Pricing" },
       { href: SIGNUP_URL, label: "Start for free", external: true },
@@ -26,48 +33,42 @@ const COLUMNS: { title: string; links: { href: string; label: string; external?:
 ];
 
 export function Footer() {
+  const link = "text-sm leading-5 text-fg-inverse-muted hover:text-fg-inverse";
   return (
-    <footer className="bg-ink text-fg-inverse">
-      <div className="container-x grid gap-12 py-16 md:grid-cols-[1.4fr_repeat(3,1fr)]">
+    <footer className="bg-[#0b0c0e] text-fg-inverse">
+      <div className="container-x grid gap-12 pb-14 pt-[72px] md:grid-cols-[320px_repeat(3,minmax(0,210px))] md:justify-between">
         <div className="flex flex-col gap-4">
           <Logo tone="light" />
-          <p className="max-w-xs text-sm text-fg-inverse-muted">
-            The complete commerce platform you can own. Run it in our cloud or on your own server.
+          <p className="max-w-[300px] text-sm leading-5 text-fg-inverse-muted">
+            The complete commerce platform for independent brands: store builder, payments, and
+            every order in one place.
           </p>
         </div>
         {COLUMNS.map((c) => (
           <nav key={c.title} aria-label={c.title}>
-            <h2 className="font-sans text-sm font-semibold tracking-normal text-fg-inverse">
+            <h2 className="font-sans text-[15px] font-semibold leading-5 tracking-normal text-fg-inverse">
               {c.title}
             </h2>
-            <ul className="mt-4 flex flex-col gap-3">
-              {c.links.map((l) =>
-                l.external ? (
-                  <li key={l.label}>
-                    <a
-                      href={l.href}
-                      className="text-sm text-fg-inverse-muted hover:text-fg-inverse"
-                    >
+            <ul className="mt-3 flex flex-col gap-3">
+              {c.links.map((l) => (
+                <li key={l.label}>
+                  {l.external ? (
+                    <a href={l.href} className={link}>
                       {l.label}
                     </a>
-                  </li>
-                ) : (
-                  <li key={l.label}>
-                    <Link
-                      href={l.href}
-                      className="text-sm text-fg-inverse-muted hover:text-fg-inverse"
-                    >
+                  ) : (
+                    <Link href={l.href} className={link}>
                       {l.label}
                     </Link>
-                  </li>
-                ),
-              )}
+                  )}
+                </li>
+              ))}
             </ul>
           </nav>
         ))}
       </div>
-      <div className="border-t border-line-dark">
-        <div className="container-x flex flex-col gap-2 py-6 text-sm text-fg-inverse-muted sm:flex-row sm:justify-between">
+      <div className="container-x">
+        <div className="flex flex-col gap-2 border-t border-white/10 pb-10 pt-7 text-sm text-fg-inverse-muted sm:flex-row sm:justify-between">
           <p>© {new Date().getFullYear()} ShopsYard</p>
           <p>Made for independent brands, everywhere.</p>
         </div>

@@ -3,7 +3,17 @@ import { expect, test } from "@playwright/test";
 /** The public website on a phone. */
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-for (const path of ["/", "/pricing", "/legal/terms"]) {
+for (const path of [
+  "/",
+  "/pricing",
+  "/store-builder",
+  "/sell-online",
+  "/payments",
+  "/sell-internationally",
+  "/marketing",
+  "/run-your-business",
+  "/legal/terms",
+]) {
   test(`${path} fits a phone screen`, async ({ page }) => {
     await page.goto(path);
     const width = await page.evaluate(() => document.documentElement.scrollWidth);

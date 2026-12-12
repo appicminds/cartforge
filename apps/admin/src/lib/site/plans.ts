@@ -6,13 +6,25 @@ export const BETA = true;
 /** Yearly billing discount (shown as "save 25%"). */
 export const YEARLY_DISCOUNT = 0.25;
 
+/** Whole dollars without cents, e.g. "$19". */
+export const money = (n: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: n % 1 ? 2 : 0,
+  }).format(n);
+
 export interface Plan {
   key: string;
   name: string;
   /** Per month, billed monthly. */
   monthly: number;
+  /** Who it's for, under the name. */
+  audience: string;
   blurb: string;
   highlight?: boolean;
+  /** The line above the feature list. */
+  lead: string;
   features: string[];
 }
 
@@ -21,40 +33,43 @@ export const PLANS: Plan[] = [
     key: "starter",
     name: "Starter",
     monthly: 19,
+    audience: "For solo founders & first stores",
     blurb: "Everything you need to open your store and start selling.",
+    lead: "Everything included to launch:",
     features: [
-      "Online store with themes and the editor",
-      "Unlimited products and variants",
-      "All payment methods, including cash on delivery",
-      "Discount codes",
-      "2 staff accounts",
+      "Online store with 4 responsive themes",
+      "Unlimited products, variants & paid add-ons",
+      "Stripe, Safepay, JazzCash, Easypaisa & COD",
+      "Discount codes and the free Reviews app",
+      "2 staff accounts & automatic SSL",
     ],
   },
   {
     key: "growth",
     name: "Growth",
     monthly: 49,
+    audience: "For growing brands selling regionally",
     blurb: "For growing brands selling in more places.",
     highlight: true,
+    lead: "Everything in Starter, plus:",
     features: [
-      "Everything in Starter",
-      "Sell in 3 markets with their own currency and prices",
-      "Scheduled sales and automatic discounts",
-      "Custom sections and custom code",
-      "5 staff accounts",
+      "Sell in 3 markets with local currencies & .99 rounding",
+      "Scheduled sales & automatic discounts",
+      "Custom sections & custom HTML/CSS",
+      "5 staff accounts with scoped roles",
     ],
   },
   {
     key: "scale",
     name: "Scale",
     monthly: 149,
+    audience: "For high-volume brands & larger teams",
     blurb: "For high-volume businesses and larger teams.",
+    lead: "Everything in Growth, plus:",
     features: [
-      "Everything in Growth",
-      "Unlimited markets",
-      "Room for larger teams",
+      "Unlimited markets in any currency",
+      "15 staff accounts with role permissions",
       "Priority support",
-      "15 staff accounts",
     ],
   },
 ];
@@ -62,47 +77,44 @@ export const PLANS: Plan[] = [
 /** The comparison table under the plans. `true` = included, string = limit. */
 export const COMPARISON: { group: string; rows: [string, ...(boolean | string)[]][] }[] = [
   {
-    group: "Store",
+    group: "Storefront & themes",
     rows: [
-      ["Online store and themes", true, true, true],
-      ["Theme editor with sections and blocks", true, true, true],
-      ["Custom sections and custom code", false, true, true],
-      ["Blog and content pages", true, true, true],
-      ["Your own domain", true, true, true],
+      ["Online store & 4 responsive themes", true, true, true],
+      ["Drag-and-drop editor with 25+ sections", true, true, true],
+      ["Custom sections & custom HTML/CSS", false, true, true],
+      ["Blog, content pages & your own domain with SSL", true, true, true],
     ],
   },
   {
-    group: "Selling",
+    group: "Selling & built-in apps",
     rows: [
-      ["Products and variants", "Unlimited", "Unlimited", "Unlimited"],
-      ["Inventory tracking and stock history", true, true, true],
-      ["Customer accounts", true, true, true],
-      ["Markets (currencies and prices)", "1", "3", "Unlimited"],
-      ["Shipping and tax rules by region", true, true, true],
+      ["Products, variants & paid add-ons", "Unlimited", "Unlimited", "Unlimited"],
+      ["Reviews app", true, true, true],
+      ["Inventory, stock history & checkout stock hold", true, true, true],
+      ["Markets (currencies & price rounding)", "1", "3", "Unlimited"],
+      ["Shipping & tax rules by region", true, true, true],
     ],
   },
   {
-    group: "Payments",
+    group: "Payments & fees",
     rows: [
-      ["Cards through Stripe", true, true, true],
-      ["Local wallets and gateways", true, true, true],
-      ["Cash on delivery and bank transfer", true, true, true],
+      ["ShopsYard transaction fee", "0%", "0%", "0%"],
+      ["Stripe cards, Apple Pay & Google Pay", true, true, true],
+      ["Safepay, JazzCash, Easypaisa & cash on delivery", true, true, true],
     ],
   },
   {
-    group: "Marketing",
+    group: "Marketing & promotions",
     rows: [
-      ["Discount codes", true, true, true],
-      ["Automatic discounts", false, true, true],
-      ["Scheduled sales", false, true, true],
+      ["Discount codes (order, products, buy X get Y, shipping)", true, true, true],
+      ["Automatic discounts & scheduled sales", false, true, true],
     ],
   },
   {
-    group: "Team",
+    group: "Team & support",
     rows: [
       ["Staff accounts", "2", "5", "15"],
-      ["Roles and permissions", true, true, true],
-      ["Two-step sign-in", true, true, true],
+      ["Roles, permissions & two-step sign-in", true, true, true],
       ["Support", "Email", "Email", "Priority"],
     ],
   },
@@ -110,12 +122,12 @@ export const COMPARISON: { group: string; rows: [string, ...(boolean | string)[]
 
 export const PRICING_FAQ: { q: string; a: string }[] = [
   {
-    q: "What's the difference between Cloud and Self-hosted?",
-    a: "It's the same platform. Cloud is a subscription: we host it, keep it secure and update it for you. Self-hosted is a one-time license: you get your own standalone installation and run it on your own server, with full control over infrastructure and data.",
+    q: "Is ShopsYard Cloud really free right now?",
+    a: "Yes. While ShopsYard is in beta, every Cloud plan is free. We'll tell you well before billing starts, so you can choose Starter, Growth or Scale then.",
   },
   {
-    q: "Is ShopsYard Cloud really free right now?",
-    a: "Yes. While ShopsYard is in beta, every Cloud plan is free. We'll tell you well before billing starts, and you can choose a plan then.",
+    q: "Are there any ShopsYard transaction fees?",
+    a: "No. ShopsYard takes 0% on every plan. You only pay your provider's standard rates for Stripe, Safepay, JazzCash or Easypaisa, and nothing on cash on delivery or bank transfer.",
   },
   {
     q: "Do I need a credit card to start?",
@@ -123,19 +135,23 @@ export const PRICING_FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Which payment methods can my customers use?",
-    a: "Cards through Stripe, local wallets and gateways, bank transfer and cash on delivery. You choose which ones to offer.",
+    a: "Cards, Apple Pay and Google Pay through Stripe; Safepay, JazzCash and Easypaisa for stores selling in PKR; plus bank transfer, wallet or Raast transfer, and cash on delivery. You choose which ones to offer.",
   },
   {
     q: "Can I sell in more than one currency?",
-    a: "Yes. Markets let you sell in other countries with their own currency, prices, shipping and taxes.",
+    a: "Yes. Markets let you sell in other countries with their own currency, prices, rounding, payment methods, shipping and taxes.",
   },
   {
     q: "Can I use my own domain?",
-    a: "Yes. Connect a domain you own, or start with a free store address and add your domain later.",
+    a: "Yes. Connect a domain you own and ShopsYard sets up HTTPS for it, or start with a free store address and add your domain later.",
   },
   {
-    q: "Can I change plans later?",
-    a: "Yes, at any time. Your store, products and orders stay exactly as they are.",
+    q: "Can I change plans or export my store later?",
+    a: "Yes, at any time. Your store, products and orders stay exactly as they are, and you can export products, customers, orders and inventory as CSV whenever you like.",
+  },
+  {
+    q: "What's the difference between Cloud and Self-hosted?",
+    a: "It's the same platform. Cloud is a subscription: we host it, keep it secure and update it for you. Self-hosted is a one-time license: you get your own standalone installation and run it on your own server, with full control over infrastructure and data.",
   },
 ];
 

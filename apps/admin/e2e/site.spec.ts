@@ -19,17 +19,8 @@ test("home: hero, sections, accessible, sign-up carries the email", async ({ pag
   );
   // The admin showcase switches screens.
   await page.getByRole("tab", { name: "Orders" }).click();
-  await expect(page.getByRole("tabpanel").getByRole("img")).toHaveAttribute("alt", /Orders/);
-  for (const id of [
-    "editions",
-    "sell",
-    "store-builder",
-    "themes",
-    "payments",
-    "markets",
-    "grow",
-    "manage",
-  ])
+  await expect(page.getByRole("tabpanel").getByRole("img")).toHaveAttribute("alt", /orders list/);
+  for (const id of ["editions", "admin", "sell", "payments", "markets", "grow", "themes", "manage"])
     await expect(page.locator(`#${id}`)).toBeVisible();
   await scan(page, "home");
 
@@ -51,23 +42,48 @@ test("Features menu opens, links to sections and closes with Escape", async ({ p
   await expect(menu).toBeHidden();
   await page.getByRole("button", { name: "Features" }).click();
   await menu.getByRole("link", { name: /Payments/ }).click();
-  await expect(page).toHaveURL(/\/#payments$/);
+  await expect(page).toHaveURL(/\/payments$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    /Cards or wallets\.\s*COD too\.\s*Zero markup\./,
+  );
 });
 
 test("pricing: monthly and yearly, comparison and FAQ", async ({ page }) => {
   await page.goto("/pricing");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pick the plan that fits");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    /Start free today\.\s*Zero fees\.\s*Scale anytime\./,
+  );
   const starter = page
     .getByRole("listitem")
     .filter({ has: page.getByRole("heading", { name: "Starter" }) });
   await expect(starter).toContainText("$14");
-  await page.getByRole("radio", { name: "Monthly" }).click();
+  await page.getByRole("switch", { name: "Pay yearly" }).click();
   await expect(starter).toContainText("$19");
   await expect(page.getByText("Free during beta").first()).toBeVisible();
-  await expect(page.getByRole("table")).toContainText("Scheduled sales");
+  await expect(page.locator("#compare").getByRole("table")).toContainText("scheduled sales");
   await page.getByText("Do I need a credit card to start?").click();
   await expect(page.getByText("Create your store with just your email")).toBeVisible();
   await scan(page, "pricing");
+});
+
+test("feature pages: hero, sections and FAQ", async ({ page }) => {
+  for (const [path, title] of [
+    ["/store-builder", /Design your store\./],
+    ["/sell-online", /List your catalog\./],
+    ["/payments", /Cards or wallets\./],
+    ["/sell-internationally", /Any currency ready\./],
+    ["/marketing", /Launch promos\./],
+    ["/run-your-business", /Every order\./],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(page.locator("#faq")).toBeVisible();
+    await scan(page, path);
+  }
+  // The deck's items can be picked.
+  const tab = page.getByRole("button", { name: /Two-step sign-in/ });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-pressed", "true");
 });
 
 test("legal pages, sitemap and robots", async ({ page, request }) => {
@@ -82,6 +98,7 @@ test("legal pages, sitemap and robots", async ({ page, request }) => {
   await scan(page, "legal");
   const sitemap = await (await request.get("/sitemap.xml")).text();
   expect(sitemap).toContain("/pricing");
+  expect(sitemap).toContain("/sell-internationally");
   expect(await (await request.get("/robots.txt")).text()).toContain("Sitemap:");
   await page.goto("/");
   const og = new URL((await page.locator('meta[property="og:image"]').getAttribute("content"))!);
@@ -90,9 +107,10 @@ test("legal pages, sitemap and robots", async ({ page, request }) => {
 
 test("self-hosted page: one-time license, requirements, comparison", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Features" }).click();
   await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Self-hosted" })
+    .locator("#features-menu")
+    .getByRole("link", { name: /Self-hosted/ })
     .click();
   await expect(page).toHaveURL(/\/self-hosted$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -107,20 +125,10 @@ test("self-hosted page: one-time license, requirements, comparison", async ({ pa
   await scan(page, "self-hosted");
 });
 
-test("pricing: Cloud plans or the self-hosted license", async ({ page }) => {
-  await page.goto("/pricing");
-  await expect(page.getByRole("tab", { name: "Cloud · subscription" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await page.getByRole("tab", { name: "Self-hosted · one time" }).click();
-  const panel = page.getByRole("tabpanel");
-  await expect(panel).toContainText("USD, one time");
-  await expect(panel.getByRole("link", { name: "Get a license" })).toBeVisible();
-  // A link to #self-hosted opens the license directly.
+test("pricing: the self-hosted license", async ({ page }) => {
   await page.goto("/pricing#self-hosted");
-  await expect(page.getByRole("tab", { name: "Self-hosted · one time" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  const band = page.locator("#self-hosted");
+  await expect(band).toBeInViewport();
+  await expect(band).toContainText("USD, one time");
+  await expect(band.getByRole("link", { name: "Get a license" })).toBeVisible();
 });
