@@ -544,6 +544,16 @@ Goal: merchants add features from **Admin → Apps**, like Shopify apps. First a
 | RV-05 | "Write a review" on product pages with spam rules; thank-you discount code for photo reviews                                          | ✅     | `review-form.e2e`, `review-checks`, storefront `review-form.spec`                         |
 | RV-06 | CSV import (Judge.me, Shopify, Loox, Yotpo, any sheet) and export                                                                     | ✅     | `review-import.e2e`, `review-import-mapping`, admin `reviews.spec`                        |
 | RV-07 | E2E: install → order → delivered → email → review → published → stars on card; a11y                                                   | ✅     | storefront `review-journey.spec`, `reviews-hardening.e2e`                                 |
+| RV-08 | Phase 2: app tab bar, Dashboard, Quick Setup checklist, Branding settings                                                             | ⬜     |                                                                                           |
+| RV-09 | All Reviews card and media viewer, Collect Reviews menu, video reviews, Orders tab, manual request                                    | ⬜     |                                                                                           |
+| RV-10 | Email templates (7) and email editor; open and click tracking                                                                         | ⬜     |                                                                                           |
+| RV-11 | Widgets library (13 new widgets), All Reviews page, PDP widget upgrade                                                                | ⬜     |                                                                                           |
+| RV-12 | Attributes (recommend, scale, choice, reviewer details)                                                                               | ⬜     |                                                                                           |
+| RV-13 | Q&A: ask form, product page answers, admin tabs, manage controls, answer emails                                                       | ⬜     |                                                                                           |
+| RV-14 | Nuggets: quotes from reviews, opportunities, Nuggets block                                                                            | ⬜     |                                                                                           |
+| RV-15 | UGC Ads: three templates, square and story PNG                                                                                        | ⬜     |                                                                                           |
+| RV-16 | Settings: General (email, reports, blocklist, widget, theme installation), Integrations (Google Shopping feed)                        | ⬜     |                                                                                           |
+| RV-17 | Mobile pass and full-journey tests for Q&A, video and attributes; a11y                                                                | ⬜     |                                                                                           |
 
 ## Go-live — own server
 
