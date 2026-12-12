@@ -81,8 +81,9 @@ test.describe("apps", () => {
     await scan(page, "App page");
     await page.getByRole("button", { name: "Install" }).click();
 
-    // Lands inside the app, which now has its own place in the menu.
-    await expect(page).toHaveURL(/\/admin\/apps\/reviews\/reviews$/);
+    // Lands on the app's Dashboard; the app now has its own place in the menu.
+    await expect(page).toHaveURL(/\/admin\/apps\/reviews\/dashboard$/);
+    await expect(page.getByRole("heading", { name: "Getting started" })).toBeVisible();
     await page
       .getByRole("navigation", { name: "Reviews" })
       .getByRole("link", { name: "Settings" })

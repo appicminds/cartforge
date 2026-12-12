@@ -156,3 +156,28 @@ export const storefrontReviewSubmitSchema = z
   })
   .strict();
 export type StorefrontReviewSubmitInput = z.infer<typeof storefrontReviewSubmitSchema>;
+
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+  .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)), "Not a date");
+
+/**
+ * Apps → Reviews → Dashboard: the period, as whole days (UTC). Defaults to the last
+ * 30 days including today; at most a year.
+ */
+export const reviewsDashboardQuerySchema = z
+  .object({ from: day.optional(), to: day.optional() })
+  .strict()
+  .transform((q, ctx) => {
+    const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+    const to = new Date((q.to ? Date.parse(`${q.to}T00:00:00Z`) : today.getTime()) + 86_400_000);
+    const from = q.from
+      ? new Date(`${q.from}T00:00:00Z`)
+      : new Date(to.getTime() - 30 * 86_400_000);
+    if (from >= to) ctx.addIssue({ code: "custom", path: ["from"], message: "Start after end" });
+    else if (to.getTime() - from.getTime() > 366 * 86_400_000)
+      ctx.addIssue({ code: "custom", path: ["from"], message: "At most a year at a time" });
+    return { from, to };
+  });
+export type ReviewsDashboardQuery = z.infer<typeof reviewsDashboardQuerySchema>;

@@ -444,7 +444,7 @@ export function ReviewsList() {
 }
 
 /** Average, stars and a bar per rating, for published reviews. */
-function RatingSummary({ stats }: { stats: ReviewStats | undefined }) {
+export function RatingSummary({ stats }: { stats: ReviewStats | undefined }) {
   if (!stats) return <Skeleton className="h-36 rounded-xl" />;
   const max = Math.max(1, ...stats.by_rating);
   return (

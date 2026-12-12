@@ -17,6 +17,7 @@ import {
   handleSchema,
   storefrontListQuerySchema,
   type StorefrontListQuery,
+  type ReviewsSettings,
 } from "@cartforge/validation";
 import { Public } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
@@ -62,8 +63,19 @@ export class StorefrontController {
     const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
     res.setHeader("Cache-Control", CACHE);
     return {
-      data: { ...store, apps: await this.extensions.installedKeys(store.id) },
+      data: { ...store, ...(await this.appsOf(store.id)) },
       request_id: String(req.id),
+    };
+  }
+
+  /** Installed apps, and the Reviews app's look when it's one of them. */
+  private async appsOf(storeId: string): Promise<Pick<StorefrontStore, "apps" | "review_style">> {
+    const apps = await this.extensions.installedKeys(storeId);
+    if (!apps.includes("reviews")) return { apps };
+    const s = (await this.extensions.settingsOf(storeId, "reviews")) as ReviewsSettings | null;
+    return {
+      apps,
+      ...(s && { review_style: { star_color: s.star_color, font: s.widget_font } }),
     };
   }
 

@@ -20,6 +20,7 @@ import {
   type DetailResponse,
   type ListResponse,
   type ReviewBulkResult,
+  type ReviewsDashboard,
   type ReviewStats,
   type ReviewView,
 } from "@cartforge/types";
@@ -27,6 +28,8 @@ import {
   reviewBulkSchema,
   reviewCreateSchema,
   reviewListQuerySchema,
+  reviewsDashboardQuerySchema,
+  type ReviewsDashboardQuery,
   reviewUpdateSchema,
   uuidSchema,
   type ReviewBulkInput,
@@ -43,6 +46,7 @@ import { RequiresApp } from "../extensions/requires-app";
 import { InvalidatesStorefront } from "../storefront/revalidation";
 import type { ReviewActor } from "./reviews.service";
 import { ReviewsService } from "./reviews.service";
+import { ReviewsDashboardService } from "./reviews-dashboard.service";
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Review") });
 const actor = (auth: AuthContext, store: StoreContext, req: Request): ReviewActor => ({
@@ -59,7 +63,10 @@ const actor = (auth: AuthContext, store: StoreContext, req: Request): ReviewActo
 @InvalidatesStorefront()
 @Controller("reviews")
 export class ReviewsController {
-  constructor(private readonly reviews: ReviewsService) {}
+  constructor(
+    private readonly reviews: ReviewsService,
+    private readonly dashboard: ReviewsDashboardService,
+  ) {}
 
   @Get()
   @RequirePermissions(PERMISSIONS.PRODUCTS_READ)
@@ -70,6 +77,22 @@ export class ReviewsController {
     @Req() req: Request,
   ): Promise<ListResponse<ReviewView>> {
     return { ...(await this.reviews.list(store.store_id, query)), request_id: String(req.id) };
+  }
+
+  @Get("dashboard")
+  @RequirePermissions(PERMISSIONS.PRODUCTS_READ)
+  @ApiOperation({
+    summary: "Dashboard: requests and reviews in a period, rating, getting-started checklist",
+  })
+  async dashboardView(
+    @CurrentStore() store: StoreContext,
+    @Query(new ZodValidationPipe(reviewsDashboardQuerySchema)) query: ReviewsDashboardQuery,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewsDashboard>> {
+    return {
+      data: await this.dashboard.get(store.store_id, query),
+      request_id: String(req.id),
+    };
   }
 
   @Get("stats")

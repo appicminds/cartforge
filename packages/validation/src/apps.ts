@@ -35,6 +35,29 @@ export const reviewsSettingsSchema = z
     thank_you_valid_days: z.number().int().min(1).max(365).default(30),
     /** Only reviews from real orders earn a code (reviews from the product-page form don't). */
     thank_you_verified_only: z.boolean().default(true),
+
+    // ── Branding (Settings → Branding). null = "Use theme": follow the live theme. ──
+    /** Stars in every review widget; null = the theme's accent colour. */
+    star_color: z
+      .string()
+      .regex(/^#[0-9a-f]{6}$/i)
+      .nullable()
+      .default(null),
+    /** Buttons in review emails; null = the theme's accent colour. */
+    brand_color: z
+      .string()
+      .regex(/^#[0-9a-f]{6}$/i)
+      .nullable()
+      .default(null),
+    /** Font of review widgets: one of the live theme's two fonts (no extra downloads). */
+    widget_font: z.enum(["body", "heading"]).default("body"),
+
+    // ── Getting started (Dashboard) ──
+    /** Checklist items the merchant marked done or skipped (see REVIEWS_SETUP_STEPS). */
+    setup_done: z.array(z.string().max(40)).max(20).default([]),
+    setup_skipped: z.array(z.string().max(40)).max(20).default([]),
+    /** The merchant closed the checklist. */
+    setup_hidden: z.boolean().default(false),
   })
   .strict();
 

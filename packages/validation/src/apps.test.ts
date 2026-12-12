@@ -15,6 +15,12 @@ describe("app settings", () => {
       thank_you_percent: 10,
       thank_you_valid_days: 30,
       thank_you_verified_only: true,
+      star_color: null,
+      brand_color: null,
+      widget_font: "body",
+      setup_done: [],
+      setup_skipped: [],
+      setup_hidden: false,
     });
   });
 

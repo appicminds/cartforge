@@ -149,3 +149,53 @@ export interface ReviewRequestSubmitResult {
 export const REVIEW_MAX_PHOTOS = 5;
 /** Largest review photo, in bytes. */
 export const REVIEW_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+// ───────────── Dashboard (Apps → Reviews → Dashboard) ─────────────
+
+/**
+ * Getting-started checklist, in order. `auto` steps tick themselves from the store's
+ * data; the others tick when the merchant saves that screen. `optional` steps can be
+ * skipped.
+ */
+export const REVIEWS_SETUP_STEPS = [
+  { key: "branding", label: "Choose your star and brand colours", optional: false },
+  { key: "requests", label: "Check when review requests go out", optional: false },
+  { key: "product_page", label: "Show reviews on your product page", optional: false },
+  { key: "photo_discount", label: "Offer a discount for photo reviews", optional: true },
+  { key: "import", label: "Bring in reviews from another app", optional: true },
+] as const;
+export type ReviewsSetupStepKey = (typeof REVIEWS_SETUP_STEPS)[number]["key"];
+
+export interface ReviewsSetupStep {
+  key: ReviewsSetupStepKey;
+  label: string;
+  optional: boolean;
+  state: "todo" | "done" | "skipped";
+}
+
+export interface ReviewsDashboard {
+  /** The period the counts cover (inclusive start, exclusive end). */
+  from: string;
+  to: string;
+  requests: {
+    /** Request emails sent in the period. */
+    sent: number;
+    reminders: number;
+    /** Requests that got at least one review in the period. */
+    completed: number;
+    /** completed / sent, 0–1; null when nothing was sent. */
+    response_rate: number | null;
+    /** Scheduled to go out (now, not in the period). */
+    scheduled: number;
+  };
+  reviews: {
+    /** Reviews written or added in the period. */
+    collected: number;
+    with_media: number;
+    text_only: number;
+    verified: number;
+  };
+  /** All-time, as on the Reviews tab. */
+  stats: ReviewStats;
+  setup: { hidden: boolean; steps: ReviewsSetupStep[] };
+}

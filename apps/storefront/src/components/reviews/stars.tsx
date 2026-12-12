@@ -1,4 +1,4 @@
-/** Star rating in the theme's accent colour. No hooks: works in server and client components. */
+/** Star rating in the Reviews star colour (the theme's accent unless the merchant set one). No hooks: works in server and client components. */
 
 const STAR =
   "M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95L12 2.5z";
@@ -23,7 +23,7 @@ export function Stars({
   return (
     <span
       {...(text ? { role: "img", "aria-label": text } : { "aria-hidden": true })}
-      className={`inline-flex items-center gap-0.5 text-accent ${className}`}
+      className={`sf-stars inline-flex items-center gap-0.5 ${className}`}
     >
       {[1, 2, 3, 4, 5].map((n) => {
         const fill = half >= n ? 1 : half >= n - 0.5 ? 0.5 : 0;
