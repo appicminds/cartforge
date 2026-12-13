@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import type {
   StorefrontProductReviews,
   StorefrontRatingSummary,
@@ -14,7 +14,7 @@ const SORTS: { value: StorefrontReviewSort; label: string }[] = [
   { value: "newest", label: "Most recent" },
   { value: "highest", label: "Highest rated" },
   { value: "lowest", label: "Lowest rated" },
-  { value: "with_photos", label: "With photos" },
+  { value: "with_photos", label: "With photos or video" },
 ];
 
 /**
@@ -88,18 +88,15 @@ export function ReviewsBrowser({
       <div className="flex min-w-0 flex-col gap-6">
         {photos.length > 0 && (
           <div>
-            <h3 className="mb-3 font-body text-sm font-semibold">Customer photos</h3>
-            <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Customer photos">
+            <h3 className="mb-3 font-body text-sm font-semibold">From customers</h3>
+            <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Customer photos and videos">
               {photos.map((p, i) => (
                 <li key={`${p.url}-${i}`} className="shrink-0">
-                  <a href={p.url} target="_blank" rel="noreferrer" className="block">
-                    <img
-                      src={p.thumbnail_url ?? p.url}
-                      alt={p.alt ?? `Photo from ${p.by}`}
-                      loading="lazy"
-                      className="size-20 rounded-[var(--sf-card-radius)] border border-line object-cover"
-                    />
-                  </a>
+                  <MediaThumb
+                    m={p}
+                    by={p.by}
+                    className="size-20 rounded-[var(--sf-card-radius)] border border-line object-cover"
+                  />
                 </li>
               ))}
             </ul>
@@ -254,17 +251,17 @@ function ReviewItem({
         {r.title && <h3 className="font-body text-base font-semibold">{r.title}</h3>}
         {r.body && <p className="whitespace-pre-line text-sm leading-relaxed">{r.body}</p>}
         {r.media.length > 0 && (
-          <ul className="flex flex-wrap gap-2" aria-label={`Photos from ${r.author_name}`}>
+          <ul
+            className="flex flex-wrap gap-2"
+            aria-label={`Photos and video from ${r.author_name}`}
+          >
             {r.media.map((m, i) => (
               <li key={`${m.url}-${i}`}>
-                <a href={m.url} target="_blank" rel="noreferrer" className="block">
-                  <img
-                    src={m.thumbnail_url ?? m.url}
-                    alt={m.alt ?? `Photo from ${r.author_name}`}
-                    loading="lazy"
-                    className="size-16 rounded border border-line object-cover"
-                  />
-                </a>
+                <MediaThumb
+                  m={m}
+                  by={r.author_name}
+                  className="size-16 rounded border border-line object-cover"
+                />
               </li>
             ))}
           </ul>
@@ -304,5 +301,70 @@ function ReviewItem({
         )}
       </article>
     </li>
+  );
+}
+
+type ReviewMedia = StorefrontReview["media"][number];
+
+/** A photo (opens full size) or a video (plays in a dialog over the page). */
+function MediaThumb({ m, by, className }: { m: ReviewMedia; by: string; className: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const player = useRef<HTMLVideoElement>(null);
+  const img = (
+    <img
+      src={m.thumbnail_url ?? m.url}
+      alt={m.alt ?? (m.video_url ? `Video from ${by}` : `Photo from ${by}`)}
+      loading="lazy"
+      className={className}
+    />
+  );
+  if (!m.video_url)
+    return (
+      <a href={m.url} target="_blank" rel="noreferrer" className="block">
+        {img}
+      </a>
+    );
+  return (
+    <>
+      <button
+        type="button"
+        className="relative block"
+        aria-label={`Play video from ${by}`}
+        onClick={() => {
+          dialog.current?.showModal();
+          void player.current?.play().catch(() => {});
+        }}
+      >
+        {img}
+        <span
+          aria-hidden
+          className="absolute inset-0 grid place-items-center text-xl text-white drop-shadow"
+        >
+          ▶
+        </span>
+      </button>
+      <dialog
+        ref={dialog}
+        aria-label={`Video from ${by}`}
+        className="m-auto w-[min(56rem,92vw)] rounded-[var(--sf-card-radius)] bg-bg p-0 backdrop:bg-black/70"
+        onClose={() => player.current?.pause()}
+        onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}
+      >
+        <video
+          ref={player}
+          src={m.video_url}
+          poster={m.url}
+          controls
+          playsInline
+          preload="none"
+          className="block max-h-[80vh] w-full bg-black"
+        />
+        <form method="dialog" className="flex justify-end p-2">
+          <button type="submit" className="sf-button" data-variant="outline">
+            Close
+          </button>
+        </form>
+      </dialog>
+    </>
   );
 }

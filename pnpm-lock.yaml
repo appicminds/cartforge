@@ -241,6 +241,9 @@ importers:
       '@cartforge/types':
         specifier: workspace:*
         version: link:../../packages/types
+      '@vercel/blob':
+        specifier: 2.8.2
+        version: 2.8.2
       modern-screenshot:
         specifier: 4.7.0
         version: 4.7.0

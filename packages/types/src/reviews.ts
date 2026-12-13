@@ -159,6 +159,10 @@ export interface ReviewRequestSubmitResult {
 export const REVIEW_MAX_PHOTOS = 5;
 /** Largest review photo, in bytes. */
 export const REVIEW_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+/** Longest review video, in seconds (one video per review). */
+export const REVIEW_VIDEO_MAX_SECONDS = 60;
+/** Largest review video, in bytes. */
+export const REVIEW_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
 
 // ───────────── Dashboard (Apps → Reviews → Dashboard) ─────────────
 

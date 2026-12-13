@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { REVIEW_STATUSES } from "@cartforge/types";
+import {
+  REVIEW_STATUSES,
+  REVIEW_VIDEO_MAX_BYTES,
+  REVIEW_VIDEO_MAX_SECONDS,
+} from "@cartforge/types";
 import { paginationQuerySchema } from "./common.js";
 import { videoCompleteSchema } from "./media.js";
 
@@ -242,10 +246,7 @@ export const reviewVideoStartSchema = z
   });
 export type ReviewVideoStartInput = z.infer<typeof reviewVideoStartSchema>;
 
-/** Longest review video. */
-export const REVIEW_VIDEO_MAX_SECONDS = 60;
-/** Largest review video, in bytes. */
-export const REVIEW_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+export { REVIEW_VIDEO_MAX_SECONDS, REVIEW_VIDEO_MAX_BYTES };
 
 /** Step 2 (multipart): register the uploaded review video with its cover frame. */
 export const reviewVideoCompleteSchema = videoCompleteSchema

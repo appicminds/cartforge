@@ -130,7 +130,7 @@ test.describe("write a review from the email link", () => {
     await first.getByLabel("Title").fill("Perfect for reading");
     await first.getByLabel("Your review (optional)").fill("Soft, warm light and a sturdy base.");
     await first
-      .locator('input[type="file"]')
+      .locator('input[name="photos-picker"]')
       .setInputFiles([
         { name: "lamp.png", mimeType: "image/png", buffer: png(320, 240, [194, 65, 12]) },
       ]);

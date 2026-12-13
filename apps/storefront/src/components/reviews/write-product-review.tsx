@@ -92,6 +92,7 @@ export function WriteProductReview({ handle, mode }: { handle: string; mode: Rev
                 authorName=""
                 askEmail={!signedIn}
                 guard
+                video={{ product_handle: handle }}
                 onCancel={close}
                 send={async (fd) => {
                   const r = await submitProductReview(handle, fd);

@@ -150,7 +150,7 @@ test.describe("review journey", () => {
       await card
         .getByLabel("Your review (optional)")
         .fill("Solid walnut, sanded smooth. Holds my keys and watch.");
-      await card.locator('input[type="file"]').setInputFiles({
+      await card.locator('input[name="photos-picker"]').setInputFiles({
         name: "tray.png",
         mimeType: "image/png",
         buffer: png(400, 300, [120, 72, 40]),

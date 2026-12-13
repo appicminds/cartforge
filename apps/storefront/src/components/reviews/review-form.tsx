@@ -4,9 +4,11 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   REVIEW_MAX_PHOTOS,
   REVIEW_PHOTO_MAX_BYTES,
+  REVIEW_VIDEO_MAX_SECONDS,
   type ReviewRequestOwnReview,
 } from "@cartforge/types";
 import { FieldError } from "@/components/checkout/fields";
+import { uploadReviewVideo, VideoUploadError, type ReviewVideoTarget } from "@/lib/review-video";
 
 const STAR =
   "M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95L12 2.5z";
@@ -97,15 +99,23 @@ export type ReviewSendResult =
   | { ok: true }
   | { ok: false; message: string; errors: Record<string, string> };
 
+/** The review's one video: kept from before, or uploaded just now. */
+type VideoState =
+  | { kind: "none" }
+  | { kind: "uploading"; progress: number; abort: AbortController }
+  | { kind: "ready"; id: string; poster_url: string; isNew: boolean };
+
 /**
- * Stars, title, text, public name and up to 5 photos (resized in the browser). Used on
- * the write-a-review page (email link) and in the product page's "Write a review".
+ * Stars, title, text, public name, up to 5 photos (resized in the browser) and one
+ * video of up to 60 seconds (uploaded as soon as it's picked). Used on the
+ * write-a-review page (email link) and in the product page's "Write a review".
  */
 export function ReviewForm({
   own,
   authorName,
   askEmail = false,
   guard = false,
+  video: videoTarget,
   send,
   onCancel,
 }: {
@@ -116,13 +126,27 @@ export function ReviewForm({
   askEmail?: boolean;
   /** Add the spam checks of the product page form (hidden field, time on form). */
   guard?: boolean;
+  /** Where a video is uploaded for; leave out to offer photos only. */
+  video?: ReviewVideoTarget;
   send: (fd: FormData) => Promise<ReviewSendResult>;
   onCancel?: () => void;
 }) {
   const id = useId().replace(/:/g, "");
   const opened = useRef(Date.now());
   const [rating, setRating] = useState(own?.rating ?? 0);
-  const [kept, setKept] = useState(own?.media ?? []);
+  const [kept, setKept] = useState((own?.media ?? []).filter((m) => !m.video_url));
+  const ownVideo = own?.media.find((m) => m.video_url);
+  const [video, setVideo] = useState<VideoState>(
+    ownVideo
+      ? {
+          kind: "ready",
+          id: ownVideo.id,
+          poster_url: ownVideo.thumbnail_url ?? ownVideo.url,
+          isNew: false,
+        }
+      : { kind: "none" },
+  );
+  const videoInput = useRef<HTMLInputElement>(null);
   const [photos, setPhotos] = useState<NewPhoto[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
@@ -139,6 +163,38 @@ export function ReviewForm({
   useEffect(() => {
     if (message) messageRef.current?.focus();
   }, [message]);
+  useEffect(() => () => (video.kind === "uploading" ? video.abort.abort() : undefined), [video]);
+
+  const addVideo = async (file: File | undefined) => {
+    if (videoInput.current) videoInput.current.value = "";
+    if (!file || !videoTarget) return;
+    const abort = new AbortController();
+    setVideo({ kind: "uploading", progress: 0, abort });
+    setErrors(({ video_id: _, ...rest }) => rest);
+    try {
+      const v = await uploadReviewVideo(
+        file,
+        videoTarget,
+        (progress) =>
+          setVideo((cur) =>
+            cur.kind === "uploading" && cur.abort === abort ? { ...cur, progress } : cur,
+          ),
+        abort.signal,
+      );
+      if (abort.signal.aborted) return;
+      setVideo({ kind: "ready", id: v.id, poster_url: v.poster_url, isNew: true });
+    } catch (e) {
+      if (abort.signal.aborted) return;
+      setVideo({ kind: "none" });
+      setErrors((rest) => ({
+        ...rest,
+        video_id:
+          e instanceof VideoUploadError
+            ? e.message
+            : "We couldn't upload your video. Please try again.",
+      }));
+    }
+  };
 
   const addFiles = async (list: FileList | null) => {
     const files = [...(list ?? [])];
@@ -168,18 +224,22 @@ export function ReviewForm({
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     fd.delete("photos-picker");
+    fd.delete("video-picker");
     const local: Record<string, string> = {};
     if (!rating) local.rating = "Choose a star rating";
     if (!String(fd.get("author_name") ?? "").trim()) local.author_name = "Enter the name to show";
     if (askEmail && !/^\S+@\S+\.\S+$/.test(String(fd.get("author_email") ?? "").trim()))
       local.author_email = "Enter a valid email address";
+    if (video.kind === "uploading") local.video_id = "Wait for your video to finish uploading";
     if (Object.keys(local).length) {
       setErrors(local);
       setMessage("Please check the highlighted fields.");
       return;
     }
     fd.set("rating", String(rating));
-    if (own) fd.set("keep_media_ids", kept.map((m) => m.id).join(","));
+    const keepVideo = video.kind === "ready" && !video.isNew ? [video.id] : [];
+    if (own) fd.set("keep_media_ids", [...kept.map((m) => m.id), ...keepVideo].join(","));
+    if (video.kind === "ready" && video.isNew) fd.set("video_id", video.id);
     if (guard) fd.set("elapsed_ms", String(Date.now() - opened.current));
     for (const p of photos) fd.append("photos", p.file);
     start(async () => {
@@ -340,8 +400,86 @@ export function ReviewForm({
         <FieldError id={`${id}-photos-err`} message={err("photos")} />
       </div>
 
+      {videoTarget && (
+        <div>
+          <p id={`${id}-video-label`} className="mb-1 text-sm">
+            Video{" "}
+            <span className="text-muted">(optional, up to {REVIEW_VIDEO_MAX_SECONDS} seconds)</span>
+          </p>
+          {video.kind === "ready" && (
+            <div className="relative inline-block">
+              <img
+                src={video.poster_url}
+                alt="Your video"
+                className="h-20 w-28 rounded-[var(--sf-box-radius)] border border-line object-cover"
+              />
+              <span
+                aria-hidden
+                className="absolute inset-0 grid place-items-center text-2xl text-white drop-shadow"
+              >
+                ▶
+              </span>
+              <button
+                type="button"
+                onClick={() => setVideo({ kind: "none" })}
+                className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border border-line bg-bg text-xs"
+                aria-label="Remove video"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+          {video.kind === "uploading" && (
+            <div className="flex items-center gap-3">
+              <progress
+                value={Math.round(video.progress * 100)}
+                max={100}
+                aria-labelledby={`${id}-video-label`}
+                className="h-2 w-40"
+              />
+              <span className="text-sm text-muted" aria-live="polite">
+                Uploading… {Math.round(video.progress * 100)}%
+              </span>
+              <button
+                type="button"
+                className="sf-link text-sm"
+                onClick={() => {
+                  video.abort.abort();
+                  setVideo({ kind: "none" });
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+          {video.kind === "none" && (
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--sf-box-radius)] border border-dashed border-line px-4 py-3 text-sm text-muted focus-within:outline-2 focus-within:outline-offset-2">
+              <span aria-hidden className="text-lg leading-none">
+                +
+              </span>
+              <span>Add a video</span>
+              <input
+                ref={videoInput}
+                type="file"
+                name="video-picker"
+                accept="video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm,.m4v"
+                className="sr-only"
+                aria-describedby={err("video_id") ? `${id}-video-err` : undefined}
+                onChange={(e) => void addVideo(e.currentTarget.files?.[0])}
+              />
+            </label>
+          )}
+          <FieldError id={`${id}-video-err`} message={err("video_id")} />
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-3">
-        <button type="submit" className="sf-button" disabled={pending} aria-busy={pending}>
+        <button
+          type="submit"
+          className="sf-button"
+          disabled={pending || video.kind === "uploading"}
+          aria-busy={pending}
+        >
           {pending ? "Sending…" : own ? "Save changes" : "Submit review"}
         </button>
         {onCancel && (

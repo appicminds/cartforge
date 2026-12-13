@@ -27,7 +27,15 @@ async function call(
   });
 }
 
-const FIELDS = ["product_id", "rating", "title", "body", "author_name", "keep_media_ids"];
+const FIELDS = [
+  "product_id",
+  "rating",
+  "title",
+  "body",
+  "author_name",
+  "keep_media_ids",
+  "video_id",
+];
 
 /**
  * Sends one product's review (with its photos) from the write-a-review page.
@@ -94,6 +102,7 @@ const PRODUCT_FIELDS = [
   "author_email",
   "website",
   "elapsed_ms",
+  "video_id",
 ];
 
 export type ProductReviewState =
