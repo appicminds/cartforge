@@ -319,78 +319,115 @@ on them; colours, type, icons and components come from ShopsYard's kit (`package
 widgets take the live theme's colours and fonts ("Use theme" by default), and no vendor name or
 logo is ever shown.
 
-### 6.1 App layout
+### 6.1 Keep it simple (rules for every phase 2 screen)
 
-The app's tab bar: **Dashboard · Reviews · Questions · Nuggets · UGC Ads · Orders · Settings**.
-A tab appears only once its feature is built. Settings uses sub-tabs, as in the newer reference
-("Actual app flow"): **General · Brand · Widgets · Emails · Review form · Question form ·
-Collect and publish · Discounts · Integrations**. Each is a page of cards with Save, Discard
-and a "Changes saved" toast. Today's General and Branding pages become General and Brand.
+The reference has more than a merchant needs. Phase 2 builds what it shows, cut down by four
+rules. A screen that breaks one is redesigned before it is built.
 
-### 6.2 Screens, section by section
+1. **Works on install.** Requests on, 4–5★ reviews published automatically, reviews shown on the
+   product page. A merchant who never opens Settings still collects and shows reviews.
+2. **The theme decides the look.** The only look settings are star colour and icon and the email
+   button colour, each "Use theme" by default. Widgets and emails have no colour pickers.
+3. **One place per thing, in plain words.** Each setting lives on one page; rare ones sit under
+   "More options". No jargon ("UGC", "nuggets", "digest") in the admin.
+4. **No feature needs a manual.** Every screen works from its labels, previews and empty states.
 
-| Area                           | What we build                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Step         |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Dashboard                      | Greeting, period (30/90 days, custom). Tiles with help tooltips: requests sent, reminders, delivered, opened, clicked, answered, response rate; reviews collected, with media, text only, verified; questions received, answered, unanswered; sales from review emails; later nugget opportunities and UGC ads created. Rating card, help links, "What's new". Pending reviews and unanswered questions with select all, rating filter, sort, load more, bulk approve/archive/reject, card menu (remove verified badge, home carousel, share, download, create ad), private reply, delete confirm. Empty states. | 8 ✅, 10, 13 |
-| Getting started and onboarding | Checklist (Go live and Recommended; done, skipped, all completed then hidden after a minute). First-run wizard: theme and language, brand and star colour, request template, timing, what to show on the product page (with a placement check and "Try again"), photo/video reward; optional Q&A and nugget style.                                                                                                                                                                                                                                                                                               | 8 ✅, 17     |
-| Reviews list                   | Status tabs; search; filters (rating, product, source, content type, badges, date, more filters); sorts; card with media, attributes, helpful count; publish, hide, archive, delete, public reply, private reply, feature, nugget, ad, download; bulk actions; add by hand; per-product summary (rating, breakdown, attribute averages, % recommend); media viewer; export by date range; import errors; every empty state.                                                                                                                                                                                      | 9            |
-| Video reviews                  | MP4/WebM/MOV, up to 60 s and 100 MB, one per review, via the video upload pipeline; poster frame; played in widgets and the viewer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | 9            |
-| Orders                         | Each order with its products' request status chips and dates; search, status tabs, Send now, Cancel, Go to order. Manual request: several emails, up to 5 products, editable subject.                                                                                                                                                                                                                                                                                                                                                                                                                            | 9            |
-| Collect and publish            | Timing after delivery with a shipping fallback and an international delay; reminder; photo/video reminder; negative review reply (off by default); exclusions; past orders once; auto-publish threshold; blocked words; photo and video switches; new-review alerts.                                                                                                                                                                                                                                                                                                                                             | 9            |
-| Discounts                      | Percentage or fixed; unique single-use or shared code; expiry; minimum order; separate photo and video rewards; which reviews qualify (form and emails, or emails only); codes for held reviews sent on approval.                                                                                                                                                                                                                                                                                                                                                                                                | 9            |
-| Review and question forms      | Popup and single-page form (review link, QR code). Steps: stars with editable end labels, media (camera or gallery, file list, add more, reward nudge), title and review, attributes, name/email with consent, thank-you by case (closes after 3 s). Required fields and errors. Form styling from the theme. Question form with validation and confirmation.                                                                                                                                                                                                                                                    | 9, 13        |
-| Emails and editor              | Buyer: request (5 designs), reminder, photo/video reminder, discount, discount reminder, negative review reply, private reply, question answered. Merchant: new review and new question alerts with action buttons, daily/weekly/monthly digest with week-over-week change. Library (grouped, searchable). Editor: Branding, Content (blocks, placeholders), Styling, Discount, Footer; desktop/mobile preview; test send (once a minute); reset. Opens and clicks tracked.                                                                                                                                      | 10           |
-| Widgets library and widgets    | Gallery with preview, one line and "Add to theme"; sample reviews in admin previews only. Product reviews widget upgrade (six sorts, breakdown on hover, photo strip, snippet, helpful, report, store reply, Q&A tab, full theme-block settings), detail card, star rating with question count, popup, sidebar tab, nuggets, 8 carousels (style, count, source, lines, media only, auto-scroll, rating words), UGC slider, average/reputation/ribbon badges ("Verified reviews"), all reviews page in one click.                                                                                                 | 11           |
-| Attributes                     | Product attributes (recommend, results scale, number, fit) and customer attributes (multiple choice, single choice, drop-down, text); question, options, style, required or skip, scope (all, products, collections), on/off, reorder, preview; averages and % recommend on the product page.                                                                                                                                                                                                                                                                                                                    | 12           |
-| Q&A                            | Storefront ask form and answers; admin tabs Pending, Answered, Archived, All; filters (asked by, product, date); answer and edit, edit question, archive, unarchive, reject; add question; controls (on/off, who may ask, auto-publish, hide store name, hide helpful); answer email.                                                                                                                                                                                                                                                                                                                            | 13           |
-| Nuggets                        | Opportunities by product; create by selecting text; list with filters, edit, delete, status; controls (auto-scroll 2 s, name, store name, verified badge, colours).                                                                                                                                                                                                                                                                                                                                                                                                                                              | 14           |
-| UGC Ads                        | Recent 5★ reviews; templates Storyteller, Bold & Black, Timeless, Minimalist; backgrounds (solid, with review photo, with product image, overlay, upload); logo, colours, font; 1080×1080 and 1920×1080 PNG; download or email to self.                                                                                                                                                                                                                                                                                                                                                                          | 15           |
-| Settings                       | General (alerts, digest day and time, recipients, email language, ratings in search), Brand (logo and six colours, fonts), Widgets (star icon, date/name format, location, language, borders, theme installation per theme), Emails (sender, reply-to, own domain, consent, blocklist). Integrations: Google Shopping feed (id source, country prefix, URL); others "Coming soon".                                                                                                                                                                                                                               | 16           |
-| Mobile                         | Every screen at 375 px against the mobile frames.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | 17           |
+### 6.2 App layout
 
-**Not built:** plans and plan banners, limits, referral programme, development store, the
-"rate this app" popup, vendor help and partner-app cards. **Later:** WhatsApp and SMS requests,
-AI features (Ask AI, reply voice, smart replies, AI discovery), revenue attribution by web
-pixel, marketplace imports (AliExpress, Amazon, Etsy, eBay), share to social networks, and the
-other integrations.
+Four tabs: **Dashboard · Reviews · Questions · Settings** (Questions appears with step 13).
+Highlights and share images are buttons on a review, not tabs. Request status shows on
+ShopsYard's own order page (a "Review request" card with Send now and Cancel), so there is no
+Orders tab. Settings has four sub-tabs, each a page of cards with Save, Discard and a "Changes
+saved" toast:
 
-### 6.3 New data
+- **Collecting**: timing, reminder, auto-publish, photo and video reward, Google Shopping feed
+  switch; exclusions, blocked words and past orders under "More options".
+- **Look**: "Use theme", star colour and icon, button colour, name and date format. Today's
+  Branding page becomes Look.
+- **Emails**: one design per email; edit the words, turn blocks on or off, live preview, test send.
+- **Notifications**: new-review alert and the weekly summary, with recipients.
 
-- `review_attributes` (store, group `product|customer`, kind
-  `recommend|scale|number|fit|multi|single|dropdown|text`, question, options, end labels, style,
-  required, scope: all, product ids or collection ids, enabled, position) and
-  `review_attribute_values` (review, attribute, value).
+### 6.3 Email allowance (ShopsYard plans)
+
+Review requests are the only email that counts against a monthly allowance. The allowance comes
+from the store's ShopsYard plan; there is no separate app billing and no feature is locked to a
+plan.
+
+| Plan (`stores.plan`) | Review requests a month |
+| -------------------- | ----------------------- |
+| `trial`, `starter`   | 100                     |
+| `growth`             | 500                     |
+| `scale`              | 1,000                   |
+
+- **What counts:** one per order, its reminder included, plus each manual request. Reward codes,
+  replies to reviews, question answers and merchant emails are free.
+- **At the limit:** new requests wait with the status "Waiting for next month" and send when the
+  allowance resets on the 1st (store time zone), or straight away if the store upgrades. Nothing is
+  lost or sent late twice: a request that waits past its link's expiry gets a fresh expiry.
+- **Where it shows:** a meter on the Dashboard ("62 of 100 requests this month") and on Collecting;
+  a notice at 80% and at 100%, with an upgrade link to the store's plan page.
+- **Until billing ships** (Payment Hub), the numbers live in one config map keyed by plan, so
+  changing a limit is a one-line change.
+
+### 6.4 Screens, section by section
+
+| Area                | What we build                                                                                                                                                                                                                                                                                                                                                                                      | Step    |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Dashboard           | Six tiles (requests sent, response rate, reviews collected, with photos, average rating, sales from review emails), the email meter, "Needs your attention" (pending reviews and unanswered questions with approve, hide and reply), the Getting started checklist. Period 30/90 days or custom.                                                                                                   | 8 ✅, 9 |
+| First run           | No wizard. Installing shows one "Reviews are on" screen (what is already on, where reviews show, a link to the storefront), then the checklist.                                                                                                                                                                                                                                                    | 9       |
+| Reviews list        | Status tabs, search, filters for rating, product, has photos, date; publish, hide, delete, public reply, private reply, feature, add highlight, make share image; bulk actions; add by hand; media viewer; export and import.                                                                                                                                                                      | 9       |
+| Video reviews       | MP4/WebM/MOV up to 60 s and 100 MB, one per review, through the video upload pipeline; poster frame; plays in widgets and the viewer.                                                                                                                                                                                                                                                              | 9       |
+| Collecting          | The Collecting page above; manual request from a customer or order (up to 5 products); request card on ShopsYard's order page; photo and video reward (percentage or fixed, single-use code, expiry, sent on approval).                                                                                                                                                                            | 9       |
+| Review form         | One form for popup and page (review link, QR code): stars, photos or video with the reward nudge, title and text, attributes, name and email with consent, thank-you. Styled by the theme.                                                                                                                                                                                                         | 9       |
+| Email allowance     | §6.3: counting, "Waiting for next month", reset and upgrade release, meter and notices.                                                                                                                                                                                                                                                                                                            | 9       |
+| Emails              | Buyer: request, reminder (asks for a photo too), reward code, reply to your review, question answered. Merchant: new review alert with Approve and Reply buttons, weekly summary. One design each; edit words, toggle blocks, live preview on desktop and mobile, test send, reset. Logo and colours from the theme. Opens and clicks tracked for the sales tile.                                  | 10      |
+| Widgets             | Eight blocks with "What to show" settings only: Product reviews (sorts, breakdown, photo strip, helpful, report, store reply, Q&A tab), Star rating, Reviews carousel (one block, style choice), Photo strip, Popup, Badge (one block, 3 styles), Highlights, All reviews page (one click). A gallery on Settings › Look with a preview and "Add to theme". Sample reviews in admin previews only. | 11      |
+| Attributes          | Three kinds: Would you recommend it?, 1–5 scale, choice; ready-made examples (Fit, Quality, Value); scope all or chosen products; averages and % recommend on the product page.                                                                                                                                                                                                                    | 12      |
+| Questions           | Storefront ask form and answers; admin tabs Pending, Answered, All; answer, edit, hide; add question; auto-publish answers; answer email.                                                                                                                                                                                                                                                          | 13      |
+| Highlights, sharing | "Add highlight": select a sentence in a review, it shows in the Highlights block. "Share image": 3 templates, square and wide PNG, no options.                                                                                                                                                                                                                                                     | 14      |
+| Tidy-up             | Settings sub-tabs final pass, Google Shopping feed, every screen at 375 px, a11y, full-journey tests.                                                                                                                                                                                                                                                                                              | 15      |
+
+**Cut from the reference:** the Orders and UGC Ads tabs, Nuggets tab and opportunities, the
+first-run wizard, five request designs, negative-review auto-reply, discount code reminder, daily
+and monthly digests, per-widget colours and borders, six brand colours, sidebar tab, separate
+carousel and badge blocks, customer attributes beyond "choice", international delay, sender domain
+setup, plan banners, referral programme, development store, "rate this app" popup, vendor help and
+partner-app cards. **Later:** WhatsApp and SMS requests, AI features, revenue attribution by web
+pixel, marketplace imports, share to social networks, other integrations.
+
+### 6.5 New data
+
+- `review_requests.status` gains `waiting` (over the month's allowance) and
+  `review_requests` gains `counted_month` (`YYYY-MM`, set when the request is sent), so usage is a
+  count, with no separate counter to drift.
+- `review_attributes` (store, kind `recommend|scale|choice`, question, options, end labels,
+  required, scope: all or product ids, enabled, position) and `review_attribute_values`.
 - `review_media.kind` gains `video` (poster, duration).
 - `review_votes` (review, voter hash, helpful), `review_reports` (review, reason, reporter hash).
-- `questions` (store, product, asker name, email, body, status
-  `pending|answered|archived|rejected`, answer, answered by/at, added by store) and
-  `question_votes`, with the same privacy rules as reviews.
-- `review_nuggets` (store, review, product, text, status, position).
-- `review_email_templates` (store, kind, design, JSON content and styling, updated by/at);
-  defaults live in code, a row only when the merchant changes one.
-- `review_email_events` (request, kind `delivered|opened|clicked`, at) for the dashboard and digest.
-- `review_email_blocklist` (store, email or domain).
-- `reviews` gains `discount_reminder_sent_at`, for the discount code reminder.
-- Brand, widget, form, notification and discount settings go in the app's existing settings JSON.
+- `questions` (store, product, asker name, email, body, status `pending|answered|hidden`,
+  answer, answered by/at, added by store) and `question_votes`, with the review privacy rules.
+- `review_highlights` (store, review, product, text, position).
+- `review_email_templates` (store, kind, JSON content, updated by/at); defaults in code, a row
+  only when the merchant edits one.
+- `review_email_events` (request, kind `delivered|opened|clicked`, at).
+- Look, form, notification and reward settings stay in the app's settings JSON.
 
-### 6.4 Build order (phase 2)
+### 6.6 Build order (phase 2)
 
-| Step | Scope                                                                                                                                                                               |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 8 ✅ | Tab bar, Dashboard (request and review tiles, rating, pending reviews), Getting started checklist, Brand colours and font                                                           |
-| 9    | Reviews list upgrade and media viewer, video reviews, Orders tab and manual request, Collect and publish, Discounts, review form upgrade (single-page form, steps, thank-you cases) |
-| 10   | Emails: 8 buyer templates, 5 request designs, the editor, merchant alerts and digests, open and click tracking, dashboard email and sales tiles                                     |
-| 11   | Widgets library, product reviews widget upgrade and theme-block settings, detail card, popup, sidebar, carousels, UGC slider, badges, all reviews page                              |
-| 12   | Attributes                                                                                                                                                                          |
-| 13   | Q&A (storefront, admin, emails, dashboard tiles)                                                                                                                                    |
-| 14   | Nuggets                                                                                                                                                                             |
-| 15   | UGC Ads                                                                                                                                                                             |
-| 16   | Settings sub-tabs: General, Brand (full), Widgets, Emails (sender domain, blocklist), Integrations (Google Shopping feed)                                                           |
-| 17   | First-run wizard with placement check, mobile pass, full-journey tests for Q&A, video and attributes; a11y                                                                          |
+| Step | Scope                                                                                                                                                                                   |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 8 ✅ | Tab bar, Dashboard, Getting started checklist, Branding (becomes Look)                                                                                                                  |
+| 9    | Reviews list and media viewer, video, Collecting page, manual request, order-page card, reward, review form, email allowance and meter, "Reviews are on" screen, Dashboard to six tiles |
+| 10   | Emails: five buyer and two merchant emails, the simple editor, open and click tracking, sales tile                                                                                      |
+| 11   | Widgets: eight blocks, gallery, "Add to theme", all reviews page                                                                                                                        |
+| 12   | Attributes                                                                                                                                                                              |
+| 13   | Questions (storefront, admin, email, attention list)                                                                                                                                    |
+| 14   | Highlights and share images                                                                                                                                                             |
+| 15   | Settings tidy-up, Google Shopping feed, mobile pass, a11y, full-journey tests                                                                                                           |
 
 Each step ends with its tests, docs and a push, as in phase 1, and can go live on its own.
 
-### 6.5 As built: step 8
+### 6.7 As built: step 8
 
 - **Tabs:** Dashboard (the app's home), Reviews, Settings. Tabs for later steps are added as each
   is built, so there's never an empty tab. Settings has General and Branding pages.
@@ -411,17 +448,16 @@ Each step ends with its tests, docs and a push, as in phase 1, and can go live o
   button colour, with white or dark text by contrast. Logo upload is left for the email editor
   (step 10); emails already use the theme's logo.
 
-### 6.6 Decisions for phase 2 (defaults; product owner to confirm)
+### 6.8 Decisions for phase 2 (defaults; product owner to confirm)
 
 1. **Sales tile**: "Sales from review emails": orders placed within 7 days of a click in a
-   review email. The reference's Retention / Conversion / Acquisition split waits for storefront
-   event attribution.
+   review email.
 2. **Request timing**: keep the built defaults (5 days after delivery, 7 days after shipping as a
    fallback, reminder after 5 days), not the reference's 14 and 2 days.
-3. **Negative review reply**: built, off by default.
-4. **Nugget suggestions**: rules only (5–25 words, 4–5★, no links or profanity); AI later.
-5. **UGC Ads**: download or email to self; sizes 1080×1080 and 1920×1080 as in the reference.
-6. **Integrations**: only the Google Shopping feed in phase 2.
-7. **Video limits**: 60 seconds, 100 MB, one video per review.
-8. **Settings layout**: sub-tabs from the newer reference.
+3. **Simplicity**: the rules in §6.1 and the cuts in §6.4 replace the full reference scope.
+4. **Email allowance**: §6.3; plan numbers are defaults until billing ships.
+5. **Highlights**: picked by the merchant from review text; no automatic suggestions in phase 2.
+6. **Share images**: download only; square 1080×1080 and wide 1920×1080.
+7. **Integrations**: only the Google Shopping feed in phase 2.
+8. **Video limits**: 60 seconds, 100 MB, one video per review.
 9. **Sample reviews**: in admin previews only, labelled; never on the storefront.
