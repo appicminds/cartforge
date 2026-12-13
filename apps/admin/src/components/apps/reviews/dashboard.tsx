@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Camera, CheckCheck, Inbox, Paintbrush, Percent, Send, Star, Upload } from "lucide-react";
 import { PERMISSIONS, type ReviewsDashboard } from "@cartforge/types";
@@ -8,6 +9,7 @@ import { Alert, Button, Card, CardBody, CardHeader, cn, Input, Skeleton } from "
 import { useReviews, useReviewsDashboard } from "@/lib/reviews";
 import { useSession } from "@/lib/session";
 import { GettingStarted, ShowGettingStarted } from "./getting-started";
+import { ReviewsOn } from "./reviews-on";
 import { ReviewCard } from "./review-card";
 import { UsageMeter } from "./usage-meter";
 import { Stars, formatRating } from "./stars";
@@ -35,6 +37,9 @@ export function ReviewsDashboardView() {
   const q = useReviewsDashboard(range);
   const d = q.data;
   const canModerate = can(PERMISSIONS.REVIEWS_MODERATE);
+  const router = useRouter();
+  const pathname = usePathname();
+  const welcome = useSearchParams().get("welcome") === "1";
 
   const pick = (p: Preset) => {
     setPreset(p);
@@ -121,6 +126,7 @@ export function ReviewsDashboardView() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <div className="flex min-w-0 flex-col gap-6" aria-busy={q.isFetching}>
+            {welcome && <ReviewsOn onDone={() => router.replace(pathname)} />}
             {d && !d.setup.hidden && <GettingStarted setup={d.setup} />}
             {d && d.setup.hidden && d.setup.steps.some((s) => s.state === "todo") && (
               <ShowGettingStarted />

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { openStore, signIn } from "./helpers";
-import { API } from "./order-helpers";
+import { API, placeOrder } from "./order-helpers";
 
 const STORE = "00000000-0000-4000-8000-000000000001";
 const ORIGIN = "http://localhost:3000";
@@ -265,15 +265,20 @@ test.describe("reviews", () => {
       await expect(
         page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }),
       ).toBeVisible();
-      const tiles = page.getByRole("region", { name: "Reviews", exact: true });
+      const tiles = page.getByRole("region", { name: "At a glance" });
       await expect(tiles.getByRole("listitem")).toHaveCount(4);
-      await expect(tiles).toContainText("Reviews collected");
-      await expect(page.getByRole("region", { name: "Review requests" })).toContainText(
+      for (const t of [
+        "Requests sent",
         "Response rate",
-      );
-      await expect(page.getByRole("complementary", { name: "Rating and shortcuts" })).toContainText(
-        "Average rating",
-      );
+        "Reviews collected",
+        "With photos or video",
+      ])
+        await expect(tiles).toContainText(t);
+      const aside = page.getByRole("complementary", { name: "Rating, emails and shortcuts" });
+      await expect(aside).toContainText("Average rating");
+      await expect(
+        aside.getByRole("meter", { name: "Review requests used this month" }),
+      ).toBeVisible();
 
       // A review waiting for approval shows here, with the same actions as the Reviews tab.
       await api("POST", "/reviews", {
@@ -336,5 +341,63 @@ test.describe("reviews", () => {
         setup_hidden: false,
       });
     }
+  });
+
+  test("collecting page, private reply and the order's review request card", async ({ page }) => {
+    const api = await ownerApi();
+    const author = `Rae ${RUN}`;
+    await api("POST", "/reviews", {
+      product_id: productId,
+      rating: 5,
+      body: "Exactly as pictured.",
+      author_name: author,
+      author_email: `rae-${RUN}@example.com`,
+    });
+    await signIn(page, "owner@cartforge.test");
+    await openStore(page, "Northwind Goods");
+
+    // Collecting: the email meter, then requests, publishing and the reward.
+    await page.goto("/admin/apps/reviews/settings");
+    await expect(
+      page.getByRole("meter", { name: "Review requests used this month" }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Review requests" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Reward for photos and videos" })).toBeVisible();
+    await scan(page, "Collecting");
+
+    // A private reply goes by email and is noted on the review.
+    await page.goto("/admin/apps/reviews/reviews");
+    await page.getByRole("tab", { name: /^Published/ }).click();
+    const card = reviewByAuthor(page, author);
+    await card.getByRole("button", { name: `More actions for the review by ${author}` }).click();
+    await page.getByRole("menuitem", { name: "Reply privately" }).click();
+    const dialog = page.getByRole("dialog", { name: `Reply privately to ${author}` });
+    await dialog.getByLabel("Message").fill("Thanks for the kind words!");
+    await scan(page, "Private reply");
+    await dialog.getByRole("button", { name: "Send email" }).click();
+    // Development and CI only log emails, so the reply is honestly reported as not sent.
+    const outcome = page.getByText(
+      new RegExp(`Reply emailed to ${author}|Email isn't set up, so the reply wasn't sent`),
+    );
+    await expect(outcome).toBeVisible();
+    if ((await outcome.textContent())?.startsWith("Reply emailed"))
+      await expect(card.getByText(/You replied privately by email/)).toBeVisible();
+    else await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    // The order page's card: send the request now, then cancel its reminder.
+    const order = await placeOrder("rv9");
+    const list = await api<{ id: string; number: string }[]>(
+      "GET",
+      `/orders?q=${encodeURIComponent(order.number)}`,
+    );
+    await page.goto(`/admin/orders/${list.find((o) => o.number === order.number)!.id}`);
+    const req = page.getByRole("region", { name: "Review request" });
+    await expect(req).toContainText(
+      "Goes out automatically a few days after the order is delivered.",
+    );
+    await expect(req).toContainText(/review requests used this month/);
+    await req.getByRole("button", { name: "Send now" }).click();
+    await expect(page.getByText(/Review request sent|It will go out next month/)).toBeVisible();
+    await scan(page, "Order review request");
   });
 });

@@ -38,7 +38,6 @@ describe("review request allowance", () => {
   const sf = (m: "get" | "post", path: string) =>
     http()[m](`/api/v1/storefront${path}`).set("X-Store-Id", storeId);
   const run = (days: number) => requests.run(new Date(Date.now() + days * DAY), storeId);
-  const tokenIn = (e: Email) => /\/reviews\/write\/([\w-]+\.[\w-]+)/.exec(e.text)?.[1];
 
   /** Places an order through the real storefront checkout; returns its id. */
   const place = async (keys: string[]) => {

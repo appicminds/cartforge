@@ -85,7 +85,7 @@ export function OrderReviewRequestCard({ orderId }: { orderId: string }) {
   };
 
   return (
-    <Card>
+    <Card role="region" aria-label="Review request">
       <CardHeader title="Review request" />
       <CardBody className="flex flex-col gap-3 pt-0 text-sm">
         {!c ? (
@@ -164,7 +164,7 @@ export function OrderReviewRequestCard({ orderId }: { orderId: string }) {
             <p className="text-xs text-fg-muted">
               {c.usage.used.toLocaleString("en")} of {c.usage.limit.toLocaleString("en")} review
               requests used this month.{" "}
-              <Link href="/admin/apps/reviews/settings" className="text-primary hover:underline">
+              <Link href="/admin/apps/reviews/settings" className="text-primary underline">
                 Settings
               </Link>
             </p>

@@ -172,6 +172,11 @@ export class ReviewRequestsController {
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(VideoCompleteInterceptor)
   @ApiConsumes("multipart/form-data")
+  @ApiZodMultipartBody(reviewVideoCompleteSchema, {
+    field: "poster",
+    max: 1,
+    description: "Cover frame (JPEG/PNG/WebP). Add the video as `file` for the `api` strategy.",
+  })
   @ApiHeader({ name: "X-Customer-Token", required: false })
   @ApiOperation({
     summary: "Register a review video with its cover frame; send its id as video_id",

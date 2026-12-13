@@ -81,8 +81,18 @@ test.describe("apps", () => {
     await scan(page, "App page");
     await page.getByRole("button", { name: "Install" }).click();
 
-    // Lands on the app's Dashboard; the app now has its own place in the menu.
+    // Lands on the app's Dashboard with one "Reviews are on" screen (no wizard), then
+    // the checklist; the app now has its own place in the menu.
+    await expect(page).toHaveURL(/\/admin\/apps\/reviews\/dashboard\?welcome=1$/);
+    await expect(page.getByRole("heading", { name: "Reviews are on" })).toBeVisible();
+    await expect(
+      page.getByText(/asking for a review 5 days after their order is delivered/),
+    ).toBeVisible();
+    await expect(page.getByText(/Reviews with 4 stars or more go live on their own/)).toBeVisible();
+    await scan(page, "Reviews are on");
+    await page.getByRole("button", { name: "Got it" }).click();
     await expect(page).toHaveURL(/\/admin\/apps\/reviews\/dashboard$/);
+    await expect(page.getByRole("heading", { name: "Reviews are on" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Getting started" })).toBeVisible();
     await page
       .getByRole("navigation", { name: "Reviews" })
