@@ -181,3 +181,12 @@ export const reviewsDashboardQuerySchema = z
     return { from, to };
   });
 export type ReviewsDashboardQuery = z.infer<typeof reviewsDashboardQuerySchema>;
+
+/** Send request (order page): optionally only some of the order's products, up to 5. */
+export const reviewRequestSendSchema = z
+  .object({
+    order_id: z.uuid(),
+    product_ids: z.array(z.uuid()).max(5).default([]),
+  })
+  .strict();
+export type ReviewRequestSendInput = z.infer<typeof reviewRequestSendSchema>;

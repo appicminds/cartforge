@@ -19,6 +19,8 @@ import {
   PERMISSIONS,
   type DetailResponse,
   type ListResponse,
+  type OrderReviewRequest,
+  type ReviewRequestUsage,
   type ReviewBulkResult,
   type ReviewsDashboard,
   type ReviewStats,
@@ -28,6 +30,8 @@ import {
   reviewBulkSchema,
   reviewCreateSchema,
   reviewListQuerySchema,
+  reviewRequestSendSchema,
+  type ReviewRequestSendInput,
   reviewsDashboardQuerySchema,
   type ReviewsDashboardQuery,
   reviewUpdateSchema,
@@ -47,8 +51,13 @@ import { InvalidatesStorefront } from "../storefront/revalidation";
 import type { ReviewActor } from "./reviews.service";
 import { ReviewsService } from "./reviews.service";
 import { ReviewsDashboardService } from "./reviews-dashboard.service";
+import { ReviewRequestsService } from "./review-requests.service";
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Review") });
+const orderUuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Order") });
+const requestUuid = new ParseUUIDPipe({
+  exceptionFactory: () => AppException.notFound("Review request"),
+});
 const actor = (auth: AuthContext, store: StoreContext, req: Request): ReviewActor => ({
   store_id: store.store_id,
   user_id: auth.user_id,
@@ -66,6 +75,7 @@ export class ReviewsController {
   constructor(
     private readonly reviews: ReviewsService,
     private readonly dashboard: ReviewsDashboardService,
+    private readonly requests: ReviewRequestsService,
   ) {}
 
   @Get()
@@ -156,6 +166,63 @@ export class ReviewsController {
     res.setHeader("Content-Disposition", `attachment; filename="reviews_export_${day}.csv"`);
     res.setHeader("Cache-Control", "private, no-store");
     res.send(csv);
+  }
+
+  @Get("usage")
+  @RequirePermissions(PERMISSIONS.PRODUCTS_READ)
+  @ApiOperation({ summary: "This month's review requests against the plan's allowance" })
+  async usage(
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewRequestUsage>> {
+    return { data: await this.requests.usage(store.store_id), request_id: String(req.id) };
+  }
+
+  @Get("requests/order/:orderId")
+  @RequirePermissions(PERMISSIONS.ORDERS_READ)
+  @ApiOperation({ summary: "An order's review request, for the card on the order page" })
+  async orderRequest(
+    @CurrentStore() store: StoreContext,
+    @Param("orderId", orderUuid) orderId: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<OrderReviewRequest>> {
+    return {
+      data: await this.requests.forOrder(store.store_id, orderId),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("requests")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.REVIEWS_MODERATE)
+  @ApiOperation({
+    summary: "Send an order's review request now (counts against the monthly allowance)",
+  })
+  @ApiZodBody(reviewRequestSendSchema)
+  async sendRequest(
+    @CurrentStore() store: StoreContext,
+    @Body(new ZodValidationPipe(reviewRequestSendSchema)) body: ReviewRequestSendInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<OrderReviewRequest>> {
+    return {
+      data: await this.requests.sendNow(store.store_id, body),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("requests/:id/cancel")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.REVIEWS_MODERATE)
+  @ApiOperation({ summary: "Cancel a review request not sent yet, or its reminder" })
+  async cancelRequest(
+    @CurrentStore() store: StoreContext,
+    @Param("id", requestUuid) id: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<OrderReviewRequest>> {
+    return {
+      data: await this.requests.cancel(store.store_id, id),
+      request_id: String(req.id),
+    };
   }
 
   @Get(":id")

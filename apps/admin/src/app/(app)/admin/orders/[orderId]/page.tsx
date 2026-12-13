@@ -27,6 +27,7 @@ import {
   useOrderAction,
 } from "@/lib/commerce";
 import { formatDateTime } from "@/lib/format";
+import { OrderReviewRequestCard } from "@/components/apps/reviews/order-review-request";
 import { useSession } from "@/lib/session";
 import {
   CancelDialog,
@@ -462,6 +463,7 @@ export default function OrderPage({ params }: { params: Promise<{ orderId: strin
               {!o.email && !o.phone && <p className="text-fg-muted">No contact details</p>}
             </CardBody>
           </Card>
+          <OrderReviewRequestCard orderId={o.id} />
           {o.shipping_address && (
             <Card>
               <CardHeader title="Shipping address" />

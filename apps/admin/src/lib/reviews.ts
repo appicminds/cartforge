@@ -4,7 +4,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import type {
   DetailResponse,
   ListResponse,
+  OrderReviewRequest,
   ReviewBulkResult,
+  ReviewRequestUsage,
   ReviewsDashboard,
   ReviewStats,
   ReviewView,
@@ -119,4 +121,54 @@ export function useRefreshReviews() {
   const qc = useQueryClient();
   const storeId = useSession().store?.store_id;
   return () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews") });
+}
+
+/** This month's review requests against the plan's allowance (Dashboard meter). */
+export function useReviewUsage() {
+  const storeId = useStoreId();
+  return useQuery<ReviewRequestUsage>({
+    queryKey: storeKey(storeId, "reviews", "usage"),
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<ReviewRequestUsage>>("/reviews/usage", { storeId, signal }).then(
+        (r) => r.data,
+      ),
+  });
+}
+
+/** The "Review request" card on an order. */
+export function useOrderReviewRequest(orderId: string, enabled: boolean) {
+  const storeId = useStoreId();
+  return useQuery<OrderReviewRequest>({
+    queryKey: storeKey(storeId, "reviews", "order-request", orderId),
+    enabled: Boolean(storeId) && enabled,
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<OrderReviewRequest>>(`/reviews/requests/order/${orderId}`, {
+        storeId,
+        signal,
+      }).then((r) => r.data),
+  });
+}
+
+export type OrderRequestAction =
+  | { kind: "send"; order_id: string; product_ids: string[] }
+  | { kind: "cancel"; id: string };
+
+export function useOrderReviewRequestAction(orderId: string) {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: OrderRequestAction) =>
+      apiRequest<DetailResponse<OrderReviewRequest>>(
+        a.kind === "send" ? "/reviews/requests" : `/reviews/requests/${a.id}/cancel`,
+        {
+          storeId,
+          method: "POST",
+          body: a.kind === "send" ? { order_id: a.order_id, product_ids: a.product_ids } : {},
+        },
+      ).then((r) => r.data),
+    onSuccess: (data) =>
+      qc.setQueryData(storeKey(storeId, "reviews", "order-request", orderId), data),
+    onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews") }),
+  });
 }

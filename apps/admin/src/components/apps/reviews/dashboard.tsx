@@ -3,13 +3,9 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import {
-  BadgeCheck,
-  Bell,
   Camera,
   CheckCheck,
-  FileText,
   Inbox,
-  MailCheck,
   Paintbrush,
   Percent,
   Send,
@@ -22,6 +18,7 @@ import { useReviews, useReviewsDashboard } from "@/lib/reviews";
 import { useSession } from "@/lib/session";
 import { GettingStarted, ShowGettingStarted } from "./getting-started";
 import { ReviewCard } from "./review-card";
+import { UsageMeter } from "./usage-meter";
 import { Stars, formatRating } from "./stars";
 
 const DAY = 86_400_000;
@@ -137,14 +134,8 @@ export function ReviewsDashboardView() {
             {d && d.setup.hidden && d.setup.steps.some((s) => s.state === "todo") && (
               <ShowGettingStarted />
             )}
-            <TileGroup title="Review requests">
+            <TileGroup title="At a glance">
               <Tile icon={<Send />} label="Requests sent" value={d?.requests.sent} />
-              <Tile icon={<Bell />} label="Reminders sent" value={d?.requests.reminders} />
-              <Tile
-                icon={<MailCheck />}
-                label="Answered with a review"
-                value={d?.requests.completed}
-              />
               <Tile
                 icon={<Percent />}
                 label="Response rate"
@@ -157,19 +148,15 @@ export function ReviewsDashboardView() {
                 }
                 bar={d?.requests.response_rate ?? undefined}
               />
+              <Tile icon={<Star />} label="Reviews collected" value={d?.reviews.collected} />
+              <Tile icon={<Camera />} label="With photos or video" value={d?.reviews.with_media} />
             </TileGroup>
             {d && d.requests.scheduled > 0 && (
               <p className="-mt-3 text-sm text-fg-muted">
-                {d.requests.scheduled} request{d.requests.scheduled === 1 ? " is" : "s are"} waiting
-                for their send date.
+                {d.requests.scheduled} request{d.requests.scheduled === 1 ? " is" : "s are"}{" "}
+                scheduled to go out.
               </p>
             )}
-            <TileGroup title="Reviews">
-              <Tile icon={<Star />} label="Reviews collected" value={d?.reviews.collected} />
-              <Tile icon={<Camera />} label="With photos" value={d?.reviews.with_media} />
-              <Tile icon={<FileText />} label="Text only" value={d?.reviews.text_only} />
-              <Tile icon={<BadgeCheck />} label="Verified buyers" value={d?.reviews.verified} />
-            </TileGroup>
             <PendingReviews
               count={d?.stats.counts.pending}
               canModerate={canModerate}
@@ -177,8 +164,9 @@ export function ReviewsDashboardView() {
             />
           </div>
 
-          <aside className="flex flex-col gap-6" aria-label="Rating and shortcuts">
+          <aside className="flex flex-col gap-6" aria-label="Rating, emails and shortcuts">
             <RatingCard d={d} />
+            <UsageMeter compact />
             <Card>
               <CardHeader title="Shortcuts" />
               <CardBody className="flex flex-col gap-1 pt-0">

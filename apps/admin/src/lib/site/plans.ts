@@ -1,3 +1,4 @@
+import { REVIEW_REQUEST_ALLOWANCE } from "@cartforge/types";
 /**
  * Pricing plans shown on the site. Billing isn't live yet: every plan is free
  * during the beta. Prices are in US dollars; change them here.
@@ -95,6 +96,12 @@ export const COMPARISON: { group: string; rows: [string, ...(boolean | string)[]
       ["Discount codes", true, true, true],
       ["Automatic discounts", false, true, true],
       ["Scheduled sales", false, true, true],
+      [
+        "Review request emails a month",
+        String(REVIEW_REQUEST_ALLOWANCE.starter),
+        String(REVIEW_REQUEST_ALLOWANCE.growth),
+        REVIEW_REQUEST_ALLOWANCE.scale!.toLocaleString("en"),
+      ],
     ],
   },
   {

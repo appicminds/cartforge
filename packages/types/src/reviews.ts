@@ -199,3 +199,68 @@ export interface ReviewsDashboard {
   stats: ReviewStats;
   setup: { hidden: boolean; steps: ReviewsSetupStep[] };
 }
+
+// ───────────── Email allowance (docs/APPS.md §6.3) ─────────────
+
+/**
+ * Review requests a store can send each month, by its ShopsYard plan (`stores.plan`).
+ * A request counts once, its reminder included; manual requests count too. Every other
+ * review email is free. Plans not listed get the smallest allowance.
+ */
+export const REVIEW_REQUEST_ALLOWANCE: Readonly<Record<string, number>> = {
+  trial: 100,
+  starter: 100,
+  growth: 500,
+  scale: 1000,
+};
+export const REVIEW_REQUEST_ALLOWANCE_DEFAULT = 100;
+
+export function reviewRequestAllowance(plan: string | null | undefined): number {
+  return (plan && REVIEW_REQUEST_ALLOWANCE[plan]) || REVIEW_REQUEST_ALLOWANCE_DEFAULT;
+}
+
+/** This month's use of the allowance (Dashboard meter, Collecting page). */
+export interface ReviewRequestUsage {
+  /** "2026-12", in the store's time zone. */
+  month: string;
+  plan: string;
+  limit: number;
+  /** Requests sent this month. */
+  used: number;
+  /** Requests held until next month or an upgrade. */
+  waiting: number;
+  /** When the allowance starts again (the 1st, store time zone). */
+  resets_at: string;
+  /** "ok" below 80%, "near" from 80%, "reached" at 100%. */
+  level: "ok" | "near" | "reached";
+}
+
+// ───────────── Requests on the order page (docs/APPS.md §6.2) ─────────────
+
+export type ReviewRequestStatus = "scheduled" | "waiting" | "sent" | "completed" | "skipped";
+
+/** An order's review request, as the "Review request" card on the order page shows it. */
+export interface ReviewRequestSummary {
+  id: string;
+  status: ReviewRequestStatus;
+  manual: boolean;
+  /** When it goes out (scheduled), or went out. */
+  due_at: string;
+  sent_at: string | null;
+  reminder_due_at: string | null;
+  reminder_sent_at: string | null;
+  completed_at: string | null;
+  /** unsubscribed · nothing_to_review · order_canceled · canceled */
+  skip_reason: string | null;
+  /** Products asked about (empty = all of the order's, up to 5). */
+  product_ids: string[];
+}
+
+export interface OrderReviewRequest {
+  request: ReviewRequestSummary | null;
+  /** The order's products a request can ask about (distinct, not deleted). */
+  products: { product_id: string; title: string; reviewed: boolean }[];
+  /** Why no request can be sent now; null when Send is allowed. */
+  blocked: null | "no_email" | "order_canceled" | "unsubscribed" | "already_sent" | "all_reviewed";
+  usage: ReviewRequestUsage;
+}

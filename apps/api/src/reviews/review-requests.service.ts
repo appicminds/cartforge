@@ -1,12 +1,17 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Prisma, type ReviewStatus } from "@cartforge/database";
 import {
+  reviewRequestAllowance,
+  type OrderReviewRequest,
   type ReviewRequestOwnReview,
+  type ReviewRequestSummary,
   type ReviewRequestProduct,
+  type ReviewRequestUsage,
   type ReviewRequestView,
 } from "@cartforge/types";
 import {
   readAppSettings,
+  type ReviewRequestSendInput,
   type ReviewRequestSubmitInput,
   type ReviewsSettings,
 } from "@cartforge/validation";
@@ -21,6 +26,7 @@ import { mediaUrls } from "../media/media.mapper";
 import { MediaService, type UploadedFile } from "../media/media.service";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { allowanceLevel, allowanceMonth, allowanceResetsAt } from "./review-allowance";
 import { reviewFlags } from "./review-checks";
 import { setReviewPhotos, uploadReviewPhotos } from "./review-photos";
 import { ReviewRewardsService } from "./review-rewards.service";
@@ -38,12 +44,15 @@ const LOOKBACK_DAYS = 60;
 const DAY = 86_400_000;
 
 type Tx = Prisma.TransactionClient;
+type RequestRow = Prisma.ReviewRequestGetPayload<object>;
 
 export interface ReviewCronResult {
   scheduled: number;
   sent: number;
   reminded: number;
   skipped: number;
+  /** Due requests held because the store used this month's allowance. */
+  waiting: number;
   /** Review photos nothing used any more, removed from storage. */
   photos_removed: number;
 }
@@ -95,12 +104,13 @@ function names(o: Pick<OrderRow, "shipping_address" | "billing_address">): {
   return { first, shown: shown.slice(0, 80) };
 }
 
-/** Distinct products of the order, in order, at most five. */
-function reviewableItems(o: OrderRow) {
+/** Distinct products of the order (or only those named), in order, at most five. */
+function reviewableItems(o: OrderRow, only: string[] = []) {
   const seen = new Set<string>();
   const out: (OrderRow["items"][number] & { product_id: string })[] = [];
   for (const i of o.items) {
     if (!i.product_id || seen.has(i.product_id)) continue;
+    if (only.length && !only.includes(i.product_id)) continue;
     seen.add(i.product_id);
     out.push(i as OrderRow["items"][number] & { product_id: string });
     if (out.length === MAX_PRODUCTS) break;
@@ -155,6 +165,7 @@ export class ReviewRequestsService {
       sent: 0,
       reminded: 0,
       skipped: 0,
+      waiting: 0,
       photos_removed: 0,
     };
     const apps = await this.prisma.storeApp.findMany({
@@ -177,15 +188,49 @@ export class ReviewRequestsService {
     if (!settings.size) return this.sweep(result, now);
     const stores = [...settings.keys()];
 
+    // Requests left in this month's allowance, per store. A store with none left holds
+    // its due requests as "waiting"; they go out first once the month resets or it upgrades.
+    const quota = new Map<string, { month: string; left: number }>();
+    for (const st of await this.prisma.store.findMany({
+      where: { id: { in: stores } },
+      select: { id: true, plan: true, timezone: true },
+    })) {
+      const month = allowanceMonth(now, st.timezone);
+      const used = await this.prisma.reviewRequest.count({
+        where: { store_id: st.id, counted_month: month },
+      });
+      quota.set(st.id, { month, left: reviewRequestAllowance(st.plan) - used });
+    }
+    const hold = async (storeId: string) => {
+      const held = await this.prisma.reviewRequest.updateMany({
+        where: { store_id: storeId, status: "scheduled", due_at: { lte: now } },
+        data: { status: "waiting", updated_at: now },
+      });
+      result.waiting += held.count;
+    };
+    const open: string[] = [];
+    for (const id of stores) {
+      if ((quota.get(id)?.left ?? 0) > 0) open.push(id);
+      else await hold(id);
+    }
+
     const due = await this.prisma.reviewRequest.findMany({
-      where: { status: "scheduled", due_at: { lte: now }, store_id: { in: stores } },
+      where: {
+        status: { in: ["waiting", "scheduled"] },
+        due_at: { lte: now },
+        store_id: { in: open },
+      },
       orderBy: { due_at: "asc" },
       take: BATCH,
     });
     for (const r of due) {
-      const outcome = await this.sendRequest(r, settings.get(r.store_id)!, now);
-      if (outcome === "sent") result.sent++;
-      else if (outcome === "skipped") result.skipped++;
+      const q = quota.get(r.store_id)!;
+      if (q.left <= 0) continue;
+      const outcome = await this.sendRequest(r, settings.get(r.store_id)!, now, q.month);
+      if (outcome === "sent") {
+        result.sent++;
+        if (--q.left <= 0) await hold(r.store_id);
+      } else if (outcome === "skipped") result.skipped++;
     }
 
     const reminders = await this.prisma.reviewRequest.findMany({
@@ -260,7 +305,7 @@ export class ReviewRequestsService {
         GROUP BY "order_id"
       ) f
       WHERE r."order_id" = f."order_id" AND r."store_id" = ${storeId}::uuid
-        AND r."status" = 'scheduled'`;
+        AND r."status" = 'scheduled' AND r."manual" = false`;
     return created;
   }
 
@@ -273,15 +318,16 @@ export class ReviewRequestsService {
 
   private async skip(id: string, reason: string, now: Date) {
     await this.prisma.reviewRequest.updateMany({
-      where: { id, status: "scheduled" },
+      where: { id, status: { in: ["scheduled", "waiting"] } },
       data: { status: "skipped", skip_reason: reason, updated_at: now },
     });
   }
 
   private async sendRequest(
-    r: { id: string; store_id: string; order_id: string; email: string },
+    r: Pick<RequestRow, "id" | "store_id" | "order_id" | "email" | "product_ids">,
     s: ReviewsSettings,
     now: Date,
+    month: string,
   ): Promise<"sent" | "skipped" | "raced"> {
     const order = await this.prisma.order.findFirst({
       where: { id: r.order_id, store_id: r.store_id },
@@ -295,17 +341,18 @@ export class ReviewRequestsService {
       await this.skip(r.id, "unsubscribed", now);
       return "skipped";
     }
-    const items = await this.openItems(r.store_id, order);
+    const items = await this.openItems(r.store_id, order, r.product_ids);
     if (!items.length) {
       await this.skip(r.id, "nothing_to_review", now);
       return "skipped";
     }
     // Claim the row first, so two overlapping runs never send twice.
     const claimed = await this.prisma.reviewRequest.updateMany({
-      where: { id: r.id, status: "scheduled" },
+      where: { id: r.id, status: { in: ["scheduled", "waiting"] } },
       data: {
         status: "sent",
         sent_at: now,
+        counted_month: month,
         expires_at: new Date(now.getTime() + LINK_DAYS * DAY),
         reminder_due_at: s.reminder_enabled
           ? new Date(now.getTime() + s.reminder_delay_days * DAY)
@@ -318,7 +365,7 @@ export class ReviewRequestsService {
   }
 
   private async sendReminder(
-    r: { id: string; store_id: string; order_id: string; email: string },
+    r: Pick<RequestRow, "id" | "store_id" | "order_id" | "email" | "product_ids">,
     s: ReviewsSettings,
     now: Date,
   ): Promise<boolean> {
@@ -333,15 +380,18 @@ export class ReviewRequestsService {
       select: ORDER_SELECT,
     });
     if (!order || order.status === "canceled" || order.status === "refunded") return false;
-    const items = await this.openItems(r.store_id, order);
+    const items = await this.openItems(r.store_id, order, r.product_ids);
     if (!items.length) return false;
     await this.email(r, order, items, "reminder", s);
     return true;
   }
 
-  /** The order's products still on sale (not deleted) that have no review from this order. */
-  private async openItems(storeId: string, order: OrderRow) {
-    const items = reviewableItems(order);
+  /**
+   * The order's products still on sale (not deleted) that have no review from this order;
+   * for a manual request that named products, only those.
+   */
+  private async openItems(storeId: string, order: OrderRow, only: string[] = []) {
+    const items = reviewableItems(order, only);
     if (!items.length) return [];
     const [live, reviewed] = await Promise.all([
       this.prisma.product.findMany({
@@ -438,6 +488,177 @@ export class ReviewRequestsService {
     }
   }
 
+  // ───────────────────────────── Order page ─────────────────────────────
+
+  private summary(r: RequestRow): ReviewRequestSummary {
+    return {
+      id: r.id,
+      status: r.status,
+      manual: r.manual,
+      due_at: r.due_at.toISOString(),
+      sent_at: r.sent_at?.toISOString() ?? null,
+      reminder_due_at: r.reminder_due_at?.toISOString() ?? null,
+      reminder_sent_at: r.reminder_sent_at?.toISOString() ?? null,
+      completed_at: r.completed_at?.toISOString() ?? null,
+      skip_reason: r.skip_reason,
+      product_ids: r.product_ids,
+    };
+  }
+
+  /** The "Review request" card on an order: its request, products and whether Send works. */
+  async forOrder(storeId: string, orderId: string): Promise<OrderReviewRequest> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, store_id: storeId },
+      select: ORDER_SELECT,
+    });
+    if (!order) throw AppException.notFound("Order");
+    const items = reviewableItems(order);
+    const [r, live, reviewed, usage] = await Promise.all([
+      this.prisma.reviewRequest.findUnique({ where: { order_id: order.id } }),
+      this.prisma.product.findMany({
+        where: { store_id: storeId, id: { in: items.map((i) => i.product_id) }, deleted_at: null },
+        select: { id: true },
+      }),
+      this.prisma.review.findMany({
+        where: { store_id: storeId, order_id: order.id },
+        select: { product_id: true },
+      }),
+      this.usage(storeId),
+    ]);
+    const ok = new Set(live.map((p) => p.id));
+    const done = new Set(reviewed.map((x) => x.product_id));
+    const products = items
+      .filter((i) => ok.has(i.product_id))
+      .map((i) => ({
+        product_id: i.product_id,
+        title: i.product_title,
+        reviewed: done.has(i.product_id),
+      }));
+    const email = order.email?.trim().toLowerCase();
+    let blocked: OrderReviewRequest["blocked"] = null;
+    if (!email) blocked = "no_email";
+    else if (order.status === "canceled" || order.status === "refunded") blocked = "order_canceled";
+    else if (r && (r.status === "sent" || r.status === "completed")) blocked = "already_sent";
+    else if (!products.some((p) => !p.reviewed)) blocked = "all_reviewed";
+    else if (await this.isUnsubscribed(storeId, email)) blocked = "unsubscribed";
+    return { request: r ? this.summary(r) : null, products, blocked, usage };
+  }
+
+  /**
+   * Send request / Send now: sends the order's request straight away (creating it if the
+   * schedule hasn't), or holds it as "waiting" when the month's allowance is used.
+   * Counts against the allowance like any request.
+   */
+  async sendNow(storeId: string, input: ReviewRequestSendInput): Promise<OrderReviewRequest> {
+    const card = await this.forOrder(storeId, input.order_id);
+    if (card.blocked)
+      throw AppException.conflict(
+        {
+          no_email: "This order has no email address.",
+          order_canceled: "This order was canceled or refunded.",
+          already_sent: "A review request was already sent for this order.",
+          all_reviewed: "Every product in this order has a review.",
+          unsubscribed: "This customer unsubscribed from review emails.",
+        }[card.blocked],
+      );
+    const allowed = new Set(card.products.map((p) => p.product_id));
+    if (input.product_ids.some((id) => !allowed.has(id)))
+      throw AppException.validation([
+        { path: "product_ids", message: "Choose products from this order" },
+      ]);
+    const order = await this.prisma.order.findFirstOrThrow({
+      where: { id: input.order_id, store_id: storeId },
+      select: { email: true },
+    });
+    const now = new Date();
+    const fields = {
+      status: "scheduled" as const,
+      due_at: now,
+      manual: true,
+      product_ids: input.product_ids,
+      skip_reason: null,
+      email: order.email!.trim().toLowerCase(),
+      updated_at: now,
+    };
+    const r = await this.prisma.reviewRequest.upsert({
+      where: { order_id: input.order_id },
+      create: { ...fields, store_id: storeId, order_id: input.order_id, trigger: "manual" },
+      update: fields,
+    });
+    const installed = await this.prisma.storeApp.findFirstOrThrow({
+      where: { store_id: storeId, app_key: "reviews", status: "installed" },
+      select: { settings: true },
+    });
+    const usage = card.usage;
+    if (usage.used >= usage.limit) {
+      await this.prisma.reviewRequest.update({
+        where: { id: r.id },
+        data: { status: "waiting" },
+      });
+    } else {
+      const outcome = await this.sendRequest(
+        r,
+        readAppSettings("reviews", installed.settings) as ReviewsSettings,
+        now,
+        usage.month,
+      );
+      if (outcome === "skipped") {
+        const after = await this.prisma.reviewRequest.findUniqueOrThrow({ where: { id: r.id } });
+        throw AppException.conflict(
+          after.skip_reason === "unsubscribed"
+            ? "This customer unsubscribed from review emails."
+            : "There's nothing left to review in this order.",
+        );
+      }
+    }
+    return this.forOrder(storeId, input.order_id);
+  }
+
+  /** Cancel: a request not sent yet won't go out; a sent one won't send its reminder. */
+  async cancel(storeId: string, requestId: string): Promise<OrderReviewRequest> {
+    const r = await this.prisma.reviewRequest.findFirst({
+      where: { id: requestId, store_id: storeId },
+    });
+    if (!r) throw AppException.notFound("Review request");
+    if (r.status === "scheduled" || r.status === "waiting")
+      await this.prisma.reviewRequest.updateMany({
+        where: { id: r.id, status: { in: ["scheduled", "waiting"] } },
+        data: { status: "skipped", skip_reason: "canceled" },
+      });
+    else if (r.status === "sent" && !r.reminder_sent_at && r.reminder_due_at)
+      await this.prisma.reviewRequest.update({
+        where: { id: r.id },
+        data: { reminder_due_at: null },
+      });
+    else throw AppException.conflict("There's nothing left to cancel on this request.");
+    return this.forOrder(storeId, r.order_id);
+  }
+
+  // ───────────────────────────── Allowance ─────────────────────────────
+
+  /** This month's use of the store's review-request allowance (docs/APPS.md §6.3). */
+  async usage(storeId: string, now = new Date()): Promise<ReviewRequestUsage> {
+    const store = await this.prisma.store.findUniqueOrThrow({
+      where: { id: storeId },
+      select: { plan: true, timezone: true },
+    });
+    const month = allowanceMonth(now, store.timezone);
+    const limit = reviewRequestAllowance(store.plan);
+    const [used, waiting] = await Promise.all([
+      this.prisma.reviewRequest.count({ where: { store_id: storeId, counted_month: month } }),
+      this.prisma.reviewRequest.count({ where: { store_id: storeId, status: "waiting" } }),
+    ]);
+    return {
+      month,
+      plan: store.plan,
+      limit,
+      used,
+      waiting,
+      resets_at: allowanceResetsAt(now, store.timezone).toISOString(),
+      level: allowanceLevel(used, limit),
+    };
+  }
+
   // ───────────────────────────── Write-a-review page ─────────────────────────────
 
   /** The request behind a link, or 404: forged, not sent yet, expired, or app removed. */
@@ -474,7 +695,7 @@ export class ReviewRequestsService {
 
   async view(storeId: string, token: string): Promise<ReviewRequestView> {
     const { r, order } = await this.resolve(storeId, token);
-    const items = reviewableItems(order);
+    const items = reviewableItems(order, r.product_ids);
     const ids = items.map((i) => i.product_id);
     const [products, own, unsubscribed] = await Promise.all([
       this.prisma.product.findMany({
@@ -537,7 +758,9 @@ export class ReviewRequestsService {
     files: UploadedFile[],
   ): Promise<ReviewRequestOwnReview> {
     const { r, order, settings } = await this.resolve(storeId, token);
-    const item = reviewableItems(order).find((i) => i.product_id === input.product_id);
+    const item = reviewableItems(order, r.product_ids).find(
+      (i) => i.product_id === input.product_id,
+    );
     const product =
       item &&
       (await this.prisma.product.findFirst({
@@ -635,7 +858,7 @@ export class ReviewRequestsService {
     });
     // Nothing else goes out to them: pending requests are skipped, reminders cancelled.
     await this.prisma.reviewRequest.updateMany({
-      where: { store_id: storeId, email: r.email, status: "scheduled" },
+      where: { store_id: storeId, email: r.email, status: { in: ["scheduled", "waiting"] } },
       data: { status: "skipped", skip_reason: "unsubscribed" },
     });
     await this.prisma.reviewRequest.updateMany({
