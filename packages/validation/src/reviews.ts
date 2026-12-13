@@ -190,3 +190,9 @@ export const reviewRequestSendSchema = z
   })
   .strict();
 export type ReviewRequestSendInput = z.infer<typeof reviewRequestSendSchema>;
+
+/** Ask past customers (Collecting → More options): orders shipped in the last N days. Once only. */
+export const reviewPastOrdersSchema = z
+  .object({ days: z.union([z.literal(30), z.literal(60), z.literal(90)]) })
+  .strict();
+export type ReviewPastOrdersInput = z.infer<typeof reviewPastOrdersSchema>;

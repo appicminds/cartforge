@@ -307,7 +307,7 @@ test.describe("reviews", () => {
       await star.getByLabel("Star colour: hex code").fill("#e11d48");
       await scan(page, "Branding");
       await page.getByRole("button", { name: "Save" }).click();
-      await expect(page.getByText("Branding saved")).toBeVisible();
+      await expect(page.getByText("Look saved")).toBeVisible();
       await page.reload();
       await expect(star.getByLabel("Star colour: hex code")).toHaveValue("#e11d48");
 

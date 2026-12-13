@@ -6,6 +6,7 @@ import { renderEmail } from "../mail/layout";
 import { Mailer } from "../mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { reviewEmailBrand } from "./review-brand";
+import { formatMoney } from "../common/money";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -21,7 +22,7 @@ function code(): string {
 }
 
 /**
- * Reviews app thank-you discount (docs/APPS.md §3.1): after a review with photos is
+ * Reviews app thank-you discount (docs/APPS.md §3.1): after a review with photos or a video is
  * published, its writer gets a one-use code for their next order, by email. Never
  * depends on the rating. Runs after the publishing transaction and never fails it.
  */
@@ -74,9 +75,13 @@ export class ReviewRewardsService {
     const now = new Date();
     const store = await this.prisma.store.findUnique({
       where: { id: storeId },
-      select: { name: true, contact_email: true },
+      select: { name: true, contact_email: true, currency: true },
     });
     if (!store) return;
+    const fixed = s.thank_you_type === "fixed";
+    const off = fixed
+      ? formatMoney(s.thank_you_fixed_minor, store.currency)
+      : `${s.thank_you_percent}%`;
 
     // Claim the review and create its code in one go, so it is sent at most once.
     const discount = await this.prisma.$transaction(async (tx) => {
@@ -106,8 +111,8 @@ export class ReviewRewardsService {
               method: "code",
               code: code(),
               kind: "order",
-              value_type: "percent",
-              value: BigInt(s.thank_you_percent * 100),
+              value_type: fixed ? "fixed" : "percent",
+              value: BigInt(fixed ? s.thank_you_fixed_minor : s.thank_you_percent * 100),
               target: { all: true, product_ids: [], collection_ids: [] },
               ends_at: new Date(now.getTime() + s.thank_you_valid_days * DAY),
               usage_limit: 1,
@@ -139,13 +144,13 @@ export class ReviewRewardsService {
       to: r.author_email,
       fromName: store.name,
       replyTo: store.contact_email ?? undefined,
-      subject: `A thank-you from ${store.name}: ${s.thank_you_percent}% off your next order`,
+      subject: `A thank-you from ${store.name}: ${off} off your next order`,
       ...renderEmail({
         brand: reviewEmailBrand(await this.brands.of(storeId, store.name), s),
-        preheader: `Your code for ${s.thank_you_percent}% off: ${discount.code}`,
+        preheader: `Your code for ${off} off: ${discount.code}`,
         heading: "Thank you for your review",
         paragraphs: [
-          `Your review with photos is now live and helps other shoppers choose. As a thank-you, here is ${s.thank_you_percent}% off your next order.`,
+          `Your review is now live and helps other shoppers choose. As a thank-you, here is ${off} off your next order.`,
         ],
         note: {
           title: "Your code",

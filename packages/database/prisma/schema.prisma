@@ -1932,7 +1932,7 @@ model ReviewRequest {
   /// Lower-cased copy of the order's email.
   email            String              @db.VarChar(254)
   status           ReviewRequestStatus @default(scheduled)
-  /// "delivered" or "shipped": what due_at was counted from.
+  /// What due_at was counted from: "delivered" or "shipped"; "manual" (Send now) and "past_order" (Ask past customers) are due when created.
   trigger          String              @db.VarChar(20)
   due_at           DateTime            @db.Timestamptz(3)
   sent_at          DateTime?           @db.Timestamptz(3)

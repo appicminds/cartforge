@@ -30,7 +30,9 @@ import {
   reviewBulkSchema,
   reviewCreateSchema,
   reviewListQuerySchema,
+  reviewPastOrdersSchema,
   reviewRequestSendSchema,
+  type ReviewPastOrdersInput,
   type ReviewRequestSendInput,
   reviewsDashboardQuerySchema,
   type ReviewsDashboardQuery,
@@ -206,6 +208,25 @@ export class ReviewsController {
   ): Promise<DetailResponse<OrderReviewRequest>> {
     return {
       data: await this.requests.sendNow(store.store_id, body),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("requests/past-orders")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiOperation({
+    summary: "Ask past customers for reviews (once): orders shipped in the last 30–90 days",
+  })
+  @ApiZodBody(reviewPastOrdersSchema)
+  async pastOrders(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Body(new ZodValidationPipe(reviewPastOrdersSchema)) body: ReviewPastOrdersInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<{ scheduled: number }>> {
+    return {
+      data: await this.requests.askPastOrders(body.days, actor(auth, store, req)),
       request_id: String(req.id),
     };
   }

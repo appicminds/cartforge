@@ -5,11 +5,12 @@ import { usePathname } from "next/navigation";
 import { cn } from "@cartforge/ui";
 
 const PAGES = [
-  { href: "/admin/apps/reviews/settings", label: "General" },
-  { href: "/admin/apps/reviews/settings/branding", label: "Branding" },
+  { href: "/admin/apps/reviews/settings", label: "Collecting" },
+  { href: "/admin/apps/reviews/settings/branding", label: "Look" },
+  { href: "/admin/apps/reviews/settings/notifications", label: "Notifications" },
 ];
 
-/** Settings → General | Branding (Integrations comes in a later step). */
+/** Settings → Collecting | Look | Notifications (Emails comes with step 10). */
 export function SettingsNav() {
   const path = usePathname();
   return (

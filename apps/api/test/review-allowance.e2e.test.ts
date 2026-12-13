@@ -294,6 +294,25 @@ describe("review request allowance", () => {
     ).toBeNull();
   });
 
+  it("asks past customers once, within the allowance", async () => {
+    // An order shipped before the store asked: forget its request, as if shipped before install.
+    const id = await place(["vase"]);
+    await ship(id);
+    await run(0);
+    await prisma.reviewRequest.delete({ where: { order_id: id } });
+    const r = (await owner.post("/reviews/requests/past-orders", { days: 30 }).expect(200)).body
+      .data;
+    expect(r.scheduled).toBe(1);
+    expect(await requestOf(id)).toMatchObject({ status: "scheduled", trigger: "past_order" });
+    const app = (await owner.get("/apps/reviews").expect(200)).body.data;
+    expect(app.settings.past_orders_asked_at).toEqual(expect.any(String));
+    await owner.post("/reviews/requests/past-orders", { days: 30 }).expect(409);
+    await owner.post("/reviews/requests/past-orders", { days: 45 }).expect(422);
+    sent.length = 0;
+    await run(0);
+    expect(await requestOf(id)).toMatchObject({ status: "sent" });
+  });
+
   it("is staff-only and needs the app", async () => {
     await http()
       .get("/api/v1/reviews/usage")

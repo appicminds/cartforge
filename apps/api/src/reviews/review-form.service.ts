@@ -149,7 +149,8 @@ export class ReviewFormService {
     const mediaIds = await uploadReviewPhotos(this.media, storeId, files);
     const bot = input.website.trim() !== "";
     const hurried = input.elapsed_ms !== undefined && input.elapsed_ms < MIN_FORM_MS;
-    const flagged = reviewFlags(input.title, input.body, input.author_name).length > 0;
+    const flagged =
+      reviewFlags([input.title, input.body, input.author_name], s.blocked_words).length > 0;
     const min = s.auto_publish_min_rating;
     const status: ReviewStatus = bot
       ? "spam"

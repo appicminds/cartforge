@@ -24,9 +24,9 @@ describe("review request allowance", () => {
     expect(allowanceResetsAt(new Date("2026-12-13T10:00:00Z"), "UTC").toISOString()).toBe(
       "2027-01-01T00:00:00.000Z",
     );
-    expect(
-      allowanceResetsAt(new Date("2026-12-13T10:00:00Z"), "Asia/Karachi").toISOString(),
-    ).toBe("2026-12-31T19:00:00.000Z");
+    expect(allowanceResetsAt(new Date("2026-12-13T10:00:00Z"), "Asia/Karachi").toISOString()).toBe(
+      "2026-12-31T19:00:00.000Z",
+    );
     // Across a DST change (New York is UTC-4 on 1 April).
     expect(
       allowanceResetsAt(new Date("2027-03-20T10:00:00Z"), "America/New_York").toISOString(),

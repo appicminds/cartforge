@@ -24,6 +24,7 @@ import { StoreBrand } from "../mail/store-brand";
 import { reviewEmailBrand } from "./review-brand";
 import { mediaUrls } from "../media/media.mapper";
 import { MediaService, type UploadedFile } from "../media/media.service";
+import { ExtensionsService, type ExtensionActor } from "../extensions/extensions.service";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { allowanceLevel, allowanceMonth, allowanceResetsAt } from "./review-allowance";
@@ -153,6 +154,7 @@ export class ReviewRequestsService {
     private readonly reviews: ReviewsService,
     private readonly outbox: OutboxService,
     private readonly rewards: ReviewRewardsService,
+    private readonly extensions: ExtensionsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -305,7 +307,7 @@ export class ReviewRequestsService {
         GROUP BY "order_id"
       ) f
       WHERE r."order_id" = f."order_id" AND r."store_id" = ${storeId}::uuid
-        AND r."status" = 'scheduled' AND r."manual" = false`;
+        AND r."status" = 'scheduled' AND r."trigger" IN ('delivered', 'shipped')`;
     return created;
   }
 
@@ -634,6 +636,44 @@ export class ReviewRequestsService {
     return this.forOrder(storeId, r.order_id);
   }
 
+  /**
+   * Ask past customers (once): a request for every order shipped in the last `days` days
+   * that has none, due now. They go out with the next run, within the month's allowance;
+   * the rest wait for next month.
+   */
+  async askPastOrders(days: number, actor: ExtensionActor): Promise<{ scheduled: number }> {
+    const storeId = actor.store_id;
+    const s = (await this.extensions.settingsOf(storeId, "reviews")) as ReviewsSettings | null;
+    if (!s) throw AppException.notFound("App");
+    if (s.past_orders_asked_at)
+      throw AppException.conflict("You've already asked your past customers for reviews.");
+    const now = new Date();
+    const since = new Date(now.getTime() - days * DAY);
+    const scheduled = await this.prisma.$executeRaw`
+      INSERT INTO "review_requests"
+        ("id", "store_id", "order_id", "email", "status", "trigger", "due_at", "created_at", "updated_at")
+      SELECT gen_random_uuid(), o."store_id", o."id", lower(o."email"), 'scheduled', 'past_order',
+             ${now}, ${now}, ${now}
+      FROM "orders" o
+      JOIN (
+        SELECT "order_id", min("shipped_at") AS first_shipped
+        FROM "fulfillments" WHERE "store_id" = ${storeId}::uuid
+        GROUP BY "order_id"
+      ) f ON f."order_id" = o."id"
+      WHERE o."store_id" = ${storeId}::uuid
+        AND o."email" IS NOT NULL AND o."email" <> ''
+        AND o."status" NOT IN ('canceled', 'refunded')
+        AND f.first_shipped >= ${since}
+        AND NOT EXISTS (SELECT 1 FROM "review_requests" r WHERE r."order_id" = o."id")
+      ON CONFLICT ("order_id") DO NOTHING`;
+    await this.extensions.updateSettings(
+      "reviews",
+      { past_orders_asked_at: now.toISOString() },
+      actor,
+    );
+    return { scheduled };
+  }
+
   // ───────────────────────────── Allowance ─────────────────────────────
 
   /** This month's use of the store's review-request allowance (docs/APPS.md §6.3). */
@@ -783,7 +823,10 @@ export class ReviewRequestsService {
 
     const min = settings.auto_publish_min_rating;
     // Links and bad language always wait for the store, whatever the rating.
-    const auto = min > 0 && input.rating >= min && !reviewFlags(input.title, input.body).length;
+    const auto =
+      min > 0 &&
+      input.rating >= min &&
+      !reviewFlags([input.title, input.body], settings.blocked_words).length;
     const now = new Date();
     const id = await this.prisma.$transaction(async (tx) => {
       const locked =

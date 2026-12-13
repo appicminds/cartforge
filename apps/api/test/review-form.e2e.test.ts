@@ -193,6 +193,13 @@ describe("review form and thank-you discount", () => {
     await pending("10.2.0.3", { author_email: `rude-${RUN}@example.com`, title: "Sh1t kettle" });
     // Below the auto-publish rating.
     await pending("10.2.0.4", { author_email: `low-${RUN}@example.com`, rating: "3" });
+    // The store's own blocked words (Collecting → More options).
+    await settings({ blocked_words: ["Acme Lamps"] });
+    await pending("10.2.0.6", {
+      author_email: `own-${RUN}@example.com`,
+      body: "Better than acme lamps, honestly.",
+    });
+    await settings({ blocked_words: [] });
 
     // Honeypot filled: answered like the others, filed as spam.
     await pending("10.2.0.5", { author_email: `bot-${RUN}@example.com`, website: "http://x" });
@@ -318,11 +325,21 @@ describe("review form and thank-you discount", () => {
       (await prisma.review.findUniqueOrThrow({ where: { id } })).reward_discount_id,
     ).toBeNull();
 
+    // A fixed amount this time.
+    await settings({ thank_you_type: "fixed", thank_you_fixed_minor: 50_000 });
     sent.length = 0;
     await owner.patch(`/reviews/${id}`, { status: "published" }).expect(200);
     const row = await prisma.review.findUniqueOrThrow({ where: { id } });
     expect(row.reward_discount_id).toEqual(expect.any(String));
     expect(sent.filter((e) => e.to === email)).toHaveLength(1);
+    const fixed = await prisma.discount.findUniqueOrThrow({
+      where: { id: row.reward_discount_id! },
+    });
+    expect(fixed).toMatchObject({ value_type: "fixed", value: 50_000n, usage_limit: 1 });
+    const mail = sent.find((e) => e.to === email)!;
+    expect(mail.subject).toMatch(/PKR\s50,000 off your next order$/);
+    expect(mail.subject).not.toContain("%");
+    await settings({ thank_you_type: "percent" });
     // Hiding and publishing again doesn't send a second one.
     await owner.patch(`/reviews/${id}`, { status: "hidden" }).expect(200);
     await owner.post("/reviews/bulk", { ids: [id], action: "publish" }).expect(200);

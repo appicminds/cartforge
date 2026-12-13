@@ -29,12 +29,22 @@ export const reviewsSettingsSchema = z
      * Never depends on the rating.
      */
     thank_you_enabled: z.boolean().default(false),
+    /** A percentage or a fixed amount off the next order. */
+    thank_you_type: z.enum(["percent", "fixed"]).default("percent"),
     /** Percent off the next order. */
     thank_you_percent: z.number().int().min(1).max(90).default(10),
+    /** Fixed amount off, in the store currency's minor units. */
+    thank_you_fixed_minor: z.number().int().min(1).max(100_000_000).default(1000),
     /** Days the code works. */
     thank_you_valid_days: z.number().int().min(1).max(365).default(30),
     /** Only reviews from real orders earn a code (reviews from the product-page form don't). */
     thank_you_verified_only: z.boolean().default(true),
+
+    // ── Collecting → More options ──
+    /** The store's own words that hold a review for approval (whole words, any case). */
+    blocked_words: z.array(z.string().trim().min(1).max(40)).max(100).default([]),
+    /** When the store asked its past customers for reviews (once only); set by the API. */
+    past_orders_asked_at: z.string().max(40).nullable().default(null),
 
     // ── Branding (Settings → Branding). null = "Use theme": follow the live theme. ──
     /** Stars in every review widget; null = the theme's accent colour. */

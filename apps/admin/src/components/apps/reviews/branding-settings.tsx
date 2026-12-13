@@ -54,7 +54,7 @@ export function ReviewsBrandingForm({ app }: { app: StoreAppDetail }) {
           setSaved(a.settings as ReviewsSettings);
           setD(pick(a.settings as ReviewsSettings));
           refresh();
-          toast.success("Branding saved");
+          toast.success("Look saved");
         },
         onError: (e) =>
           toast.error(e instanceof ApiError && e.fields.length ? "Check the colours." : e.message),
@@ -65,7 +65,7 @@ export function ReviewsBrandingForm({ app }: { app: StoreAppDetail }) {
   return (
     <div className="flex flex-col gap-6 pb-20">
       <fieldset disabled={!canEdit} className="flex flex-col gap-6">
-        <legend className="sr-only">Branding</legend>
+        <legend className="sr-only">Look</legend>
         <Card>
           <CardHeader
             title="Colours"
