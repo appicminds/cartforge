@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Menu, X } from "lucide-react";
-import { FEATURES, LOGIN_URL, SIGNUP_URL } from "@/lib/site/site";
+import { ArrowRight, ChevronDown, Menu, X } from "lucide-react";
+import { BETA } from "@/lib/site/plans";
+import { FEATURES, LOGIN_URL, NAV_LINKS, SIGNUP_URL } from "@/lib/site/site";
 import { FEATURE_ICONS } from "./icons";
 import { Logo } from "./logo";
 
 /**
- * Sticky site header: Features menu, Self-hosted, Pricing, Log in and Start for free.
+ * Sticky site header: Features menu, Templates, Themes, Pricing and the beta chip;
+ * Log in and Start for free on the right.
  * The phone menu sits outside <header> so its fixed panel is placed against the
  * window, whatever effects the header gets.
  */
@@ -45,18 +47,19 @@ export function Header() {
     document.body.style.overflow = mobile ? "hidden" : "";
   }, [mobile]);
 
-  const navLink = "rounded-md px-3 py-2 text-[15px] font-medium text-fg-inverse hover:bg-white/10";
+  const navLink =
+    "rounded-md px-1 py-2 text-sm text-fg-inverse-muted hover:text-fg-inverse aria-[current=page]:text-fg-inverse";
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-ink text-fg-inverse">
-        <div className="container-x flex h-16 items-center gap-6">
+      <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-ink/95 text-fg-inverse backdrop-blur">
+        <div className="container-x flex h-16 items-center gap-9 lg:h-[72px]">
           <Logo tone="light" />
-          <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
+          <nav aria-label="Main" className="hidden items-center gap-6 lg:flex">
             <div ref={menuRef} className="relative">
               <button
                 type="button"
-                className={`${navLink} inline-flex items-center gap-1`}
+                className={`${navLink} inline-flex items-center gap-[5px]`}
                 aria-expanded={features}
                 aria-controls="features-menu"
                 onClick={() => setFeatures((v) => !v)}
@@ -64,7 +67,7 @@ export function Header() {
                 Features
                 <ChevronDown
                   aria-hidden
-                  className={`size-4 transition-transform ${features ? "rotate-180" : ""}`}
+                  className={`size-3.5 transition-transform ${features ? "rotate-180" : ""}`}
                 />
               </button>
               {features && (
@@ -97,30 +100,35 @@ export function Header() {
                 </div>
               )}
             </div>
-            <Link
-              href="/self-hosted"
-              className={navLink}
-              aria-current={path === "/self-hosted" ? "page" : undefined}
-            >
-              Self-hosted
-            </Link>
-            <Link
-              href="/pricing"
-              className={navLink}
-              aria-current={path === "/pricing" ? "page" : undefined}
-            >
-              Pricing
-            </Link>
+            {NAV_LINKS.map((l) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                className={navLink}
+                aria-current={path === l.href ? "page" : undefined}
+              >
+                {l.label}
+              </Link>
+            ))}
           </nav>
-          <div className="ml-auto hidden items-center gap-2 lg:flex">
-            <a href={LOGIN_URL} className={navLink}>
+          {BETA && (
+            <p className="hidden items-center gap-1.5 rounded-full border border-ember-line bg-ember-bright/15 px-2.5 py-1 text-xs font-medium text-ember-bright xl:inline-flex">
+              <span aria-hidden className="size-1.5 rounded-full bg-ember-bright" />
+              Beta · Free
+            </p>
+          )}
+          <div className="ml-auto hidden items-center gap-5 lg:flex">
+            <a
+              href={LOGIN_URL}
+              className="text-[15px] font-semibold text-fg-inverse hover:underline"
+            >
               Log in
             </a>
             <a
               href={SIGNUP_URL}
-              className="rounded-full bg-white px-5 py-2.5 text-[15px] font-semibold text-ink hover:bg-paper-2"
+              className="inline-flex items-center gap-2 rounded-full bg-white px-[18px] py-2.5 text-[15px] font-semibold text-ink hover:bg-paper-2"
             >
-              Start for free
+              Start for free <ArrowRight aria-hidden className="size-4" />
             </a>
           </div>
           <button
@@ -158,18 +166,15 @@ export function Header() {
               </Link>
             ))}
             <hr className="my-2 border-line" />
-            <Link
-              href="/self-hosted"
-              className="rounded-md px-3 py-3 text-base font-medium hover:bg-paper-2"
-            >
-              Self-hosted
-            </Link>
-            <Link
-              href="/pricing"
-              className="rounded-md px-3 py-3 text-base font-medium hover:bg-paper-2"
-            >
-              Pricing
-            </Link>
+            {NAV_LINKS.map((l) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                className="rounded-md px-3 py-3 text-base font-medium hover:bg-paper-2"
+              >
+                {l.label}
+              </Link>
+            ))}
             <a
               href={LOGIN_URL}
               className="rounded-md px-3 py-3 text-base font-medium hover:bg-paper-2"

@@ -22,40 +22,40 @@ export interface FeatureLink {
   icon: "store" | "box" | "card" | "globe" | "megaphone" | "settings" | "server";
 }
 
-/** The Features menu. It points at the home page's sections and the self-hosted page. */
+/** The Features menu: a page for each area of the platform, plus self-hosting. */
 export const FEATURES: FeatureLink[] = [
   {
-    href: "/#store-builder",
+    href: "/store-builder",
     title: "Store builder",
     text: "Themes and a drag-and-drop editor",
     icon: "store",
   },
   {
-    href: "/#sell",
+    href: "/sell-online",
     title: "Sell online",
     text: "Products, variants, inventory and checkout",
     icon: "box",
   },
   {
-    href: "/#payments",
+    href: "/payments",
     title: "Payments",
     text: "Cards, wallets, bank transfer and cash on delivery",
     icon: "card",
   },
   {
-    href: "/#markets",
+    href: "/sell-internationally",
     title: "Sell internationally",
     text: "Currencies, prices, shipping and tax by region",
     icon: "globe",
   },
   {
-    href: "/#grow",
+    href: "/marketing",
     title: "Marketing",
     text: "Discounts, scheduled sales and a blog",
     icon: "megaphone",
   },
   {
-    href: "/#manage",
+    href: "/run-your-business",
     title: "Run your business",
     text: "Orders, customers, staff and security",
     icon: "settings",
@@ -67,6 +67,13 @@ export const FEATURES: FeatureLink[] = [
     icon: "server",
   },
 ];
+
+/** Top-level links next to the Features menu. */
+export const NAV_LINKS = [
+  { href: "/store-builder#templates", label: "Templates" },
+  { href: "/#themes", label: "Themes" },
+  { href: "/pricing", label: "Pricing" },
+] as const;
 
 /**
  * Where "Get a license" goes for the self-hosted edition (a checkout or payment
