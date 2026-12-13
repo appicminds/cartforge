@@ -29,6 +29,7 @@ import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { allowanceLevel, allowanceMonth, allowanceResetsAt } from "./review-allowance";
 import { reviewFlags } from "./review-checks";
+import { reviewVideoId } from "./review-video-id";
 import { setReviewPhotos, uploadReviewPhotos } from "./review-photos";
 import { ReviewRewardsService } from "./review-rewards.service";
 import { readReviewRequestToken, reviewRequestToken } from "./review-token";
@@ -131,7 +132,12 @@ function ownReview(r: OwnRow): ReviewRequestOwnReview {
     status: r.status === "published" ? "published" : r.status === "pending" ? "pending" : "hidden",
     media: r.media.map((m) => {
       const u = mediaUrls(m.asset);
-      return { id: m.media_asset_id, url: u.large_url ?? u.url, thumbnail_url: u.thumb_url };
+      return {
+        id: m.media_asset_id,
+        url: u.video_url ? u.url : (u.large_url ?? u.url),
+        thumbnail_url: u.thumb_url,
+        video_url: u.video_url,
+      };
     }),
   };
 }
@@ -701,6 +707,11 @@ export class ReviewRequestsService {
 
   // ───────────────────────────── Write-a-review page ─────────────────────────────
 
+  /** 404 unless the link works (for uploads that come before the review). */
+  async assertLink(storeId: string, token: string): Promise<void> {
+    await this.resolve(storeId, token);
+  }
+
   /** The request behind a link, or 404: forged, not sent yet, expired, or app removed. */
   private async resolve(storeId: string, token: string, now = new Date()) {
     const id = readReviewRequestToken(this.env.SESSION_SECRET, token);
@@ -814,12 +825,26 @@ export class ReviewRequestsService {
 
     const existing = await this.prisma.review.findUnique({
       where: { order_id_product_id: { order_id: order.id, product_id: product.id } },
-      include: { media: { orderBy: { position: "asc" } } },
+      include: {
+        media: {
+          orderBy: { position: "asc" },
+          include: { asset: { select: { mime_type: true } } },
+        },
+      },
     });
-    const kept = (existing?.media ?? [])
-      .map((m) => m.media_asset_id)
-      .filter((id) => input.keep_media_ids.includes(id));
-    const mediaIds = await uploadReviewPhotos(this.media, storeId, files, kept);
+    const keptMedia = (existing?.media ?? []).filter((m) =>
+      input.keep_media_ids.includes(m.media_asset_id),
+    );
+    const isVid = (m: (typeof keptMedia)[number]) => m.asset.mime_type.startsWith("video/");
+    const kept = keptMedia.filter((m) => !isVid(m)).map((m) => m.media_asset_id);
+    // One video: a new one replaces the one kept.
+    const video = input.video_id
+      ? await reviewVideoId(this.prisma, storeId, input.video_id, existing?.id ?? null)
+      : (keptMedia.find(isVid)?.media_asset_id ?? null);
+    const mediaIds = [
+      ...(await uploadReviewPhotos(this.media, storeId, files, kept)),
+      ...(video ? [video] : []),
+    ];
 
     const min = settings.auto_publish_min_rating;
     // Links and bad language always wait for the store, whatever the rating.

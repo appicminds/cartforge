@@ -11,6 +11,7 @@ import { ExtensionsService } from "../extensions/extensions.service";
 import { MediaService, type UploadedFile } from "../media/media.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { reviewFlags } from "./review-checks";
+import { reviewVideoId } from "./review-video-id";
 import { setReviewPhotos, uploadReviewPhotos } from "./review-photos";
 import { ReviewRewardsService } from "./review-rewards.service";
 import { ReviewsService } from "./reviews.service";
@@ -146,7 +147,10 @@ export class ReviewFormService {
       }
     }
 
-    const mediaIds = await uploadReviewPhotos(this.media, storeId, files);
+    const mediaIds = [
+      ...(await uploadReviewPhotos(this.media, storeId, files)),
+      ...(input.video_id ? [await reviewVideoId(this.prisma, storeId, input.video_id, null)] : []),
+    ];
     const bot = input.website.trim() !== "";
     const hurried = input.elapsed_ms !== undefined && input.elapsed_ms < MIN_FORM_MS;
     const flagged =

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { REVIEW_STATUSES } from "@cartforge/types";
 import { paginationQuerySchema } from "./common.js";
+import { videoCompleteSchema } from "./media.js";
 
 const bool = z.enum(["true", "false"]).transform((v) => v === "true");
 
@@ -106,6 +107,10 @@ const formInt = (min: number, max: number) =>
     (v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v),
     z.number().int().min(min).max(max),
   );
+const optionalUuid = z.preprocess(
+  (v) => (typeof v === "string" ? v.trim() || undefined : v),
+  z.uuid().optional(),
+);
 const optionalText = (max: number) =>
   z.preprocess(
     (v) => (typeof v === "string" ? v.trim() : v),
@@ -135,8 +140,10 @@ export const reviewRequestSubmitSchema = z
               .map((s) => s.trim())
               .filter(Boolean)
           : (v ?? []),
-      z.array(z.uuid()).max(5),
+      z.array(z.uuid()).max(6),
     ),
+    /** A video uploaded first through /storefront/review-videos. */
+    video_id: optionalUuid,
   })
   .strict();
 export type ReviewRequestSubmitInput = z.infer<typeof reviewRequestSubmitSchema>;
@@ -159,6 +166,8 @@ export const storefrontReviewSubmitSchema = z
       (v) => (typeof v === "string" ? v.trim().toLowerCase() || undefined : v),
       z.email("Enter a valid email address").max(254).optional(),
     ),
+    /** A video uploaded first through /storefront/review-videos. */
+    video_id: optionalUuid,
     website: z.string().max(500).optional().default(""),
     elapsed_ms: z.preprocess(
       (v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v),
@@ -207,3 +216,54 @@ export const reviewPastOrdersSchema = z
   .object({ days: z.union([z.literal(30), z.literal(60), z.literal(90)]) })
   .strict();
 export type ReviewPastOrdersInput = z.infer<typeof reviewPastOrdersSchema>;
+
+/**
+ * A shopper's review video, step 1 (JSON): where to send the file. Allowed through a
+ * review-request link (`token`) or, when the store allows it, the product page's form
+ * (`product_handle`).
+ */
+export const reviewVideoStartSchema = z
+  .object({
+    filename: z.string().trim().min(1).max(255),
+    mime_type: z.enum(["video/mp4", "video/webm", "video/quicktime"]),
+    size_bytes: z
+      .number()
+      .int()
+      .min(1)
+      .max(100 * 1024 * 1024, "Videos can be up to 100 MB"),
+    checksum_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    token: z.string().max(60).optional(),
+    product_handle: z.string().max(200).optional(),
+  })
+  .strict()
+  .refine((v) => Boolean(v.token) !== Boolean(v.product_handle), {
+    message: "Give the review link or the product",
+    path: ["token"],
+  });
+export type ReviewVideoStartInput = z.infer<typeof reviewVideoStartSchema>;
+
+/** Longest review video. */
+export const REVIEW_VIDEO_MAX_SECONDS = 60;
+/** Largest review video, in bytes. */
+export const REVIEW_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+
+/** Step 2 (multipart): register the uploaded review video with its cover frame. */
+export const reviewVideoCompleteSchema = videoCompleteSchema
+  .extend({
+    // Half a second of slack for how browsers round a clip's length.
+    duration_ms: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(
+        REVIEW_VIDEO_MAX_SECONDS * 1000 + 500,
+        `Videos can be up to ${REVIEW_VIDEO_MAX_SECONDS} seconds long`,
+      ),
+    token: z.string().max(60).optional(),
+    product_handle: z.string().max(200).optional(),
+  })
+  .refine((v) => Boolean(v.token) !== Boolean(v.product_handle), {
+    message: "Give the review link or the product",
+    path: ["token"],
+  });
+export type ReviewVideoCompleteInput = z.output<typeof reviewVideoCompleteSchema>;

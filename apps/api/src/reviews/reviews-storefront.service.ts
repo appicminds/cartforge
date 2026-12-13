@@ -189,7 +189,12 @@ function toPublic(r: PublicRow): StorefrontReview {
     variant_title: r.variant_title,
     media: r.media.map((m) => {
       const u = mediaUrls(m.asset);
-      return { url: u.url, thumbnail_url: u.thumb_url, alt: m.asset.alt_text };
+      return {
+        url: u.url,
+        thumbnail_url: u.thumb_url,
+        alt: m.asset.alt_text,
+        video_url: u.video_url,
+      };
     }),
     reply:
       r.reply_body && r.replied_at

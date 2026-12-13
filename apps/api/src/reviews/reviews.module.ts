@@ -13,6 +13,7 @@ import { ReviewFormService } from "./review-form.service";
 import { ReviewImportsService } from "./review-imports.service";
 import { ReviewPrivateReplyService } from "./review-private-reply.service";
 import { ReviewRequestsService } from "./review-requests.service";
+import { ReviewVideosService } from "./review-videos.service";
 import { ReviewRewardsService } from "./review-rewards.service";
 import { ReviewsStorefrontController } from "./reviews-storefront.controller";
 import { ReviewsStorefrontService } from "./reviews-storefront.service";
@@ -35,6 +36,7 @@ import { ReviewsService } from "./reviews.service";
     ReviewsStorefrontService,
     ReviewRequestsService,
     ReviewPrivateReplyService,
+    ReviewVideosService,
     ReviewFormService,
     ReviewRewardsService,
     ReviewImportsService,

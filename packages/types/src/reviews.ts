@@ -67,7 +67,13 @@ export interface StorefrontReview {
   verified: boolean;
   featured: boolean;
   variant_title: string | null;
-  media: { url: string; thumbnail_url: string | null; alt: string | null }[];
+  /** Photos, and at most one video (`url` is then its cover frame). */
+  media: {
+    url: string;
+    thumbnail_url: string | null;
+    alt: string | null;
+    video_url: string | null;
+  }[];
   reply: { body: string; replied_at: string } | null;
   submitted_at: string;
 }
@@ -119,7 +125,7 @@ export interface ReviewRequestOwnReview {
   author_name: string;
   /** "pending" until the store approves it (lower ratings), else "published". */
   status: "pending" | "published" | "hidden";
-  media: { id: string; url: string; thumbnail_url: string | null }[];
+  media: { id: string; url: string; thumbnail_url: string | null; video_url: string | null }[];
 }
 
 /** A product from the order that can be reviewed through the link. */
