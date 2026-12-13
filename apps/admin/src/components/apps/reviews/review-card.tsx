@@ -6,6 +6,7 @@ import {
   BadgeCheck,
   Eye,
   EyeOff,
+  Mail,
   MessageSquareReply,
   MoreHorizontal,
   Pin,
@@ -16,6 +17,8 @@ import {
 import type { ReviewStatus, ReviewView } from "@cartforge/types";
 import { Badge, Button, ConfirmDialog, Menu, Textarea, cn, useToast } from "@cartforge/ui";
 import { useReviewAction } from "@/lib/reviews";
+import { ReviewMedia } from "./media-viewer";
+import { PrivateReplyDialog } from "./private-reply-dialog";
 import { Stars } from "./stars";
 
 export const STATUS_LABEL: Record<ReviewStatus, string> = {
@@ -77,6 +80,7 @@ export function ReviewCard({
   const action = useReviewAction();
   const [replying, setReplying] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const headingId = useId();
   const source = SOURCE_LABEL[review.source];
 
@@ -190,6 +194,15 @@ export function ReviewCard({
                     icon: <MessageSquareReply />,
                     onSelect: () => setReplying(true),
                   },
+                  ...(review.author_email
+                    ? [
+                        {
+                          label: "Reply privately",
+                          icon: <Mail />,
+                          onSelect: () => setEmailing(true),
+                        },
+                      ]
+                    : []),
                   review.featured
                     ? {
                         label: "Stop featuring",
@@ -232,21 +245,7 @@ export function ReviewCard({
           )}
         </div>
 
-        {review.media.length > 0 && (
-          <ul aria-label="Photos" className="flex flex-wrap gap-2">
-            {review.media.map((m) => (
-              <li key={m.id}>
-                <a href={m.url} target="_blank" rel="noreferrer" className="block">
-                  <img
-                    src={m.thumbnail_url ?? m.url}
-                    alt={m.alt ?? `Photo from ${review.author_name}`}
-                    className="size-16 rounded-lg border border-border object-cover"
-                  />
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ReviewMedia media={review.media} author={review.author_name} />
 
         <p className="flex items-center gap-2 text-xs text-fg-muted">
           {review.product.image_url ? (
@@ -299,8 +298,16 @@ export function ReviewCard({
             )}
           </div>
         ) : null}
+        {review.private_replied_at && (
+          <p className="text-xs text-fg-muted">
+            You replied privately by email · {timeAgo(review.private_replied_at)}
+          </p>
+        )}
       </div>
 
+      {review.author_email && (
+        <PrivateReplyDialog review={review} open={emailing} onClose={() => setEmailing(false)} />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}

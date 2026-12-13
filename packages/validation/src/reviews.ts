@@ -15,6 +15,11 @@ export const reviewListQuerySchema = paginationQuerySchema
     featured: bool.optional(),
     /** Name, email, title, text or product title. */
     q: z.string().trim().max(200).optional(),
+    /** Written on or after this day (YYYY-MM-DD, UTC). */
+    from: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
     sort: z.enum(["newest", "oldest", "highest", "lowest"]).default("newest"),
   })
   .strict();
@@ -30,6 +35,12 @@ export const reviewUpdateSchema = z
   .strict()
   .refine((d) => Object.keys(d).length > 0, "Nothing to change");
 export type ReviewUpdateInput = z.infer<typeof reviewUpdateSchema>;
+
+/** A private reply: emailed to the reviewer from the store, never shown on the site. */
+export const reviewPrivateReplySchema = z
+  .object({ message: z.string().trim().min(1, "Write a message").max(2000) })
+  .strict();
+export type ReviewPrivateReplyInput = z.infer<typeof reviewPrivateReplySchema>;
 
 /** The same change on many reviews (Select all → Publish). */
 export const reviewBulkSchema = z

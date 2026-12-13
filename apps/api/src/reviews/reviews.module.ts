@@ -11,6 +11,7 @@ import {
 } from "./review-requests.controller";
 import { ReviewFormService } from "./review-form.service";
 import { ReviewImportsService } from "./review-imports.service";
+import { ReviewPrivateReplyService } from "./review-private-reply.service";
 import { ReviewRequestsService } from "./review-requests.service";
 import { ReviewRewardsService } from "./review-rewards.service";
 import { ReviewsStorefrontController } from "./reviews-storefront.controller";
@@ -33,6 +34,7 @@ import { ReviewsService } from "./reviews.service";
     ReviewsDashboardService,
     ReviewsStorefrontService,
     ReviewRequestsService,
+    ReviewPrivateReplyService,
     ReviewFormService,
     ReviewRewardsService,
     ReviewImportsService,

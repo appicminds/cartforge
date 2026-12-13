@@ -11,6 +11,8 @@ export interface ReviewMediaView {
   /** Small version for lists, when the media pipeline made one. */
   thumbnail_url: string | null;
   alt: string | null;
+  /** A video review: `url` is its cover frame, this the video itself. */
+  video_url: string | null;
 }
 
 /** A review as staff see it (includes the reviewer's email; never sent to shoppers). */
@@ -30,6 +32,8 @@ export interface ReviewView {
   featured: boolean;
   order_id: string | null;
   reply: { body: string; replied_at: string } | null;
+  /** Last private reply emailed to the reviewer (needs their email). */
+  private_replied_at: string | null;
   media: ReviewMediaView[];
   submitted_at: string;
   published_at: string | null;

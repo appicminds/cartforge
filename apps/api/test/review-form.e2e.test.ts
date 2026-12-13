@@ -365,4 +365,53 @@ describe("review form and thank-you discount", () => {
       .expect(200);
     expect(res.body.data.review.status).toBe("pending");
   });
+
+  it("replies privately by email, never on the site", async () => {
+    const email = `ali-${RUN}@example.com`;
+    const r = await prisma.review.findFirstOrThrow({
+      where: { store_id: storeId, author_email: email },
+    });
+    sent.length = 0;
+    const res = await owner
+      .post(`/reviews/${r.id}/private-reply`, {
+        message: "Thanks Ali. <b>Links</b> aren't allowed in reviews.\n\nCould you send it again?",
+      })
+      .expect(200);
+    expect(res.body.data.sent_at).toEqual(expect.any(String));
+    expect(sent).toHaveLength(1);
+    const mail = sent[0]!;
+    expect(mail.to).toBe(email);
+    expect(mail.subject).toBe(`Review Form ${RUN} replied to your review`);
+    expect(mail.text).toContain("Hi Ali,");
+    expect(mail.text).toContain("Could you send it again?");
+    expect(mail.html).toContain("&lt;b&gt;Links&lt;/b&gt;");
+    const view = (await owner.get(`/reviews/${r.id}`).expect(200)).body.data;
+    expect(view.private_replied_at).toBe(res.body.data.sent_at);
+    expect(view.reply).toBeNull();
+
+    // Not twice within a minute; nothing to send without an email; must say something.
+    await owner.post(`/reviews/${r.id}/private-reply`, { message: "Again" }).expect(429);
+    await owner.post(`/reviews/${r.id}/private-reply`, { message: "  " }).expect(422);
+    const noEmail = (
+      await owner
+        .post("/reviews", {
+          product_id: products.rug!.id,
+          rating: 4,
+          author_name: "Walk-in",
+        })
+        .expect(201)
+    ).body.data.id;
+    await owner.post(`/reviews/${noEmail}/private-reply`, { message: "Hi" }).expect(409);
+  });
+
+  it("filters the list by date", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const all = (await owner.get("/reviews?status=all&page_size=100").expect(200)).body.meta.total;
+    const recent = (await owner.get(`/reviews?status=all&page_size=100&from=${today}`).expect(200))
+      .body.meta.total;
+    expect(recent).toBeGreaterThan(0);
+    expect(recent).toBeLessThanOrEqual(all);
+    expect((await owner.get("/reviews?from=2999-01-01").expect(200)).body.meta.total).toBe(0);
+    await owner.get("/reviews?from=yesterday").expect(422);
+  });
 });

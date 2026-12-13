@@ -2,16 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import {
-  Camera,
-  CheckCheck,
-  Inbox,
-  Paintbrush,
-  Percent,
-  Send,
-  Star,
-  Upload,
-} from "lucide-react";
+import { Camera, CheckCheck, Inbox, Paintbrush, Percent, Send, Star, Upload } from "lucide-react";
 import { PERMISSIONS, type ReviewsDashboard } from "@cartforge/types";
 import { Alert, Button, Card, CardBody, CardHeader, cn, Input, Skeleton } from "@cartforge/ui";
 import { useReviews, useReviewsDashboard } from "@/lib/reviews";

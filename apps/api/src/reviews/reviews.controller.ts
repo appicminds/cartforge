@@ -31,6 +31,8 @@ import {
   reviewCreateSchema,
   reviewListQuerySchema,
   reviewPastOrdersSchema,
+  reviewPrivateReplySchema,
+  type ReviewPrivateReplyInput,
   reviewRequestSendSchema,
   type ReviewPastOrdersInput,
   type ReviewRequestSendInput,
@@ -53,6 +55,7 @@ import { InvalidatesStorefront } from "../storefront/revalidation";
 import type { ReviewActor } from "./reviews.service";
 import { ReviewsService } from "./reviews.service";
 import { ReviewsDashboardService } from "./reviews-dashboard.service";
+import { ReviewPrivateReplyService } from "./review-private-reply.service";
 import { ReviewRequestsService } from "./review-requests.service";
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Review") });
@@ -78,6 +81,7 @@ export class ReviewsController {
     private readonly reviews: ReviewsService,
     private readonly dashboard: ReviewsDashboardService,
     private readonly requests: ReviewRequestsService,
+    private readonly privateReply: ReviewPrivateReplyService,
   ) {}
 
   @Get()
@@ -270,6 +274,24 @@ export class ReviewsController {
   ): Promise<DetailResponse<ReviewView>> {
     return {
       data: await this.reviews.update(id, body, actor(auth, store, req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post(":id/private-reply")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.REVIEWS_MODERATE)
+  @ApiOperation({ summary: "Email the reviewer privately (not shown on the site)" })
+  @ApiZodBody(reviewPrivateReplySchema)
+  async reply(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", uuid) id: string,
+    @Body(new ZodValidationPipe(reviewPrivateReplySchema)) body: ReviewPrivateReplyInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<{ sent_at: string }>> {
+    return {
+      data: await this.privateReply.send(id, body.message, actor(auth, store, req)),
       request_id: String(req.id),
     };
   }
