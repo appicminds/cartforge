@@ -8,7 +8,7 @@ import { SIGNUP_URL } from "@/lib/site/site";
 export function SignupForm({
   id,
   tone = "dark",
-  note = "Free during beta. No credit card needed.",
+  note = "Free to start. No credit card needed.",
 }: {
   id: string;
   tone?: "dark" | "light";

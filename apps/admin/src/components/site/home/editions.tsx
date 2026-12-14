@@ -23,7 +23,7 @@ export function Editions() {
         <div className="flex max-w-[780px] flex-col items-center gap-4 text-center">
           <Eyebrow>Simple, transparent plans</Eyebrow>
           <h2 id="editions-title" className="display-section">
-            Start free in beta.
+            Start free today.
             <br />
             Scale when you&apos;re ready.
           </h2>

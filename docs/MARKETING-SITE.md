@@ -47,8 +47,9 @@ The header shows the Features menu (one entry per feature page, plus Self-hosted
 
 ## Content
 
-- **Plans**: `lib/site/plans.ts` (USD prices, features, comparison table, FAQ). `BETA = true`
-  shows every plan as free during the beta; set it to `false` when billing starts.
+- **Plans**: `lib/site/plans.ts` (USD prices, features, comparison table, FAQ). `FREE_PLANS = true`
+  shows every plan as $0 ("free for now"); set it to `false` when billing starts. The site
+  doesn't use the word "beta" for the platform; only the PKR gateways are labelled beta.
 - **Navigation and editions**: `lib/site/site.ts` (`FEATURES`, `NAV_LINKS`, `EDITIONS`).
 - **Feature pages**: `lib/site/features.ts`, one object per page. Their hero pictures are drawn
   in code (`components/site/feature/mockups.tsx`) like the Figma frames; the deck pictures are the

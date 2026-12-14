@@ -59,7 +59,7 @@ test("pricing: monthly and yearly, comparison and FAQ", async ({ page }) => {
   await expect(starter).toContainText("$14");
   await page.getByRole("switch", { name: "Pay yearly" }).click();
   await expect(starter).toContainText("$19");
-  await expect(page.getByText("Free during beta").first()).toBeVisible();
+  await expect(page.getByText(/Free for now/).first()).toBeVisible();
   await expect(page.locator("#compare").getByRole("table")).toContainText("scheduled sales");
   await page.getByText("Do I need a credit card to start?").click();
   await expect(page.getByText("Create your store with just your email")).toBeVisible();

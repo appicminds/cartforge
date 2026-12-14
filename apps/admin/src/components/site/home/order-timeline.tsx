@@ -27,7 +27,7 @@ export function OrderTimeline() {
           </p>
           <dl className="flex flex-wrap gap-12 border-y border-white/[0.12] py-6">
             {[
-              ["0%", "Transaction fees in beta"],
+              ["0%", "ShopsYard transaction fees"],
               ["100%", "Ownership of your store data"],
             ].map(([v, l]) => (
               <div key={l} className="flex flex-col-reverse gap-1.5">

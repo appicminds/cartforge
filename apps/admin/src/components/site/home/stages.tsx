@@ -8,9 +8,9 @@ export function Stages() {
     {
       eyebrow: "Launch fast",
       title: "First-time makers",
-      text: "Pick a free theme, add your first products with custom options, and start selling with zero monthly fees during beta.",
+      text: "Pick a free theme, add your first products with custom options, and start selling with zero monthly fees.",
       value: "$0",
-      label: "Monthly platform cost in beta",
+      label: "Monthly platform cost",
     },
     {
       eyebrow: "Grow sales",

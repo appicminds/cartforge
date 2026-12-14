@@ -7,8 +7,8 @@ export const HOME_FAQ: FaqItem[] = [
     a: "4 responsive themes, 25+ page sections, product add-ons, discount codes, scheduled sales, markets in any currency, multi-gateway checkout and a free Reviews app are all part of ShopsYard. There are no paid add-on apps to buy.",
   },
   {
-    q: "Is ShopsYard really free during beta?",
-    a: "Yes. Every Cloud plan is free during beta with zero credit card required and 0% ShopsYard platform transaction fees.",
+    q: "Is ShopsYard really free?",
+    a: "Yes. Every Cloud plan is free right now, with no credit card required and 0% ShopsYard platform transaction fees.",
   },
   {
     q: "Which payment gateways and local methods are supported?",
