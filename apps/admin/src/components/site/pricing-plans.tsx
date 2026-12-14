@@ -11,7 +11,7 @@ const yearlyPrice = (monthly: number) => Math.round(monthly * (1 - YEARLY_DISCOU
  * "Hero — Pricing & Cloud Plans": the yearly/monthly switch and the three dark
  * plan cards. During the beta every plan is $0 and the list price is struck through.
  */
-export function PricingPlans() {
+export function PricingPlans({ compareHref = "#compare" }: { compareHref?: string }) {
   const [yearly, setYearly] = useState(true);
   const save = Math.round(YEARLY_DISCOUNT * 100);
   return (
@@ -38,10 +38,15 @@ export function PricingPlans() {
           <span className="text-fg-inverse-muted">or billed monthly</span>
         </div>
         <a
-          href="#compare"
+          href={compareHref}
           className="inline-flex items-center gap-1 text-sm font-medium text-fg-inverse underline underline-offset-4 hover:text-white"
         >
-          Compare all features <ArrowDown aria-hidden className="size-3.5" />
+          Compare all features{" "}
+          {compareHref.startsWith("#") ? (
+            <ArrowDown aria-hidden className="size-3.5" />
+          ) : (
+            <ArrowRight aria-hidden className="size-3.5" />
+          )}
         </a>
       </div>
 

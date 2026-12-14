@@ -1,19 +1,19 @@
-import { Gift, Repeat, Star } from "lucide-react";
+import { FileSpreadsheet, Gift, Star } from "lucide-react";
 import { Chip, Eyebrow, IconBadge, Opt } from "../ui";
 
-/** "Section — Built-In Reviews, Subscriptions & Bundles". */
+/** "Section — Zero third-party app tax": reviews, add-ons and CSV tools that come with ShopsYard. */
 export function NativeApps() {
   return (
     <section aria-labelledby="native-title" className="band-rise bg-paper-2 text-fg">
       <div className="container-x flex flex-col gap-14 py-20 sm:py-28">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col items-center gap-4 text-center">
           <Eyebrow tone="light">Zero third-party app tax</Eyebrow>
           <h2 id="native-title" className="display-section max-w-[1060px]">
-            Built-in reviews. Subscriptions &amp; bundles coming soon.
+            Reviews, add-ons and your data. No extra cost.
           </h2>
           <p className="max-w-[780px] text-lg leading-[1.5] text-fg-muted sm:text-xl">
-            No paid review app required—verified buyer ratings are built directly into ShopsYard
-            from day one, with native subscriptions and product bundles launching soon.
+            No paid review app, no add-on plugin, no export tool. The things other platforms sell as
+            extras come with every ShopsYard store.
           </p>
         </div>
         <div className="grid gap-[26px] lg:grid-cols-3">
@@ -21,26 +21,23 @@ export function NativeApps() {
             <Top
               dark
               icon={<IconBadge icon={Star} />}
-              chip={<Chip>Built-in · Live now</Chip>}
-              title="Built-in product reviews"
-              text="Unlike platforms requiring paid review apps, verified star ratings, photo reviews, and moderation are native to ShopsYard."
+              chip={<Chip>Free · Live now</Chip>}
+              title="Product reviews"
+              text="Star ratings, photo reviews, review-request emails and moderation come with the free ShopsYard Reviews app."
             />
             <div className="flex h-[210px] flex-col justify-between rounded-[var(--radius-md)] bg-paper p-[18px] text-fg">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="text-[13px] font-bold text-star">
-                    ★★★★★
-                  </span>
-                  <span className="text-[15px] font-semibold leading-5">4.9 (142)</span>
+                <span aria-hidden className="text-[15px] font-bold text-star">
+                  ★★★★★
                 </span>
                 <Chip className="px-2 py-[3px]">No app needed</Chip>
               </div>
               <figure className="flex flex-col gap-1.5 rounded-[var(--radius-sm)] bg-paper-2 px-3 py-2.5">
                 <blockquote className="text-sm leading-5">
-                  &ldquo;Fabric feels incredible—already ordered a second color.&rdquo;
+                  &ldquo;Fabric feels incredible. Already ordered a second color.&rdquo;
                 </blockquote>
                 <figcaption className="text-xs font-medium leading-4 text-fg-muted">
-                  Mariam A. · Verified Buyer
+                  Example review on a product page
                 </figcaption>
               </figure>
               <div className="flex items-center justify-between">
@@ -53,56 +50,48 @@ export function NativeApps() {
           </article>
           <article className="flex min-h-[520px] flex-col justify-between gap-8 rounded-[var(--radius-lg)] border border-line bg-paper px-7 py-8 shadow-[var(--shadow-soft)]">
             <Top
-              icon={<IconBadge icon={Repeat} tone="light" />}
-              chip={<Chip tone="ember">Coming soon</Chip>}
-              title="Native subscriptions"
-              text="Offer recurring deliveries and Subscribe & Save discounts built straight into checkout—no third-party billing apps."
+              icon={<IconBadge icon={Gift} tone="light" />}
+              chip={<Chip tone="ember">Built in</Chip>}
+              title="Paid product add-ons"
+              text="Offer gift wrap, tailoring or priority packing right on the product page. The price is added in the cart."
             />
             <div className="flex h-[210px] flex-col justify-between rounded-[var(--radius-md)] bg-paper-2 p-[18px]">
-              <div className="flex items-center justify-between rounded-[var(--radius-sm)] border-[1.5px] border-ember bg-paper px-3 py-2.5 leading-5">
-                <span className="flex items-center gap-2 text-sm">
-                  <span aria-hidden className="size-2 rounded-full bg-ink" />
-                  Subscribe &amp; Save 15%
-                </span>
-                <span className="text-[15px] font-semibold text-ember">$34 / mo</span>
+              <div className="flex items-center justify-between leading-5">
+                <span className="text-sm font-semibold">Midnight Velvet Abaya</span>
+                <span className="text-sm text-fg-muted">$129.00</span>
               </div>
-              <div className="flex gap-1.5">
-                <Opt>2 weeks</Opt>
-                <Opt active>30 days</Opt>
-                <Opt>60 days</Opt>
+              <div className="flex flex-wrap gap-1.5">
+                <Opt>Standard packing</Opt>
+                <Opt active>Gift wrap +$8</Opt>
+                <Opt>Priority +$5</Opt>
               </div>
-              <div className="flex items-center justify-between text-xs font-medium leading-4">
-                <span className="text-fg-muted">Customer portal included</span>
-                <span className="text-ember">Skip or pause anytime</span>
+              <div className="flex items-center justify-between rounded-[var(--radius-sm)] bg-ember-soft px-3 py-2.5">
+                <span className="text-xs font-medium leading-4 text-ember">With gift wrap</span>
+                <span className="text-[15px] font-semibold leading-5">Total $137.00</span>
               </div>
             </div>
           </article>
           <article className="flex min-h-[520px] flex-col justify-between gap-8 rounded-[var(--radius-lg)] border border-line bg-paper px-7 py-8 shadow-[var(--shadow-soft)]">
             <Top
-              icon={<IconBadge icon={Gift} tone="light" />}
-              chip={<Chip tone="ember">Coming soon</Chip>}
-              title="Built-in product bundles"
-              text="Sell curated kits, mix-and-match sets, and Frequently Bought Together offers with automatic bundle pricing."
+              icon={<IconBadge icon={FileSpreadsheet} tone="light" />}
+              chip={<Chip tone="ember">Built in</Chip>}
+              title="CSV import & export"
+              text="Bring your catalog over from Shopify or WooCommerce, and export products, customers, orders and inventory any time."
             />
             <div className="flex h-[210px] flex-col justify-between rounded-[var(--radius-md)] bg-paper-2 p-[18px]">
               {[
-                ["Tailored Wool Coat", "$120.00"],
-                ["Cashmere Knit Scarf", "$45.00"],
-              ].map(([n, p]) => (
+                ["products.csv", "Imported", "emerald"],
+                ["customers.csv", "Exported", "neutral"],
+                ["orders.csv", "Exported", "neutral"],
+              ].map(([n, s, t]) => (
                 <div
                   key={n}
                   className="flex items-center justify-between rounded-[var(--radius-sm)] bg-paper px-3 py-2"
                 >
-                  <span className="text-sm leading-5">+&nbsp;&nbsp;{n}</span>
-                  <span className="text-xs font-medium leading-4 text-fg-muted">{p}</span>
+                  <span className="text-sm leading-5">{n}</span>
+                  <Chip tone={t as "emerald" | "neutral"}>{s}</Chip>
                 </div>
               ))}
-              <div className="flex items-center justify-between rounded-[var(--radius-sm)] bg-ember-soft px-3 py-2.5">
-                <span className="text-xs font-medium leading-4 text-ember">
-                  Bundle discount · −20%
-                </span>
-                <span className="text-[15px] font-semibold leading-5">Total $132.00</span>
-              </div>
             </div>
           </article>
         </div>

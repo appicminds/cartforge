@@ -47,6 +47,7 @@ export default function Home() {
         title="Common questions about ShopsYard"
         text="Everything you should know about launching on Cloud beta, built-in features, and owning your data."
         items={HOME_FAQ}
+        layout="stacked"
       />
       <FinalCta
         eyebrow="Build fast on ShopsYard"

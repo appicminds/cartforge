@@ -16,6 +16,7 @@ export function Faq({
   text,
   items,
   open = 2,
+  layout = "split",
 }: {
   id?: string;
   eyebrow: string;
@@ -23,15 +24,24 @@ export function Faq({
   text: string;
   items: FaqItem[];
   open?: number;
+  /** "split": heading left, questions right. "stacked": centered heading above the questions. */
+  layout?: "split" | "stacked";
 }) {
+  const stacked = layout === "stacked";
   return (
     <section
       id={id}
       aria-labelledby={`${id}-title`}
       className="border-t border-[#24211f] bg-[#0c0c0c] text-white"
     >
-      <div className="container-x grid gap-10 py-16 sm:py-[88px] lg:grid-cols-[400px_1fr] lg:gap-16">
-        <div className="flex flex-col gap-3.5">
+      <div
+        className={`container-x grid gap-10 py-16 sm:py-[88px] ${
+          stacked ? "max-w-[900px] lg:gap-12" : "lg:grid-cols-[400px_1fr] lg:gap-16"
+        }`}
+      >
+        <div
+          className={`flex flex-col gap-3.5 ${stacked ? "mx-auto max-w-[680px] items-center text-center" : ""}`}
+        >
           <p className="text-xs font-bold uppercase tracking-[0.06em] text-[#f07036]">{eyebrow}</p>
           <h2
             id={`${id}-title`}

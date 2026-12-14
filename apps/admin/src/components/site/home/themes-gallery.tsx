@@ -39,7 +39,7 @@ export function ThemesGallery() {
       className="band-rise bg-ink text-fg-inverse"
     >
       <div className="container-x flex flex-col gap-14 py-20 sm:py-28">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col items-center gap-4 text-center">
           <Eyebrow>Themes</Eyebrow>
           <h2 id="themes-title" className="display-section">
             Start beautiful. Make it yours.
