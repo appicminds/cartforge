@@ -3,7 +3,18 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Camera, CheckCheck, Inbox, Paintbrush, Percent, Send, Star, Upload } from "lucide-react";
+import {
+  Camera,
+  CheckCheck,
+  Inbox,
+  Paintbrush,
+  Percent,
+  Send,
+  ShoppingBag,
+  Star,
+  Upload,
+} from "lucide-react";
+import { formatMoney } from "@cartforge/validation";
 import { PERMISSIONS, type ReviewsDashboard } from "@cartforge/types";
 import { Alert, Button, Card, CardBody, CardHeader, cn, Input, Skeleton } from "@cartforge/ui";
 import { useReviews, useReviewsDashboard } from "@/lib/reviews";
@@ -147,7 +158,21 @@ export function ReviewsDashboardView() {
               />
               <Tile icon={<Star />} label="Reviews collected" value={d?.reviews.collected} />
               <Tile icon={<Camera />} label="With photos or video" value={d?.reviews.with_media} />
+              <Tile
+                icon={<ShoppingBag />}
+                label="Sales from review emails"
+                value={d && formatMoney(d.emails.sales.amount_minor, d.emails.sales.currency)}
+                note={
+                  d &&
+                  `${d.emails.sales.orders} order${d.emails.sales.orders === 1 ? "" : "s"} within 7 days of a click`
+                }
+              />
             </TileGroup>
+            {d && d.requests.sent + d.requests.reminders > 0 && (
+              <p className="-mt-3 text-sm text-fg-muted">
+                Review emails: {pct(d.emails.open_rate)} opened, {pct(d.emails.click_rate)} clicked.
+              </p>
+            )}
             {d && d.requests.scheduled > 0 && (
               <p className="-mt-3 text-sm text-fg-muted">
                 {d.requests.scheduled} request{d.requests.scheduled === 1 ? " is" : "s are"}{" "}
@@ -214,11 +239,13 @@ function DateField({
   );
 }
 
+const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
+
 function TileGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-3">
       <h3 className="text-sm font-semibold text-fg">{title}</h3>
-      <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">{children}</ul>
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{children}</ul>
     </section>
   );
 }
@@ -228,12 +255,15 @@ function Tile({
   label,
   value,
   bar,
+  note,
 }: {
   icon: ReactNode;
   label: string;
   value: number | string | undefined;
   /** 0–1: a progress bar under the figure. */
   bar?: number;
+  /** A short line under the figure. */
+  note?: string;
 }) {
   return (
     <li className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 shadow-card">
@@ -246,6 +276,7 @@ function Tile({
       ) : (
         <span className="text-2xl font-semibold tabular-nums text-fg">{value}</span>
       )}
+      {note && <span className="text-xs text-fg-muted">{note}</span>}
       {bar !== undefined && (
         <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-surface-sunken">
           <span

@@ -283,7 +283,7 @@ describe("review emails", () => {
     expect(r.to).toBe("other@cartforge.test");
     expect(sent).toHaveLength(1);
     expect(sent[0]!.subject).toMatch(/^\[Test\] New: /);
-    expect(sent[0]!.html).toContain("Approve");
+    expect(sent[0]!.html).toContain("Publish");
   });
 
   it("emails the reviewer when the store first replies publicly, not on edits", async () => {
@@ -338,7 +338,7 @@ describe("review emails", () => {
     expect(alert.text).toContain("Bilal A. gave Other 2 stars.");
     expect(alert.text).toContain("Waiting for your approval.");
     expect(alert.text).toMatch(
-      /Approve: http\S+\/admin\/apps\/reviews\/reviews\?review=[\w-]+&approve=1/,
+      /Publish: http\S+\/admin\/apps\/reviews\/reviews\?review=[\w-]+&publish=1/,
     );
 
     await settings({ new_review_digest: false });

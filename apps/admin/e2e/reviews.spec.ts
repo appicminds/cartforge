@@ -11,7 +11,9 @@ let productHandle = "";
 let productId = "";
 
 async function scan(page: Page, label: string) {
+  // A sandboxed email preview runs no scripts, so axe can't look inside it.
   const r = await new AxeBuilder({ page })
+    .exclude("iframe[sandbox]")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   expect(
@@ -266,12 +268,13 @@ test.describe("reviews", () => {
         page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }),
       ).toBeVisible();
       const tiles = page.getByRole("region", { name: "At a glance" });
-      await expect(tiles.getByRole("listitem")).toHaveCount(4);
+      await expect(tiles.getByRole("listitem")).toHaveCount(5);
       for (const t of [
         "Requests sent",
         "Response rate",
         "Reviews collected",
         "With photos or video",
+        "Sales from review emails",
       ])
         await expect(tiles).toContainText(t);
       const aside = page.getByRole("complementary", { name: "Rating, emails and shortcuts" });
@@ -399,5 +402,99 @@ test.describe("reviews", () => {
     await req.getByRole("button", { name: "Send now" }).click();
     await expect(page.getByText(/Review request sent|It will go out next month/)).toBeVisible();
     await scan(page, "Order review request");
+  });
+
+  test("emails: edit words with a live preview, reset; notifications and the review link", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const api = await ownerApi();
+    await api("PATCH", "/apps/reviews/settings", { emails: {}, notify_emails: [] });
+    await signIn(page, "owner@cartforge.test");
+    await openStore(page, "Northwind Goods");
+    await page.goto("/admin/apps/reviews/settings");
+    await page
+      .getByRole("navigation", { name: "Settings pages" })
+      .getByRole("link", { name: "Emails" })
+      .click();
+
+    const customers = page.getByRole("list", { name: "To customers" });
+    await expect(customers.getByRole("listitem")).toHaveCount(4);
+    await expect(page.getByRole("list", { name: "To you" }).getByRole("listitem")).toHaveCount(2);
+    await scan(page, "Emails");
+    await page.getByRole("link", { name: "Edit Review request" }).click();
+    await expect(page).toHaveURL(/settings\/emails\?email=request$/);
+
+    // The preview follows the words as they're typed.
+    const heading = page.getByLabel("Heading");
+    await expect(heading).toHaveValue("How did we do?");
+    const frame = page.frameLocator('iframe[title="Preview of the Review request email"]');
+    await expect(frame.getByRole("heading", { name: "How did we do?" })).toBeVisible();
+    await heading.fill("A minute for ");
+    await page.getByRole("button", { name: "Insert Your store's name" }).click();
+    await expect(heading).toHaveValue("A minute for {store_name}");
+    await expect(
+      frame.getByRole("heading", { name: "A minute for Northwind Goods" }),
+    ).toBeVisible();
+    await page.getByRole("checkbox", { name: /Products from the order/ }).click();
+    await page.getByRole("button", { name: "Mobile" }).click();
+    await expect(page.getByRole("button", { name: "Mobile" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await scan(page, "Email editor");
+
+    // Empty words can't be saved.
+    await page.getByLabel("Subject").fill("");
+    await expect(page.getByText("Can't be empty")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+    await page.getByLabel("Subject").fill("How was your order from {store_name}?");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Email saved")).toBeVisible();
+
+    // A test send says plainly when email isn't set up (development only logs emails).
+    await page.getByRole("button", { name: "Send me a test" }).click();
+    await expect(
+      page.getByText(/Test email sent to owner@cartforge.test|Email isn't set up/),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: "← All emails" }).click();
+    await expect(customers.getByRole("listitem").first()).toContainText("Edited");
+    await page.getByRole("link", { name: "Edit Review request" }).click();
+    await page.getByRole("button", { name: "Reset to the default words" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Reset" }).click();
+    await expect(page.getByText("Email reset")).toBeVisible();
+    await expect(page.getByLabel("Heading")).toHaveValue("How did we do?");
+
+    // Notifications: the switches save at once; addresses have their own Save.
+    await page.goto("/admin/apps/reviews/settings/notifications");
+    await page.getByRole("checkbox", { name: /Weekly summary/ }).click();
+    await expect(page.getByText("Weekly summary off")).toBeVisible();
+    await page.getByRole("checkbox", { name: /Weekly summary/ }).click();
+    await expect(page.getByText("Weekly summary on")).toBeVisible();
+    const who = page.getByLabel("Email addresses");
+    await who.fill("not-an-email");
+    await expect(page.getByText("not-an-email isn't an email address")).toBeVisible();
+    await who.fill(`team-${RUN}@example.com`);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Addresses saved")).toBeVisible();
+    await scan(page, "Notifications");
+    await api("PATCH", "/apps/reviews/settings", { notify_emails: [] });
+
+    // The new-review email's Publish link opens that one review.
+    const pending = await api<{ id: string }>("POST", "/reviews", {
+      product_id: productId,
+      rating: 3,
+      body: "It's fine.",
+      author_name: `Link ${RUN}`,
+      status: "pending",
+    });
+    await page.goto(`/admin/apps/reviews/reviews?review=${pending.id}&publish=1`);
+    await expect(page.getByText("Waiting for your approval")).toBeVisible();
+    const card = reviewByAuthor(page, `Link ${RUN}`);
+    await card.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Review published")).toBeVisible();
+    await expect(page.getByText("Waiting for your approval")).toHaveCount(0);
+    await scan(page, "One review");
   });
 });

@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { CatalogApi, RUN, STORE } from "./catalog-api";
 import { png } from "./png";
-import { reviewToken as token, sql } from "./settings";
+import { emailTrackToken, reviewToken as token, sql } from "./settings";
 
 /**
  * Reviews app, step 4 (docs/APPS.md §3.3): the write-a-review page a review-request
@@ -17,6 +17,7 @@ test.describe("write a review from the email link", () => {
   let checkoutBefore: Record<string, unknown>;
   let minRatingBefore = 4;
   let link = "";
+  let requestId = "";
   const lamp = `Reading Lamp ${RUN}`;
   const mug = `Stoneware Mug ${RUN}`;
   let lampHandle = "";
@@ -100,6 +101,7 @@ test.describe("write a review from the email link", () => {
       VALUES (gen_random_uuid(), '${STORE}', '${orderId}', 'reviewer+${RUN}@example.com', 'sent',
         'shipped', now(), now(), now() + interval '90 days', now(), now())
       RETURNING id`);
+    requestId = id;
     link = `/reviews/write/${token(id)}`;
   });
 
@@ -187,5 +189,31 @@ test.describe("write a review from the email link", () => {
     await expect(page.getByRole("heading", { name: "This review link has expired" })).toBeVisible();
     await page.goto("/reviews/write/not-a-token");
     await expect(page.getByRole("heading", { name: "This review link has expired" })).toBeVisible();
+  });
+
+  test("the email's button and picture are counted, and only lead to the review page", async ({
+    page,
+    request,
+  }) => {
+    const events = (kind: string) =>
+      sql(
+        `SELECT count(*) FROM review_email_events WHERE request_id = '${requestId}' AND kind = '${kind}'`,
+      );
+    const t = emailTrackToken(requestId, "reminder");
+
+    const pixel = await request.get(`/e/o/${t}`);
+    expect(pixel.status()).toBe(200);
+    expect(pixel.headers()["content-type"]).toBe("image/gif");
+    await request.get(`/e/o/${t}`);
+    expect(events("opened")).toBe("1");
+
+    await page.goto(`/e/c/${t}`);
+    await expect(page).toHaveURL(new RegExp(`${link}$`));
+    expect(events("clicked")).toBe("1");
+
+    // A made-up token is not counted and goes to the home page.
+    await page.goto(`/e/c/${"A".repeat(23)}.${"B".repeat(22)}`);
+    await expect(page).toHaveURL(/\/$/);
+    expect(events("clicked")).toBe("1");
   });
 });

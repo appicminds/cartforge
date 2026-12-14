@@ -217,7 +217,7 @@ export interface NewReviewData {
   title: string | null;
   body: string;
   pending: boolean;
-  /** The review in the admin; Approve adds ?approve=1. */
+  /** The review in the admin; the Publish button adds &publish=1. */
   open: string;
   verified: boolean;
   media: number;
@@ -256,7 +256,7 @@ export function newReviewEmail(
       }),
     button: button(view, vars, d.open),
     ...(d.pending && {
-      button2: { label: "Approve", url: `${d.open}${d.open.includes("?") ? "&" : "?"}approve=1` },
+      button2: { label: "Publish", url: `${d.open}${d.open.includes("?") ? "&" : "?"}publish=1` },
     }),
     footer:
       "You get this email because new-review emails are on in Reviews → Settings → Notifications.",

@@ -6,12 +6,20 @@ import type {
   ListResponse,
   OrderReviewRequest,
   ReviewBulkResult,
+  ReviewEmailKey,
+  ReviewEmailPreview,
+  ReviewEmailView,
   ReviewRequestUsage,
   ReviewsDashboard,
   ReviewStats,
   ReviewView,
 } from "@cartforge/types";
-import type { ReviewBulkInput, ReviewListQuery, ReviewUpdateInput } from "@cartforge/validation";
+import type {
+  ReviewBulkInput,
+  ReviewEmailOverride,
+  ReviewListQuery,
+  ReviewUpdateInput,
+} from "@cartforge/validation";
 import { apiRequest } from "./api-client";
 import { storeKey, useSession } from "./session";
 
@@ -170,5 +178,64 @@ export function useOrderReviewRequestAction(orderId: string) {
     onSuccess: (data) =>
       qc.setQueryData(storeKey(storeId, "reviews", "order-request", orderId), data),
     onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews") }),
+  });
+}
+
+// ───────────── Settings → Emails (docs/APPS.md §6.2) ─────────────
+
+/** Each email's words and blocks as saved. */
+export function useReviewEmails() {
+  const storeId = useStoreId();
+  return useQuery<ReviewEmailView[]>({
+    queryKey: storeKey(storeId, "reviews", "emails"),
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<ReviewEmailView[]>>("/reviews/emails", { storeId, signal }).then(
+        (r) => r.data,
+      ),
+  });
+}
+
+/** The unsaved draft, rendered by the server with sample content (exactly what's sent). */
+export function useReviewEmailPreview(key: ReviewEmailKey, draft: ReviewEmailOverride) {
+  const storeId = useStoreId();
+  return useQuery<ReviewEmailPreview>({
+    queryKey: storeKey(storeId, "reviews", "email-preview", key, JSON.stringify(draft)),
+    enabled: Boolean(storeId),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<ReviewEmailPreview>>(`/reviews/emails/${key}/preview`, {
+        storeId,
+        signal,
+        method: "POST",
+        body: draft,
+      }).then((r) => r.data),
+  });
+}
+
+export function useReviewEmailTest(key: ReviewEmailKey) {
+  const storeId = useStoreId();
+  return useMutation({
+    mutationFn: (draft: ReviewEmailOverride) =>
+      apiRequest<DetailResponse<{ to: string }>>(`/reviews/emails/${key}/test`, {
+        storeId,
+        method: "POST",
+        body: draft,
+      }).then((r) => r.data),
+  });
+}
+
+/** One review (opened from the new-review email). */
+export function useReview(id: string | null) {
+  const storeId = useStoreId();
+  return useQuery<ReviewView>({
+    queryKey: storeKey(storeId, "reviews", "one", id),
+    enabled: Boolean(storeId && id),
+    retry: false,
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<ReviewView>>(`/reviews/${id}`, { storeId, signal }).then(
+        (r) => r.data,
+      ),
   });
 }

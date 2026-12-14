@@ -7,10 +7,11 @@ import { cn } from "@cartforge/ui";
 const PAGES = [
   { href: "/admin/apps/reviews/settings", label: "Collecting" },
   { href: "/admin/apps/reviews/settings/branding", label: "Look" },
+  { href: "/admin/apps/reviews/settings/emails", label: "Emails" },
   { href: "/admin/apps/reviews/settings/notifications", label: "Notifications" },
 ];
 
-/** Settings → Collecting | Look | Notifications (Emails comes with step 10). */
+/** Settings → Collecting | Look | Emails | Notifications (docs/APPS.md §6.2). */
 export function SettingsNav() {
   const path = usePathname();
   return (
