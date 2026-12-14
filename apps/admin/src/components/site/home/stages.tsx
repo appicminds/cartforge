@@ -30,7 +30,7 @@ export function Stages() {
   return (
     <section aria-labelledby="stages-title" className="bg-paper-2 text-fg">
       <div className="container-x flex flex-col gap-14 py-20 sm:py-28">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col items-center gap-4 text-center">
           <Eyebrow tone="light">For every stage of your brand</Eyebrow>
           <h2 id="stages-title" className="display-section max-w-[880px]">
             Start small today.

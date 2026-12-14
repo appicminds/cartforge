@@ -10,7 +10,7 @@ export function SellBento() {
   return (
     <section id="sell" aria-labelledby="sell-title" className="bg-paper-2 text-fg">
       <div className="container-x flex flex-col gap-14 py-20 sm:py-28">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col items-center gap-4 text-center">
           <Eyebrow tone="light">Built in, not bolted on</Eyebrow>
           <h2 id="sell-title" className="display-section max-w-[900px]">
             Everything you need to sell

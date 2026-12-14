@@ -17,7 +17,7 @@ export function Catalog() {
         }}
       />
       <div className="container-x relative flex flex-col gap-14 py-20 sm:py-28">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col items-center gap-4 text-center">
           <Eyebrow>Catalog &amp; promotions engine</Eyebrow>
           <h2 id="catalog-title" className="display-section max-w-[980px]">
             Custom products, collections &amp; offers built to convert

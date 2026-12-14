@@ -6,11 +6,11 @@ export function Pillars() {
   return (
     <section aria-labelledby="pillars-title" className="band-rise bg-ink-soft text-fg-inverse">
       <div className="container-x flex flex-col gap-14 py-20 sm:py-[104px]">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col items-center gap-4 text-center">
           <Eyebrow>One platform, endless control</Eyebrow>
           <h2 id="pillars-title" className="display-section">
             <span className="block">One place for your store.</span>
-            <span className="mt-1.5 flex flex-wrap gap-x-7">
+            <span className="mt-1.5 flex flex-wrap justify-center gap-x-7">
               <span className="text-white/55">Your payments.</span>
               <span className="text-white/35">Every order in between.</span>
             </span>

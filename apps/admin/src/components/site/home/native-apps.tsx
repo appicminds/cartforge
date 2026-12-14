@@ -6,7 +6,7 @@ export function NativeApps() {
   return (
     <section aria-labelledby="native-title" className="band-rise bg-paper-2 text-fg">
       <div className="container-x flex flex-col gap-14 py-20 sm:py-28">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col items-center gap-4 text-center">
           <Eyebrow tone="light">Zero third-party app tax</Eyebrow>
           <h2 id="native-title" className="display-section max-w-[1060px]">
             Built-in reviews. Subscriptions &amp; bundles coming soon.
