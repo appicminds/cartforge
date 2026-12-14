@@ -25,6 +25,10 @@ import {
   type ReviewsDashboard,
   type ReviewStats,
   type ReviewView,
+  REVIEW_EMAIL_KEYS,
+  type ReviewEmailKey,
+  type ReviewEmailPreview,
+  type ReviewEmailView,
 } from "@cartforge/types";
 import {
   reviewBulkSchema,
@@ -44,6 +48,8 @@ import {
   type ReviewCreateInput,
   type ReviewListQuery,
   type ReviewUpdateInput,
+  reviewEmailDraftSchema,
+  type ReviewEmailOverride,
 } from "@cartforge/validation";
 import { CurrentAuth, CurrentStore, RequirePermissions } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
@@ -56,6 +62,7 @@ import type { ReviewActor } from "./reviews.service";
 import { ReviewsService } from "./reviews.service";
 import { ReviewsDashboardService } from "./reviews-dashboard.service";
 import { ReviewPrivateReplyService } from "./review-private-reply.service";
+import { ReviewEmailEditorService } from "./review-email-editor.service";
 import { ReviewRequestsService } from "./review-requests.service";
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Review") });
@@ -63,6 +70,11 @@ const orderUuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFo
 const requestUuid = new ParseUUIDPipe({
   exceptionFactory: () => AppException.notFound("Review request"),
 });
+const emailKey = (key: string): ReviewEmailKey => {
+  if (!(REVIEW_EMAIL_KEYS as readonly string[]).includes(key)) throw AppException.notFound("Email");
+  return key as ReviewEmailKey;
+};
+
 const actor = (auth: AuthContext, store: StoreContext, req: Request): ReviewActor => ({
   store_id: store.store_id,
   user_id: auth.user_id,
@@ -82,6 +94,7 @@ export class ReviewsController {
     private readonly dashboard: ReviewsDashboardService,
     private readonly requests: ReviewRequestsService,
     private readonly privateReply: ReviewPrivateReplyService,
+    private readonly emailEditor: ReviewEmailEditorService,
   ) {}
 
   @Get()
@@ -182,6 +195,51 @@ export class ReviewsController {
     @Req() req: Request,
   ): Promise<DetailResponse<ReviewRequestUsage>> {
     return { data: await this.requests.usage(store.store_id), request_id: String(req.id) };
+  }
+
+  @Get("emails")
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiOperation({ summary: "Settings → Emails: each email's words and blocks" })
+  async emails(
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewEmailView[]>> {
+    return { data: await this.emailEditor.list(store.store_id), request_id: String(req.id) };
+  }
+
+  @Post("emails/:key/preview")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiOperation({ summary: "Preview an email's unsaved words with sample content" })
+  @ApiZodBody(reviewEmailDraftSchema)
+  async previewEmail(
+    @CurrentStore() store: StoreContext,
+    @Param("key") key: string,
+    @Body(new ZodValidationPipe(reviewEmailDraftSchema)) body: ReviewEmailOverride,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewEmailPreview>> {
+    return {
+      data: await this.emailEditor.preview(store.store_id, emailKey(key), body),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("emails/:key/test")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiOperation({ summary: "Send the unsaved email, with sample content, to yourself" })
+  @ApiZodBody(reviewEmailDraftSchema)
+  async testEmail(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("key") key: string,
+    @Body(new ZodValidationPipe(reviewEmailDraftSchema)) body: ReviewEmailOverride,
+    @Req() req: Request,
+  ): Promise<DetailResponse<{ to: string }>> {
+    return {
+      data: await this.emailEditor.test(store.store_id, emailKey(key), body, auth.email),
+      request_id: String(req.id),
+    };
   }
 
   @Get("requests/order/:orderId")

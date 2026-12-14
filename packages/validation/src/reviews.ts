@@ -215,6 +215,18 @@ export const reviewRequestSendSchema = z
   .strict();
 export type ReviewRequestSendInput = z.infer<typeof reviewRequestSendSchema>;
 
+/** Settings → Emails: the editor's unsaved draft of one email, for preview and test send. */
+export { reviewEmailOverrideSchema as reviewEmailDraftSchema } from "./apps.js";
+
+/** An open or a click of a review request email, reported by the storefront (§6.2). */
+export const reviewEmailEventSchema = z
+  .object({
+    token: z.string().regex(/^[\w-]{23}\.[\w-]{22}$/),
+    kind: z.enum(["open", "click"]),
+  })
+  .strict();
+export type ReviewEmailEventInput = z.infer<typeof reviewEmailEventSchema>;
+
 /** Ask past customers (Collecting → More options): orders shipped in the last N days. Once only. */
 export const reviewPastOrdersSchema = z
   .object({ days: z.union([z.literal(30), z.literal(60), z.literal(90)]) })

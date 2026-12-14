@@ -209,6 +209,18 @@ export interface ReviewsDashboard {
     text_only: number;
     verified: number;
   };
+  /** Review request and reminder emails in the period (docs/APPS.md §6.2). */
+  emails: {
+    /** Emails that were opened (an email clicked counts as opened). */
+    opened: number;
+    /** Emails with at least one click. */
+    clicked: number;
+    /** Of the emails sent in the period, 0–1; null when nothing was sent. */
+    open_rate: number | null;
+    click_rate: number | null;
+    /** Orders placed in the period within 7 days of a click in a review email. */
+    sales: { orders: number; amount_minor: number; currency: string };
+  };
   /** All-time, as on the Reviews tab. */
   stats: ReviewStats;
   setup: { hidden: boolean; steps: ReviewsSetupStep[] };

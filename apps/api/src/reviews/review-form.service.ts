@@ -13,6 +13,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { reviewFlags } from "./review-checks";
 import { reviewVideoId } from "./review-video-id";
 import { setReviewPhotos, uploadReviewPhotos } from "./review-photos";
+import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewRewardsService } from "./review-rewards.service";
 import { ReviewsService } from "./reviews.service";
 
@@ -45,6 +46,7 @@ export class ReviewFormService {
     private readonly rewards: ReviewRewardsService,
     private readonly outbox: OutboxService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly notifications: ReviewNotificationsService,
   ) {}
 
   private ipHash(ip: string | undefined): string | null {
@@ -209,6 +211,7 @@ export class ReviewFormService {
       return r;
     });
     if (status === "published") await this.rewards.afterPublish(storeId, [row.id]);
+    await this.notifications.newReview(storeId, row.id);
     // A bot sees the same answer as a person whose review waits for approval.
     return { status: status === "published" ? "published" : "pending", verified: row.verified };
   }

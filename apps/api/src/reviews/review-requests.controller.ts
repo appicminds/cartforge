@@ -35,6 +35,8 @@ import {
   handleSchema,
   reviewVideoCompleteSchema,
   reviewVideoStartSchema,
+  reviewEmailEventSchema,
+  type ReviewEmailEventInput,
   type ReviewVideoCompleteInput,
   type ReviewVideoStartInput,
   reviewRequestSubmitSchema,
@@ -54,6 +56,8 @@ import { VideoCompleteInterceptor } from "../media/upload.interceptor";
 import type { DirectUpload } from "../storage/storage.driver";
 import { ReviewFormService } from "./review-form.service";
 import { ReviewVideosService } from "./review-videos.service";
+import { ReviewEmailEventsService } from "./review-email-events.service";
+import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewRequestsService, type ReviewCronResult } from "./review-requests.service";
 
 const NO_STORE = "private, no-store";
@@ -135,7 +139,27 @@ export class ReviewRequestsController {
     private readonly form: ReviewFormService,
     private readonly limits: RateLimitService,
     private readonly videos: ReviewVideosService,
+    private readonly emailEvents: ReviewEmailEventsService,
   ) {}
+
+  @Post("review-email-events")
+  @HttpCode(HttpStatus.OK)
+  @ApiZodBody(reviewEmailEventSchema)
+  @ApiOperation({
+    summary: "Record an open or a click of a review request email; a click returns where to go",
+  })
+  async emailEvent(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodValidationPipe(reviewEmailEventSchema)) body: ReviewEmailEventInput,
+  ): Promise<DetailResponse<{ path: string | null }>> {
+    res.setHeader("Cache-Control", NO_STORE);
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    return {
+      data: await this.emailEvents.record(store.id, body.token, body.kind),
+      request_id: String(req.id),
+    };
+  }
 
   /** Video uploads: 10 an hour per shopper address per store. */
   private async videoStore(req: Request, res: Response) {
@@ -296,6 +320,7 @@ export class ReviewRequestsController {
 export class ReviewRequestsCronController {
   constructor(
     private readonly requests: ReviewRequestsService,
+    private readonly notifications: ReviewNotificationsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -307,6 +332,7 @@ export class ReviewRequestsCronController {
     const want = Buffer.from(`Bearer ${secret ?? ""}`);
     if (!secret || given.length !== want.length || !timingSafeEqual(given, want))
       throw AppException.notFound("Resource");
-    return { data: await this.requests.run() };
+    const result = await this.requests.run();
+    return { data: { ...result, summaries: await this.notifications.weekly() } };
   }
 }

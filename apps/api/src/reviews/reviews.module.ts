@@ -14,6 +14,9 @@ import { ReviewImportsService } from "./review-imports.service";
 import { ReviewPrivateReplyService } from "./review-private-reply.service";
 import { ReviewRequestsService } from "./review-requests.service";
 import { ReviewVideosService } from "./review-videos.service";
+import { ReviewEmailEventsService } from "./review-email-events.service";
+import { ReviewNotificationsService } from "./review-notifications.service";
+import { ReviewEmailEditorService } from "./review-email-editor.service";
 import { ReviewRewardsService } from "./review-rewards.service";
 import { ReviewsStorefrontController } from "./reviews-storefront.controller";
 import { ReviewsStorefrontService } from "./reviews-storefront.service";
@@ -37,6 +40,9 @@ import { ReviewsService } from "./reviews.service";
     ReviewRequestsService,
     ReviewPrivateReplyService,
     ReviewVideosService,
+    ReviewEmailEventsService,
+    ReviewNotificationsService,
+    ReviewEmailEditorService,
     ReviewFormService,
     ReviewRewardsService,
     ReviewImportsService,

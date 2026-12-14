@@ -32,6 +32,7 @@ import { allowanceLevel, allowanceMonth, allowanceResetsAt } from "./review-allo
 import { reviewFlags } from "./review-checks";
 import { reviewVideoId } from "./review-video-id";
 import { setReviewPhotos, uploadReviewPhotos } from "./review-photos";
+import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewRewardsService } from "./review-rewards.service";
 import { readReviewRequestToken, reviewRequestToken } from "./review-token";
 import { ReviewsService } from "./reviews.service";
@@ -50,6 +51,8 @@ type Tx = Prisma.TransactionClient;
 type RequestRow = Prisma.ReviewRequestGetPayload<object>;
 
 export interface ReviewCronResult {
+  /** Weekly summary emails sent to stores. */
+  summaries?: number;
   scheduled: number;
   sent: number;
   reminded: number;
@@ -163,6 +166,7 @@ export class ReviewRequestsService {
     private readonly rewards: ReviewRewardsService,
     private readonly extensions: ExtensionsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly notifications: ReviewNotificationsService,
   ) {}
 
   // ───────────────────────────── Cron ─────────────────────────────
@@ -888,6 +892,7 @@ export class ReviewRequestsService {
       return row.id;
     });
     await this.rewards.afterPublish(storeId, [id]);
+    if (!existing) await this.notifications.newReview(storeId, id);
     const saved = await this.prisma.review.findUniqueOrThrow({
       where: { id },
       include: OWN_INCLUDE,

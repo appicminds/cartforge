@@ -20,6 +20,7 @@ import { OutboxService } from "../common/outbox.service";
 import { mediaUrls } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
 import { exportReviews } from "./review-export";
+import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewRewardsService } from "./review-rewards.service";
 
 export interface ReviewActor {
@@ -70,6 +71,7 @@ export class ReviewsService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly rewards: ReviewRewardsService,
+    private readonly notifications: ReviewNotificationsService,
   ) {}
 
   async list(
@@ -195,7 +197,7 @@ export class ReviewsService {
   }
 
   async update(id: string, input: ReviewUpdateInput, actor: ReviewActor): Promise<ReviewView> {
-    await this.prisma.$transaction(async (tx) => {
+    const firstReply = await this.prisma.$transaction(async (tx) => {
       const before = await tx.review.findFirst({ where: { id, store_id: actor.store_id } });
       if (!before) throw AppException.notFound("Review");
       const data: Prisma.ReviewUpdateInput = {};
@@ -215,8 +217,11 @@ export class ReviewsService {
         if (data.status === "published")
           await this.emit(tx, actor.store_id, "review.published", id, before.product_id);
       }
+      return Boolean(input.reply) && !before.reply_body;
     });
     if (input.status === "published") await this.rewards.afterPublish(actor.store_id, [id]);
+    // The first public reply is emailed to the reviewer; edits aren't.
+    if (firstReply) await this.notifications.replied(actor.store_id, id);
     return this.get(actor.store_id, id);
   }
 

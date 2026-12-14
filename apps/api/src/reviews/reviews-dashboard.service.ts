@@ -30,20 +30,31 @@ export class ReviewsDashboardService {
       created_at: period,
       source: { not: "import" as const },
     };
-    const [sent, reminders, completed, scheduled, collected, withMedia, verified, stats, setup] =
-      await Promise.all([
-        this.prisma.reviewRequest.count({ where: { store_id: storeId, sent_at: period } }),
-        this.prisma.reviewRequest.count({
-          where: { store_id: storeId, reminder_sent_at: period },
-        }),
-        this.prisma.reviewRequest.count({ where: { store_id: storeId, completed_at: period } }),
-        this.prisma.reviewRequest.count({ where: { store_id: storeId, status: "scheduled" } }),
-        this.prisma.review.count({ where: inPeriod }),
-        this.prisma.review.count({ where: { ...inPeriod, media: { some: {} } } }),
-        this.prisma.review.count({ where: { ...inPeriod, verified: true } }),
-        this.reviews.stats(storeId),
-        this.setup(storeId, settings),
-      ]);
+    const [
+      sent,
+      reminders,
+      completed,
+      scheduled,
+      collected,
+      withMedia,
+      verified,
+      stats,
+      setup,
+      emails,
+    ] = await Promise.all([
+      this.prisma.reviewRequest.count({ where: { store_id: storeId, sent_at: period } }),
+      this.prisma.reviewRequest.count({
+        where: { store_id: storeId, reminder_sent_at: period },
+      }),
+      this.prisma.reviewRequest.count({ where: { store_id: storeId, completed_at: period } }),
+      this.prisma.reviewRequest.count({ where: { store_id: storeId, status: "scheduled" } }),
+      this.prisma.review.count({ where: inPeriod }),
+      this.prisma.review.count({ where: { ...inPeriod, media: { some: {} } } }),
+      this.prisma.review.count({ where: { ...inPeriod, verified: true } }),
+      this.reviews.stats(storeId),
+      this.setup(storeId, settings),
+      this.emails(storeId, q),
+    ]);
     return {
       from: q.from.toISOString(),
       to: q.to.toISOString(),
@@ -55,8 +66,58 @@ export class ReviewsDashboardService {
         scheduled,
       },
       reviews: { collected, with_media: withMedia, text_only: collected - withMedia, verified },
+      emails: {
+        ...emails,
+        open_rate: sent + reminders ? Math.min(1, emails.opened / (sent + reminders)) : null,
+        click_rate: sent + reminders ? Math.min(1, emails.clicked / (sent + reminders)) : null,
+      },
       stats,
       setup: { hidden: settings.setup_hidden, steps: setup },
+    };
+  }
+
+  /**
+   * Opens and clicks of request and reminder emails in the period (one per email), and
+   * "Sales from review emails": orders placed in the period by a customer who clicked a
+   * review email in the 7 days before, in the store's currency. Canceled orders and
+   * refunds are left out.
+   */
+  private async emails(storeId: string, q: ReviewsDashboardQuery) {
+    const [opens, clicks, sales, store] = await Promise.all([
+      this.prisma.$queryRaw<[{ n: bigint }]>`
+        SELECT count(DISTINCT (request_id, email))::bigint AS n FROM review_email_events
+        WHERE store_id = ${storeId}::uuid AND kind = 'opened'
+          AND created_at >= ${q.from} AND created_at < ${q.to}`,
+      this.prisma.$queryRaw<[{ n: bigint }]>`
+        SELECT count(DISTINCT (request_id, email))::bigint AS n FROM review_email_events
+        WHERE store_id = ${storeId}::uuid AND kind = 'clicked'
+          AND created_at >= ${q.from} AND created_at < ${q.to}`,
+      this.prisma.$queryRaw<[{ orders: bigint; amount: bigint | null }]>`
+        SELECT count(*)::bigint AS orders,
+          sum(GREATEST(COALESCE(o.store_total_minor, o.total_minor) - o.refunded_minor
+            * COALESCE(o.fx_rate, 1), 0))::bigint AS amount
+        FROM orders o
+        WHERE o.store_id = ${storeId}::uuid
+          AND o.placed_at >= ${q.from} AND o.placed_at < ${q.to}
+          AND o.status NOT IN ('canceled', 'refunded')
+          AND o.email IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM review_email_events e
+            JOIN review_requests r ON r.id = e.request_id
+            WHERE e.store_id = ${storeId}::uuid AND e.kind = 'clicked'
+              AND r.email = lower(o.email)
+              AND e.created_at <= o.placed_at
+              AND e.created_at > o.placed_at - interval '7 days')`,
+      this.prisma.store.findUnique({ where: { id: storeId }, select: { currency: true } }),
+    ]);
+    return {
+      opened: Number(opens[0].n),
+      clicked: Number(clicks[0].n),
+      sales: {
+        orders: Number(sales[0].orders),
+        amount_minor: Number(sales[0].amount ?? 0),
+        currency: store?.currency ?? "USD",
+      },
     };
   }
 
