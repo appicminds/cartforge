@@ -4,13 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, Menu, X } from "lucide-react";
-import { BETA } from "@/lib/site/plans";
 import { FEATURES, LOGIN_URL, NAV_LINKS, SIGNUP_URL } from "@/lib/site/site";
 import { FEATURE_ICONS } from "./icons";
 import { Logo } from "./logo";
 
 /**
- * Sticky site header: Features menu, Templates, Themes, Pricing and the beta chip;
+ * Sticky site header: Features menu, Templates, Themes, Pricing;
  * Log in and Start for free on the right.
  * The phone menu sits outside <header> so its fixed panel is placed against the
  * window, whatever effects the header gets.
@@ -111,12 +110,6 @@ export function Header() {
               </Link>
             ))}
           </nav>
-          {BETA && (
-            <p className="hidden items-center gap-1.5 rounded-full border border-ember-line bg-ember-bright/15 px-2.5 py-1 text-xs font-medium text-ember-bright xl:inline-flex">
-              <span aria-hidden className="size-1.5 rounded-full bg-ember-bright" />
-              Beta · Free
-            </p>
-          )}
           <div className="ml-auto hidden items-center gap-5 lg:flex">
             <a
               href={LOGIN_URL}

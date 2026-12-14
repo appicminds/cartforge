@@ -1,8 +1,8 @@
 /**
  * Pricing plans shown on the site. Billing isn't live yet: every plan is free
- * during the beta. Prices are in US dollars; change them here.
+ * for now. Prices are in US dollars; change them here.
  */
-export const BETA = true;
+export const FREE_PLANS = true;
 /** Yearly billing discount (shown as "save 25%"). */
 export const YEARLY_DISCOUNT = 0.25;
 
@@ -123,7 +123,7 @@ export const COMPARISON: { group: string; rows: [string, ...(boolean | string)[]
 export const PRICING_FAQ: { q: string; a: string }[] = [
   {
     q: "Is ShopsYard Cloud really free right now?",
-    a: "Yes. While ShopsYard is in beta, every Cloud plan is free. We'll tell you well before billing starts, so you can choose Starter, Growth or Scale then.",
+    a: "Yes. Right now, every Cloud plan is free. We'll tell you well before billing starts, so you can choose Starter, Growth or Scale then.",
   },
   {
     q: "Are there any ShopsYard transaction fees?",

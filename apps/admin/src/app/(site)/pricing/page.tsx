@@ -4,13 +4,13 @@ import { Faq } from "@/components/site/faq";
 import { FinalCta } from "@/components/site/final-cta";
 import { PricingPlans } from "@/components/site/pricing-plans";
 import { ButtonLink, EyebrowPill } from "@/components/site/ui";
-import { BETA, COMPARISON, LICENSE, PLANS, PRICING_FAQ, money } from "@/lib/site/plans";
+import { FREE_PLANS, COMPARISON, LICENSE, PLANS, PRICING_FAQ, money } from "@/lib/site/plans";
 import { LICENSE_URL, SIGNUP_URL } from "@/lib/site/site";
 
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "Simple Cloud plans with 0% ShopsYard transaction fees, free during the beta, or a one-time self-hosted license.",
+    "Simple Cloud plans with 0% ShopsYard transaction fees, free for now, or a one-time self-hosted license.",
   alternates: { canonical: "/pricing" },
 };
 
@@ -55,7 +55,7 @@ export default function Pricing() {
         />
         <div className="container-x flex flex-col items-center gap-12 pb-24 pt-16 sm:pt-20">
           <div className="flex max-w-[1040px] flex-col items-center gap-6 text-center">
-            <EyebrowPill>Simple pricing{BETA ? " · free during beta" : ""}</EyebrowPill>
+            <EyebrowPill>Simple pricing{FREE_PLANS ? " · free for now" : ""}</EyebrowPill>
             <h1 id="pricing-title" className="display-feature">
               Start free today.
               <br />
@@ -63,7 +63,7 @@ export default function Pricing() {
             </h1>
             <p className="max-w-[680px] text-lg leading-[1.5] text-[#c4c4ca] sm:text-xl sm:leading-[30px]">
               Every Cloud plan includes themes, the Reviews app and local gateways.
-              {BETA ? " Free during beta, no credit card needed." : ""}
+              {FREE_PLANS ? " Free for now, no credit card needed." : ""}
             </p>
           </div>
           <PricingPlans />
@@ -130,8 +130,8 @@ export default function Pricing() {
                     Compare Cloud plans
                   </span>
                   <span className="mt-1 block text-[15px] text-fg-muted">
-                    {BETA
-                      ? "All Cloud plans are free during beta. Compare limits as you grow."
+                    {FREE_PLANS
+                      ? "All Cloud plans are free for now. Compare limits as you grow."
                       : "Compare limits as you grow."}
                   </span>
                 </th>
@@ -144,7 +144,7 @@ export default function Pricing() {
                       <span
                         className={`text-xs font-medium ${p.highlight ? "text-ember" : "text-fg-muted"}`}
                       >
-                        {BETA ? "$0/mo in beta" : `${money(p.monthly)}/mo`}
+                        {FREE_PLANS ? "$0/mo" : `${money(p.monthly)}/mo`}
                       </span>
                       <a
                         href={SIGNUP_URL}
@@ -243,15 +243,15 @@ export default function Pricing() {
       <Faq
         eyebrow="Pricing FAQ"
         title="Questions about pricing"
-        text="Everything you need to know about the free beta, payment fees, currencies and changing plans."
+        text="Everything you need to know about free plans, payment fees, currencies and changing plans."
         items={PRICING_FAQ}
       />
       <FinalCta
-        eyebrow={BETA ? "Free during beta" : "Start today"}
+        eyebrow={FREE_PLANS ? "Free to start" : "Start today"}
         title={["Your Cloud plan", "could be live today"]}
         text={
-          BETA
-            ? "Start on Starter, Growth or Scale for $0 during beta, with 0% ShopsYard fees and no credit card needed."
+          FREE_PLANS
+            ? "Start on Starter, Growth or Scale for $0, with 0% ShopsYard fees and no credit card needed."
             : "Start on Starter, Growth or Scale with 0% ShopsYard transaction fees."
         }
         steps={[

@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { ArrowDown, ArrowRight, CircleCheck } from "lucide-react";
-import { BETA, PLANS, YEARLY_DISCOUNT, money } from "@/lib/site/plans";
+import { FREE_PLANS, PLANS, YEARLY_DISCOUNT, money } from "@/lib/site/plans";
 import { SIGNUP_URL } from "@/lib/site/site";
 
 const yearlyPrice = (monthly: number) => Math.round(monthly * (1 - YEARLY_DISCOUNT));
 
 /**
  * "Hero — Pricing & Cloud Plans": the yearly/monthly switch and the three dark
- * plan cards. During the beta every plan is $0 and the list price is struck through.
+ * plan cards. While plans are free, every plan is $0 and the list price is struck through.
  */
 export function PricingPlans({ compareHref = "#compare" }: { compareHref?: string }) {
   const [yearly, setYearly] = useState(true);
@@ -82,7 +82,7 @@ export function PricingPlans({ compareHref = "#compare" }: { compareHref?: strin
               </div>
               <div className="flex flex-col gap-1">
                 <p className="flex items-baseline gap-2.5">
-                  {BETA ? (
+                  {FREE_PLANS ? (
                     <>
                       <span className="font-display text-[44px] font-bold leading-none">$0</span>
                       <s className="font-display text-xl font-semibold text-fg-inverse-muted">
@@ -101,8 +101,8 @@ export function PricingPlans({ compareHref = "#compare" }: { compareHref?: strin
                   )}
                 </p>
                 <p className="text-[13px] font-medium text-ember-bright">
-                  {BETA
-                    ? `Free during beta · ${other}`
+                  {FREE_PLANS
+                    ? `Free for now · ${other}`
                     : yearly
                       ? "Billed yearly"
                       : "Billed monthly"}
