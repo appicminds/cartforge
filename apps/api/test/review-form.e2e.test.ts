@@ -8,6 +8,7 @@ import { api, createTestApp, login, RUN } from "./app";
 import { createHash, randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { uniqueImage } from "./fixtures";
+import { reviewTokenIn } from "./review-link";
 import { TEST_ENV } from "./test-env";
 
 const DAY = 86_400_000;
@@ -314,7 +315,7 @@ describe("review form and thank-you discount", () => {
     await requests.run(new Date(), storeId);
     await requests.run(new Date(Date.now() + 8 * DAY), storeId);
     const link = sent.find((e) => e.to === email)!;
-    const token = /\/reviews\/write\/([\w-]+\.[\w-]+)/.exec(link.text)![1]!;
+    const token = reviewTokenIn(link.text)!;
     const res = await sf("post", `/review-requests/${token}/reviews`)
       .field("product_id", products.kettle!.id)
       .field("rating", "3")
@@ -356,9 +357,7 @@ describe("review form and thank-you discount", () => {
     sent.length = 0;
     await requests.run(new Date(), storeId);
     await requests.run(new Date(Date.now() + 8 * DAY), storeId);
-    const token = /\/reviews\/write\/([\w-]+\.[\w-]+)/.exec(
-      sent.find((e) => e.to === email)!.text,
-    )![1]!;
+    const token = reviewTokenIn(sent.find((e) => e.to === email)!.text)!;
     const res = await sf("post", `/review-requests/${token}/reviews`)
       .field("product_id", products.rug!.id)
       .field("rating", "5")
@@ -471,9 +470,7 @@ describe("review form and thank-you discount", () => {
     sent.length = 0;
     await requests.run(new Date(), storeId);
     await requests.run(new Date(Date.now() + 8 * DAY), storeId);
-    const token = /\/reviews\/write\/([\w-]+\.[\w-]+)/.exec(
-      sent.find((e) => e.to === email)!.text,
-    )![1]!;
+    const token = reviewTokenIn(sent.find((e) => e.to === email)!.text)!;
 
     await upload(mp4(), { token }, { duration_ms: "61000" }, 422);
     await sf("post", "/review-videos/uploads")

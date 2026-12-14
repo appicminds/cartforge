@@ -7,6 +7,7 @@ import { ReviewRequestsService } from "../src/reviews/review-requests.service";
 import { reviewRequestToken } from "../src/reviews/review-token";
 import { api, createTestApp, login, RUN } from "./app";
 import { uniqueImage } from "./fixtures";
+import { reviewTokenIn } from "./review-link";
 import { TEST_ENV } from "./test-env";
 
 const DAY = 86_400_000;
@@ -39,7 +40,7 @@ describe("review requests", () => {
   const sf = (m: "get" | "post", path: string) =>
     http()[m](`/api/v1/storefront${path}`).set("X-Store-Id", storeId);
   const run = (days: number) => requests.run(new Date(Date.now() + days * DAY), storeId);
-  const tokenIn = (e: Email) => /\/reviews\/write\/([\w-]+\.[\w-]+)/.exec(e.text)?.[1];
+  const tokenIn = (e: Email) => reviewTokenIn(e.text);
 
   /** Places an order through the real storefront checkout; returns its id. */
   const place = async (keys: string[]) => {

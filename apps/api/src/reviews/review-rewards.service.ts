@@ -2,11 +2,10 @@ import { randomBytes } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import { Prisma } from "@cartforge/database";
 import { readAppSettings, type ReviewsSettings } from "@cartforge/validation";
-import { renderEmail } from "../mail/layout";
 import { Mailer } from "../mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { reviewEmailBrand } from "./review-brand";
-import { formatMoney } from "../common/money";
+import { rewardEmail, rewardLabel } from "./review-emails";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -79,9 +78,7 @@ export class ReviewRewardsService {
     });
     if (!store) return;
     const fixed = s.thank_you_type === "fixed";
-    const off = fixed
-      ? formatMoney(s.thank_you_fixed_minor, store.currency)
-      : `${s.thank_you_percent}%`;
+    const off = rewardLabel(s, store.currency);
 
     // Claim the review and create its code in one go, so it is sent at most once.
     const discount = await this.prisma.$transaction(async (tx) => {
@@ -134,30 +131,27 @@ export class ReviewRewardsService {
     });
     if (!discount?.code) return;
 
-    const shop = (await this.domains.storefrontLink(storeId, "/")) ?? undefined;
+    const shop = await this.domains.storefrontLink(storeId, "/");
     const ends = discount.ends_at!.toLocaleDateString("en-GB", {
       day: "numeric",
       month: "long",
       year: "numeric",
     });
+    const mail = rewardEmail(s, reviewEmailBrand(await this.brands.of(storeId, store.name), s), {
+      storeName: store.name,
+      firstName: r.author_name.split(" ")[0] ?? null,
+      discount: off,
+      code: discount.code,
+      ends,
+      shop,
+    });
     await this.mailer.send({
       to: r.author_email,
       fromName: store.name,
       replyTo: store.contact_email ?? undefined,
-      subject: `A thank-you from ${store.name}: ${off} off your next order`,
-      ...renderEmail({
-        brand: reviewEmailBrand(await this.brands.of(storeId, store.name), s),
-        preheader: `Your code for ${off} off: ${discount.code}`,
-        heading: "Thank you for your review",
-        paragraphs: [
-          `Your review is now live and helps other shoppers choose. As a thank-you, here is ${off} off your next order.`,
-        ],
-        note: {
-          title: "Your code",
-          body: `${discount.code}\nUse it once at checkout before ${ends}.`,
-        },
-        ...(shop && { button: { label: "Shop now", url: shop } }),
-      }),
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
     });
   }
 }

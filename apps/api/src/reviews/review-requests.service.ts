@@ -18,10 +18,11 @@ import {
 import { AppException } from "../common/app-exception";
 import { OutboxService } from "../common/outbox.service";
 import { API_ENV, type ApiEnv } from "../config/env";
-import { renderEmail } from "../mail/layout";
 import { Mailer } from "../mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { reviewEmailBrand } from "./review-brand";
+import { emailTrackToken } from "./review-email-tracking";
+import { requestEmail, rewardLine } from "./review-emails";
 import { mediaUrls } from "../media/media.mapper";
 import { MediaService, type UploadedFile } from "../media/media.service";
 import { ExtensionsService, type ExtensionActor } from "../extensions/extensions.service";
@@ -426,60 +427,48 @@ export class ReviewRequestsService {
     try {
       const store = await this.prisma.store.findUnique({
         where: { id: r.store_id },
-        select: { name: true, contact_email: true },
+        select: { name: true, contact_email: true, currency: true },
       });
       if (!store) return;
       const token = reviewRequestToken(this.env.SESSION_SECRET, r.id);
-      const [write, unsubscribe, pics, brand] = await Promise.all([
+      const track = emailTrackToken(this.env.SESSION_SECRET, r.id, kind);
+      const [write, unsubscribe, click, pixel, pics, brand] = await Promise.all([
         this.domains.storefrontLink(r.store_id, `/reviews/write/${token}`),
         this.domains.storefrontLink(r.store_id, `/reviews/unsubscribe/${token}`),
+        this.domains.storefrontLink(r.store_id, `/e/c/${track}`),
+        this.domains.storefrontLink(r.store_id, `/e/o/${track}`),
         this.brands.itemImages(r.store_id, items),
         this.brands.of(r.store_id, store.name),
       ]);
       if (!write || !unsubscribe) return;
-      const { first } = names(order);
-      const hi = first ? `Hi ${first}, ` : "";
-      const one = items.length === 1;
-      const content =
-        kind === "request"
-          ? {
-              preheader: `Tell other shoppers what you think of your order ${order.name}.`,
-              heading: "How did we do?",
-              paragraphs: [
-                `${hi}thank you for ordering from ${store.name}. We'd love to hear what you think of ${one ? "your purchase" : "what you bought"}. It only takes a minute, and it helps other shoppers choose.`,
-              ],
-            }
-          : {
-              preheader: `There's still time to review your order ${order.name}.`,
-              heading: "Still time to leave a review",
-              paragraphs: [
-                `${hi}a quick reminder: you can still tell other shoppers what you think of ${one ? "your purchase" : "your order"} from ${store.name}.`,
-              ],
-            };
+      const mail = requestEmail(kind, s, reviewEmailBrand(brand, s), {
+        storeName: store.name,
+        firstName: names(order).first ?? null,
+        orderNumber: order.name,
+        items: items.map((i) => ({
+          title: i.product_title,
+          detail: variantLabel(i.variant_title) ?? undefined,
+          quantity: i.quantity,
+          image: pics.get(i.id),
+        })),
+        rewardLine: rewardLine(s, store.currency),
+        write: click ?? write,
+        unsubscribe,
+        pixel: pixel ?? undefined,
+      });
       const sent = await this.mailer.send({
         to: r.email,
         fromName: store.name,
         replyTo: store.contact_email ?? undefined,
-        subject:
-          kind === "request"
-            ? `How was your order from ${store.name}?`
-            : `A quick reminder from ${store.name}`,
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
         headers: { "List-Unsubscribe": `<${unsubscribe}>` },
-        ...renderEmail({
-          brand: reviewEmailBrand(brand, s),
-          ...content,
-          items: items.map((i) => ({
-            title: i.product_title,
-            detail: variantLabel(i.variant_title) ?? undefined,
-            quantity: i.quantity,
-            image: pics.get(i.id),
-          })),
-          button: { label: one ? "Write a review" : "Write your reviews", url: write },
-          after: ["You can add up to 5 photos to each review."],
-          footer: `You're getting this email because you ordered from ${store.name}.`,
-          footerLink: { label: "Unsubscribe from review emails", url: unsubscribe },
-        }),
       });
+      if (sent)
+        await this.prisma.reviewEmailEvent.create({
+          data: { store_id: r.store_id, request_id: r.id, email: kind, kind: "delivered" },
+        });
       await this.prisma.orderEvent.create({
         data: {
           store_id: r.store_id,

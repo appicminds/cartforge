@@ -1,5 +1,26 @@
 import { z } from "zod";
-import type { AppKey } from "@cartforge/types";
+import { REVIEW_EMAIL_KEYS, type AppKey, type ReviewEmailKey } from "@cartforge/types";
+
+/** One email's changes from its default words (docs/APPS.md §6.2). Missing = the default. */
+export const reviewEmailOverrideSchema = z
+  .object({
+    subject: z.string().trim().min(1).max(150).optional(),
+    heading: z.string().trim().min(1).max(120).optional(),
+    body: z.string().trim().min(1).max(2000).optional(),
+    button: z.string().trim().min(1).max(40).optional(),
+    /** Optional blocks turned off (false) or on (true). */
+    blocks: z.record(z.string().max(30), z.boolean()).optional(),
+  })
+  .strict();
+export type ReviewEmailOverride = z.infer<typeof reviewEmailOverrideSchema>;
+
+const reviewEmailsSchema = z
+  .object(
+    Object.fromEntries(REVIEW_EMAIL_KEYS.map((k) => [k, reviewEmailOverrideSchema.optional()])) as {
+      [K in ReviewEmailKey]: z.ZodOptional<typeof reviewEmailOverrideSchema>;
+    },
+  )
+  .strict();
 
 /**
  * Reviews app settings (docs/APPS.md §3.1). Every field has a default, so `parse({})`
@@ -22,8 +43,16 @@ export const reviewsSettingsSchema = z
     auto_publish_min_rating: z.number().int().min(0).max(5).default(4),
     /** Who can write a review from the product page (email requests always work). */
     storefront_form: z.enum(["off", "customers", "anyone"]).default("off"),
-    /** Daily email to the store about new reviews. */
+    /** An email to the store for each new review (Settings → Notifications). */
     new_review_digest: z.boolean().default(true),
+    /** A summary email to the store every Monday. */
+    weekly_summary: z.boolean().default(true),
+    /** Who gets the store's emails; empty = the store's contact email. */
+    notify_emails: z.array(z.string().trim().toLowerCase().email().max(254)).max(5).default([]),
+    /** The week (YYYY-MM-DD, its Monday) of the last weekly summary; set by the API. */
+    weekly_summary_week: z.string().max(10).nullable().default(null),
+    /** Changed words and blocks of each email (Settings → Emails). */
+    emails: reviewEmailsSchema.default({}),
     /**
      * Thank-you discount: a one-use code emailed after a review with photos is published.
      * Never depends on the rating.

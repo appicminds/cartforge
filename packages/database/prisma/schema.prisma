@@ -184,6 +184,7 @@ model Store {
   reviews             Review[]
   review_requests     ReviewRequest[]
   review_unsubscribes ReviewUnsubscribe[]
+  review_email_events ReviewEmailEvent[]
   articles            Article[]
   variants            ProductVariant[]
   media               MediaAsset[]
@@ -1952,13 +1953,34 @@ model ReviewRequest {
   created_at       DateTime            @default(now()) @db.Timestamptz(3)
   updated_at       DateTime            @updatedAt @db.Timestamptz(3)
 
-  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  store  Store              @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  events ReviewEmailEvent[]
 
   @@index([store_id, counted_month])
   @@index([status, due_at])
   @@index([status, reminder_due_at])
   @@index([store_id, created_at(sort: Desc)])
   @@map("review_requests")
+}
+
+/// What happened to a review request email: sent, opened (first open of each email) or a click.
+/// Feeds the Dashboard's opens, clicks and "Sales from review emails" (docs/APPS.md §6.2).
+model ReviewEmailEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  request_id String   @db.Uuid
+  /// "request" or "reminder".
+  email      String   @db.VarChar(20)
+  /// "delivered" · "opened" · "clicked".
+  kind       String   @db.VarChar(20)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  store   Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  request ReviewRequest @relation(fields: [request_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id, kind, created_at])
+  @@index([request_id, kind])
+  @@map("review_email_events")
 }
 
 /// Customers who asked for no more review emails from a store.
