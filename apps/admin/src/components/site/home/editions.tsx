@@ -1,11 +1,10 @@
-import Image from "next/image";
-import { BETA, LICENSE, PLANS } from "@/lib/site/plans";
-import { EDITIONS, SIGNUP_URL } from "@/lib/site/site";
-import { ButtonLink, CheckItem, Chip, Eyebrow } from "../ui";
+import Link from "next/link";
+import { LICENSE } from "@/lib/site/plans";
+import { PricingPlans } from "../pricing-plans";
+import { Eyebrow } from "../ui";
 
-/** "Section — Cloud vs Self-hosted": the two ways to run ShopsYard, side by side. */
+/** "Section — Plans": the Cloud pricing tables from /pricing, plus a pointer to the self-hosted license. */
 export function Editions() {
-  const from = Math.min(...PLANS.map((p) => p.monthly));
   return (
     <section
       id="editions"
@@ -33,72 +32,17 @@ export function Editions() {
             grows—hosting, security, and backups included.
           </p>
         </div>
-        <div className="grid w-full gap-6 lg:grid-cols-2">
-          <article className="flex min-h-[560px] flex-col justify-between gap-8 rounded-[var(--radius-lg)] border border-line bg-paper p-7 text-fg shadow-[var(--shadow-float)] sm:p-10">
-            <div className="flex flex-col gap-[22px]">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="font-sans text-[15px] font-semibold leading-5 tracking-normal text-fg-muted">
-                  {EDITIONS.cloud.name}
-                </h3>
-                <Chip tone="neutral">{EDITIONS.cloud.model}</Chip>
-              </div>
-              <div className="flex h-28 items-center justify-center rounded-[var(--radius-md)] bg-ember-soft px-5 py-3">
-                <Image
-                  src="/site/art/cloud-flow.svg"
-                  alt=""
-                  width={360}
-                  height={84}
-                  className="h-auto max-w-full"
-                />
-              </div>
-              <p className="heading-lg">{EDITIONS.cloud.tagline}</p>
-              <ul className="flex flex-col gap-3.5">
-                {EDITIONS.cloud.points.map((p) => (
-                  <CheckItem key={p}>{p}</CheckItem>
-                ))}
-              </ul>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-ink/10 pt-6">
-              <div className="flex flex-col gap-1">
-                <p className="heading-md">From ${from} / month</p>
-                {BETA && <p className="text-sm leading-5 text-ember">Free during beta</p>}
-              </div>
-              <ButtonLink href={SIGNUP_URL} variant="dark">
-                Start for free
-              </ButtonLink>
-            </div>
-          </article>
-          <article className="flex min-h-[560px] flex-col justify-between gap-8 rounded-[var(--radius-lg)] border-[1.5px] border-ember bg-ink p-7 shadow-[var(--shadow-float)] sm:p-10">
-            <div className="flex flex-col gap-[22px]">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="font-sans text-[15px] font-semibold leading-5 tracking-normal text-fg-inverse-muted">
-                  {EDITIONS.selfHosted.name}
-                </h3>
-                <Chip tone="glow">{EDITIONS.selfHosted.model}</Chip>
-              </div>
-              <div className="flex h-28 items-center justify-center rounded-[var(--radius-md)] border border-line-dark bg-ink px-4 py-2">
-                <Image src="/site/art/server-ownership.svg" alt="" width={210} height={100} />
-              </div>
-              <p className="heading-lg">{EDITIONS.selfHosted.tagline}</p>
-              <ul className="flex flex-col gap-3.5">
-                {EDITIONS.selfHosted.points.map((p) => (
-                  <CheckItem key={p} tone="dark">
-                    {p}
-                  </CheckItem>
-                ))}
-              </ul>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6">
-              <div className="flex flex-col gap-1">
-                <p className="heading-md">${LICENSE.price} one-time</p>
-                <p className="text-sm leading-5 text-ember-bright">No monthly platform fee</p>
-              </div>
-              <ButtonLink href="/self-hosted" variant="white">
-                Explore self-hosted
-              </ButtonLink>
-            </div>
-          </article>
-        </div>
+        <PricingPlans compareHref="/pricing#compare" />
+        <p className="text-center text-base leading-[25px] text-fg-inverse-muted">
+          Prefer to run it on your own server? The self-hosted license is ${LICENSE.price} one-time,
+          with no monthly platform fee.{" "}
+          <Link
+            href="/self-hosted"
+            className="font-medium text-fg-inverse underline underline-offset-4 hover:text-white"
+          >
+            Explore self-hosted
+          </Link>
+        </p>
       </div>
     </section>
   );

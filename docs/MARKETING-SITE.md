@@ -11,8 +11,9 @@ pages and pricing). Phases 1 and 2 are live; phase 3 is planned below.
 
 ## Message
 
-The home page opens with "Make it. Sell it. Grow it." and shows "Two ways to run ShopsYard"
-(Cloud and Self-hosted) right after the three pillars. The self-hosted offer is explained in full on
+The home page opens with "Make it. Sell it. Grow it." and shows the Cloud pricing tables (the same
+`PricingPlans` cards as `/pricing`, with a one-line link to the self-hosted license) right after the
+three pillars. The self-hosted offer is explained in full on
 `/self-hosted` and in the self-hosted band on `/pricing` (`/pricing#self-hosted`).
 
 Two ways to run ShopsYard, presented everywhere side by side:
@@ -25,14 +26,14 @@ Two ways to run ShopsYard, presented everywhere side by side:
 
 ## Pages
 
-| Path                                                                                                       | What's there                                                                                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                                                                                        | Hero; three pillars; Cloud and Self-hosted; admin tour; selling bento (payments, discounts, markets); catalog; native apps; themes; stages; order timeline; FAQ; final sign-up  |
-| `/store-builder`, `/sell-online`, `/payments`, `/sell-internationally`, `/marketing`, `/run-your-business` | One template (`components/site/feature`): hero with an admin mockup, proof metrics, feature grid, tabs with a screenshot and a "built in" list, two options, FAQ, final sign-up |
-| `/pricing`                                                                                                 | Cloud plans with a yearly/monthly switch, "included on every plan", comparison table (`#compare`), self-hosted license (`#self-hosted`), FAQ                                    |
-| `/self-hosted`                                                                                             | The one-time license in full                                                                                                                                                    |
-| `/legal/terms`, `/legal/privacy`, `/legal/acceptable-use`                                                  | Plain-language **drafts**: have them reviewed by a lawyer and add the company's legal name and contact details before launch                                                    |
-| `/sitemap.xml`, `/robots.txt`, `/opengraph-image`                                                          | Search and sharing                                                                                                                                                              |
+| Path                                                                                                       | What's there                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`                                                                                                        | Hero; three pillars; pricing tables; admin tour; selling bento (payments, discounts, markets); catalog; built-in tools (Reviews app, add-ons, CSV); themes; stages; order timeline; FAQ; final sign-up |
+| `/store-builder`, `/sell-online`, `/payments`, `/sell-internationally`, `/marketing`, `/run-your-business` | One template (`components/site/feature`): hero with an admin mockup, proof metrics, feature grid, tabs with a screenshot and a "built in" list, two options, FAQ, final sign-up                        |
+| `/pricing`                                                                                                 | Cloud plans with a yearly/monthly switch, "included on every plan", comparison table (`#compare`), self-hosted license (`#self-hosted`), FAQ                                                           |
+| `/self-hosted`                                                                                             | The one-time license in full                                                                                                                                                                           |
+| `/legal/terms`, `/legal/privacy`, `/legal/acceptable-use`                                                  | Plain-language **drafts**: have them reviewed by a lawyer and add the company's legal name and contact details before launch                                                                           |
+| `/sitemap.xml`, `/robots.txt`, `/opengraph-image`                                                          | Search and sharing                                                                                                                                                                                     |
 
 The header shows the Features menu (one entry per feature page, plus Self-hosted), Templates
 (`/store-builder#templates`), Themes (`/#themes`) and Pricing.
