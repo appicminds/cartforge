@@ -16,12 +16,15 @@ export function FeaturePage({
   data,
   mockup,
   deckVisual,
+  children,
 }: {
   data: FeaturePageData;
   /** The big product picture under the hero text. */
   mockup: React.ReactNode;
   /** What fills the browser frame in the sandstone deck. */
   deckVisual: React.ReactNode;
+  /** Extra band after the proof metrics (e.g. payments by region). */
+  children?: React.ReactNode;
 }) {
   const { hero, metrics, grid, deck, options, faq, cta } = data;
   return (
@@ -97,6 +100,8 @@ export function FeaturePage({
           </ul>
         </div>
       </section>
+
+      {children}
 
       {/* Feature grid */}
       <section

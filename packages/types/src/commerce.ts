@@ -255,6 +255,12 @@ export interface OrderConfirmation {
     can_pay: boolean;
     /** Why the last online attempt didn't go through. */
     failure_reason: string | null;
+    /** Bank or wallet transfer: the customer can upload a payment screenshot. */
+    proof: {
+      can_upload: boolean;
+      submitted: number;
+      last_submitted_at: string | null;
+    };
   } | null;
   lines: OrderLineView[];
   fulfillments: FulfillmentView[];
@@ -323,6 +329,8 @@ export interface OrderDetail extends OrderConfirmation {
   line_progress: { order_item_id: string; fulfilled: number; refunded: number }[];
   refunds: RefundView[];
   events: OrderEventView[];
+  /** Payment screenshots the customer uploaded (bank or wallet transfer), oldest first. */
+  payment_proofs: PaymentProofView[];
   payments: {
     id: string;
     provider: string;
@@ -335,6 +343,21 @@ export interface OrderDetail extends OrderConfirmation {
     failure_reason: string | null;
   }[];
 }
+
+export interface PaymentProofView {
+  id: string;
+  reference: string | null;
+  width: number;
+  height: number;
+  size_bytes: number;
+  created_at: string;
+}
+
+/** Payment methods whose customers can upload a payment screenshot. */
+export const PAYMENT_PROOF_METHODS = ["bank_transfer", "wallet_transfer"] as const;
+/** Screenshots per order, and the largest file accepted. */
+export const PAYMENT_PROOF_MAX = 3;
+export const PAYMENT_PROOF_MAX_BYTES = 8 * 1024 * 1024;
 
 export interface ShippingMethodView {
   id: string;

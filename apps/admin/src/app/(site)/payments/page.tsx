@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { FeaturePage } from "@/components/site/feature/feature-page";
 import { PaymentsMock, DeckShot } from "@/components/site/feature/mockups";
+import { RegionalPayments } from "@/components/site/regional-payments";
 import { PAYMENTS } from "@/lib/site/features";
 
 export const metadata: Metadata = {
@@ -22,6 +23,8 @@ export default function Page() {
           alt="An order in the ShopsYard admin showing its payment status and timeline."
         />
       }
-    />
+    >
+      <RegionalPayments />
+    </FeaturePage>
   );
 }

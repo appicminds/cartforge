@@ -623,7 +623,11 @@ export const PAYMENTS: FeaturePageData = {
       },
       {
         q: "Are Safepay, JazzCash and Easypaisa available everywhere?",
-        a: "They're for stores selling in Pakistani rupees and are in beta while we verify them with each provider. Stripe, bank transfer and cash on delivery work in any currency.",
+        a: "They're for stores selling in Pakistani rupees. Connect your merchant account and place one test order before going live. Stripe, bank transfer and cash on delivery work in any currency.",
+      },
+      {
+        q: "Can customers pay by transfer and send a screenshot?",
+        a: "Yes. Turn on bank transfer or JazzCash, Easypaisa and Raast transfer, and your details show at checkout. The customer uploads a screenshot on their order page, you get an email, check your account and click Mark as paid.",
       },
     ],
   },

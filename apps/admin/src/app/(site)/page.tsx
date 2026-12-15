@@ -8,6 +8,7 @@ import { NativeApps } from "@/components/site/home/native-apps";
 import { OrderTimeline } from "@/components/site/home/order-timeline";
 import { Pillars } from "@/components/site/home/pillars";
 import { SellBento } from "@/components/site/home/sell-bento";
+import { RegionalPayments } from "@/components/site/regional-payments";
 import { Stages } from "@/components/site/home/stages";
 import { ThemesGallery } from "@/components/site/home/themes-gallery";
 import { Eyebrow } from "@/components/site/ui";
@@ -37,6 +38,7 @@ export default function Home() {
       </section>
 
       <SellBento />
+      <RegionalPayments />
       <Catalog />
       <NativeApps />
       <ThemesGallery />

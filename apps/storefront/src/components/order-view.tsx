@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { StorefrontStore } from "@cartforge/types";
 import type { CommerceAddress, OrderConfirmation } from "@/lib/commerce-types";
 import { formatMoney } from "@/lib/money";
+import { PaymentProofForm } from "./payment-proof-form";
 
 const PAYMENT_STATUS: Record<string, string> = {
   pending: "Awaiting payment",
@@ -185,6 +186,21 @@ export function OrderView({
             </p>
           )}
           <p className="mt-2 text-sm text-muted">Amount: {money(t.total_minor)}</p>
+          {o.payment.proof.submitted > 0 && o.payment_status === "pending" && (
+            <p className="mt-3 text-sm" role="status" data-testid="payment-proof-received">
+              {o.payment.proof.submitted === 1
+                ? "We've received your payment screenshot."
+                : `We've received ${o.payment.proof.submitted} payment screenshots.`}{" "}
+              The store will confirm your order once the money arrives.
+            </p>
+          )}
+          {o.payment.proof.can_upload && payKey && (
+            <PaymentProofForm
+              orderId={o.id}
+              orderKey={payKey}
+              again={o.payment.proof.submitted > 0}
+            />
+          )}
         </section>
       )}
 

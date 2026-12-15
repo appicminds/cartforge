@@ -31,6 +31,15 @@ products.
    your JazzCash number, Easypaisa number, Raast ID or IBAN, plus the account title. Customers see
    exactly where to send the money, with the order number as reference. When it arrives, open the
    order and click **Mark as paid** (add the transaction ID as the reference).
+   Customers can also **upload a payment screenshot** (and a transaction ID) on their order page,
+   for bank transfer and wallet/Raast transfer orders that are still unpaid: up to 3 per order,
+   JPEG/PNG/WebP up to 8 MB. The store's contact email gets a "Payment screenshot" email, the
+   screenshot shows on the order (**Payment screenshots**) and in the timeline, and staff click
+   **Mark as paid** once the money is in. Screenshots are re-encoded (no EXIF/GPS) and stored under
+   `private/` in storage: the public file route refuses them and only signed-in staff with order
+   access can view them (`GET /orders/:id/payment-proofs/:proofId`). On S3 or Vercel Blob, keep
+   the bucket private or rely on the random file name: those drivers still create the object at a
+   URL that is never shown to anyone.
 2. **Settings → Payments → Connect** a gateway:
    - Choose **Test (sandbox)** first and enter the sandbox credentials from the provider.
    - Copy the **notification (webhook / IPN) URL** and **return URL** shown in the dialog into the

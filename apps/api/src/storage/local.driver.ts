@@ -1,4 +1,4 @@
-import { mkdir, open, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { DirectUpload, StorageDriver, StoredFileInfo, StoredObject } from "./storage.driver";
 
@@ -46,6 +46,14 @@ export class LocalStorageDriver implements StorageDriver {
       return buf.subarray(0, bytesRead);
     } finally {
       await f.close();
+    }
+  }
+
+  async read(key: string): Promise<Buffer | null> {
+    try {
+      return await readFile(this.resolve(key));
+    } catch {
+      return null;
     }
   }
 

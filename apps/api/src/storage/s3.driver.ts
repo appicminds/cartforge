@@ -84,6 +84,16 @@ export class S3StorageDriver implements StorageDriver {
     return body.subarray(0, bytes);
   }
 
+  async read(key: string): Promise<Buffer | null> {
+    try {
+      const r = await this.client.send(new GetObjectCommand({ Bucket: this.cfg.bucket, Key: key }));
+      return r.Body ? Buffer.from(await r.Body.transformToByteArray()) : null;
+    } catch (err) {
+      if ((err as { name?: string }).name === "NoSuchKey") return null;
+      throw err;
+    }
+  }
+
   async delete(objects: StoredObject[]): Promise<void> {
     if (!objects.length) return;
     await this.client.send(
