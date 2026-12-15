@@ -229,19 +229,19 @@ const GATEWAYS = [
   },
   {
     name: "Safepay",
-    status: <Chip tone="ember">Beta · PKR</Chip>,
+    status: null,
     text: "Pakistan: cards, wallets and Raast through one hosted checkout.",
     action: "Connect",
   },
   {
     name: "JazzCash",
-    status: <Chip tone="ember">Beta · PKR</Chip>,
+    status: null,
     text: "Pakistan: JazzCash merchant account.",
     action: "Connect",
   },
   {
     name: "Easypaisa",
-    status: <Chip tone="ember">Beta · PKR</Chip>,
+    status: null,
     text: "Pakistan: Easypay merchant account (hosted checkout).",
     action: "Connect",
   },

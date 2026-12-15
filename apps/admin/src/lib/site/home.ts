@@ -12,7 +12,7 @@ export const HOME_FAQ: FaqItem[] = [
   },
   {
     q: "Which payment gateways and local methods are supported?",
-    a: "Stripe for cards, Apple Pay and Google Pay; Safepay, JazzCash and Easypaisa for stores selling in PKR; plus bank transfer, wallet or Raast transfer, and cash on delivery. You choose which ones to offer at checkout.",
+    a: "Stripe for cards, Apple Pay and Google Pay; Safepay, JazzCash and Easypaisa for stores selling in PKR; plus bank transfer, wallet or Raast transfer (customers can upload a payment screenshot), and cash on delivery. You choose which ones to offer at checkout.",
   },
   {
     q: "Can I switch themes without losing products or reviews?",

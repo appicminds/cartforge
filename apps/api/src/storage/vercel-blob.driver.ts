@@ -55,6 +55,13 @@ export class VercelBlobStorageDriver implements StorageDriver {
     return Buffer.from(await res.arrayBuffer()).subarray(0, bytes);
   }
 
+  async read(key: string): Promise<Buffer | null> {
+    const info = await this.stat(key);
+    if (!info) return null;
+    const res = await fetch(info.url);
+    return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+  }
+
   async delete(objects: StoredObject[]): Promise<void> {
     if (objects.length)
       await del(

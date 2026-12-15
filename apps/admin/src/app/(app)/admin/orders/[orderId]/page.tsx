@@ -36,6 +36,7 @@ import {
   allowed,
   progress,
 } from "./order-actions";
+import { PaymentProofs } from "./payment-proofs";
 
 type Open = null | "paid" | "fulfill" | "cancel" | "refund";
 
@@ -420,6 +421,11 @@ export default function OrderPage({ params }: { params: Promise<{ orderId: strin
               )}
             </CardBody>
           </Card>
+          <PaymentProofs
+            order={o}
+            canMarkPaid={canWrite && ok.markPaid}
+            onMarkPaid={() => setOpen("paid")}
+          />
           <Shipments order={o} canWrite={canWrite} />
           <Card>
             <CardHeader title="Timeline" />

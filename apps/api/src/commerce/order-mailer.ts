@@ -178,6 +178,29 @@ export class OrderMailer {
     });
   }
 
+  /** To the store: the customer uploaded a payment screenshot for a bank or wallet transfer. */
+  paymentProof(storeId: string, orderId: string, reference: string | null) {
+    return this.send(storeId, orderId, "Payment screenshot", ({ o, store }) => {
+      if (!store.contact_email) return null;
+      const money = (v: bigint | number) => formatMoney(v, o.currency, store.locale);
+      return {
+        to: store.contact_email,
+        subject: `Payment screenshot for order ${o.name} — ${money(o.total_minor)}`,
+        content: {
+          brand: { kind: "platform", name: "ShopsYard" },
+          preheader: `${store.name}: the customer says order ${o.name} is paid.`,
+          heading: `Check the payment for ${o.name}`,
+          paragraphs: [
+            `The customer uploaded a screenshot of their ${o.payment_method_label ?? "transfer"} for ${money(o.total_minor)}${reference ? ` (transaction ID ${reference})` : ""}.`,
+            "Check that the money arrived in your account or wallet, then open the order and click Mark as paid.",
+          ],
+          button: { label: "Open the order", url: `${this.adminUrl}/admin/orders/${o.id}` },
+          footer: `Sent to ${store.contact_email}, the contact email of ${store.name}.`,
+        },
+      };
+    });
+  }
+
   shipped(storeId: string, orderId: string, fulfillmentId: string) {
     return this.send(storeId, orderId, "Shipping confirmation", async ({ o, store }) => {
       const f = o.fulfillments.find((x) => x.id === fulfillmentId);

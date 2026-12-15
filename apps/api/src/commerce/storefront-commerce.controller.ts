@@ -12,8 +12,9 @@ import {
   Post,
   Req,
   Res,
+  UseInterceptors,
 } from "@nestjs/common";
-import { ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { ApiConsumes, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import {
   COMMERCE_ERROR_CODES,
@@ -38,7 +39,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { CustomerAccountsService } from "./customers/customer-accounts.service";
 import { RateLimitService } from "../auth/rate-limit.service";
 import { AppException } from "../common/app-exception";
-import { ApiZodBody } from "../common/openapi";
+import { ApiZodBody, ApiZodMultipartBody } from "../common/openapi";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { InvalidatesStorefront } from "../storefront/revalidation";
 import { StorefrontService } from "../storefront/storefront.service";
@@ -48,6 +49,8 @@ import { CheckoutService } from "./checkout.service";
 import { IdempotencyService } from "./idempotency.service";
 import { OrdersService } from "./orders.service";
 import { ReservationsService } from "./reservations.service";
+import { PaymentProofInterceptor } from "./payments/payment-proof.interceptor";
+import { PaymentProofsService } from "./payments/payment-proofs.service";
 
 const NO_STORE = "private, no-store";
 const lineId = new ParseUUIDPipe({
@@ -65,6 +68,11 @@ const orderId = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFoun
  * (X-Store-Id) and a secret cart token (X-Cart-Token), never by client-sent
  * prices. Called server-side by the storefront.
  */
+/** The text part of a payment-screenshot upload (the image is the `screenshot` file). */
+const paymentProofBodySchema = z
+  .object({ reference: z.string().trim().max(120).optional() })
+  .strict();
+
 const cartMarketSchema = z.object({ market_id: z.string().trim().min(1).max(40) }).strict();
 
 @ApiTags("storefront")
@@ -82,6 +90,7 @@ export class StorefrontCommerceController {
     private readonly limits: RateLimitService,
     private readonly accounts: CustomerAccountsService,
     private readonly prisma: PrismaService,
+    private readonly proofs: PaymentProofsService,
   ) {}
 
   private async cart(req: Request, res: Response, opts: { allowConverted?: boolean } = {}) {
@@ -277,5 +286,42 @@ export class StorefrontCommerceController {
       data: await this.orders.forCustomer(store.id, id, req.get(COMMERCE_HEADERS.ORDER_KEY)),
       request_id: String(req.id),
     };
+  }
+
+  @Post("orders/:id/payment-proof")
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(PaymentProofInterceptor)
+  @ApiConsumes("multipart/form-data")
+  @ApiZodMultipartBody(paymentProofBodySchema, {
+    field: "screenshot",
+    max: 1,
+    description: "One image (JPEG, PNG, WebP), up to 8 MB",
+  })
+  @ApiHeader({
+    name: "X-Order-Key",
+    required: true,
+    description: "Secret from the order confirmation",
+  })
+  @ApiOperation({
+    summary: "Upload a payment screenshot (bank or wallet transfer)",
+    description:
+      "Multipart: `screenshot` (JPEG, PNG or WebP, up to 8 MB) and optional `reference` " +
+      "(transaction ID, up to 120 characters). Up to 3 per order; returns the order.",
+  })
+  async paymentProof(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param("id", orderId) id: string,
+  ): Promise<DetailResponse<OrderConfirmation>> {
+    res.setHeader("Cache-Control", NO_STORE);
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    await this.limits.hit(`payment-proof:${id}`, 10, 3600);
+    const body = new ZodValidationPipe(paymentProofBodySchema).transform(req.body ?? {}) as {
+      reference?: string;
+    };
+    const reference = body.reference || null;
+    const key = req.get(COMMERCE_HEADERS.ORDER_KEY);
+    await this.proofs.submit(store.id, id, key, req.file, reference);
+    return { data: await this.orders.forCustomer(store.id, id, key), request_id: String(req.id) };
   }
 }

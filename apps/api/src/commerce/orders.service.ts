@@ -9,11 +9,13 @@ import {
   type OrderConfirmation,
   type OrderDetail,
   type OrderListItem,
+  PAYMENT_PROOF_MAX,
 } from "@cartforge/types";
 import type { OrderListQuery } from "@cartforge/validation";
 import { safeEqual, sha256 } from "../auth/tokens";
 import { AppException } from "../common/app-exception";
 import { PrismaService } from "../prisma/prisma.service";
+import { acceptsPaymentProof } from "./payments/payment-proof-rules";
 import { isOnlineProvider } from "./payments/registry";
 
 const DETAIL_INCLUDE = {
@@ -22,6 +24,7 @@ const DETAIL_INCLUDE = {
   payments: { orderBy: { created_at: "asc" } },
   fulfillments: { orderBy: { shipped_at: "asc" }, include: { items: true } },
   refunds: { orderBy: { created_at: "asc" }, include: { items: true } },
+  payment_proofs: { orderBy: { created_at: "asc" } },
 } as const satisfies Prisma.OrderInclude;
 type Row = Prisma.OrderGetPayload<{ include: typeof DETAIL_INCLUDE }>;
 
@@ -168,6 +171,14 @@ export class OrdersService {
         at: e.created_at.toISOString(),
         actor: e.actor_id ? (names.get(e.actor_id) ?? null) : null,
       })),
+      payment_proofs: o.payment_proofs.map((p) => ({
+        id: p.id,
+        reference: p.reference,
+        width: p.width,
+        height: p.height,
+        size_bytes: p.size_bytes,
+        created_at: p.created_at.toISOString(),
+      })),
       payments: o.payments.map((p) => ({
         id: p.id,
         provider: p.provider,
@@ -232,6 +243,11 @@ export class OrdersService {
             can_pay:
               isOnlineProvider(o.payment_method) && !o.canceled_at && payment?.status === "pending",
             failure_reason: payment?.status === "pending" ? (payment.failure_reason ?? null) : null,
+            proof: {
+              can_upload: acceptsPaymentProof(o) && o.payment_proofs.length < PAYMENT_PROOF_MAX,
+              submitted: o.payment_proofs.length,
+              last_submitted_at: o.payment_proofs.at(-1)?.created_at.toISOString() ?? null,
+            },
           }
         : null,
       lines: o.items.map((i) => ({

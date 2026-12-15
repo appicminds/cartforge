@@ -47,6 +47,10 @@ The header shows the Features menu (one entry per feature page, plus Self-hosted
 
 ## Content
 
+- **Payments by region**: `lib/site/payment-regions.ts` and `components/site/regional-payments.tsx`
+  (homepage `#local-payments` and `/payments`). Tabs for Pakistan, UAE & Gulf and Everywhere
+  else, preselected from the visitor's time zone. Only list methods ShopsYard supports; the plan
+  for new gateways is [PAYMENTS-MARKETS-PLAN.md](PAYMENTS-MARKETS-PLAN.md).
 - **Plans**: `lib/site/plans.ts` (USD prices, features, comparison table, FAQ). `FREE_PLANS = true`
   shows every plan as $0 ("free for now"); set it to `false` when billing starts. The site
   doesn't use the word "beta" for the platform; only the PKR gateways are labelled beta.

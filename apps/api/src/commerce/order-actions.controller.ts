@@ -1,6 +1,16 @@
-import { Body, Controller, HttpCode, Param, ParseUUIDPipe, Post, Req } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Req,
+  Res,
+} from "@nestjs/common";
 import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { PERMISSIONS, type DetailResponse, type OrderDetail } from "@cartforge/types";
 import {
   fulfillmentCreateSchema,
@@ -22,6 +32,7 @@ import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { InvalidatesStorefront } from "../storefront/revalidation";
 import { OrderActionsService, type OrderActor } from "./order-actions.service";
 import { OrdersService } from "./orders.service";
+import { PaymentProofsService } from "./payments/payment-proofs.service";
 
 const uuid = (what: string) =>
   new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound(what) });
@@ -35,6 +46,7 @@ export class OrderActionsController {
   constructor(
     private readonly actions: OrderActionsService,
     private readonly orders: OrdersService,
+    private readonly proofs: PaymentProofsService,
   ) {}
 
   private actor(auth: AuthContext, store: StoreContext, req: Request): OrderActor {
@@ -48,6 +60,23 @@ export class OrderActionsController {
 
   private async done(store: StoreContext, id: string, req: Request) {
     return { data: await this.orders.detail(store.store_id, id), request_id: String(req.id) };
+  }
+
+  @Get("payment-proofs/:proofId")
+  @RequirePermissions(PERMISSIONS.ORDERS_READ)
+  @ApiOperation({ summary: "A payment screenshot the customer uploaded (WebP image)" })
+  async paymentProof(
+    @CurrentStore() store: StoreContext,
+    @Param("id", uuid("Order")) id: string,
+    @Param("proofId", uuid("Screenshot")) proofId: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const body = await this.proofs.file(store.store_id, id, proofId);
+    res.setHeader("Content-Type", "image/webp");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'");
+    res.send(body);
   }
 
   @Post("mark-paid")

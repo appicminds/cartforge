@@ -10,6 +10,7 @@ import { IdempotencyService } from "./idempotency.service";
 import { OrdersService } from "./orders.service";
 import { OrderActionsService } from "./order-actions.service";
 import { OrderMailer } from "./order-mailer";
+import { PaymentProofsService } from "./payments/payment-proofs.service";
 import { CustomersController } from "./customers/customers.controller";
 import { DiscountsController } from "./discounts/discounts.controller";
 import { DiscountsService } from "./discounts/discounts.service";
@@ -53,6 +54,7 @@ import { ProductExtrasService } from "./product-extras.service";
     OrdersService,
     OrderActionsService,
     OrderMailer,
+    PaymentProofsService,
     CustomersService,
     DiscountsService,
     CustomerAccountsService,
