@@ -73,7 +73,14 @@ export class Mailer {
         signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) {
-        this.logger.error(`Email provider refused a message (${res.status})`);
+        // Resend says why (unverified domain, bad key, bad "from"…); its reply holds no secrets.
+        const reason = await res
+          .text()
+          .then((t) => t.replace(/\s+/g, " ").slice(0, 300))
+          .catch(() => "");
+        this.logger.error(
+          `Email provider refused a message (${res.status}) from ${this.env.EMAIL_FROM ?? "(EMAIL_FROM not set)"}: ${reason}`,
+        );
         return false;
       }
       return true;

@@ -142,9 +142,9 @@ sign-ups a week, move DNS to a provider Caddy can use for a wildcard certificate
 
 ## Troubleshooting
 
-| Symptom                           | Look at                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------- |
-| Nothing loads                     | `docker compose ps`; Caddy logs; DNS points at the server                       |
-| Certificate errors on a new store | Caddy logs; `curl https://DOMAIN/api/v1/platform/domains/tls-check?domain=HOST` |
-| API restarting                    | `api` logs: it lists missing or invalid settings on start                       |
-| Emails not arriving               | `EMAIL_PROVIDER=resend` in `extra.env`; sender domain verified                  |
+| Symptom                           | Look at                                                                                                                          |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Nothing loads                     | `docker compose ps`; Caddy logs; DNS points at the server                                                                        |
+| Certificate errors on a new store | Caddy logs; `curl https://DOMAIN/api/v1/platform/domains/tls-check?domain=HOST`                                                  |
+| API restarting                    | `api` logs: it lists missing or invalid settings on start                                                                        |
+| Emails not arriving               | `EMAIL_PROVIDER=resend` in `extra.env`; sender domain verified; `docker compose logs api \| grep -i email` shows Resend's reason |
