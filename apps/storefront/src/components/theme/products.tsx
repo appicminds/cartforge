@@ -3,6 +3,7 @@ import type { StorefrontProduct } from "@cartforge/types";
 import Link from "next/link";
 import { storefront } from "@/lib/api";
 import { ProductGrid } from "../product-card";
+import { CategoryTrack } from "./category-track";
 import { RecommendationTabs } from "./recommendation-tabs";
 import { bool, LG_COLS, MD_COLS, num, SectionHeading, Shell, str, type SectionCtx } from "./shared";
 
@@ -257,23 +258,88 @@ export async function CollectionList({ section }: { section: SectionInstance; ct
 
 export async function CategoryList({ section }: { section: SectionInstance; ctx: SectionCtx }) {
   const s = section.settings;
-  const top = (await storefront.categories())
-    .filter((c) => c.depth === 0 && c.product_count > 0)
-    .slice(0, num(s, "limit", 6));
-  if (!top.length) return null;
+  const all = await storefront.categories();
+  const chosen = (Array.isArray(s.categories) ? s.categories : []) as string[];
+  const list =
+    str(s, "source") === "chosen" && chosen.length
+      ? chosen
+          .map((h) => all.find((c) => c.handle === h))
+          .filter((c): c is (typeof all)[number] => !!c)
+      : all.filter((c) => c.depth === 0 && c.product_count > 0).slice(0, num(s, "limit", 6));
+  if (!list.length) return null;
+
+  const title = str(s, "heading");
+  const circle = str(s, "style") === "circle";
+  const layout =
+    (["grid", "slider", "mobile_slider"] as const).find((l) => l === str(s, "layout")) ?? "slider";
+  const cols = Math.min(8, Math.max(2, num(s, "columns", 3)));
+  // Sliding rows show part of the next tile on small screens, a hint that they scroll.
+  const slidesOnMobile = layout !== "grid";
+  const perRow = circle
+    ? { m: slidesOnMobile ? 3.5 : 3, t: Math.min(cols, 5), d: cols }
+    : { m: slidesOnMobile ? 1.6 : 2, t: Math.min(cols, 3), d: cols };
+  if (layout === "slider") perRow.t = circle ? Math.min(cols, 4.5) : Math.min(cols, 2.5);
+
+  const items = list.map((c) => {
+    const img = c.image ? (
+      <img
+        src={c.image.medium_url ?? c.image.url}
+        alt=""
+        loading="lazy"
+        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
+      />
+    ) : (
+      <span
+        aria-hidden
+        className="flex h-full w-full items-center justify-center font-heading text-3xl opacity-50"
+      >
+        {c.name.slice(0, 1).toUpperCase()}
+      </span>
+    );
+    return {
+      key: c.id,
+      node: circle ? (
+        <div className="group relative flex flex-col items-center gap-3 text-center">
+          <div className="aspect-square w-full overflow-hidden rounded-full bg-surface ring-1 ring-black/5 transition-shadow group-hover:ring-2 group-hover:ring-[var(--sf-accent)]">
+            {img}
+          </div>
+          <h3 className="font-body text-sm font-medium leading-tight md:text-base">
+            <Link href={`/categories/${c.handle}`} className="after:absolute after:inset-0">
+              {c.name}
+            </Link>
+          </h3>
+        </div>
+      ) : (
+        <div className="group relative overflow-hidden rounded-[var(--sf-card-radius)] bg-surface">
+          <div className={RATIO.landscape}>{img}</div>
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pt-12">
+            <h3 className="font-body text-lg font-semibold text-white">
+              <Link href={`/categories/${c.handle}`} className="after:absolute after:inset-0">
+                {c.name}
+              </Link>
+            </h3>
+            <p className="text-sm text-white/90">
+              {c.product_count} {c.product_count === 1 ? "product" : "products"}
+            </p>
+          </div>
+        </div>
+      ),
+    };
+  });
+
   return (
-    <Tiles
-      section={section}
-      title={str(s, "heading")}
-      ratio="landscape"
-      tiles={top.map((c) => ({
-        key: c.id,
-        href: `/categories/${c.handle}`,
-        name: c.name,
-        count: c.product_count,
-        // Chosen image, else a product photo from the category (picked by the API).
-        image: c.image ?? undefined,
-      }))}
-    />
+    <Shell section={section} as="section" label={title || undefined}>
+      <div className="sf-section sf-container">
+        {title && <SectionHeading title={title} centered={circle} />}
+        <CategoryTrack
+          items={items}
+          layout={layout}
+          perRow={perRow}
+          autoplay={s.autoplay !== false}
+          seconds={num(s, "autoplay_seconds", 3)}
+          label={title || "Categories"}
+        />
+      </div>
+    </Shell>
   );
 }

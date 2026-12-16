@@ -377,17 +377,20 @@ function MultiRef({
   value,
   onChange,
 }: {
-  kind: "products" | "collections";
+  kind: "products" | "collections" | "categories";
   label: string;
   value: string[];
   onChange: (v: string[]) => void;
 }) {
   const collections = useCollections({ page_size: 100 });
+  const categories = useCategories();
   const products = useProductList({ page: 1, page_size: 100, sort: "title", order: "asc" });
   const options =
     kind === "collections"
       ? (collections.data?.data ?? []).map((c) => ({ id: c.handle, label: c.title }))
-      : (products.data?.data ?? []).map((p) => ({ id: p.handle, label: p.title }));
+      : kind === "categories"
+        ? (categories.data ?? []).map((c) => ({ id: c.handle, label: c.path }))
+        : (products.data?.data ?? []).map((p) => ({ id: p.handle, label: p.title }));
   return (
     <ChipPicker
       label={label}
@@ -700,6 +703,7 @@ export function SettingField({
       );
     case "products":
     case "collections":
+    case "categories":
       return (
         <div>
           <MultiRef

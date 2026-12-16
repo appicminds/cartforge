@@ -68,6 +68,59 @@
   .sf-section {
     padding-block: var(--sf-section-space);
   }
+  /* Category list: a grid, or a sideways row that scrolls (see category-track.tsx).
+     --m / --t / --d: items per row on mobile, tablet and desktop. */
+  .sf-cat-track {
+    --gap: 0.75rem;
+    --n: var(--m);
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: repeat(var(--m), minmax(0, 1fr));
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  @media (min-width: 768px) {
+    .sf-cat-track {
+      --gap: 1.25rem;
+      --n: var(--t);
+      grid-template-columns: repeat(var(--t), minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .sf-cat-track {
+      --gap: 1.5rem;
+      --n: var(--d);
+      grid-template-columns: repeat(var(--d), minmax(0, 1fr));
+    }
+  }
+  .sf-cat-track[data-layout="slider"] {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .sf-cat-track[data-layout="slider"] > li {
+    flex: 0 0 calc((100% - (var(--n) - 1) * var(--gap)) / var(--n));
+    scroll-snap-align: start;
+  }
+  @media (max-width: 767px) {
+    .sf-cat-track[data-layout="mobile_slider"] {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+    .sf-cat-track[data-layout="mobile_slider"] > li {
+      flex: 0 0 calc((100% - (var(--n) - 1) * var(--gap)) / var(--n));
+      scroll-snap-align: start;
+    }
+  }
+  .sf-cat-track::-webkit-scrollbar {
+    display: none;
+  }
   .sf-button {
     display: inline-flex;
     align-items: center;
