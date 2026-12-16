@@ -260,25 +260,43 @@ export async function CategoryList({ section }: { section: SectionInstance; ctx:
   const s = section.settings;
   const all = await storefront.categories();
   const chosen = (Array.isArray(s.categories) ? s.categories : []) as string[];
-  const list =
-    str(s, "source") === "chosen" && chosen.length
-      ? chosen
-          .map((h) => all.find((c) => c.handle === h))
-          .filter((c): c is (typeof all)[number] => !!c)
-      : all.filter((c) => c.depth === 0 && c.product_count > 0).slice(0, num(s, "limit", 6));
+  const useChosen = str(s, "source") === "chosen" && chosen.length > 0;
+  const top = all.filter((c) => c.depth === 0 && c.product_count > 0);
+  const limit = num(s, "limit", 6);
+  const list = useChosen
+    ? chosen
+        .map((h) => all.find((c) => c.handle === h))
+        .filter((c): c is (typeof all)[number] => !!c)
+    : top.slice(0, limit);
   if (!list.length) return null;
 
   const title = str(s, "heading");
   const circle = str(s, "style") === "circle";
+  const showCount = s.show_count !== false;
+  const outline = s.circle_border !== false;
+  const ratio = RATIO[str(s, "image_ratio")] ?? RATIO.landscape;
   const layout =
     (["grid", "slider", "mobile_slider"] as const).find((l) => l === str(s, "layout")) ?? "slider";
   const cols = Math.min(8, Math.max(2, num(s, "columns", 3)));
-  // Sliding rows show part of the next tile on small screens, a hint that they scroll.
+  // Automatic on mobile: 2 cards or 3 circles; a sliding row shows part of the next tile.
   const slidesOnMobile = layout !== "grid";
-  const perRow = circle
-    ? { m: slidesOnMobile ? 3.5 : 3, t: Math.min(cols, 5), d: cols }
-    : { m: slidesOnMobile ? 1.6 : 2, t: Math.min(cols, 3), d: cols };
-  if (layout === "slider") perRow.t = circle ? Math.min(cols, 4.5) : Math.min(cols, 2.5);
+  const chosenMobile = Number(str(s, "mobile_columns"));
+  const mobile =
+    chosenMobile >= 1 && chosenMobile <= 4
+      ? chosenMobile + (slidesOnMobile ? 0.3 : 0)
+      : circle
+        ? slidesOnMobile
+          ? 3.5
+          : 3
+        : slidesOnMobile
+          ? 1.6
+          : 2;
+  const tabletMax = layout === "slider" ? (circle ? 4.5 : 2.5) : circle ? 5 : 3;
+  const perRow = { m: mobile, t: Math.min(cols, tabletMax), d: cols };
+  const viewAll =
+    !useChosen && s.show_view_all === true && top.length > limit
+      ? { href: str(s, "view_all_link") || "/products", label: str(s, "view_all_label") }
+      : null;
 
   const items = list.map((c) => {
     const img = c.image ? (
@@ -296,11 +314,14 @@ export async function CategoryList({ section }: { section: SectionInstance; ctx:
         {c.name.slice(0, 1).toUpperCase()}
       </span>
     );
+    const count = `${c.product_count} ${c.product_count === 1 ? "product" : "products"}`;
     return {
       key: c.id,
       node: circle ? (
         <div className="group relative flex flex-col items-center gap-3 text-center">
-          <div className="aspect-square w-full overflow-hidden rounded-full bg-surface ring-1 ring-black/5 transition-shadow group-hover:ring-2 group-hover:ring-[var(--sf-accent)]">
+          <div
+            className={`aspect-square w-full overflow-hidden rounded-full bg-surface transition-shadow ${outline ? "ring-1 ring-black/5" : ""} group-hover:ring-2 group-hover:ring-[var(--sf-accent)]`}
+          >
             {img}
           </div>
           <h3 className="font-body text-sm font-medium leading-tight md:text-base">
@@ -311,16 +332,14 @@ export async function CategoryList({ section }: { section: SectionInstance; ctx:
         </div>
       ) : (
         <div className="group relative overflow-hidden rounded-[var(--sf-card-radius)] bg-surface">
-          <div className={RATIO.landscape}>{img}</div>
+          <div className={ratio}>{img}</div>
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pt-12">
             <h3 className="font-body text-lg font-semibold text-white">
               <Link href={`/categories/${c.handle}`} className="after:absolute after:inset-0">
                 {c.name}
               </Link>
             </h3>
-            <p className="text-sm text-white/90">
-              {c.product_count} {c.product_count === 1 ? "product" : "products"}
-            </p>
+            {showCount && <p className="text-sm text-white/90">{count}</p>}
           </div>
         </div>
       ),
@@ -330,13 +349,22 @@ export async function CategoryList({ section }: { section: SectionInstance; ctx:
   return (
     <Shell section={section} as="section" label={title || undefined}>
       <div className="sf-section sf-container">
-        {title && <SectionHeading title={title} centered={circle} />}
+        {(title || viewAll) && (
+          <SectionHeading
+            title={title}
+            centered={circle}
+            size={str(s, "heading_size")}
+            href={viewAll?.href}
+            linkLabel={viewAll?.label || undefined}
+          />
+        )}
         <CategoryTrack
           items={items}
           layout={layout}
           perRow={perRow}
           autoplay={s.autoplay !== false}
           seconds={num(s, "autoplay_seconds", 3)}
+          arrows={s.show_arrows !== false}
           label={title || "Categories"}
         />
       </div>

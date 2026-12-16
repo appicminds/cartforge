@@ -10,10 +10,18 @@ import { parseVideo } from "./video";
 
 export type Option = { value: string; label: string };
 
+/**
+ * Show a setting in the editor only while other settings have one of these
+ * values (every rule must hold). Hidden settings keep their value and are
+ * still validated; this only tidies the form.
+ */
+export type VisibleIf = { id: string; in: (string | number | boolean)[] }[];
+
 interface Base {
   id: string;
   label: string;
   info?: string;
+  visible_if?: VisibleIf;
 }
 
 export type Field =
@@ -62,8 +70,8 @@ export type Field =
   /** Custom CSS: checked for safety and scoped when rendered (see custom-css.ts). */
   | (Base & { type: "css"; default?: string })
   /** Editor-only headings and notes: no value. */
-  | { type: "header"; id?: undefined; label: string; info?: string }
-  | { type: "paragraph"; id?: undefined; label: string; info?: string };
+  | { type: "header"; id?: undefined; label: string; info?: string; visible_if?: VisibleIf }
+  | { type: "paragraph"; id?: undefined; label: string; info?: string; visible_if?: VisibleIf };
 
 export type ValueField = Exclude<Field, { type: "header" | "paragraph" }>;
 
@@ -87,6 +95,22 @@ export const isSafeLink = (v: string) => v === "" || SITE_PATH.test(v) || HTTPS.
 const plain = (v: string) => v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
 
 type Result = { ok: true; value: unknown } | { ok: false; message: string };
+
+/**
+ * Whether the editor shows `f` for these values. A setting with no saved value
+ * counts as its default, so a newly added section looks right straight away.
+ */
+export function isFieldVisible(
+  f: Field,
+  fields: Field[],
+  values: Record<string, unknown>,
+): boolean {
+  return (f.visible_if ?? []).every((rule) => {
+    const ctl = fields.find((x): x is ValueField => isValueField(x) && x.id === rule.id);
+    const v = rule.id in values ? values[rule.id] : ctl ? defaultValue(ctl) : undefined;
+    return rule.in.includes(v as string | number | boolean);
+  });
+}
 
 /** The value a field takes when nothing (or nothing valid) is set. */
 export function defaultValue(f: ValueField): unknown {

@@ -22,6 +22,7 @@ export function CategoryTrack({
   perRow,
   autoplay,
   seconds,
+  arrows,
   label,
 }: {
   items: { key: string; node: ReactNode }[];
@@ -30,6 +31,8 @@ export function CategoryTrack({
   perRow: { m: number; t: number; d: number };
   autoplay: boolean;
   seconds: number;
+  /** Previous / next buttons (desktop only; mobile swipes). */
+  arrows: boolean;
   label: string;
 }) {
   const ref = useRef<HTMLUListElement>(null);
@@ -121,7 +124,7 @@ export function CategoryTrack({
           </li>
         ))}
       </ul>
-      {overflow && (
+      {overflow && arrows && (
         <>
           <button
             type="button"
