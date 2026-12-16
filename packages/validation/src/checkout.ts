@@ -124,7 +124,13 @@ const optionalText = (max: number) =>
     .optional()
     .transform((v) => v || undefined);
 
-export const orderMarkPaidSchema = z.object({ reference: optionalText(200) }).strict();
+export const orderMarkPaidSchema = z
+  .object({
+    reference: optionalText(200),
+    /** Email the customer that their payment was received. */
+    notify_customer: z.boolean().default(true),
+  })
+  .strict();
 export type OrderMarkPaid = z.output<typeof orderMarkPaidSchema>;
 
 const lineQty = z.object({

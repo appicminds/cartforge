@@ -155,7 +155,7 @@ export const FULFILLMENT_LABEL = {
 } as const;
 
 export type OrderAction =
-  | { kind: "mark-paid"; body: { reference?: string } }
+  | { kind: "mark-paid"; body: { reference?: string; notify_customer: boolean } }
   | { kind: "fulfill"; body: FulfillmentCreateInput }
   | { kind: "delivered"; fulfillmentId: string }
   | { kind: "cancel"; body: OrderCancelInput }

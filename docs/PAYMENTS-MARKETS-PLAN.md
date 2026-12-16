@@ -44,8 +44,8 @@ Next for Pakistan:
 1. **Run one real sandbox payment each for JazzCash, Easypaisa and Safepay** (needs merchant
    sandbox credentials). Until then the admin keeps its "Beta" note next to them. The marketing
    site no longer shows that label.
-2. Show the customer an email or SMS when staff mark a transfer paid. Today, only the order page
-   changes.
+2. ~~Email the customer when staff mark a transfer paid~~ (done: "Payment received" email,
+   December 2026). SMS or WhatsApp could follow.
 3. Later: COD with courier settlement (TCS, Leopards, PostEx) so COD orders are marked paid when
    the courier remits.
 
@@ -109,8 +109,7 @@ When the first African gateway ships:
 
 ## Order of work
 
-1. Pakistan: sandbox-verify JazzCash, Easypaisa and Safepay; notify customers when a transfer is
-   marked paid.
+1. Pakistan: sandbox-verify JazzCash, Easypaisa and Safepay.
 2. Gulf: Tap Payments adapter (mada, KNET, Benefit, Apple Pay), then update the Gulf copy.
 3. Africa: Paystack adapter and an Africa region on the site; then M-Pesa; then Flutterwave.
 4. Optional: Cloudflare in front of the server for IP-based country detection.
