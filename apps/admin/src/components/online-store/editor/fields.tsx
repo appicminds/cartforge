@@ -7,6 +7,7 @@ import {
   EMBED_PROVIDERS,
   FONTS,
   parseEmbed,
+  isFieldVisible,
   isValueField,
   type ColorScheme,
   type DynamicSource,
@@ -848,16 +849,20 @@ export function SettingsForm({
   if (!fields.length) return <p className="text-sm text-fg-muted">This block has no settings.</p>;
   return (
     <div className="flex flex-col gap-5">
-      {fields.map((f, i) => (
-        <SettingField
-          key={f.id ?? `${f.type}-${i}`}
-          field={f}
-          value={f.id ? values[f.id] : undefined}
-          onChange={(v) => f.id && onChange(f.id, v)}
-          ctx={ctx}
-          error={f.id ? errorFor?.(f.id) : undefined}
-        />
-      ))}
+      {fields.map(
+        (f, i) =>
+          // Settings that don't apply right now (e.g. the category picker under "All categories").
+          isFieldVisible(f, fields, values) && (
+            <SettingField
+              key={f.id ?? `${f.type}-${i}`}
+              field={f}
+              value={f.id ? values[f.id] : undefined}
+              onChange={(v) => f.id && onChange(f.id, v)}
+              ctx={ctx}
+              error={f.id ? errorFor?.(f.id) : undefined}
+            />
+          ),
+      )}
     </div>
   );
 }

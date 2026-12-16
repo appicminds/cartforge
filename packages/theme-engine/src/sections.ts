@@ -788,6 +788,13 @@ export const SECTION_DEFS: SectionDef[] = [
     settings: [
       heading("Shop by category"),
       {
+        id: "heading_size",
+        type: "radio",
+        label: "Heading size",
+        options: o(["small", "Small"], ["medium", "Medium"], ["large", "Large"]),
+        default: "medium",
+      },
+      {
         id: "source",
         type: "radio",
         label: "Categories",
@@ -799,7 +806,8 @@ export const SECTION_DEFS: SectionDef[] = [
         type: "categories",
         label: "Chosen categories",
         max: 24,
-        info: "Used with “Choose categories”, in this order.",
+        info: "Shown in this order.",
+        visible_if: [{ id: "source", in: ["chosen"] }],
       },
       {
         id: "limit",
@@ -808,8 +816,39 @@ export const SECTION_DEFS: SectionDef[] = [
         min: 2,
         max: 24,
         default: 6,
-        info: "Used with “All categories”: top-level categories that have products.",
+        info: "Top-level categories that have products.",
+        visible_if: [{ id: "source", in: ["all"] }],
       },
+      {
+        id: "show_view_all",
+        type: "checkbox",
+        label: "Show “View all” when there are more categories than shown",
+        default: false,
+        visible_if: [{ id: "source", in: ["all"] }],
+      },
+      {
+        id: "view_all_label",
+        type: "text",
+        label: "“View all” label",
+        default: "View all",
+        max: 40,
+        visible_if: [
+          { id: "source", in: ["all"] },
+          { id: "show_view_all", in: [true] },
+        ],
+      },
+      {
+        id: "view_all_link",
+        type: "link",
+        label: "“View all” link",
+        default: "/products",
+        visible_if: [
+          { id: "source", in: ["all"] },
+          { id: "show_view_all", in: [true] },
+        ],
+      },
+
+      { type: "header", label: "Style" },
       {
         id: "style",
         type: "select",
@@ -820,7 +859,33 @@ export const SECTION_DEFS: SectionDef[] = [
         ),
         default: "card",
       },
+      {
+        id: "image_ratio",
+        type: "select",
+        label: "Image ratio",
+        options: o(["square", "Square"], ["portrait", "Portrait"], ["landscape", "Landscape"]),
+        default: "landscape",
+        info: "Add images by editing your categories.",
+        visible_if: [{ id: "style", in: ["card"] }],
+      },
+      {
+        id: "show_count",
+        type: "checkbox",
+        label: "Show product count",
+        default: true,
+        visible_if: [{ id: "style", in: ["card"] }],
+      },
+      {
+        id: "circle_border",
+        type: "checkbox",
+        label: "Outline the circles",
+        default: true,
+        visible_if: [{ id: "style", in: ["circle"] }],
+      },
       columns(3, 2, 8),
+      scheme(),
+
+      { type: "header", label: "Layout" },
       {
         id: "layout",
         type: "select",
@@ -834,11 +899,20 @@ export const SECTION_DEFS: SectionDef[] = [
         info: "A sliding row scrolls sideways when the categories don't all fit.",
       },
       {
+        id: "mobile_columns",
+        type: "radio",
+        label: "Per row on mobile",
+        options: o(["auto", "Automatic"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]),
+        default: "auto",
+        info: "Automatic: 2 cards or 3 circles, with part of the next one showing in a sliding row.",
+      },
+      {
         id: "autoplay",
         type: "checkbox",
         label: "Auto-scroll the sliding row",
         default: true,
         info: "Pauses while a shopper touches, hovers or focuses it.",
+        visible_if: [{ id: "layout", in: ["slider", "mobile_slider"] }],
       },
       {
         id: "autoplay_seconds",
@@ -848,8 +922,18 @@ export const SECTION_DEFS: SectionDef[] = [
         max: 10,
         default: 3,
         unit: "s",
+        visible_if: [
+          { id: "layout", in: ["slider", "mobile_slider"] },
+          { id: "autoplay", in: [true] },
+        ],
       },
-      scheme(),
+      {
+        id: "show_arrows",
+        type: "checkbox",
+        label: "Show arrows on desktop",
+        default: true,
+        visible_if: [{ id: "layout", in: ["slider", "mobile_slider"] }],
+      },
     ],
   },
   {
