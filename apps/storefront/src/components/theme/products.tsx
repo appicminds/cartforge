@@ -2,8 +2,9 @@ import type { SectionInstance } from "@cartforge/theme-engine";
 import type { StorefrontProduct } from "@cartforge/types";
 import Link from "next/link";
 import { storefront } from "@/lib/api";
-import { ProductGrid } from "../product-card";
+import { ProductCards, ProductGrid, productGridClass } from "../product-card";
 import { CategoryTrack } from "./category-track";
+import { LoadMoreGrid } from "./load-more-grid";
 import { RecommendationTabs } from "./recommendation-tabs";
 import { bool, LG_COLS, MD_COLS, num, SectionHeading, Shell, str, type SectionCtx } from "./shared";
 
@@ -91,16 +92,37 @@ export async function FeaturedProducts({
 
 export async function NewArrivals({ section, ctx }: { section: SectionInstance; ctx: SectionCtx }) {
   const s = section.settings;
-  const res = await storefront.products({ sort: "newest", page_size: num(s, "limit", 8) });
+  const limit = num(s, "limit", 8);
+  const res = await storefront.products({ sort: "newest", page_size: limit });
   if (!res.data.length) return null;
+  const title = str(s, "heading");
+  if (!bool(s, "load_on_scroll"))
+    return (
+      <Grid
+        section={section}
+        ctx={ctx}
+        title={title}
+        href="/products?sort=newest"
+        products={res.data}
+      />
+    );
+  // "Load more products as shoppers scroll": the first page here, the rest as the shopper nears the end.
   return (
-    <Grid
-      section={section}
-      ctx={ctx}
-      title={str(s, "heading")}
-      href="/products?sort=newest"
-      products={res.data}
-    />
+    <Shell section={section} as="section" label={title || undefined}>
+      <div className="sf-section sf-container">
+        {title && <SectionHeading title={title} href="/products?sort=newest" />}
+        <LoadMoreGrid
+          className={productGridClass(num(s, "columns", 4))}
+          shown={res.data.length}
+          pageSize={limit}
+          max={num(s, "scroll_max", 48)}
+          hasMore={res.meta.total_pages > 1}
+          locale={ctx.store.locale}
+        >
+          <ProductCards products={res.data} locale={ctx.store.locale} eager={ctx.first ? 4 : 0} />
+        </LoadMoreGrid>
+      </div>
+    </Shell>
   );
 }
 
