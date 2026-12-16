@@ -50,6 +50,10 @@ const REVIEW_INCLUDE = {
     include: { asset: { include: { derivatives: true } } },
   },
   ...ANSWERS_INCLUDE,
+  highlights: {
+    orderBy: { created_at: "asc" },
+    select: { id: true, text: true, created_at: true },
+  },
 } as const satisfies Prisma.ReviewInclude;
 
 type ReviewRow = Prisma.ReviewGetPayload<{ include: typeof REVIEW_INCLUDE }>;
@@ -416,6 +420,11 @@ function view(r: ReviewRow): ReviewView {
     helpful_count: r.helpful_count,
     report_count: r.report_count,
     answers: answerViews(r.answers, { enabledOnly: false }),
+    highlights: r.highlights.map((h) => ({
+      id: h.id,
+      text: h.text,
+      created_at: h.created_at.toISOString(),
+    })),
     media: r.media.map((m) => {
       const u = mediaUrls(m.asset);
       return {

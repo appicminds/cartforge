@@ -49,9 +49,11 @@ export async function ProductPage({
   // Delivery estimate and offers: only fetched when the theme shows them.
   const shown = new Set((main?.blocks ?? []).filter((b) => !b.disabled).map((b) => b.type));
   const wantsExtras = shown.has("delivery") || shown.has("offer");
-  const [extras, cart] = await Promise.all([
+  const wantsHighlights = shown.has("review_highlights") && apps.includes("reviews");
+  const [extras, cart, highlights] = await Promise.all([
     wantsExtras ? storefront.productExtras(product.id) : null,
     shown.has("delivery") && canBuy ? currentCart().catch(() => null) : null,
+    wantsHighlights ? storefront.reviewHighlights(product.handle).catch(() => []) : [],
   ]);
   const cartSubtotal =
     cart && cart.cart.currency === product.currency ? cart.cart.subtotal_minor : 0;
@@ -108,6 +110,7 @@ export async function ProductPage({
           zoom: main?.settings.zoom !== false,
         }}
         stickyBar={main?.settings.sticky_buy_bar !== false}
+        highlights={highlights}
         whatsappBanner={
           main?.settings.whatsapp_banner === false
             ? null

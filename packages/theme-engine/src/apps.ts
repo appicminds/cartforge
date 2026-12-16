@@ -58,6 +58,7 @@ export const REVIEW_WIDGETS = [
   "reviews_badge",
   "reviews_popup",
   "all_reviews",
+  "review_highlights",
 ] as const;
 export type ReviewWidget = (typeof REVIEW_WIDGETS)[number];
 
@@ -70,6 +71,7 @@ export const REVIEW_WIDGET_PLACES: Record<ReviewWidget, "product" | "home" | "fo
   reviews_badge: "home",
   reviews_popup: "footer",
   all_reviews: "page",
+  review_highlights: "product",
 };
 
 /** The page template the All reviews page uses (`pages.template_suffix`). */
@@ -84,6 +86,10 @@ export function hasReviewWidget(data: ThemeData, widget: ReviewWidget): boolean 
       );
     case "product_reviews":
       return (data.templates.product ?? []).some((s) => s.type === "product_reviews");
+    case "review_highlights":
+      return (data.templates.product ?? []).some(
+        (s) => s.type === "main_product" && s.blocks.some((b) => b.type === "review_highlights"),
+      );
     case "reviews_popup":
       return (data.groups.footer ?? []).some((s) => s.type === "reviews_popup");
     case "all_reviews":
@@ -105,7 +111,7 @@ export function addReviewWidget(data: ThemeData, widget: ReviewWidget): ThemeDat
   if (hasReviewWidget(data, widget)) return null;
   switch (REVIEW_WIDGET_PLACES[widget]) {
     case "product":
-      return addReviewsToTheme(data);
+      return widget === "review_highlights" ? addHighlights(data) : addReviewsToTheme(data);
     case "footer":
       return {
         ...data,
@@ -136,4 +142,34 @@ export function addReviewWidget(data: ThemeData, widget: ReviewWidget): ThemeDat
         },
       };
   }
+}
+
+/**
+ * Review highlights go in the product details just above the buy button (or at the end), in
+ * the product template and its alternates that don't have them yet.
+ */
+function addHighlights(data: ThemeData): ThemeData | null {
+  const main = SECTIONS.main_product!;
+  let changed = false;
+  const fix = (list: SectionInstance[]): SectionInstance[] =>
+    list.map((s) => {
+      if (s.type !== "main_product" || s.blocks.some((b) => b.type === "review_highlights"))
+        return s;
+      const blocks = [...s.blocks];
+      const buy = blocks.findIndex((b) => b.type === "buy_buttons");
+      blocks.splice(buy < 0 ? blocks.length : buy, 0, newBlock(main, "review_highlights"));
+      changed = true;
+      return { ...s, blocks };
+    });
+  const next: ThemeData = {
+    ...data,
+    templates: { ...data.templates, product: fix(data.templates.product ?? []) },
+    alternates: {
+      ...data.alternates,
+      product: Object.fromEntries(
+        Object.entries(data.alternates?.product ?? {}).map(([k, v]) => [k, fix(v)]),
+      ),
+    },
+  };
+  return changed ? next : null;
 }

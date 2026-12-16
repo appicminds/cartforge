@@ -382,3 +382,27 @@ export function useQuestionAction() {
       void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews", "questions") }),
   });
 }
+
+export type ReviewHighlightAction =
+  | { kind: "add"; review_id: string; text: string }
+  | { kind: "remove"; review_id: string; id: string };
+
+/** "Add highlight" and removing one: the review comes back with its highlights. */
+export function useReviewHighlightAction() {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: ReviewHighlightAction) =>
+      apiRequest<DetailResponse<ReviewView>>(
+        a.kind === "add"
+          ? `/reviews/${a.review_id}/highlights`
+          : `/reviews/${a.review_id}/highlights/${a.id}`,
+        {
+          storeId,
+          method: a.kind === "add" ? "POST" : "DELETE",
+          body: a.kind === "add" ? { text: a.text } : undefined,
+        },
+      ).then((r) => r.data),
+    onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews") }),
+  });
+}

@@ -510,7 +510,7 @@ test.describe("reviews", () => {
       await openStore(page, "Northwind Goods");
       await page.goto("/admin/apps/reviews/settings/branding");
       const gallery = page.getByRole("list", { name: "Review widgets" });
-      await expect(gallery.getByRole("listitem")).toHaveCount(7);
+      await expect(gallery.getByRole("listitem")).toHaveCount(8);
       await expect(gallery.getByRole("listitem", { name: "Product reviews" })).toContainText(
         "On your theme",
       );
@@ -775,6 +775,75 @@ test.describe("reviews", () => {
         questions_form: "anyone",
         new_question_alert: true,
       });
+    }
+  });
+
+  test("highlights and share images: pick a sentence, remove it, download a picture", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const api = await ownerApi();
+    const author = `Ines Highlight ${RUN}`;
+    const r = await api<{ id: string }>("POST", "/reviews", {
+      product_id: productId,
+      rating: 5,
+      body: "Bright but never harsh. I read for hours with it and my eyes don't get tired! Ok.",
+      author_name: author,
+    });
+    try {
+      await signIn(page, "owner@cartforge.test");
+      await openStore(page, "Northwind Goods");
+      await page.goto("/admin/apps/reviews/reviews");
+      await page.getByRole("tab", { name: /^Published/ }).click();
+      await page.getByLabel("Search reviews").fill(author);
+      const card = reviewByAuthor(page, author);
+      await expect(card).toBeVisible();
+
+      await card.getByRole("button", { name: `More actions for the review by ${author}` }).click();
+      await page.getByRole("menuitem", { name: "Add highlight" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add highlight" });
+      await expect(dialog.getByRole("radio")).toHaveCount(3);
+      await expect(dialog.getByRole("radio", { name: /^Ok\./ })).toBeDisabled();
+      await expect(dialog.getByRole("button", { name: "Add highlight" })).toBeDisabled();
+      await dialog.getByText("I read for hours with it and my eyes don't get tired!").click();
+      await expect(dialog.getByRole("figure", { name: "Preview" })).toContainText(author);
+      await scan(page, "Add highlight");
+      await dialog.getByRole("button", { name: "Add highlight" }).click();
+      await expect(page.getByText("Highlight added")).toBeVisible();
+      await expect(card.getByText("Highlights")).toBeVisible();
+      await expect(card).toContainText("“I read for hours with it and my eyes don't get tired!”");
+
+      // Share image: three looks, two sizes, a PNG download.
+      await card.getByRole("button", { name: `More actions for the review by ${author}` }).click();
+      await page.getByRole("menuitem", { name: "Share image" }).click();
+      const share = page.getByRole("dialog", { name: "Share image" });
+      await expect(share.getByRole("group", { name: "Look" }).getByRole("radio")).toHaveCount(3);
+      await share.getByRole("radio", { name: "Dark" }).check();
+      await share.getByRole("radio", { name: "Wide (1920 × 1080)" }).check();
+      await expect(share.getByRole("img", { name: /^Preview: “I read for hours/ })).toBeVisible();
+      const size = await share
+        .locator("canvas")
+        .evaluate((c: HTMLCanvasElement) => [c.width, c.height]);
+      expect(size).toEqual([1920, 1080]);
+      await scan(page, "Share image");
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        share.getByRole("button", { name: "Download PNG" }).click(),
+      ]);
+      expect(download.suggestedFilename()).toBe(
+        `review-ines-highlight-${RUN.toLowerCase()}-wide.png`,
+      );
+      await share.getByRole("button", { name: "Close" }).click();
+
+      await card
+        .getByRole("button", {
+          name: "Remove highlight: I read for hours with it and my eyes don't get tired!",
+        })
+        .click();
+      await expect(page.getByText("Highlight removed")).toBeVisible();
+      await expect(card.getByText("Highlights")).toHaveCount(0);
+    } finally {
+      await api("DELETE", `/reviews/${r.id}`);
     }
   });
 });

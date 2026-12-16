@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   BadgeCheck,
   Eye,
@@ -10,16 +11,31 @@ import {
   MessageSquareReply,
   MoreHorizontal,
   Flag,
+  Highlighter,
+  ImageDown,
   Pin,
   PinOff,
   ShieldAlert,
   Trash2,
+  X,
 } from "lucide-react";
 import type { ReviewStatus, ReviewView } from "@cartforge/types";
-import { Badge, Button, ConfirmDialog, Menu, Textarea, cn, useToast } from "@cartforge/ui";
-import { useReviewAction } from "@/lib/reviews";
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  IconButton,
+  Menu,
+  Textarea,
+  cn,
+  useToast,
+} from "@cartforge/ui";
+import { REVIEW_HIGHLIGHTS_PER_REVIEW } from "@cartforge/types";
+import { useReviewAction, useReviewHighlightAction } from "@/lib/reviews";
+import { AddHighlightDialog } from "./highlight-dialog";
 import { ReviewMedia } from "./media-viewer";
 import { PrivateReplyDialog } from "./private-reply-dialog";
+import { ShareImageDialog } from "./share-image";
 import { Stars } from "./stars";
 
 export const STATUS_LABEL: Record<ReviewStatus, string> = {
@@ -82,6 +98,9 @@ export function ReviewCard({
   const [replying, setReplying] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [emailing, setEmailing] = useState(false);
+  const [highlighting, setHighlighting] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const highlight = useReviewHighlightAction();
   const headingId = useId();
   const source = SOURCE_LABEL[review.source];
 
@@ -210,6 +229,20 @@ export function ReviewCard({
                         },
                       ]
                     : []),
+                  ...(review.body.trim() && review.highlights.length < REVIEW_HIGHLIGHTS_PER_REVIEW
+                    ? [
+                        {
+                          label: "Add highlight",
+                          icon: <Highlighter />,
+                          onSelect: () => setHighlighting(true),
+                        },
+                      ]
+                    : []),
+                  {
+                    label: "Share image",
+                    icon: <ImageDown />,
+                    onSelect: () => setSharing(true),
+                  },
                   review.featured
                     ? {
                         label: "Stop featuring",
@@ -264,6 +297,35 @@ export function ReviewCard({
               </div>
             ))}
           </dl>
+        )}
+
+        {review.highlights.length > 0 && (
+          <div>
+            <p className="text-xs font-semibold text-fg">Highlights</p>
+            <ul className="mt-1 space-y-1">
+              {review.highlights.map((h) => (
+                <li key={h.id} className="flex items-start gap-2 text-sm text-fg-muted">
+                  <span className="flex-1 border-l-2 border-primary pl-2">“{h.text}”</span>
+                  {canModerate && (
+                    <IconButton
+                      label={`Remove highlight: ${h.text}`}
+                      icon={<X />}
+                      disabled={highlight.isPending}
+                      onClick={() =>
+                        highlight.mutate(
+                          { kind: "remove", review_id: review.id, id: h.id },
+                          {
+                            onSuccess: () => toast.success("Highlight removed"),
+                            onError: (e) => toast.error(e.message),
+                          },
+                        )
+                      }
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         <ReviewMedia media={review.media} author={review.author_name} />
@@ -326,19 +388,25 @@ export function ReviewCard({
         )}
       </div>
 
-      {review.author_email && (
-        <PrivateReplyDialog review={review} open={emailing} onClose={() => setEmailing(false)} />
-      )}
-      <ConfirmDialog
-        open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        onConfirm={() => void remove()}
-        title="Delete this review?"
-        description={`The review by ${review.author_name} and its photos will be deleted for good. To take it off your store but keep it, hide it instead.`}
-        confirmLabel="Delete review"
-        destructive
-        pending={action.isPending}
-      />
+      <OutsideList>
+        {review.author_email && (
+          <PrivateReplyDialog review={review} open={emailing} onClose={() => setEmailing(false)} />
+        )}
+        {highlighting && (
+          <AddHighlightDialog review={review} open onClose={() => setHighlighting(false)} />
+        )}
+        {sharing && <ShareImageDialog review={review} open onClose={() => setSharing(false)} />}
+        <ConfirmDialog
+          open={confirmDelete}
+          onClose={() => setConfirmDelete(false)}
+          onConfirm={() => void remove()}
+          title="Delete this review?"
+          description={`The review by ${review.author_name} and its photos will be deleted for good. To take it off your store but keep it, hide it instead.`}
+          confirmLabel="Delete review"
+          destructive
+          pending={action.isPending}
+        />
+      </OutsideList>
     </article>
   );
 }
@@ -398,4 +466,14 @@ function ReplyEditor({
       </div>
     </div>
   );
+}
+
+/**
+ * The card's dialogs go at the end of the page, not inside the card: the list fades while it
+ * reloads, and a dialog inside it would fade with it.
+ */
+export function OutsideList({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  return ready ? createPortal(children, document.body) : null;
 }

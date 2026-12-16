@@ -40,6 +40,8 @@ export interface ReviewView {
   report_count: number;
   /** Answers to the store's extra questions. */
   answers: ReviewAnswer[];
+  /** Sentences picked for the Review highlights block. */
+  highlights: ReviewHighlightView[];
   submitted_at: string;
   published_at: string | null;
 }
@@ -523,4 +525,26 @@ export interface StorefrontProductQuestions {
   meta: { page: number; page_size: number; total: number; total_pages: number };
   /** Who may ask from the product page. */
   form: ReviewFormMode;
+}
+
+// ───────────── Highlights (docs/APPS.md §6.13) ─────────────
+
+/** Highlights one review can have, and their length. */
+export const REVIEW_HIGHLIGHTS_PER_REVIEW = 3;
+export const REVIEW_HIGHLIGHT_MIN_LENGTH = 10;
+export const REVIEW_HIGHLIGHT_MAX_LENGTH = 300;
+
+export interface ReviewHighlightView {
+  id: string;
+  text: string;
+  created_at: string;
+}
+
+/** `GET /storefront/products/{handle}/highlights`: newest first, published reviews only. */
+export interface StorefrontReviewHighlight {
+  id: string;
+  text: string;
+  author_name: string;
+  rating: number;
+  verified: boolean;
 }

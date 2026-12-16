@@ -6,6 +6,8 @@ import {
   REVIEW_ATTRIBUTE_MAX,
   REVIEW_ATTRIBUTE_PRODUCTS_MAX,
   QUESTION_STATUSES,
+  REVIEW_HIGHLIGHT_MAX_LENGTH,
+  REVIEW_HIGHLIGHT_MIN_LENGTH,
   REVIEW_REPORT_REASONS,
   REVIEW_STATUSES,
   REVIEW_VIDEO_MAX_BYTES,
@@ -473,3 +475,18 @@ export const storefrontQuestionSubmitSchema = z
   })
   .strict();
 export type StorefrontQuestionSubmitInput = z.infer<typeof storefrontQuestionSubmitSchema>;
+
+/** "Add highlight": a sentence (or part of one) from the review's own text. */
+export const reviewHighlightCreateSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(REVIEW_HIGHLIGHT_MIN_LENGTH, `Choose at least ${REVIEW_HIGHLIGHT_MIN_LENGTH} characters`)
+    .max(REVIEW_HIGHLIGHT_MAX_LENGTH, `Up to ${REVIEW_HIGHLIGHT_MAX_LENGTH} characters`),
+});
+export type ReviewHighlightCreateInput = z.infer<typeof reviewHighlightCreateSchema>;
+
+export const storefrontHighlightsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(10).default(3),
+});
+export type StorefrontHighlightsQuery = z.infer<typeof storefrontHighlightsQuerySchema>;

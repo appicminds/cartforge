@@ -73,6 +73,22 @@ const WIDGETS: {
     ),
   },
   {
+    key: "review_highlights",
+    name: "Review highlights",
+    line: "Short quotes you pick from reviews, next to the buy button. Add them from a review's menu.",
+    where: "Product pages",
+    added: "Added above the buy button on your product pages",
+    preview: (
+      <div className="flex flex-col gap-1.5">
+        {SAMPLE.slice(0, 2).map((r) => (
+          <span key={r.name} className="border-l-2 border-border pl-2 text-[11px]">
+            “{r.text}” <span className="text-fg-muted">– {r.name}</span>
+          </span>
+        ))}
+      </div>
+    ),
+  },
+  {
     key: "reviews_carousel",
     name: "Reviews carousel",
     line: "Your best reviews in a row. Choose cards, photos, videos or one at a time.",

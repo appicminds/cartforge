@@ -42,7 +42,7 @@ import { useQuestion, useQuestionAction, useQuestions } from "@/lib/reviews";
 import { useSession } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 import { ProductPicker } from "./add-review-dialog";
-import { timeAgo } from "./review-card";
+import { OutsideList, timeAgo } from "./review-card";
 
 type Tab = QuestionStatus | "all";
 const TAB_ORDER: Tab[] = ["pending", "answered", "hidden", "all"];
@@ -404,37 +404,39 @@ export function QuestionCard({
         )
       )}
 
-      <EditQuestionDialog
-        open={editing}
-        question={q}
-        onClose={() => setEditing(false)}
-        onSave={async (body) => {
-          if (await run({ body }, "Question saved")) setEditing(false);
-        }}
-        pending={action.isPending}
-      />
-      <ConfirmDialog
-        open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        title="Delete this question?"
-        description={
-          q.answer
-            ? "It and your answer are removed from the product page. This can't be undone."
-            : "This can't be undone."
-        }
-        confirmLabel="Delete"
-        destructive
-        pending={action.isPending}
-        onConfirm={async () => {
-          try {
-            await action.mutateAsync({ kind: "delete", id: q.id });
-            toast.success("Question deleted");
-            setConfirmDelete(false);
-          } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Couldn't delete the question");
+      <OutsideList>
+        <EditQuestionDialog
+          open={editing}
+          question={q}
+          onClose={() => setEditing(false)}
+          onSave={async (body) => {
+            if (await run({ body }, "Question saved")) setEditing(false);
+          }}
+          pending={action.isPending}
+        />
+        <ConfirmDialog
+          open={confirmDelete}
+          onClose={() => setConfirmDelete(false)}
+          title="Delete this question?"
+          description={
+            q.answer
+              ? "It and your answer are removed from the product page. This can't be undone."
+              : "This can't be undone."
           }
-        }}
-      />
+          confirmLabel="Delete"
+          destructive
+          pending={action.isPending}
+          onConfirm={async () => {
+            try {
+              await action.mutateAsync({ kind: "delete", id: q.id });
+              toast.success("Question deleted");
+              setConfirmDelete(false);
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : "Couldn't delete the question");
+            }
+          }}
+        />
+      </OutsideList>
     </article>
   );
 }

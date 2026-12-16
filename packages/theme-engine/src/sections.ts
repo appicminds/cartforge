@@ -1748,6 +1748,29 @@ export const SECTION_DEFS: SectionDef[] = [
         ],
       },
       {
+        type: "review_highlights",
+        name: "Review highlights",
+        limit: 1,
+        requires_app: "reviews",
+        settings: [
+          {
+            id: "count",
+            type: "range",
+            label: "How many",
+            min: 1,
+            max: 5,
+            step: 1,
+            default: 2,
+          },
+          {
+            id: "show_name",
+            type: "checkbox",
+            label: "Show the reviewer's name",
+            default: true,
+          },
+        ],
+      },
+      {
         type: "price",
         name: "Price",
         limit: 1,

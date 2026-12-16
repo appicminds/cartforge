@@ -70,6 +70,11 @@ describe("app blocks and sections", () => {
       const page = t.alternates.page[ALL_REVIEWS_TEMPLATE]!.map((s) => s.type);
       expect(page.filter((x) => x === "all_reviews")).toHaveLength(1);
       expect(page.indexOf("all_reviews")).toBe(page.indexOf("main_page") + 1);
+      const info = t.templates.product.find((s) => s.type === "main_product")!.blocks;
+      const types = info.map((b) => b.type);
+      if (types.includes("buy_buttons"))
+        expect(types.indexOf("review_highlights")).toBe(types.indexOf("buy_buttons") - 1);
+      else expect(types.at(-1)).toBe("review_highlights");
     }
   });
 

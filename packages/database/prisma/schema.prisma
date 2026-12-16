@@ -197,6 +197,7 @@ model Store {
   categories          Category[]
   collections         Collection[]
   tags                ProductTag[]
+  review_highlights   ReviewHighlight[]
 
   @@map("stores")
 }
@@ -335,15 +336,16 @@ model Product {
   rating_avg        Decimal       @default(0) @db.Decimal(3, 2)
   rating_count      Int           @default(0)
 
-  store       Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  reviews     Review[]
-  questions   ProductQuestion[]
-  variants    ProductVariant[]
-  media       ProductMedia[]
-  options     ProductOption[]
-  categories  ProductCategory[]
-  collections CollectionProduct[]
-  tags        ProductTagAssignment[]
+  store             Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  reviews           Review[]
+  questions         ProductQuestion[]
+  variants          ProductVariant[]
+  media             ProductMedia[]
+  options           ProductOption[]
+  categories        ProductCategory[]
+  collections       CollectionProduct[]
+  tags              ProductTagAssignment[]
+  review_highlights ReviewHighlight[]
 
   @@index([store_id, status, updated_at])
   @@index([store_id, updated_at])
@@ -1893,12 +1895,13 @@ model Review {
   created_at         DateTime     @default(now()) @db.Timestamptz(3)
   updated_at         DateTime     @updatedAt @db.Timestamptz(3)
 
-  store   Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  product Product                @relation(fields: [product_id], references: [id], onDelete: Cascade)
-  media   ReviewMedia[]
-  votes   ReviewVote[]
-  reports ReviewReport[]
-  answers ReviewAttributeValue[]
+  store      Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  product    Product                @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  media      ReviewMedia[]
+  votes      ReviewVote[]
+  reports    ReviewReport[]
+  answers    ReviewAttributeValue[]
+  highlights ReviewHighlight[]
 
   /// One verified review per product per order (NULL order_ids don't collide).
   @@unique([order_id, product_id])
@@ -2129,4 +2132,23 @@ model ProductQuestion {
   @@index([store_id, product_id, status, answered_at(sort: Desc)])
   @@index([store_id, product_id, submitted_ip_hash, created_at])
   @@map("product_questions")
+}
+
+/// Reviews app: a sentence the store picked from a review, shown by the Review highlights
+/// block on the product page (docs/APPS.md §6.13).
+model ReviewHighlight {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  review_id  String   @db.Uuid
+  product_id String   @db.Uuid
+  text       String   @db.VarChar(300)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  store   Store   @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  review  Review  @relation(fields: [review_id], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
+
+  @@unique([review_id, text])
+  @@index([store_id, product_id, created_at(sort: Desc)])
+  @@map("review_highlights")
 }

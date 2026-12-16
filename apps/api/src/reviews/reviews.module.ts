@@ -22,6 +22,11 @@ import { ReviewWidgetsService } from "./review-widgets.service";
 import { ReviewAttributesService } from "./review-attributes.service";
 import { QuestionsController, QuestionsStorefrontController } from "./questions.controller";
 import { QuestionsService } from "./questions.service";
+import {
+  ReviewHighlightsController,
+  ReviewHighlightsStorefrontController,
+} from "./review-highlights.controller";
+import { ReviewHighlightsService } from "./review-highlights.service";
 import { ReviewsStorefrontController } from "./reviews-storefront.controller";
 import { ReviewsStorefrontService } from "./reviews-storefront.service";
 import { ReviewsController } from "./reviews.controller";
@@ -35,6 +40,8 @@ import { ReviewsService } from "./reviews.service";
     // Before ReviewsController, whose GET /reviews/:id would otherwise take /reviews/questions.
     QuestionsController,
     QuestionsStorefrontController,
+    ReviewHighlightsController,
+    ReviewHighlightsStorefrontController,
     ReviewsController,
     ReviewsStorefrontController,
     ReviewRequestsController,
@@ -53,6 +60,7 @@ import { ReviewsService } from "./reviews.service";
     ReviewWidgetsService,
     ReviewAttributesService,
     QuestionsService,
+    ReviewHighlightsService,
     ReviewFormService,
     ReviewRewardsService,
     ReviewImportsService,

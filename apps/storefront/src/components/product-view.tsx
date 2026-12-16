@@ -1,6 +1,10 @@
 "use client";
 
-import type { StorefrontProduct, StorefrontProductExtras } from "@cartforge/types";
+import type {
+  StorefrontProduct,
+  StorefrontProductExtras,
+  StorefrontReviewHighlight,
+} from "@cartforge/types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
@@ -55,6 +59,7 @@ export function ProductView({
   gallery,
   stickyBar = true,
   whatsappBanner = null,
+  highlights = [],
 }: {
   product: StorefrontProduct;
   locale?: string;
@@ -77,6 +82,8 @@ export function ProductView({
   stickyBar?: boolean;
   /** Text of the WhatsApp help banner at the top (shown when the store has a number). */
   whatsappBanner?: string | null;
+  /** Reviews app: quotes for the Review highlights block (loaded on the server). */
+  highlights?: StorefrontReviewHighlight[];
 }) {
   const { variants, options, currency } = product;
   /** Markets: the merchant doesn't sell this product in the shopper's country. */
@@ -554,6 +561,27 @@ export function ProductView({
       }
       case "price":
         return priceWithNote(b);
+      case "review_highlights": {
+        // Reviews app: sentences the store picked from reviews.
+        const n = Math.min(5, Math.max(1, Number(b.settings.count) || 2));
+        const shown = highlights.slice(0, n);
+        if (!shown.length) return null;
+        return (
+          <ul className="flex flex-col gap-3" aria-label="From our reviews">
+            {shown.map((h) => (
+              <li key={h.id} className="border-l-2 border-line pl-3">
+                <figure>
+                  <blockquote className="text-sm">“{h.text}”</blockquote>
+                  <figcaption className="mt-1 flex items-center gap-2 text-xs text-muted">
+                    <Stars rating={h.rating} label={`${h.rating} out of 5 stars`} />
+                    {b.settings.show_name !== false && <span>{h.author_name}</span>}
+                  </figcaption>
+                </figure>
+              </li>
+            ))}
+          </ul>
+        );
+      }
       case "rating": {
         // Reviews app (the block is only passed while it's installed).
         const r = product.rating;

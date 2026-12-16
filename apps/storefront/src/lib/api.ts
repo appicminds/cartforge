@@ -18,6 +18,7 @@ import type {
   StorefrontFeaturedReview,
   StorefrontProductQuestions,
   StorefrontProductReviews,
+  StorefrontReviewHighlight,
   StorefrontReviewSort,
   StorefrontStoreReviews,
   ReviewRequestView,
@@ -282,6 +283,13 @@ export const storefront = {
       );
     },
   ),
+  /** Reviews app: a product's review highlights ([] when the app isn't installed). */
+  reviewHighlights: cache(async (handle: string): Promise<StorefrontReviewHighlight[]> => {
+    const r = await raw<{ data: StorefrontReviewHighlight[] }>(
+      `/products/${encodeURIComponent(handle)}/highlights?limit=5`,
+    );
+    return r?.data ?? [];
+  }),
   /** Reviews app: a product's answered questions (null when the app isn't installed). */
   productQuestions: cache(
     async (handle: string, page = 1, pageSize = 5): Promise<StorefrontProductQuestions | null> =>
