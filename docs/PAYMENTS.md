@@ -30,7 +30,8 @@ products.
    immediately for stores that sell in PKR (it's switched off for other currencies): enter any of
    your JazzCash number, Easypaisa number, Raast ID or IBAN, plus the account title. Customers see
    exactly where to send the money, with the order number as reference. When it arrives, open the
-   order and click **Mark as paid** (add the transaction ID as the reference).
+   order and click **Mark as paid** (add the transaction ID as the reference). The customer gets a
+   "Payment received" email unless you untick **Email the customer** in that dialog.
    Customers can also **upload a payment screenshot** (and a transaction ID) on their order page,
    for bank transfer and wallet/Raast transfer orders that are still unpaid: up to 3 per order,
    JPEG/PNG/WebP up to 8 MB. The store's contact email gets a "Payment screenshot" email, the

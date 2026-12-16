@@ -147,6 +147,34 @@ export class OrderMailer {
     });
   }
 
+  /** To the customer: the store confirmed their payment (bank or wallet transfer, COD…). */
+  paymentReceived(storeId: string, orderId: string) {
+    return this.send(storeId, orderId, "Payment received", async ({ o, store }) => {
+      if (!o.email) return null;
+      const money = (v: bigint | number) => formatMoney(v, o.currency, store.locale);
+      const shipping = !!o.shipping_method;
+      return {
+        to: o.email,
+        replyTo: store.contact_email ?? undefined,
+        fromName: store.name,
+        subject: `Payment received for order ${o.name}`,
+        content: {
+          brand: await this.brands.of(storeId, store.name),
+          preheader: `${store.name} received your payment of ${money(o.total_minor)}.`,
+          heading: "We've received your payment",
+          paragraphs: [
+            `Thank you! ${store.name} has received your payment of ${money(o.total_minor)} for order ${o.name}.`,
+            shipping
+              ? "We'll email you again when your order ships."
+              : "Your order is now being processed.",
+          ],
+          totals: [["Paid", money(o.total_minor)]],
+          after: ["Questions about your order? Just reply to this email."],
+        },
+      };
+    });
+  }
+
   /** To the store: a new order arrived. */
   newOrder(storeId: string, orderId: string) {
     return this.send(storeId, orderId, "New order", async ({ o, store }) => {

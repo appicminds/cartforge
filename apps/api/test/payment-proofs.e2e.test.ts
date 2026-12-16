@@ -174,7 +174,17 @@ describe("payment screenshots", () => {
       .expect(401);
 
     // Once marked paid, no more uploads.
+    const before2 = sent.length;
     await owner.post(`/orders/${o.id}/mark-paid`, { reference: "TX-12345" }).expect(200);
+    // The customer hears that the payment arrived.
+    await expect
+      .poll(() =>
+        sent.slice(before2).find((e) => e.subject.startsWith("Payment received for order")),
+      )
+      .toBeTruthy();
+    const mail = sent.slice(before2).find((e) => e.subject.startsWith("Payment received"))!;
+    expect(mail.to).toBe(`buyer-${RUN}@example.com`);
+    expect(mail.text).toContain("received your payment");
     const after = (
       await http()
         .get(`/api/v1/storefront/orders/${o.id}`)
@@ -184,6 +194,16 @@ describe("payment screenshots", () => {
     ).body.data;
     expect(after.payment.proof.can_upload).toBe(false);
     await upload(o, png).expect(409);
+  });
+
+  it("doesn't email the customer when staff untick the option", async () => {
+    const o = await place("bank_transfer");
+    const before = sent.length;
+    await owner.post(`/orders/${o.id}/mark-paid`, { notify_customer: false }).expect(200);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(sent.slice(before).some((e) => e.subject.startsWith("Payment received"))).toBe(false);
+    const d = (await owner.get(`/orders/${o.id}`).expect(200)).body.data;
+    expect(d.payment_status).toBe("paid");
   });
 
   it("refuses wrong keys, cash on delivery, non-images and more than 3 screenshots", async () => {
