@@ -43,8 +43,12 @@ export const reviewsSettingsSchema = z
     auto_publish_min_rating: z.number().int().min(0).max(5).default(4),
     /** Who can write a review from the product page (email requests always work). */
     storefront_form: z.enum(["off", "customers", "anyone"]).default("off"),
+    /** Who can ask a question from the product page; questions show once answered. */
+    questions_form: z.enum(["off", "customers", "anyone"]).default("anyone"),
     /** An email to the store for each new review (Settings → Notifications). */
     new_review_digest: z.boolean().default(true),
+    /** An email to the store for each question a shopper asks. */
+    new_question_alert: z.boolean().default(true),
     /** A summary email to the store every Monday. */
     weekly_summary: z.boolean().default(true),
     /** Who gets the store's emails; empty = the store's contact email. */

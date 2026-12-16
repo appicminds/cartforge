@@ -18,9 +18,11 @@ import {
   type SectionCtx,
 } from "../theme/shared";
 import { PhotoWall } from "./photo-wall";
+import { ProductQuestions } from "./product-questions";
 import { ReviewPopup } from "./review-popup";
 import { ReviewSlider } from "./review-slider";
 import { ReviewsBrowser, type ReviewListOptions } from "./reviews-browser";
+import { ReviewsTabs } from "./reviews-tabs";
 import { Stars, formatRating, reviewCount } from "./stars";
 import { WriteProductReview } from "./write-product-review";
 
@@ -45,37 +47,66 @@ export async function ProductReviewsSection({ section, ctx }: Props) {
   const s = section.settings;
   const pageSize = Math.min(20, Math.max(3, num(s, "page_size", 5)));
   const sort = sortOf(s);
-  const reviews = await storefront.productReviews(product.handle, { page_size: pageSize, sort });
+  const showQuestions = s.show_questions !== false;
+  const [reviews, questions] = await Promise.all([
+    storefront.productReviews(product.handle, { page_size: pageSize, sort }),
+    showQuestions ? storefront.productQuestions(product.handle, 1, 5) : null,
+  ]);
   if (!reviews) return null; // app not installed
   const empty = reviews.summary.count === 0;
-  if (empty && s.show_empty === false) return null;
+  // The Questions tab shows when there are answers, or shoppers may ask.
+  const withQuestions = questions && (questions.meta.total > 0 || questions.form !== "off");
+  if (empty && !withQuestions && s.show_empty === false) return null;
   const title = str(s, "heading") || "Customer reviews";
+  const reviewsPanel = (
+    <>
+      {reviews.form !== "off" && (
+        <WriteProductReview
+          handle={product.handle}
+          mode={reviews.form}
+          questions={reviews.questions}
+        />
+      )}
+      {empty ? (
+        <p className="text-muted">No reviews yet.</p>
+      ) : (
+        <ReviewsBrowser
+          handle={product.handle}
+          initial={reviews}
+          summary={reviews.summary}
+          initialSort={sort}
+          options={listOptions(s)}
+          pageSize={pageSize}
+          storeName={ctx.store.name}
+          locale={ctx.store.locale}
+          showBreakdown={s.show_breakdown !== false}
+          showPhotos={s.show_photos !== false}
+        />
+      )}
+    </>
+  );
   return (
     <Shell section={section} as="section" label={title}>
       <div id="reviews" className="sf-reviews sf-section sf-container scroll-mt-24">
         <SectionHeading title={title} />
-        {reviews.form !== "off" && (
-          <WriteProductReview
-            handle={product.handle}
-            mode={reviews.form}
-            questions={reviews.questions}
+        {withQuestions ? (
+          <ReviewsTabs
+            reviewsLabel={`Reviews (${reviews.summary.count})`}
+            questionsLabel={`Questions (${questions.meta.total})`}
+            reviews={reviewsPanel}
+            questions={
+              <ProductQuestions
+                handle={product.handle}
+                initial={questions}
+                form={questions.form}
+                pageSize={5}
+                storeName={ctx.store.name}
+                locale={ctx.store.locale}
+              />
+            }
           />
-        )}
-        {empty ? (
-          <p className="text-muted">No reviews yet.</p>
         ) : (
-          <ReviewsBrowser
-            handle={product.handle}
-            initial={reviews}
-            summary={reviews.summary}
-            initialSort={sort}
-            options={listOptions(s)}
-            pageSize={pageSize}
-            storeName={ctx.store.name}
-            locale={ctx.store.locale}
-            showBreakdown={s.show_breakdown !== false}
-            showPhotos={s.show_photos !== false}
-          />
+          reviewsPanel
         )}
       </div>
     </Shell>

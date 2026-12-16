@@ -156,7 +156,9 @@ describe("review emails", () => {
       "reminder",
       "reward",
       "reply",
+      "question_answered",
       "new_review",
+      "new_question",
       "weekly_summary",
     ]);
     expect(list[0]).toMatchObject({

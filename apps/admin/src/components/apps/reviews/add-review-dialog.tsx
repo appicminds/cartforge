@@ -250,7 +250,7 @@ export function AddReviewDialog({ open, onClose }: { open: boolean; onClose: () 
 }
 
 /** Search the catalog and pick one product. */
-function ProductPicker({
+export function ProductPicker({
   value,
   onChange,
   error,

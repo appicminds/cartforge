@@ -16,6 +16,7 @@ import type {
   StorefrontSitemap,
   StorefrontStore,
   StorefrontFeaturedReview,
+  StorefrontProductQuestions,
   StorefrontProductReviews,
   StorefrontReviewSort,
   StorefrontStoreReviews,
@@ -280,6 +281,13 @@ export const storefront = {
         `/products/${encodeURIComponent(handle)}/reviews${qs.size ? `?${qs}` : ""}`,
       );
     },
+  ),
+  /** Reviews app: a product's answered questions (null when the app isn't installed). */
+  productQuestions: cache(
+    async (handle: string, page = 1, pageSize = 5): Promise<StorefrontProductQuestions | null> =>
+      raw<StorefrontProductQuestions>(
+        `/products/${encodeURIComponent(handle)}/questions?page=${page}&page_size=${pageSize}`,
+      ),
   ),
   /** Reviews app: the whole store's reviews (null when the app isn't installed). */
   storeReviews: cache(async (q: StoreReviewsQuery = {}): Promise<StorefrontStoreReviews | null> => {

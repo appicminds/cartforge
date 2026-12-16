@@ -10,7 +10,9 @@ export const REVIEW_EMAIL_KEYS = [
   "reminder",
   "reward",
   "reply",
+  "question_answered",
   "new_review",
+  "new_question",
   "weekly_summary",
 ] as const;
 export type ReviewEmailKey = (typeof REVIEW_EMAIL_KEYS)[number];
@@ -44,6 +46,7 @@ export const REVIEW_EMAIL_PLACEHOLDER_LABELS: Record<string, string> = {
   discount: "Reward amount, e.g. 10%",
   rating: "Star rating",
   author: "Reviewer's name",
+  asker: "Name of who asked",
 };
 
 export const REVIEW_EMAILS: readonly ReviewEmailDef[] = [
@@ -110,6 +113,20 @@ export const REVIEW_EMAILS: readonly ReviewEmailDef[] = [
     },
   },
   {
+    key: "question_answered",
+    audience: "buyer",
+    name: "Question answered",
+    when: "The first time you answer a shopper's question.",
+    placeholders: ["first_name", "store_name", "product"],
+    blocks: [{ key: "your_question", label: "Their question, quoted" }],
+    defaults: {
+      subject: "{store_name} answered your question",
+      heading: "Your question is answered",
+      body: "Hi {first_name}, thank you for asking about {product}. Here's our answer:",
+      button: "See it on our store",
+    },
+  },
+  {
     key: "new_review",
     audience: "merchant",
     name: "New review",
@@ -121,6 +138,20 @@ export const REVIEW_EMAILS: readonly ReviewEmailDef[] = [
       heading: "A new review",
       body: "{author} gave {product} {rating} stars.",
       button: "Reply",
+    },
+  },
+  {
+    key: "new_question",
+    audience: "merchant",
+    name: "New question",
+    when: "To you, for each question a shopper asks (Settings → Notifications).",
+    placeholders: ["store_name", "product", "asker"],
+    blocks: [],
+    defaults: {
+      subject: "New question about {product}",
+      heading: "A shopper has a question",
+      body: "{asker} asked about {product}. Answer it and they'll get your answer by email.",
+      button: "Answer",
     },
   },
   {

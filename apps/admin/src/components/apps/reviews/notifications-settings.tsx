@@ -65,6 +65,17 @@ export function ReviewsNotificationsForm({ app }: { app: StoreAppDetail }) {
             }
           />
           <Toggle
+            label="New questions"
+            description="An email for each question a shopper asks, with an Answer button."
+            checked={s.new_question_alert}
+            onChange={(v) =>
+              save(
+                { new_question_alert: v },
+                v ? "New question emails on" : "New question emails off",
+              )
+            }
+          />
+          <Toggle
             label="Weekly summary"
             description="Every Monday: requests sent, clicks, new reviews and what's waiting for you."
             checked={s.weekly_summary}

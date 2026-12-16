@@ -249,6 +249,25 @@ function CollectingForm({ app, currency }: { app: StoreAppDetail; currency: stri
                 </Select>
               )}
             </Field>
+            <Field
+              label="“Ask a question” on product pages"
+              hint="Questions show on the product page once you answer them, and the shopper gets your answer by email."
+            >
+              {({ id, describedBy }) => (
+                <Select
+                  id={id}
+                  aria-describedby={describedBy}
+                  value={d.questions_form}
+                  onChange={(ev) =>
+                    set("questions_form", ev.target.value as ReviewsSettings["questions_form"])
+                  }
+                >
+                  <option value="off">Off</option>
+                  <option value="customers">Signed-in customers</option>
+                  <option value="anyone">Anyone</option>
+                </Select>
+              )}
+            </Field>
           </CardBody>
         </Card>
 

@@ -6,7 +6,13 @@ import { StoreBrand } from "../mail/store-brand";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { reviewEmailBrand } from "./review-brand";
-import { newReviewEmail, replyEmail, weeklySummaryEmail } from "./review-emails";
+import {
+  newQuestionEmail,
+  newReviewEmail,
+  questionAnsweredEmail,
+  replyEmail,
+  weeklySummaryEmail,
+} from "./review-emails";
 
 const DAY = 86_400_000;
 
@@ -159,6 +165,102 @@ export class ReviewNotificationsService {
       return n;
     } catch (err) {
       this.logger.error(`New review email failed: ${(err as Error).message}`);
+      return 0;
+    }
+  }
+
+  /**
+   * A question was answered for the first time: email the asker the answer, once. Returns
+   * whether it went out; the caller marks the question so it is never sent twice.
+   */
+  async questionAnswered(storeId: string, questionId: string): Promise<boolean> {
+    try {
+      const [s, q] = await Promise.all([
+        this.settings(storeId),
+        this.prisma.productQuestion.findFirst({
+          where: { id: questionId, store_id: storeId, status: "answered" },
+          select: {
+            asker_name: true,
+            asker_email: true,
+            body: true,
+            answer: true,
+            product: { select: { title: true, handle: true } },
+            store: { select: { name: true, contact_email: true } },
+          },
+        }),
+      ]);
+      if (!s || !q?.asker_email || !q.answer) return false;
+      const unsubscribed = await this.prisma.reviewUnsubscribe.findFirst({
+        where: { store_id: storeId, email: q.asker_email.toLowerCase() },
+        select: { id: true },
+      });
+      if (unsubscribed) return false;
+      const [brand, link] = await Promise.all([
+        this.brands.of(storeId, q.store.name),
+        this.domains.storefrontLink(storeId, `/products/${q.product.handle}#questions`),
+      ]);
+      const mail = questionAnsweredEmail(s, reviewEmailBrand(brand, s), {
+        storeName: q.store.name,
+        firstName: q.asker_name.split(" ")[0] ?? null,
+        product: q.product.title,
+        question: q.body,
+        answer: q.answer,
+        link,
+      });
+      return await this.mailer.send({
+        to: q.asker_email,
+        fromName: q.store.name,
+        replyTo: q.store.contact_email ?? undefined,
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
+      });
+    } catch (err) {
+      this.logger.error(`Question answer email failed: ${(err as Error).message}`);
+      return false;
+    }
+  }
+
+  /** A shopper asked a question: tell the store, when its new-question email is on. */
+  async newQuestion(storeId: string, questionId: string): Promise<number> {
+    try {
+      const s = await this.settings(storeId);
+      if (!s?.new_question_alert) return 0;
+      const q = await this.prisma.productQuestion.findFirst({
+        where: { id: questionId, store_id: storeId },
+        select: {
+          id: true,
+          body: true,
+          asker_name: true,
+          product: { select: { title: true } },
+          store: { select: { name: true, contact_email: true } },
+        },
+      });
+      if (!q) return 0;
+      const to = ReviewNotificationsService.recipients(s, q.store.contact_email);
+      if (!to.length) return 0;
+      const brand = await this.brands.of(storeId, q.store.name);
+      const mail = newQuestionEmail(s, reviewEmailBrand(brand, s), {
+        storeName: q.store.name,
+        product: q.product.title,
+        asker: q.asker_name,
+        question: q.body,
+        open: this.adminLink(`/admin/apps/reviews/questions?question=${q.id}`),
+      });
+      let n = 0;
+      for (const address of to)
+        if (
+          await this.mailer.send({
+            to: address,
+            subject: mail.subject,
+            html: mail.html,
+            text: mail.text,
+          })
+        )
+          n++;
+      return n;
+    } catch (err) {
+      this.logger.error(`New question email failed: ${(err as Error).message}`);
       return 0;
     }
   }

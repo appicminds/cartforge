@@ -207,7 +207,58 @@ export function replyEmail(
   });
 }
 
+export interface QuestionAnsweredData {
+  storeName: string;
+  firstName: string | null;
+  product: string;
+  question: string;
+  answer: string;
+  /** The product page. */
+  link: string | null;
+}
+
+export function questionAnsweredEmail(
+  s: Pick<ReviewsSettings, "emails">,
+  brand: EmailBrand,
+  d: QuestionAnsweredData,
+): Rendered {
+  const view = reviewEmailView("question_answered", s);
+  const vars = { first_name: d.firstName ?? "", store_name: d.storeName, product: d.product };
+  return render(view, vars, brand, {
+    preheader: d.answer.slice(0, 120),
+    ...(view.blocks.your_question && { paragraphs: [`You asked: “${d.question}”`] }),
+    note: { title: `Answer from ${d.storeName}`, body: d.answer },
+    ...(d.link && { button: button(view, vars, d.link) }),
+    footer: `You're getting this email because you asked ${d.storeName} a question about a product.`,
+  });
+}
+
 // ───────────────────────────── Store emails ─────────────────────────────
+
+export interface NewQuestionData {
+  storeName: string;
+  product: string;
+  asker: string;
+  question: string;
+  /** The question in the admin. */
+  open: string;
+}
+
+export function newQuestionEmail(
+  s: Pick<ReviewsSettings, "emails">,
+  brand: EmailBrand,
+  d: NewQuestionData,
+): Rendered {
+  const view = reviewEmailView("new_question", s);
+  const vars = { store_name: d.storeName, product: d.product, asker: d.asker };
+  return render(view, vars, brand, {
+    preheader: d.question.slice(0, 120),
+    note: { title: d.asker, body: d.question },
+    button: button(view, vars, d.open),
+    footer:
+      "You get this email because new-question emails are on in Reviews → Settings → Notifications.",
+  });
+}
 
 export interface NewReviewData {
   storeName: string;
@@ -350,6 +401,23 @@ export function sampleReviewEmail(
         reply: "Thank you so much! We're glad it arrived safely.",
         quote: "Lovely quality and quick delivery.",
         link: ctx.shop,
+      });
+    case "question_answered":
+      return questionAnsweredEmail(s, brand, {
+        storeName: ctx.storeName,
+        firstName: "Ayesha",
+        product: ctx.product,
+        question: "Does it come in a larger size?",
+        answer: "Yes, it comes in M, L and XL. Pick your size above Add to cart.",
+        link: ctx.shop,
+      });
+    case "new_question":
+      return newQuestionEmail(s, brand, {
+        storeName: ctx.storeName,
+        product: ctx.product,
+        asker: "Ayesha K.",
+        question: "Does it come in a larger size?",
+        open: ctx.admin,
       });
     case "new_review":
       return newReviewEmail(s, brand, {

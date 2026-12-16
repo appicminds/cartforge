@@ -419,8 +419,8 @@ test.describe("reviews", () => {
       .click();
 
     const customers = page.getByRole("list", { name: "To customers" });
-    await expect(customers.getByRole("listitem")).toHaveCount(4);
-    await expect(page.getByRole("list", { name: "To you" }).getByRole("listitem")).toHaveCount(2);
+    await expect(customers.getByRole("listitem")).toHaveCount(5);
+    await expect(page.getByRole("list", { name: "To you" }).getByRole("listitem")).toHaveCount(3);
     await scan(page, "Emails");
     await page.getByRole("link", { name: "Edit Review request" }).click();
     await expect(page).toHaveURL(/settings\/emails\?email=request$/);
@@ -639,6 +639,142 @@ test.describe("reviews", () => {
       await expect(list.getByRole("listitem")).toHaveCount(2);
     } finally {
       await clear();
+    }
+  });
+
+  test("questions: answer, edit, hide, add and delete; who may ask; the alert switch", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const api = await ownerApi();
+    const clear = async () => {
+      for (const q of await api<{ id: string }[]>(
+        "GET",
+        "/reviews/questions?status=all&page_size=100",
+      ))
+        await api("DELETE", `/reviews/questions/${q.id}`);
+    };
+    await clear();
+    try {
+      const asked = `Does it take a standard bulb? ${RUN}`;
+      const res = await fetch(`${API}/storefront/products/${productHandle}/questions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-store-id": STORE },
+        body: JSON.stringify({
+          body: asked,
+          asker_name: "Omar R.",
+          asker_email: `omar-${RUN}@example.com`,
+        }),
+      });
+      expect(res.status).toBe(201);
+
+      await signIn(page, "owner@cartforge.test");
+      await openStore(page, "Northwind Goods");
+      await page.goto("/admin/apps/reviews/dashboard");
+      const waiting = page.getByText("Unanswered questions (1)");
+      await expect(waiting).toBeVisible();
+      await expect(page.getByRole("article", { name: "Question from Omar R." })).toBeVisible();
+      await page
+        .getByRole("navigation", { name: /Reviews/ })
+        .getByRole("link", { name: "Questions" })
+        .click();
+      await expect(page).toHaveURL(/\/admin\/apps\/reviews\/questions$/);
+      await expect(page.getByRole("tab", { name: "Pending (1)" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      const card = page.getByRole("article", { name: "Question from Omar R." });
+      await expect(card.getByText(asked)).toBeVisible();
+      await expect(card).toContainText(`omar-${RUN}@example.com`);
+      await scan(page, "Questions");
+
+      // Answer: it moves to Answered and the shopper is emailed.
+      await card.getByRole("button", { name: "Answer" }).click();
+      await card.getByLabel("Your answer").fill("Yes, any E27 bulb up to 60 W.");
+      await expect(card.getByText("The shopper who asked gets it by email.")).toBeVisible();
+      await card.getByRole("button", { name: "Publish answer" }).click();
+      // (In development emails are only logged, so the toast doesn't promise one.)
+      await expect(page.getByText(/^Answer published/)).toBeVisible();
+      await expect(page.getByRole("tab", { name: "Pending (0)" })).toBeVisible();
+      await expect(page.getByText("No questions waiting for an answer")).toBeVisible();
+      await page.getByRole("tab", { name: "Answered (1)" }).click();
+      await expect(card).toContainText("Yes, any E27 bulb up to 60 W.");
+
+      // Edit the question, then hide and show it.
+      await card
+        .getByRole("button", { name: "More actions for the question from Omar R." })
+        .click();
+      await page.getByRole("menuitem", { name: "Edit question" }).click();
+      const edit = page.getByRole("dialog", { name: "Edit question" });
+      await edit.getByLabel("Question").fill(`Does it take a standard E27 bulb? ${RUN}`);
+      await edit.getByRole("button", { name: "Save" }).click();
+      await expect(card).toContainText(`Does it take a standard E27 bulb? ${RUN}`);
+      await card.getByRole("button", { name: "Hide" }).click();
+      await expect(page.getByRole("tab", { name: "Hidden (1)" })).toBeVisible();
+      await page.getByRole("tab", { name: "Hidden (1)" }).click();
+      await card.getByRole("button", { name: "Show" }).click();
+      await expect(page.getByRole("tab", { name: "Answered (1)" })).toBeVisible();
+
+      // The store adds one it's often asked, with its answer.
+      await page.getByRole("button", { name: "Add question" }).click();
+      const add = page.getByRole("dialog", { name: "Add question" });
+      await add.getByRole("button", { name: "Add question" }).click();
+      await expect(add.getByText("Choose a product")).toBeVisible();
+      await expect(add.getByText("Enter the question")).toBeVisible();
+      await add.getByPlaceholder("Search products").fill(PRODUCT);
+      await add.getByText(PRODUCT).first().click();
+      await add.getByLabel("Question").fill(`How long is the cable? ${RUN}`);
+      await add.getByLabel("Answer (optional)").fill("1.8 metres.");
+      await scan(page, "Add question");
+      await add.getByRole("button", { name: "Add question" }).click();
+      await expect(page.getByText("Question published")).toBeVisible();
+      await page.getByRole("tab", { name: "Answered (2)" }).click();
+      const mine = page.getByRole("article", { name: /Question from / }).filter({
+        hasText: `How long is the cable? ${RUN}`,
+      });
+      await expect(mine).toContainText("Added by the store");
+
+      // Delete it.
+      await mine.getByRole("button", { name: /More actions for the question from / }).click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await page
+        .getByRole("dialog", { name: "Delete this question?" })
+        .getByRole("button", { name: "Delete" })
+        .click();
+      await expect(page.getByText("Question deleted")).toBeVisible();
+      await expect(page.getByRole("tab", { name: "Answered (1)" })).toBeVisible();
+
+      // From the new-question email: the one question, ready to answer.
+      const id = (await api<{ id: string }[]>("GET", "/reviews/questions?status=all"))[0]!.id;
+      await page.goto(`/admin/apps/reviews/questions?question=${id}`);
+      await expect(page.getByRole("link", { name: "All questions" })).toBeVisible();
+      await expect(page.getByRole("article", { name: "Question from Omar R." })).toBeVisible();
+
+      // Settings: who may ask, and the alert switch.
+      await page.goto("/admin/apps/reviews/settings");
+      const who = page.getByLabel("“Ask a question” on product pages");
+      await expect(who).toHaveValue("anyone");
+      await who.selectOption("customers");
+      await page.getByRole("button", { name: "Save", exact: true }).last().click();
+      await expect
+        .poll(
+          async () =>
+            (await api<{ settings: { questions_form: string } }>("GET", "/apps/reviews")).settings
+              .questions_form,
+        )
+        .toBe("customers");
+      await page.goto("/admin/apps/reviews/settings/notifications");
+      const alert = page.getByRole("checkbox", { name: /New questions/ });
+      await expect(alert).toBeChecked();
+      await alert.click();
+      await expect(page.getByText("New question emails off")).toBeVisible();
+      await scan(page, "Notifications");
+    } finally {
+      await clear();
+      await api("PATCH", "/apps/reviews/settings", {
+        questions_form: "anyone",
+        new_question_alert: true,
+      });
     }
   });
 });

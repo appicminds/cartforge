@@ -1,6 +1,6 @@
 # Apps
 
-Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); **step 7 (hardening and the full-journey test) built** (2026-12-11). **Phase 2 (steps 8–17: the rest of the design reference) planned** (2026-12-12), see section 6; **step 8 (tab bar, Dashboard, Getting started, Branding) built** (2026-12-12). Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); **step 7 (hardening and the full-journey test) built** (2026-12-11). **Phase 2 (steps 8–17: the rest of the design reference) planned** (2026-12-12), see section 6; **step 8 (tab bar, Dashboard, Getting started, Branding) built** (2026-12-12); **step 13 (Questions) built** (2026-12-16). Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews
@@ -383,7 +383,7 @@ plan.
 | Emails              | Buyer: request, reminder (asks for a photo too), reward code, reply to your review, question answered (step 13). Merchant: new review alert with Publish and Reply buttons, weekly summary. One design each; edit words, toggle blocks, live preview on desktop and mobile, test send, reset. Logo and colours from the theme. Opens and clicks tracked for the sales tile.                        | 10 ✅                                       |
 | Widgets             | Eight blocks with "What to show" settings only: Product reviews (sorts, breakdown, photo strip, helpful, report, store reply, Q&A tab), Star rating, Reviews carousel (one block, style choice), Photo strip, Popup, Badge (one block, 3 styles), Highlights, All reviews page (one click). A gallery on Settings › Look with a preview and "Add to theme". Sample reviews in admin previews only. | 11 ✅ (Q&A tab → 13, Highlights block → 14) |
 | Attributes          | Three kinds: Would you recommend it?, 1–5 scale, choice; ready-made examples (Fit, Quality, Value); scope all or chosen products; averages and % recommend on the product page.                                                                                                                                                                                                                    | 12 ✅                                       |
-| Questions           | Storefront ask form and answers; admin tabs Pending, Answered, All; answer, edit, hide; add question; auto-publish answers; answer email.                                                                                                                                                                                                                                                          | 13                                          |
+| Questions           | Storefront ask form and answers; admin tabs Pending, Answered, All; answer, edit, hide; add question; auto-publish answers; answer email.                                                                                                                                                                                                                                                          | 13 ✅                                       |
 | Highlights, sharing | "Add highlight": select a sentence in a review, it shows in the Highlights block. "Share image": 3 templates, square and wide PNG, no options.                                                                                                                                                                                                                                                     | 14                                          |
 | Tidy-up             | Settings sub-tabs final pass, Google Shopping feed, every screen at 375 px, a11y, full-journey tests.                                                                                                                                                                                                                                                                                              | 15                                          |
 
@@ -414,16 +414,16 @@ pixel, marketplace imports, share to social networks, other integrations.
 
 ### 6.6 Build order (phase 2)
 
-| Step | Scope                                                                                                                                                                                   |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 8 ✅ | Tab bar, Dashboard, Getting started checklist, Branding (becomes Look)                                                                                                                  |
-| 9    | Reviews list and media viewer, video, Collecting page, manual request, order-page card, reward, review form, email allowance and meter, "Reviews are on" screen, Dashboard to six tiles |
-| 10   | Emails: five buyer and two merchant emails, the simple editor, open and click tracking, sales tile                                                                                      |
-| 11   | Widgets: eight blocks, gallery, "Add to theme", all reviews page                                                                                                                        |
-| 12   | Attributes                                                                                                                                                                              |
-| 13   | Questions (storefront, admin, email, attention list)                                                                                                                                    |
-| 14   | Highlights and share images                                                                                                                                                             |
-| 15   | Settings tidy-up, Google Shopping feed, mobile pass, a11y, full-journey tests                                                                                                           |
+| Step  | Scope                                                                                                                                                                                   |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 8 ✅  | Tab bar, Dashboard, Getting started checklist, Branding (becomes Look)                                                                                                                  |
+| 9     | Reviews list and media viewer, video, Collecting page, manual request, order-page card, reward, review form, email allowance and meter, "Reviews are on" screen, Dashboard to six tiles |
+| 10    | Emails: five buyer and two merchant emails, the simple editor, open and click tracking, sales tile                                                                                      |
+| 11    | Widgets: eight blocks, gallery, "Add to theme", all reviews page                                                                                                                        |
+| 12    | Attributes                                                                                                                                                                              |
+| 13 ✅ | Questions (storefront, admin, email, attention list)                                                                                                                                    |
+| 14    | Highlights and share images                                                                                                                                                             |
+| 15    | Settings tidy-up, Google Shopping feed, mobile pass, a11y, full-journey tests                                                                                                           |
 
 Each step ends with its tests, docs and a push, as in phase 1, and can go live on its own.
 
@@ -605,7 +605,48 @@ Each step ends with its tests, docs and a push, as in phase 1, and can go live o
   forms, summary, turning off, deleting); admin `reviews.spec` (the card, with axe); storefront
   `review-attributes.spec` (answering on the product page, the review and summary, with axe).
 
-### 6.12 Decisions for phase 2 (defaults; product owner to confirm)
+### 6.12 As built: step 13
+
+- **Shoppers:** Product reviews gets two tabs, **Reviews (N)** and **Questions (M)** (arrow keys
+  move between them; a link to `#questions` opens the Questions tab). Questions lists answered
+  questions, newest answer first, five at a time with "Show more questions", each with
+  "Answered by {store}". **Ask a question** opens a short form: question, name shown, and email
+  (not asked when signed in; "Your email address won't be published"). After sending: "We have
+  received your question. You'll get an email with the answer." A question shows only once the
+  store answers it. A new switch on Product reviews, "Show the Questions tab", is on by default;
+  the tab is left out when asking is off and nothing is answered yet.
+- **Who may ask:** Settings › Collecting, "“Ask a question” on product pages": Off, Signed-in
+  customers or Anyone (default Anyone).
+- **Spam:** a hidden honeypot field (answered as if kept, nothing saved), 5 questions per address
+  per product per day, the same question from the same email in a day kept once, and 20 sends per
+  address per hour.
+- **Admin:** a **Questions** tab between Reviews and Settings, with Pending, Answered, Hidden and
+  All (with counts) and a search over question, answer, name, email and product. Pending lists
+  the oldest first. Each question has **Answer** (publishes it and, the first time, emails the
+  shopper), Edit answer, Hide or Show, Edit question and Delete. **Add question** publishes a
+  question the store is often asked on a chosen product, with or without an answer (without one
+  it waits in Pending). The new-question email opens the question on its own
+  (`?question={id}`), ready to answer. The Dashboard shows "Unanswered questions (N)" under
+  Pending reviews when there are any.
+- **Emails:** "Question answered" to the shopper (subject "{store_name} answered your question",
+  with their question, the answer and a link to the product page's Questions tab), sent once, not
+  sent to unsubscribed addresses, and not counted against the plan's email allowance (it is a
+  reply, like the review reply notice). "New question" to the store, with an Answer button;
+  Settings › Notifications › "New questions" turns it off. Both are in the Emails editor.
+- **API:** `GET /reviews/questions` (tabs, search, product, counts), `POST /reviews/questions`,
+  `GET|PATCH|DELETE /reviews/questions/{id}` (answer, edit, `visibility: hidden|shown`);
+  storefront `GET|POST /storefront/products/{handle}/questions`. The public answer has no email,
+  customer or IP data.
+- **Not in step 13:** helpful votes on questions, the question count next to the star rating,
+  search inside the storefront Questions tab, Q&A in the CSV import and export, and shoppers
+  answering each other.
+- **Tests:** API `questions.e2e` (asking, checks, limits, honeypot, repeat, tabs and search,
+  answer email once, hide and show, store-added questions, delete, who may ask, the alert switch,
+  privacy, stores kept apart); admin `reviews.spec` (Dashboard card, Questions tab, add question,
+  settings, with axe); storefront `questions.spec` (tabs, asking, the answer after the store
+  replies, `#questions`, with axe).
+
+### 6.13 Decisions for phase 2 (defaults; product owner to confirm)
 
 1. **Sales tile**: "Sales from review emails": orders placed within 7 days of a click in a
    review email.

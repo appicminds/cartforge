@@ -15,6 +15,8 @@ import type {
   ReviewView,
   ReviewWidgetsView,
   ReviewAttributeView,
+  QuestionList,
+  QuestionView,
 } from "@cartforge/types";
 import type {
   ReviewAttributeCreateInput,
@@ -23,6 +25,9 @@ import type {
   ReviewEmailOverride,
   ReviewListQuery,
   ReviewUpdateInput,
+  QuestionCreateInput,
+  QuestionListQuery,
+  QuestionUpdateInput,
 } from "@cartforge/validation";
 import { apiRequest } from "./api-client";
 import { storeKey, useSession } from "./session";
@@ -319,5 +324,61 @@ export function useReviewAttributeAction() {
       if (a.kind !== "order")
         void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews", "list") });
     },
+  });
+}
+
+export type QuestionListParams = Partial<QuestionListQuery> &
+  Pick<QuestionListQuery, "page" | "page_size" | "status">;
+
+/** Apps → Reviews → Questions: one tab of questions, with every tab's count. */
+export function useQuestions(params: QuestionListParams) {
+  const storeId = useStoreId();
+  return useQuery({
+    queryKey: storeKey(storeId, "reviews", "questions", "list", params),
+    enabled: Boolean(storeId),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      apiRequest<QuestionList>("/reviews/questions", {
+        storeId,
+        signal,
+        query: Object.fromEntries(
+          Object.entries(params).filter(([, v]) => v !== undefined && v !== ""),
+        ),
+      }),
+  });
+}
+
+/** One question (the new-question email links to it). */
+export function useQuestion(id: string) {
+  const storeId = useStoreId();
+  return useQuery({
+    queryKey: storeKey(storeId, "reviews", "questions", "one", id),
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<QuestionView>>(`/reviews/questions/${id}`, {
+        storeId,
+        signal,
+      }).then((r) => r.data),
+  });
+}
+
+export type QuestionAction =
+  | { kind: "create"; body: QuestionCreateInput }
+  | { kind: "update"; id: string; body: QuestionUpdateInput }
+  | { kind: "delete"; id: string };
+
+export function useQuestionAction() {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: QuestionAction): Promise<QuestionView | null> =>
+      a.kind === "delete"
+        ? apiRequest(`/reviews/questions/${a.id}`, { method: "DELETE", storeId }).then(() => null)
+        : apiRequest<DetailResponse<QuestionView>>(
+            a.kind === "create" ? "/reviews/questions" : `/reviews/questions/${a.id}`,
+            { method: a.kind === "create" ? "POST" : "PATCH", body: a.body, storeId },
+          ).then((r) => r.data),
+    onSettled: () =>
+      void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews", "questions") }),
   });
 }

@@ -66,6 +66,7 @@ export const APP_CATALOG: readonly AppDefinition[] = [
     tabs: [
       { key: "dashboard", label: "Dashboard" },
       { key: "reviews", label: "Reviews" },
+      { key: "questions", label: "Questions" },
       { key: "settings", label: "Settings" },
     ],
   },

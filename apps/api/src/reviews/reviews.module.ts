@@ -20,6 +20,8 @@ import { ReviewEmailEditorService } from "./review-email-editor.service";
 import { ReviewRewardsService } from "./review-rewards.service";
 import { ReviewWidgetsService } from "./review-widgets.service";
 import { ReviewAttributesService } from "./review-attributes.service";
+import { QuestionsController, QuestionsStorefrontController } from "./questions.controller";
+import { QuestionsService } from "./questions.service";
 import { ReviewsStorefrontController } from "./reviews-storefront.controller";
 import { ReviewsStorefrontService } from "./reviews-storefront.service";
 import { ReviewsController } from "./reviews.controller";
@@ -30,6 +32,9 @@ import { ReviewsService } from "./reviews.service";
 @Module({
   imports: [AuthModule, MediaModule, CommerceModule, ImportsModule],
   controllers: [
+    // Before ReviewsController, whose GET /reviews/:id would otherwise take /reviews/questions.
+    QuestionsController,
+    QuestionsStorefrontController,
     ReviewsController,
     ReviewsStorefrontController,
     ReviewRequestsController,
@@ -47,6 +52,7 @@ import { ReviewsService } from "./reviews.service";
     ReviewEmailEditorService,
     ReviewWidgetsService,
     ReviewAttributesService,
+    QuestionsService,
     ReviewFormService,
     ReviewRewardsService,
     ReviewImportsService,

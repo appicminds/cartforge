@@ -478,3 +478,49 @@ export interface ReviewAttributeSummary {
   value: number;
   labels: string[];
 }
+
+// ───────────── Questions (docs/APPS.md §6.12) ─────────────
+
+export const QUESTION_STATUSES = ["pending", "answered", "hidden"] as const;
+export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
+
+/** A question as staff see it (with the asker's email). */
+export interface QuestionView {
+  id: string;
+  product: { id: string; title: string; handle: string; image_url: string | null };
+  body: string;
+  asker_name: string;
+  asker_email: string | null;
+  status: QuestionStatus;
+  answer: string | null;
+  answered_at: string | null;
+  added_by_store: boolean;
+  /** The asker was emailed the answer. */
+  answer_emailed: boolean;
+  created_at: string;
+}
+
+/** `GET /questions`: one tab, with how many are in each. */
+export interface QuestionList {
+  data: QuestionView[];
+  meta: { page: number; page_size: number; total: number; total_pages: number };
+  counts: Record<QuestionStatus, number>;
+}
+
+/** An answered question as shoppers see it: never the email. */
+export interface StorefrontQuestion {
+  id: string;
+  body: string;
+  asker_name: string;
+  answer: string;
+  answered_at: string;
+  created_at: string;
+}
+
+/** `GET /storefront/products/:handle/questions`. */
+export interface StorefrontProductQuestions {
+  data: StorefrontQuestion[];
+  meta: { page: number; page_size: number; total: number; total_pages: number };
+  /** Who may ask from the product page. */
+  form: ReviewFormMode;
+}

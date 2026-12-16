@@ -17,10 +17,11 @@ import {
 import { formatMoney } from "@cartforge/validation";
 import { PERMISSIONS, type ReviewsDashboard } from "@cartforge/types";
 import { Alert, Button, Card, CardBody, CardHeader, cn, Input, Skeleton } from "@cartforge/ui";
-import { useReviews, useReviewsDashboard } from "@/lib/reviews";
+import { useQuestions, useReviews, useReviewsDashboard } from "@/lib/reviews";
 import { useSession } from "@/lib/session";
 import { GettingStarted, ShowGettingStarted } from "./getting-started";
 import { ReviewsOn } from "./reviews-on";
+import { QuestionCard } from "./questions";
 import { ReviewCard } from "./review-card";
 import { UsageMeter } from "./usage-meter";
 import { Stars, formatRating } from "./stars";
@@ -184,6 +185,7 @@ export function ReviewsDashboardView() {
               canModerate={canModerate}
               empty={d ? isNewStore(d) : false}
             />
+            <UnansweredQuestions canModerate={canModerate} />
           </div>
 
           <aside className="flex flex-col gap-6" aria-label="Rating, emails and shortcuts">
@@ -407,6 +409,31 @@ function PendingReviews({
           </div>
         </CardBody>
       )}
+    </Card>
+  );
+}
+
+/** Questions waiting for an answer; shown only when there are some. */
+function UnansweredQuestions({ canModerate }: { canModerate: boolean }) {
+  const q = useQuestions({ status: "pending", page: 1, page_size: 3 });
+  const count = q.data?.counts.pending ?? 0;
+  if (!count) return null;
+  return (
+    <Card>
+      <CardHeader
+        title={`Unanswered questions (${count})`}
+        description="Shoppers asked about your products. Your answer shows on the product page."
+        actions={
+          <Button asChild size="sm" variant="secondary">
+            <Link href="/admin/apps/reviews/questions">See all</Link>
+          </Button>
+        }
+      />
+      <div className="divide-y divide-border border-t border-border">
+        {q.data!.data.map((r) => (
+          <QuestionCard key={r.id} question={r} canModerate={canModerate} />
+        ))}
+      </div>
     </Card>
   );
 }

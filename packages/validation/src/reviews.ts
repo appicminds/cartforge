@@ -5,6 +5,7 @@ import {
   REVIEW_ATTRIBUTE_LABEL_MAX,
   REVIEW_ATTRIBUTE_MAX,
   REVIEW_ATTRIBUTE_PRODUCTS_MAX,
+  QUESTION_STATUSES,
   REVIEW_REPORT_REASONS,
   REVIEW_STATUSES,
   REVIEW_VIDEO_MAX_BYTES,
@@ -402,3 +403,73 @@ export const reviewAttributeOrderSchema = z
     message: "Each question once",
   });
 export type ReviewAttributeOrderInput = z.infer<typeof reviewAttributeOrderSchema>;
+
+// ───────────── Questions (docs/APPS.md §6.12) ─────────────
+
+const questionText = z
+  .string()
+  .trim()
+  .min(1, "Please enter a question")
+  .max(1000, "Up to 1,000 characters");
+const answerText = z.string().trim().min(1, "Enter the answer").max(3000, "Up to 3,000 characters");
+
+/** Apps → Reviews → Questions: one tab, search, product, page. */
+export const questionListQuerySchema = paginationQuerySchema
+  .extend({
+    status: z.enum([...QUESTION_STATUSES, "all"]).default("pending"),
+    q: z.string().trim().max(200).optional(),
+    product_id: z.uuid().optional(),
+  })
+  .strict();
+export type QuestionListQuery = z.infer<typeof questionListQuerySchema>;
+
+/** The store adds a question (and usually its answer) to a product. */
+export const questionCreateSchema = z
+  .object({
+    product_id: z.uuid({ message: "Choose a product" }),
+    body: questionText,
+    answer: answerText.optional(),
+    /** Shown with the question; defaults to the store's name. */
+    asker_name: z.string().trim().min(1).max(80).optional(),
+  })
+  .strict();
+export type QuestionCreateInput = z.infer<typeof questionCreateSchema>;
+
+/**
+ * Answer, edit or hide. Answering publishes the question; the asker is emailed the first
+ * time. `status: "hidden"` takes it off the product page; `"shown"` brings it back.
+ */
+export const questionUpdateSchema = z
+  .object({
+    body: questionText.optional(),
+    answer: answerText.optional(),
+    visibility: z.enum(["hidden", "shown"]).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type QuestionUpdateInput = z.infer<typeof questionUpdateSchema>;
+
+/** Answered questions on the product page. */
+export const storefrontQuestionsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+    page_size: z.coerce.number().int().min(1).max(20).default(5),
+  })
+  .strict();
+export type StorefrontQuestionsQuery = z.infer<typeof storefrontQuestionsQuerySchema>;
+
+/** "Ask a question" on the product page. `website` is a honeypot; `elapsed_ms` time on form. */
+export const storefrontQuestionSubmitSchema = z
+  .object({
+    body: questionText,
+    asker_name: z.string().trim().min(1, "Please enter a name").max(80),
+    /** Required unless a signed-in customer asks (their account email is used). */
+    asker_email: z.preprocess(
+      (v) => (typeof v === "string" ? v.trim().toLowerCase() || undefined : v),
+      z.email("Please enter an email address").max(254).optional(),
+    ),
+    website: z.string().max(500).optional().default(""),
+    elapsed_ms: z.number().int().min(0).max(86_400_000).optional(),
+  })
+  .strict();
+export type StorefrontQuestionSubmitInput = z.infer<typeof storefrontQuestionSubmitSchema>;

@@ -1425,6 +1425,12 @@ export const SECTION_DEFS: SectionDef[] = [
         label: "Show answers to your extra questions (and “% recommend”)",
         default: true,
       },
+      {
+        id: "show_questions",
+        type: "checkbox",
+        label: "Show the Questions tab (shoppers' questions and your answers)",
+        default: true,
+      },
       scheme(),
     ],
   },
