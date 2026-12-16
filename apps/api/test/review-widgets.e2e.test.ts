@@ -193,6 +193,7 @@ describe("review widgets", () => {
       reviews_badge: false,
       reviews_popup: false,
       all_reviews: false,
+      review_highlights: false,
     });
     expect(view.page).toBeNull();
 
