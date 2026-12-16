@@ -902,9 +902,9 @@ export const SECTION_DEFS: SectionDef[] = [
         id: "mobile_columns",
         type: "radio",
         label: "Per row on mobile",
-        options: o(["auto", "Automatic"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]),
+        options: o(["auto", "Auto"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]),
         default: "auto",
-        info: "Automatic: 2 cards or 3 circles, with part of the next one showing in a sliding row.",
+        info: "Auto: 2 cards or 3 circles, with part of the next one showing in a sliding row.",
       },
       {
         id: "autoplay",

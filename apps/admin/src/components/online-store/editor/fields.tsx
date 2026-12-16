@@ -555,22 +555,27 @@ export function SettingField({
       );
     case "radio":
       return (
+        // A segmented control: real radios (keyboard arrows, screen readers), styled as buttons.
         <fieldset>
           <legend className={labelCls}>{field.label}</legend>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex gap-1 rounded-lg bg-surface-sunken p-1">
             {field.options.map((o) => (
-              <label key={o.value} className="flex items-center gap-2 text-sm">
+              <label
+                key={o.value}
+                className="flex min-h-9 flex-1 cursor-pointer items-center justify-center rounded-md px-2 py-1.5 text-center text-sm leading-tight text-fg-muted transition-colors hover:text-fg has-[:checked]:bg-surface has-[:checked]:font-medium has-[:checked]:text-fg has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary"
+              >
                 <input
                   type="radio"
                   name={id}
                   checked={str === o.value}
                   onChange={() => onChange(o.value)}
-                  className="size-4 accent-primary"
+                  className="sr-only"
                 />
                 {o.label}
               </label>
             ))}
           </div>
+          {field.info && <p className="mt-1.5 text-xs text-fg-muted">{field.info}</p>}
         </fieldset>
       );
     case "checkbox":
