@@ -38,6 +38,8 @@ export interface ReviewView {
   /** Shoppers who found it helpful, and who reported it (the store's eyes only). */
   helpful_count: number;
   report_count: number;
+  /** Answers to the store's extra questions. */
+  answers: ReviewAnswer[];
   submitted_at: string;
   published_at: string | null;
 }
@@ -120,6 +122,8 @@ export interface StorefrontReview {
   reply: { body: string; replied_at: string } | null;
   /** "N people found this helpful". */
   helpful_count: number;
+  /** Answers to the store's extra questions (enabled questions only). */
+  answers: ReviewAnswer[];
   submitted_at: string;
 }
 
@@ -129,6 +133,8 @@ export interface StorefrontRatingSummary {
   count: number;
   /** index 0 = 1★ … index 4 = 5★ */
   by_rating: [number, number, number, number, number];
+  /** "80% recommend" and each scale's average (product pages only; empty elsewhere). */
+  attributes: ReviewAttributeSummary[];
 }
 
 /** `GET /storefront/products/:handle/reviews`. */
@@ -146,6 +152,8 @@ export interface StorefrontProductReviews {
   rich_results: { average: number; count: number; reviews: StorefrontReview[] } | null;
   /** Who may write a review from the product page (the store's Reviews settings). */
   form: ReviewFormMode;
+  /** The store's extra questions for this product, for the form. */
+  questions: ReviewQuestion[];
 }
 
 /** What the product page's form gets back. Pending reviews wait for the store's approval. */
@@ -186,6 +194,8 @@ export interface ReviewRequestOwnReview {
   /** "pending" until the store approves it (lower ratings), else "published". */
   status: "pending" | "published" | "hidden";
   media: { id: string; url: string; thumbnail_url: string | null; video_url: string | null }[];
+  /** Answers by question id, as the form sends them. */
+  answers: Record<string, string>;
 }
 
 /** A product from the order that can be reviewed through the link. */
@@ -196,6 +206,8 @@ export interface ReviewRequestProduct {
   variant_title: string | null;
   image_url: string | null;
   review: ReviewRequestOwnReview | null;
+  /** The store's extra questions for this product. */
+  questions: ReviewQuestion[];
 }
 
 /** What the write-a-review page shows (GET /storefront/review-requests/:token). */
@@ -360,4 +372,109 @@ export interface ReviewWidgetsView {
   widgets: { key: string; added: boolean }[];
   /** The All reviews page, once made. */
   page: { id: string; handle: string; title: string } | null;
+}
+
+// ───────────── Extra questions on the review form (docs/APPS.md §6.11) ─────────────
+
+export const REVIEW_ATTRIBUTE_KINDS = ["recommend", "scale", "choice"] as const;
+export type ReviewAttributeKind = (typeof REVIEW_ATTRIBUTE_KINDS)[number];
+export const REVIEW_ATTRIBUTE_KIND_LABELS: Record<ReviewAttributeKind, string> = {
+  recommend: "Yes or no",
+  scale: "Scale of 5",
+  choice: "One choice",
+};
+/** How many questions a store can have, and limits on each. */
+export const REVIEW_ATTRIBUTE_MAX = 10;
+export const REVIEW_ATTRIBUTE_CHOICES_MAX = 10;
+export const REVIEW_ATTRIBUTE_LABEL_MAX = 40;
+export const REVIEW_ATTRIBUTE_PRODUCTS_MAX = 100;
+
+/** Ready-made questions: one click fills the form, the store can change the words. */
+export const REVIEW_ATTRIBUTE_PRESETS = [
+  {
+    key: "recommend",
+    name: "Would you recommend it?",
+    kind: "recommend",
+    question: "Would you recommend this product?",
+    labels: [],
+  },
+  {
+    key: "fit",
+    name: "Fit",
+    kind: "scale",
+    question: "How does it fit?",
+    labels: ["Runs small", "A little small", "True to size", "A little big", "Runs big"],
+  },
+  {
+    key: "quality",
+    name: "Quality",
+    kind: "scale",
+    question: "How is the quality?",
+    labels: ["Poor", "Fair", "Good", "Very good", "Excellent"],
+  },
+  {
+    key: "value",
+    name: "Value for money",
+    kind: "scale",
+    question: "Is it good value for money?",
+    labels: ["Poor value", "Fair value", "Good value", "Very good value", "Great value"],
+  },
+] as const satisfies readonly {
+  key: string;
+  name: string;
+  kind: ReviewAttributeKind;
+  question: string;
+  labels: readonly string[];
+}[];
+/** The five points a new scale starts with. */
+export const REVIEW_SCALE_DEFAULT_LABELS = ["Poor", "Fair", "Good", "Very good", "Excellent"];
+
+/** A question as the store manages it. */
+export interface ReviewAttributeView {
+  id: string;
+  kind: ReviewAttributeKind;
+  question: string;
+  /** scale: five names, lowest first; choice: the options; recommend: empty. */
+  labels: string[];
+  required: boolean;
+  /** Empty: every product. */
+  products: { id: string; title: string }[];
+  enabled: boolean;
+  /** Reviews that answered it. */
+  answer_count: number;
+}
+
+/** A question on the storefront form. */
+export interface ReviewQuestion {
+  id: string;
+  kind: ReviewAttributeKind;
+  question: string;
+  labels: string[];
+  required: boolean;
+}
+
+/**
+ * One answer on a review. `value`: recommend 1 (yes) or 0; scale 1–5; choice null.
+ * `text` reads on its own: "Yes", the scale point's name or the option chosen.
+ */
+export interface ReviewAnswer {
+  question_id: string;
+  kind: ReviewAttributeKind;
+  question: string;
+  value: number | null;
+  text: string;
+  /** Scale only: the five names, for a bar. */
+  labels: string[];
+}
+
+/** "80% recommend" (recommend) or the average of a scale, over published reviews. */
+export interface ReviewAttributeSummary {
+  question_id: string;
+  kind: "recommend" | "scale";
+  question: string;
+  /** Reviews that answered. */
+  count: number;
+  /** recommend: share answering yes, 0–100; scale: average 1–5, one decimal. */
+  value: number;
+  labels: string[];
 }

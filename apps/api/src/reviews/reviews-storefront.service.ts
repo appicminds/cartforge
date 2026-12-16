@@ -23,9 +23,17 @@ import { API_ENV, type ApiEnv } from "../config/env";
 import { ExtensionsService } from "../extensions/extensions.service";
 import { mediaUrls } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
+import {
+  ANSWERS_INCLUDE,
+  answerViews,
+  attributeSummary,
+  questionsFor,
+  toQuestion,
+} from "./review-answers";
 
 const PUBLIC_INCLUDE = {
   media: { orderBy: { position: "asc" }, include: { asset: { include: { derivatives: true } } } },
+  ...ANSWERS_INCLUDE,
 } as const satisfies Prisma.ReviewInclude;
 type PublicRow = Prisma.ReviewGetPayload<{ include: typeof PUBLIC_INCLUDE }>;
 
@@ -123,10 +131,15 @@ export class ReviewsStorefrontService {
       }),
     ]);
 
+    const [attributes, questions] = await Promise.all([
+      attributeSummary(this.prisma, storeId, product.id),
+      questionsFor(this.prisma, storeId, product.id),
+    ]);
     const richCount = rich._count;
     return {
       form: settings?.storefront_form ?? "off",
-      summary: summarize(byRating),
+      questions: questions.map(toQuestion),
+      summary: { ...summarize(byRating), attributes },
       data: rows.map(toPublic),
       meta: {
         page: q.page,
@@ -300,7 +313,7 @@ function summarize(
     sum += g.rating * n;
     count += n;
   }
-  return { average: count ? round(sum / count) : 0, count, by_rating };
+  return { average: count ? round(sum / count) : 0, count, by_rating, attributes: [] };
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -329,6 +342,7 @@ function toPublic(r: PublicRow): StorefrontReview {
         ? { body: r.reply_body, replied_at: r.replied_at.toISOString() }
         : null,
     helpful_count: r.helpful_count,
+    answers: answerViews(r.answers, { enabledOnly: true }),
     submitted_at: r.submitted_at.toISOString(),
   };
 }

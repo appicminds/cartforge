@@ -92,7 +92,12 @@ describe("review widgets", () => {
 
   it("lists the whole store's published reviews with a store-wide summary", async () => {
     const r = (await shop("/reviews").expect(200)).body;
-    expect(r.summary).toEqual({ average: 3.25, count: 4, by_rating: [1, 0, 1, 1, 1] });
+    expect(r.summary).toEqual({
+      average: 3.25,
+      count: 4,
+      by_rating: [1, 0, 1, 1, 1],
+      attributes: [],
+    });
     expect(r.data.map((x: { author_name: string }) => x.author_name)).toEqual([
       "Dee",
       "Cy",

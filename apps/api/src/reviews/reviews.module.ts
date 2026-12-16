@@ -19,6 +19,7 @@ import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewEmailEditorService } from "./review-email-editor.service";
 import { ReviewRewardsService } from "./review-rewards.service";
 import { ReviewWidgetsService } from "./review-widgets.service";
+import { ReviewAttributesService } from "./review-attributes.service";
 import { ReviewsStorefrontController } from "./reviews-storefront.controller";
 import { ReviewsStorefrontService } from "./reviews-storefront.service";
 import { ReviewsController } from "./reviews.controller";
@@ -45,6 +46,7 @@ import { ReviewsService } from "./reviews.service";
     ReviewNotificationsService,
     ReviewEmailEditorService,
     ReviewWidgetsService,
+    ReviewAttributesService,
     ReviewFormService,
     ReviewRewardsService,
     ReviewImportsService,

@@ -14,6 +14,7 @@ import {
 import { loadReviews, type LoadedReviews } from "@/app/actions/reviews";
 import { MediaThumb } from "./media-thumb";
 import { ReviewActions } from "./review-actions";
+import { AnswersSummary, ReviewAnswers } from "./review-answers";
 import { Stars, formatRating, reviewCount } from "./stars";
 
 /** A product's review, or a store-wide one that names its product. */
@@ -24,6 +25,8 @@ export interface ReviewListOptions {
   showHelpful: boolean;
   showVerified: boolean;
   showDates: boolean;
+  /** Answers to the store's extra questions, on each review and in the summary. */
+  showAnswers: boolean;
 }
 
 /**
@@ -98,6 +101,7 @@ export function ReviewsBrowser({
             onPick={(n) => change({ rating: rating === n ? null : n })}
           />
         )}
+        {options.showAnswers && <AnswersSummary attributes={summary.attributes} />}
       </div>
 
       <div className="flex min-w-0 flex-col gap-6">
@@ -278,6 +282,7 @@ function ReviewItem({
         </div>
         {r.title && <h3 className="font-body text-base font-semibold">{r.title}</h3>}
         {r.body && <p className="whitespace-pre-line text-sm leading-relaxed">{r.body}</p>}
+        {options.showAnswers && <ReviewAnswers answers={r.answers} />}
         {r.media.length > 0 && (
           <ul
             className="flex flex-wrap gap-2"

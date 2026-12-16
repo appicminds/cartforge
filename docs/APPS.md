@@ -382,7 +382,7 @@ plan.
 | Email allowance     | §6.3: counting, "Waiting for next month", reset and upgrade release, meter and notices.                                                                                                                                                                                                                                                                                                            | 9 ✅                                        |
 | Emails              | Buyer: request, reminder (asks for a photo too), reward code, reply to your review, question answered (step 13). Merchant: new review alert with Publish and Reply buttons, weekly summary. One design each; edit words, toggle blocks, live preview on desktop and mobile, test send, reset. Logo and colours from the theme. Opens and clicks tracked for the sales tile.                        | 10 ✅                                       |
 | Widgets             | Eight blocks with "What to show" settings only: Product reviews (sorts, breakdown, photo strip, helpful, report, store reply, Q&A tab), Star rating, Reviews carousel (one block, style choice), Photo strip, Popup, Badge (one block, 3 styles), Highlights, All reviews page (one click). A gallery on Settings › Look with a preview and "Add to theme". Sample reviews in admin previews only. | 11 ✅ (Q&A tab → 13, Highlights block → 14) |
-| Attributes          | Three kinds: Would you recommend it?, 1–5 scale, choice; ready-made examples (Fit, Quality, Value); scope all or chosen products; averages and % recommend on the product page.                                                                                                                                                                                                                    | 12                                          |
+| Attributes          | Three kinds: Would you recommend it?, 1–5 scale, choice; ready-made examples (Fit, Quality, Value); scope all or chosen products; averages and % recommend on the product page.                                                                                                                                                                                                                    | 12 ✅                                       |
 | Questions           | Storefront ask form and answers; admin tabs Pending, Answered, All; answer, edit, hide; add question; auto-publish answers; answer email.                                                                                                                                                                                                                                                          | 13                                          |
 | Highlights, sharing | "Add highlight": select a sentence in a review, it shows in the Highlights block. "Share image": 3 templates, square and wide PNG, no options.                                                                                                                                                                                                                                                     | 14                                          |
 | Tidy-up             | Settings sub-tabs final pass, Google Shopping feed, every screen at 375 px, a11y, full-journey tests.                                                                                                                                                                                                                                                                                              | 15                                          |
@@ -400,7 +400,7 @@ pixel, marketplace imports, share to social networks, other integrations.
 - `review_requests.status` gains `waiting` (over the month's allowance) and
   `review_requests` gains `counted_month` (`YYYY-MM`, set when the request is sent), so usage is a
   count, with no separate counter to drift.
-- `review_attributes` (store, kind `recommend|scale|choice`, question, options, end labels,
+- `review_attributes` (store, kind `recommend|scale|choice`, question, options or point names,
   required, scope: all or product ids, enabled, position) and `review_attribute_values`.
 - `review_media.kind` gains `video` (poster, duration).
 - `review_votes` (review, voter hash, helpful), `review_reports` (review, reason, reporter hash).
@@ -574,7 +574,38 @@ Each step ends with its tests, docs and a push, as in phase 1, and can go live o
   theme-engine `apps.test`; admin `reviews.spec` (gallery, Add to theme, Reported) with axe;
   storefront `review-widgets.spec` (carousel, badge to All reviews, Helpful, Report, popup).
 
-### 6.11 Decisions for phase 2 (defaults; product owner to confirm)
+### 6.11 As built: step 12
+
+- **Extra questions** on Settings › Collecting (a card above "More options"; each change saves at
+  once, the rest of the page keeps its Save bar). Up to 10, of three kinds:
+  - **Yes or no**: "Would you recommend this product?", at most one per store. Shows as
+    "Recommends this product" on the review and "80% would recommend this product" above the list.
+  - **Scale of 5**: five points, each with a name (Runs small … True to size … Runs big). Shows
+    as "How does it fit? True to size" on the review and, above the list, a bar marked at the
+    average with the end points' names and the nearest point ("True to size").
+  - **One choice**: 2–10 options ("Who is it for? Me, A gift"). Shows on the review; no summary.
+- **Ready-made:** Would you recommend it?, Fit, Quality and Value for money fill the form in one
+  click; "Your own question" starts blank. Each question can be required or skipped, asked about
+  every product or chosen ones, turned off (answers kept, hidden from shoppers), moved up or down,
+  edited (its kind stays) and deleted (with its answers; the confirmation says how many).
+- **Forms:** the product page's form and the email link's page ask the product's questions after
+  the review text, as buttons; required ones are checked in the browser and by the API (field
+  errors `answers.<id>`, checked before any photo is stored). Rewriting through the link replaces
+  the answers. Answers are stored as 1/0, 1–5 or the option's words, so later edits to the options
+  don't change what people said.
+- **Display:** Product reviews has a new switch, "Show answers to your extra questions (and
+  “% recommend”)", on by default. The admin review card lists the answers too.
+- **API:** `GET /reviews/attributes`, `POST /reviews/attributes`, `PATCH /reviews/attributes/{id}`,
+  `DELETE /reviews/attributes/{id}`, `POST /reviews/attributes/order` (apps permission); the
+  product reviews response gains `questions` and `summary.attributes`; each review gains `answers`.
+- **Not in step 12:** the full reference's customer attributes (drop-down, free text, multiple
+  choice), six display styles, filtering reviews by an answer, answers in the CSV export and
+  import, and answers on reviews added by hand.
+- **Tests:** API `review-attributes.e2e` (checks, limits, order, scope, required answers, both
+  forms, summary, turning off, deleting); admin `reviews.spec` (the card, with axe); storefront
+  `review-attributes.spec` (answering on the product page, the review and summary, with axe).
+
+### 6.12 Decisions for phase 2 (defaults; product owner to confirm)
 
 1. **Sales tile**: "Sales from review emails": orders placed within 7 days of a click in a
    review email.

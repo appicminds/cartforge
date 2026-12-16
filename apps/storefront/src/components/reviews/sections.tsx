@@ -35,6 +35,7 @@ const listOptions = (s: Record<string, unknown>): ReviewListOptions => ({
   showHelpful: s.show_helpful !== false,
   showVerified: s.show_verified !== false,
   showDates: s.show_dates !== false,
+  showAnswers: s.show_answers !== false,
 });
 
 /** Product page → Product reviews (Reviews app). Its id is the target of the star rating link. */
@@ -54,7 +55,11 @@ export async function ProductReviewsSection({ section, ctx }: Props) {
       <div id="reviews" className="sf-reviews sf-section sf-container scroll-mt-24">
         <SectionHeading title={title} />
         {reviews.form !== "off" && (
-          <WriteProductReview handle={product.handle} mode={reviews.form} />
+          <WriteProductReview
+            handle={product.handle}
+            mode={reviews.form}
+            questions={reviews.questions}
+          />
         )}
         {empty ? (
           <p className="text-muted">No reviews yet.</p>

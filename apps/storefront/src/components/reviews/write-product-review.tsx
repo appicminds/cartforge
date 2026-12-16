@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import type { ReviewFormMode } from "@cartforge/types";
+import type { ReviewFormMode, ReviewQuestion } from "@cartforge/types";
 import { reviewFormAccess, submitProductReview } from "@/app/actions/review-requests";
 import { ReviewForm } from "./review-form";
 
@@ -13,7 +13,15 @@ type Stage = "closed" | "sign-in" | "open" | "done";
  * pressed, so the page itself stays cached. After signing in the shopper comes back
  * with ?review=1 and the form opens.
  */
-export function WriteProductReview({ handle, mode }: { handle: string; mode: ReviewFormMode }) {
+export function WriteProductReview({
+  handle,
+  mode,
+  questions,
+}: {
+  handle: string;
+  mode: ReviewFormMode;
+  questions: ReviewQuestion[];
+}) {
   const [stage, setStage] = useState<Stage>("closed");
   const [signedIn, setSignedIn] = useState(false);
   const [thanks, setThanks] = useState("");
@@ -92,6 +100,7 @@ export function WriteProductReview({ handle, mode }: { handle: string; mode: Rev
                 authorName=""
                 askEmail={!signedIn}
                 guard
+                questions={questions}
                 video={{ product_handle: handle }}
                 onCancel={close}
                 send={async (fd) => {

@@ -117,7 +117,12 @@ describe("reviews on the storefront", () => {
     await owner.patch(`/reviews/${bo}`, { reply: "Thanks Bo" }).expect(200);
 
     const res = await shop(`/products/${lamp}/reviews`).expect(200);
-    expect(res.body.summary).toEqual({ average: 3.33, count: 3, by_rating: [1, 0, 0, 1, 1] });
+    expect(res.body.summary).toEqual({
+      average: 3.33,
+      count: 3,
+      by_rating: [1, 0, 0, 1, 1],
+      attributes: [],
+    });
     expect(res.body.meta).toMatchObject({ page: 1, page_size: 5, total: 3 });
     expect(res.body.data.map((r: { author_name: string }) => r.author_name)).toEqual([
       "Bo",

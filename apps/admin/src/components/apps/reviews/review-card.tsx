@@ -252,6 +252,20 @@ export function ReviewCard({
           )}
         </div>
 
+        {review.answers.length > 0 && (
+          <dl
+            aria-label="Answers to your extra questions"
+            className="flex flex-wrap gap-x-4 gap-y-1 text-sm"
+          >
+            {review.answers.map((a) => (
+              <div key={a.question_id} className="flex gap-1">
+                <dt className="text-fg-muted">{a.question}</dt>
+                <dd className="font-medium text-fg">{a.text}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+
         <ReviewMedia media={review.media} author={review.author_name} />
 
         <p className="flex items-center gap-2 text-xs text-fg-muted">

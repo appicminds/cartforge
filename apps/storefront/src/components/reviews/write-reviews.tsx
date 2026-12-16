@@ -95,6 +95,7 @@ export function WriteReviews({ token, view }: { token: string; view: ReviewReque
                       key={p.review?.id ?? p.product_id}
                       own={p.review}
                       authorName={authorName}
+                      questions={p.questions}
                       video={{ token }}
                       onCancel={p.review ? () => setOpen(null) : undefined}
                       send={async (fd) => {

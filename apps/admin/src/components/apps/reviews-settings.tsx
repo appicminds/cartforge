@@ -19,6 +19,7 @@ import {
   Textarea,
   useToast,
 } from "@cartforge/ui";
+import { ExtraQuestions } from "@/components/apps/reviews/extra-questions";
 import { UsageMeter } from "@/components/apps/reviews/usage-meter";
 import { Toggle } from "@/components/toggle";
 import { ApiError, apiRequest } from "@/lib/api-client";
@@ -316,6 +317,8 @@ function CollectingForm({ app, currency }: { app: StoreAppDetail; currency: stri
             )}
           </CardBody>
         </Card>
+
+        <ExtraQuestions canEdit={canEdit} />
 
         <details className="group rounded-xl border border-border bg-surface shadow-card">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">

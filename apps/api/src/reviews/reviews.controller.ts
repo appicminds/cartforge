@@ -30,6 +30,7 @@ import {
   type ReviewEmailPreview,
   type ReviewEmailView,
   type ReviewWidgetsView,
+  type ReviewAttributeView,
 } from "@cartforge/types";
 import { REVIEW_WIDGETS, type ReviewWidget } from "@cartforge/theme-engine";
 import {
@@ -52,6 +53,12 @@ import {
   type ReviewUpdateInput,
   reviewEmailDraftSchema,
   type ReviewEmailOverride,
+  reviewAttributeCreateSchema,
+  reviewAttributeOrderSchema,
+  reviewAttributeUpdateSchema,
+  type ReviewAttributeCreateInput,
+  type ReviewAttributeOrderInput,
+  type ReviewAttributeUpdateInput,
 } from "@cartforge/validation";
 import { CurrentAuth, CurrentStore, RequirePermissions } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
@@ -67,6 +74,7 @@ import { ReviewPrivateReplyService } from "./review-private-reply.service";
 import { ReviewEmailEditorService } from "./review-email-editor.service";
 import { ReviewRequestsService } from "./review-requests.service";
 import { ReviewWidgetsService } from "./review-widgets.service";
+import { ReviewAttributesService } from "./review-attributes.service";
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Review") });
 const orderUuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Order") });
@@ -77,6 +85,10 @@ const emailKey = (key: string): ReviewEmailKey => {
   if (!(REVIEW_EMAIL_KEYS as readonly string[]).includes(key)) throw AppException.notFound("Email");
   return key as ReviewEmailKey;
 };
+
+const attributeUuid = new ParseUUIDPipe({
+  exceptionFactory: () => AppException.notFound("Question"),
+});
 
 const widgetKey = (key: string): ReviewWidget => {
   if (!(REVIEW_WIDGETS as readonly string[]).includes(key)) throw AppException.notFound("Widget");
@@ -104,6 +116,7 @@ export class ReviewsController {
     private readonly privateReply: ReviewPrivateReplyService,
     private readonly emailEditor: ReviewEmailEditorService,
     private readonly widgets: ReviewWidgetsService,
+    private readonly attributes: ReviewAttributesService,
   ) {}
 
   @Get()
@@ -276,6 +289,86 @@ export class ReviewsController {
   ): Promise<DetailResponse<ReviewWidgetsView>> {
     return {
       data: await this.widgets.add(store.store_id, widgetKey(key), actor(auth, store, req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Get("attributes")
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiOperation({ summary: "Settings → Collecting → Extra questions on the review form" })
+  async attributeList(
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+  ): Promise<ListResponse<ReviewAttributeView>> {
+    const data = await this.attributes.list(store.store_id);
+    return {
+      data,
+      meta: { page: 1, page_size: data.length, total: data.length, total_pages: 1 },
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("attributes")
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiZodBody(reviewAttributeCreateSchema)
+  @ApiOperation({ summary: "Add an extra question (up to 10; one Would you recommend it?)" })
+  async attributeCreate(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Body(new ZodValidationPipe(reviewAttributeCreateSchema)) body: ReviewAttributeCreateInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewAttributeView[]>> {
+    return {
+      data: await this.attributes.create(body, actor(auth, store, req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("attributes/order")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiZodBody(reviewAttributeOrderSchema)
+  @ApiOperation({ summary: "Put the extra questions in a new order" })
+  async attributeOrder(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Body(new ZodValidationPipe(reviewAttributeOrderSchema)) body: ReviewAttributeOrderInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewAttributeView[]>> {
+    return {
+      data: await this.attributes.reorder(body, actor(auth, store, req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Patch("attributes/:id")
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiZodBody(reviewAttributeUpdateSchema)
+  @ApiOperation({ summary: "Change an extra question (its kind stays)" })
+  async attributeUpdate(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", attributeUuid) id: string,
+    @Body(new ZodValidationPipe(reviewAttributeUpdateSchema)) body: ReviewAttributeUpdateInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewAttributeView[]>> {
+    return {
+      data: await this.attributes.update(id, body, actor(auth, store, req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Delete("attributes/:id")
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiOperation({ summary: "Delete an extra question and its answers" })
+  async attributeRemove(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("id", attributeUuid) id: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewAttributeView[]>> {
+    return {
+      data: await this.attributes.remove(id, actor(auth, store, req)),
       request_id: String(req.id),
     };
   }

@@ -1,5 +1,10 @@
 import { z } from "zod";
 import {
+  REVIEW_ATTRIBUTE_CHOICES_MAX,
+  REVIEW_ATTRIBUTE_KINDS,
+  REVIEW_ATTRIBUTE_LABEL_MAX,
+  REVIEW_ATTRIBUTE_MAX,
+  REVIEW_ATTRIBUTE_PRODUCTS_MAX,
   REVIEW_REPORT_REASONS,
   REVIEW_STATUSES,
   REVIEW_VIDEO_MAX_BYTES,
@@ -147,6 +152,25 @@ const optionalText = (max: number) =>
   );
 
 /**
+ * Answers to the store's extra questions, sent by the forms as JSON:
+ * `{"<question id>": "yes" | "no" | "1"–"5" | "<option>"}`. Checked against the questions.
+ */
+const answersField = z.preprocess(
+  (v) => {
+    if (typeof v !== "string") return v ?? {};
+    if (!v.trim()) return {};
+    try {
+      return JSON.parse(v);
+    } catch {
+      return v;
+    }
+  },
+  z
+    .record(z.uuid(), z.string().max(REVIEW_ATTRIBUTE_LABEL_MAX))
+    .refine((r) => Object.keys(r).length <= REVIEW_ATTRIBUTE_MAX, "Too many answers"),
+);
+
+/**
  * A review written through the link in a review-request email (multipart fields;
  * photos come as files). `keep_media_ids`: photos of the earlier review to keep when
  * editing, comma-separated.
@@ -173,6 +197,7 @@ export const reviewRequestSubmitSchema = z
     ),
     /** A video uploaded first through /storefront/review-videos. */
     video_id: optionalUuid,
+    answers: answersField,
   })
   .strict();
 export type ReviewRequestSubmitInput = z.infer<typeof reviewRequestSubmitSchema>;
@@ -197,6 +222,7 @@ export const storefrontReviewSubmitSchema = z
     ),
     /** A video uploaded first through /storefront/review-videos. */
     video_id: optionalUuid,
+    answers: answersField,
     website: z.string().max(500).optional().default(""),
     elapsed_ms: z.preprocess(
       (v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v),
@@ -305,3 +331,74 @@ export const reviewVideoCompleteSchema = videoCompleteSchema
     path: ["token"],
   });
 export type ReviewVideoCompleteInput = z.output<typeof reviewVideoCompleteSchema>;
+
+// ───────────── Extra questions on the review form (docs/APPS.md §6.11) ─────────────
+
+const attrLabel = z
+  .string()
+  .trim()
+  .min(1, "Can't be empty")
+  .max(REVIEW_ATTRIBUTE_LABEL_MAX, `Up to ${REVIEW_ATTRIBUTE_LABEL_MAX} characters`);
+
+const attributeFields = {
+  question: z.string().trim().min(1, "Enter the question").max(120),
+  labels: z.array(attrLabel).max(REVIEW_ATTRIBUTE_CHOICES_MAX),
+  required: z.boolean(),
+  /** Empty: every product. */
+  product_ids: z
+    .array(z.uuid())
+    .max(REVIEW_ATTRIBUTE_PRODUCTS_MAX, `Up to ${REVIEW_ATTRIBUTE_PRODUCTS_MAX} products`),
+  enabled: z.boolean(),
+};
+
+/** The labels a kind needs: five names for a scale, 2–10 different options for a choice. */
+export function reviewAttributeLabelIssues(
+  kind: (typeof REVIEW_ATTRIBUTE_KINDS)[number],
+  labels: readonly string[],
+): string | null {
+  if (kind === "recommend") return null;
+  if (kind === "scale") return labels.length === 5 ? null : "Name all five points";
+  if (labels.length < 2) return "Add at least two options";
+  const seen = new Set(labels.map((l) => l.toLowerCase()));
+  return seen.size === labels.length ? null : "Each option must be different";
+}
+
+/** Settings → Collecting → Extra questions: add one. */
+export const reviewAttributeCreateSchema = z
+  .object({
+    kind: z.enum(REVIEW_ATTRIBUTE_KINDS),
+    ...attributeFields,
+    labels: attributeFields.labels.default([]),
+    required: attributeFields.required.default(false),
+    product_ids: attributeFields.product_ids.default([]),
+    enabled: attributeFields.enabled.default(true),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    const issue = reviewAttributeLabelIssues(v.kind, v.labels);
+    if (issue) ctx.addIssue({ code: "custom", path: ["labels"], message: issue });
+  })
+  .transform((v) => ({ ...v, labels: v.kind === "recommend" ? [] : v.labels }));
+export type ReviewAttributeCreateInput = z.infer<typeof reviewAttributeCreateSchema>;
+
+/** Change a question (its kind stays: answers already given depend on it). */
+export const reviewAttributeUpdateSchema = z
+  .object({
+    question: attributeFields.question.optional(),
+    labels: attributeFields.labels.optional(),
+    required: attributeFields.required.optional(),
+    product_ids: attributeFields.product_ids.optional(),
+    enabled: attributeFields.enabled.optional(),
+  })
+  .strict();
+export type ReviewAttributeUpdateInput = z.infer<typeof reviewAttributeUpdateSchema>;
+
+/** The questions in their new order (every one of the store's questions, once). */
+export const reviewAttributeOrderSchema = z
+  .object({ ids: z.array(z.uuid()).min(1).max(REVIEW_ATTRIBUTE_MAX) })
+  .strict()
+  .refine((v) => new Set(v.ids).size === v.ids.length, {
+    path: ["ids"],
+    message: "Each question once",
+  });
+export type ReviewAttributeOrderInput = z.infer<typeof reviewAttributeOrderSchema>;

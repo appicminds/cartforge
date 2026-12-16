@@ -14,8 +14,11 @@ import type {
   ReviewStats,
   ReviewView,
   ReviewWidgetsView,
+  ReviewAttributeView,
 } from "@cartforge/types";
 import type {
+  ReviewAttributeCreateInput,
+  ReviewAttributeUpdateInput,
   ReviewBulkInput,
   ReviewEmailOverride,
   ReviewListQuery,
@@ -267,5 +270,54 @@ export function useAddReviewWidget() {
         method: "POST",
       }).then((r) => r.data),
     onSuccess: (data) => qc.setQueryData(storeKey(storeId, "reviews", "widgets"), data),
+  });
+}
+
+/** Settings → Collecting → Extra questions. */
+export function useReviewAttributes() {
+  const storeId = useStoreId();
+  return useQuery<ReviewAttributeView[]>({
+    queryKey: storeKey(storeId, "reviews", "attributes"),
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      apiRequest<ListResponse<ReviewAttributeView>>("/reviews/attributes", {
+        storeId,
+        signal,
+      }).then((r) => r.data),
+  });
+}
+
+export type ReviewAttributeAction =
+  | { kind: "create"; body: ReviewAttributeCreateInput }
+  | { kind: "update"; id: string; body: ReviewAttributeUpdateInput }
+  | { kind: "delete"; id: string }
+  | { kind: "order"; ids: string[] };
+
+/** Every change returns the whole list, in order. */
+export function useReviewAttributeAction() {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: ReviewAttributeAction) => {
+      const [path, method, body]: [string, "POST" | "PATCH" | "DELETE", unknown] =
+        a.kind === "create"
+          ? ["/reviews/attributes", "POST", a.body]
+          : a.kind === "update"
+            ? [`/reviews/attributes/${a.id}`, "PATCH", a.body]
+            : a.kind === "delete"
+              ? [`/reviews/attributes/${a.id}`, "DELETE", undefined]
+              : ["/reviews/attributes/order", "POST", { ids: a.ids }];
+      return apiRequest<DetailResponse<ReviewAttributeView[]>>(path, {
+        storeId,
+        method,
+        body,
+      }).then((r) => r.data);
+    },
+    onSuccess: (data, a) => {
+      qc.setQueryData(storeKey(storeId, "reviews", "attributes"), data);
+      // Answers show on each review; deleting a question removes them.
+      if (a.kind !== "order")
+        void qc.invalidateQueries({ queryKey: storeKey(storeId, "reviews", "list") });
+    },
   });
 }

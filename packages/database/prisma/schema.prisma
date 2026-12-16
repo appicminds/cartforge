@@ -186,6 +186,8 @@ model Store {
   review_unsubscribes ReviewUnsubscribe[]
   review_votes        ReviewVote[]
   review_reports      ReviewReport[]
+  review_attributes   ReviewAttribute[]
+  review_answers      ReviewAttributeValue[]
   review_email_events ReviewEmailEvent[]
   articles            Article[]
   variants            ProductVariant[]
@@ -1889,11 +1891,12 @@ model Review {
   created_at         DateTime     @default(now()) @db.Timestamptz(3)
   updated_at         DateTime     @updatedAt @db.Timestamptz(3)
 
-  store   Store          @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  product Product        @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  store   Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  product Product                @relation(fields: [product_id], references: [id], onDelete: Cascade)
   media   ReviewMedia[]
   votes   ReviewVote[]
   reports ReviewReport[]
+  answers ReviewAttributeValue[]
 
   /// One verified review per product per order (NULL order_ids don't collide).
   @@unique([order_id, product_id])
@@ -1935,6 +1938,55 @@ model ReviewReport {
   @@unique([review_id, reporter_hash])
   @@index([store_id, created_at])
   @@map("review_reports")
+}
+
+enum ReviewAttributeKind {
+  recommend
+  scale
+  choice
+}
+
+/// A question the store adds to the review form (docs/APPS.md §6.11): "Would you recommend
+/// it?", a five-point scale with a name for each point, or one choice from a list.
+model ReviewAttribute {
+  id          String              @id @default(uuid()) @db.Uuid
+  store_id    String              @db.Uuid
+  kind        ReviewAttributeKind
+  question    String              @db.VarChar(120)
+  /// scale: the five points' names, lowest first; choice: the options; recommend: none.
+  labels      String[]            @default([])
+  required    Boolean             @default(false)
+  /// Empty: every product; otherwise only these.
+  product_ids String[]            @default([]) @db.Uuid
+  enabled     Boolean             @default(true)
+  position    Int                 @default(0)
+  created_at  DateTime            @default(now()) @db.Timestamptz(3)
+  updated_at  DateTime            @updatedAt @db.Timestamptz(3)
+
+  store   Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  answers ReviewAttributeValue[]
+
+  @@index([store_id, position])
+  @@map("review_attributes")
+}
+
+/// A reviewer's answer: recommend 1 (yes) or 0, scale 1–5, choice the option's words.
+model ReviewAttributeValue {
+  id           String   @id @default(uuid()) @db.Uuid
+  store_id     String   @db.Uuid
+  review_id    String   @db.Uuid
+  attribute_id String   @db.Uuid
+  value_int    Int?
+  value_text   String?  @db.VarChar(40)
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  store     Store           @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  review    Review          @relation(fields: [review_id], references: [id], onDelete: Cascade)
+  attribute ReviewAttribute @relation(fields: [attribute_id], references: [id], onDelete: Cascade)
+
+  @@unique([review_id, attribute_id])
+  @@index([attribute_id])
+  @@map("review_attribute_values")
 }
 
 model ReviewMedia {

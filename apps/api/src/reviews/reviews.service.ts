@@ -19,6 +19,7 @@ import { AppException } from "../common/app-exception";
 import { OutboxService } from "../common/outbox.service";
 import { mediaUrls } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
+import { ANSWERS_INCLUDE, answerViews } from "./review-answers";
 import { exportReviews } from "./review-export";
 import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewRewardsService } from "./review-rewards.service";
@@ -48,6 +49,7 @@ const REVIEW_INCLUDE = {
     orderBy: { position: "asc" },
     include: { asset: { include: { derivatives: true } } },
   },
+  ...ANSWERS_INCLUDE,
 } as const satisfies Prisma.ReviewInclude;
 
 type ReviewRow = Prisma.ReviewGetPayload<{ include: typeof REVIEW_INCLUDE }>;
@@ -413,6 +415,7 @@ function view(r: ReviewRow): ReviewView {
     private_replied_at: r.private_replied_at?.toISOString() ?? null,
     helpful_count: r.helpful_count,
     report_count: r.report_count,
+    answers: answerViews(r.answers, { enabledOnly: false }),
     media: r.media.map((m) => {
       const u = mediaUrls(m.asset);
       return {

@@ -5,6 +5,7 @@ import {
   REVIEW_MAX_PHOTOS,
   REVIEW_PHOTO_MAX_BYTES,
   REVIEW_VIDEO_MAX_SECONDS,
+  type ReviewQuestion,
   type ReviewRequestOwnReview,
 } from "@cartforge/types";
 import { FieldError } from "@/components/checkout/fields";
@@ -95,6 +96,60 @@ function StarPicker({
   );
 }
 
+/** The store's extra questions: yes or no, five named points, or one of a list. */
+function QuestionField({
+  q,
+  value,
+  onChange,
+  error,
+  idPrefix,
+}: {
+  q: ReviewQuestion;
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+  idPrefix: string;
+}) {
+  const options =
+    q.kind === "recommend"
+      ? [
+          { value: "yes", label: "Yes" },
+          { value: "no", label: "No" },
+        ]
+      : q.kind === "scale"
+        ? q.labels.map((label, i) => ({ value: String(i + 1), label }))
+        : q.labels.map((label) => ({ value: label, label }));
+  const errId = `${idPrefix}-q-${q.id}-err`;
+  return (
+    <fieldset aria-describedby={error ? errId : undefined}>
+      <legend className="mb-1 block text-sm">
+        {q.question} {!q.required && <span className="text-muted">(optional)</span>}
+      </legend>
+      <div className={`flex flex-wrap gap-2 ${q.kind === "scale" ? "sm:flex-nowrap" : ""}`}>
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className={`cursor-pointer rounded-[var(--sf-box-radius)] border px-3 py-2 text-center text-sm focus-within:outline-2 focus-within:outline-offset-2 ${
+              value === o.value ? "border-ink bg-ink text-bg" : "border-line"
+            } ${q.kind === "scale" ? "flex-1" : ""}`}
+          >
+            <input
+              type="radio"
+              name={`answer-${q.id}`}
+              value={o.value}
+              checked={value === o.value}
+              onChange={() => onChange(o.value)}
+              className="sr-only"
+            />
+            {o.label}
+          </label>
+        ))}
+      </div>
+      <FieldError id={errId} message={error} />
+    </fieldset>
+  );
+}
+
 export type ReviewSendResult =
   | { ok: true }
   | { ok: false; message: string; errors: Record<string, string> };
@@ -115,17 +170,23 @@ export function ReviewForm({
   authorName,
   askEmail = false,
   guard = false,
+  questions = [],
   video: videoTarget,
   send,
   onCancel,
 }: {
   /** The customer's earlier review, when editing it. */
-  own?: Pick<ReviewRequestOwnReview, "rating" | "title" | "body" | "author_name" | "media"> | null;
+  own?: Pick<
+    ReviewRequestOwnReview,
+    "rating" | "title" | "body" | "author_name" | "media" | "answers"
+  > | null;
   authorName: string;
   /** Ask for an email address (the product page, when not signed in). */
   askEmail?: boolean;
   /** Add the spam checks of the product page form (hidden field, time on form). */
   guard?: boolean;
+  /** The store's extra questions for this product. */
+  questions?: ReviewQuestion[];
   /** Where a video is uploaded for; leave out to offer photos only. */
   video?: ReviewVideoTarget;
   send: (fd: FormData) => Promise<ReviewSendResult>;
@@ -134,6 +195,7 @@ export function ReviewForm({
   const id = useId().replace(/:/g, "");
   const opened = useRef(Date.now());
   const [rating, setRating] = useState(own?.rating ?? 0);
+  const [answers, setAnswers] = useState<Record<string, string>>(own?.answers ?? {});
   const [kept, setKept] = useState((own?.media ?? []).filter((m) => !m.video_url));
   const ownVideo = own?.media.find((m) => m.video_url);
   const [video, setVideo] = useState<VideoState>(
@@ -231,12 +293,19 @@ export function ReviewForm({
     if (askEmail && !/^\S+@\S+\.\S+$/.test(String(fd.get("author_email") ?? "").trim()))
       local.author_email = "Enter a valid email address";
     if (video.kind === "uploading") local.video_id = "Wait for your video to finish uploading";
+    for (const q of questions)
+      if (q.required && !answers[q.id]) local[`answers.${q.id}`] = "Please answer this question";
     if (Object.keys(local).length) {
       setErrors(local);
       setMessage("Please check the highlighted fields.");
       return;
     }
     fd.set("rating", String(rating));
+    for (const q of questions) fd.delete(`answer-${q.id}`);
+    const given = Object.fromEntries(
+      questions.filter((q) => answers[q.id]).map((q) => [q.id, answers[q.id]!]),
+    );
+    if (questions.length) fd.set("answers", JSON.stringify(given));
     const keepVideo = video.kind === "ready" && !video.isNew ? [video.id] : [];
     if (own) fd.set("keep_media_ids", [...kept.map((m) => m.id), ...keepVideo].join(","));
     if (video.kind === "ready" && video.isNew) fd.set("video_id", video.id);
@@ -292,6 +361,19 @@ export function ReviewForm({
         />
         <FieldError id={`${id}-body-err`} message={err("body")} />
       </div>
+      {questions.map((q) => (
+        <QuestionField
+          key={q.id}
+          q={q}
+          idPrefix={id}
+          value={answers[q.id] ?? ""}
+          error={err(`answers.${q.id}`)}
+          onChange={(v) => {
+            setAnswers((a) => ({ ...a, [q.id]: v }));
+            setErrors(({ [`answers.${q.id}`]: _, ...rest }) => rest);
+          }}
+        />
+      ))}
       <div>
         <label htmlFor={`${id}-author_name`} className="mb-1 block text-sm">
           Name shown with your review

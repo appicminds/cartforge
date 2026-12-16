@@ -554,4 +554,91 @@ test.describe("reviews", () => {
     const card = reviewByAuthor(page, one!.author_name);
     await expect(card).toContainText(/Reported (once|\d+ times)/);
   });
+
+  test("collecting: extra questions are added, ordered, turned off and deleted", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const api = await ownerApi();
+    const clear = async () => {
+      for (const a of await api<{ id: string }[]>("GET", "/reviews/attributes"))
+        await api("DELETE", `/reviews/attributes/${a.id}`);
+    };
+    await clear();
+    try {
+      await signIn(page, "owner@cartforge.test");
+      await openStore(page, "Northwind Goods");
+      await page.goto("/admin/apps/reviews/settings");
+      await expect(page.getByText("No extra questions yet.")).toBeVisible();
+
+      // A ready-made scale: the words are filled in.
+      await page.getByRole("button", { name: "Add question: Fit" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add a question" });
+      await expect(dialog.getByLabel("Question")).toHaveValue("How does it fit?");
+      await expect(dialog.getByLabel("Middle")).toHaveValue("True to size");
+      await scan(page, "Add a question");
+      await dialog.getByRole("button", { name: "Add question" }).click();
+      await expect(page.getByText("Question added")).toBeVisible();
+      const list = page.getByRole("list", { name: "Extra questions" });
+      await expect(list.getByRole("listitem", { name: "How does it fit?" })).toContainText(
+        "Scale of 5",
+      );
+
+      // Yes or no, required.
+      await page.getByRole("button", { name: "Add question: Would you recommend it?" }).click();
+      await dialog.getByLabel("Customers must answer").check();
+      await dialog.getByRole("button", { name: "Add question" }).click();
+      const rec = list.getByRole("listitem", { name: "Would you recommend this product?" });
+      await expect(rec).toContainText("Required");
+      // Only one yes-or-no question.
+      await expect(
+        page.getByRole("button", { name: "Add question: Would you recommend it?" }),
+      ).toHaveCount(0);
+
+      // Its own: one choice, for chosen products; empty options are refused first.
+      await page.getByRole("button", { name: "Your own question" }).click();
+      await dialog.getByRole("radio", { name: /One choice/ }).check();
+      await dialog.getByLabel("Question").fill("Who is it for?");
+      await dialog.getByRole("button", { name: "Add question" }).click();
+      await expect(dialog.getByText("Add at least two options")).toBeVisible();
+      await dialog.getByLabel("Options").fill("Me\nA gift");
+      await dialog.getByRole("radio", { name: "Chosen products" }).check();
+      await dialog.getByRole("button", { name: "Add question" }).click();
+      await expect(dialog.getByText("Choose at least one product")).toBeVisible();
+      await dialog
+        .getByRole("group", { name: "Find products" })
+        .getByRole("checkbox")
+        .first()
+        .check();
+      await dialog.getByRole("button", { name: "Add question" }).click();
+      const who = list.getByRole("listitem", { name: "Who is it for?" });
+      await expect(who).toContainText("1 product");
+      await scan(page, "Extra questions");
+
+      // Order, off, edit, delete.
+      await rec.getByRole("button", { name: "Move up: Would you recommend this product?" }).click();
+      await expect(page.getByText("Order saved")).toBeVisible();
+      await expect(list.getByRole("listitem").first()).toHaveAccessibleName(
+        "Would you recommend this product?",
+      );
+      await who.getByRole("checkbox", { name: "Ask" }).uncheck();
+      await expect(page.getByText("Question turned off")).toBeVisible();
+      await expect(who).toContainText("Off");
+      await who.getByRole("button", { name: "Edit: Who is it for?" }).click();
+      const edit = page.getByRole("dialog", { name: "Edit question" });
+      await edit.getByLabel("Question").fill("Who did you buy it for?");
+      await edit.getByRole("button", { name: "Save question" }).click();
+      const renamed = list.getByRole("listitem", { name: "Who did you buy it for?" });
+      await expect(renamed).toBeVisible();
+      await renamed.getByRole("button", { name: "Delete: Who did you buy it for?" }).click();
+      await page
+        .getByRole("dialog", { name: "Delete this question?" })
+        .getByRole("button", { name: "Delete question" })
+        .click();
+      await expect(page.getByText("Question deleted")).toBeVisible();
+      await expect(list.getByRole("listitem")).toHaveCount(2);
+    } finally {
+      await clear();
+    }
+  });
 });

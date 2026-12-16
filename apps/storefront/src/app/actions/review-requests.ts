@@ -35,6 +35,7 @@ const FIELDS = [
   "author_name",
   "keep_media_ids",
   "video_id",
+  "answers",
 ];
 
 /**
@@ -103,6 +104,7 @@ const PRODUCT_FIELDS = [
   "website",
   "elapsed_ms",
   "video_id",
+  "answers",
 ];
 
 export type ProductReviewState =

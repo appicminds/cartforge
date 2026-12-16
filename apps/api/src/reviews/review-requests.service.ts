@@ -32,6 +32,14 @@ import { RedisService } from "../redis/redis.service";
 import { allowanceLevel, allowanceMonth, allowanceResetsAt } from "./review-allowance";
 import { reviewFlags } from "./review-checks";
 import { reviewVideoId } from "./review-video-id";
+import {
+  ANSWERS_INCLUDE,
+  checkAnswers,
+  formAnswers,
+  questionsFor,
+  questionsForMany,
+  saveAnswers,
+} from "./review-answers";
 import { setReviewPhotos, uploadReviewPhotos } from "./review-photos";
 import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewRewardsService } from "./review-rewards.service";
@@ -88,6 +96,7 @@ type OrderRow = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
 
 const OWN_INCLUDE = {
   media: { orderBy: { position: "asc" }, include: { asset: { include: { derivatives: true } } } },
+  ...ANSWERS_INCLUDE,
 } as const satisfies Prisma.ReviewInclude;
 type OwnRow = Prisma.ReviewGetPayload<{ include: typeof OWN_INCLUDE }>;
 
@@ -135,6 +144,7 @@ function ownReview(r: OwnRow): ReviewRequestOwnReview {
     body: r.body,
     author_name: r.author_name,
     status: r.status === "published" ? "published" : r.status === "pending" ? "pending" : "hidden",
+    answers: formAnswers(r.answers),
     media: r.media.map((m) => {
       const u = mediaUrls(m.asset);
       return {
@@ -743,7 +753,7 @@ export class ReviewRequestsService {
     const { r, order } = await this.resolve(storeId, token);
     const items = reviewableItems(order, r.product_ids);
     const ids = items.map((i) => i.product_id);
-    const [products, own, unsubscribed] = await Promise.all([
+    const [products, own, unsubscribed, questions] = await Promise.all([
       this.prisma.product.findMany({
         where: { store_id: storeId, id: { in: ids }, deleted_at: null },
         select: {
@@ -763,6 +773,7 @@ export class ReviewRequestsService {
         orderBy: { updated_at: "desc" },
       }),
       this.isUnsubscribed(storeId, r.email),
+      questionsForMany(this.prisma, storeId, ids),
     ]);
     const byId = new Map(products.map((p) => [p.id, p]));
     const ownBy = new Map(own.map((x) => [x.product_id, x]));
@@ -779,6 +790,7 @@ export class ReviewRequestsService {
         variant_title: variantLabel(i.variant_title),
         image_url: img ? (img.medium_url ?? img.url) : null,
         review: mine ? ownReview(mine) : null,
+        questions: questions.get(p.id) ?? [],
       });
     }
     const n = names(order);
@@ -827,6 +839,9 @@ export class ReviewRequestsService {
         },
       },
     });
+    // Answers are checked before any photo is stored.
+    const asked = await questionsFor(this.prisma, storeId, product.id);
+    const answers = checkAnswers(asked, input.answers);
     const keptMedia = (existing?.media ?? []).filter((m) =>
       input.keep_media_ids.includes(m.media_asset_id),
     );
@@ -882,6 +897,13 @@ export class ReviewRequestsService {
             },
           });
       await setReviewPhotos(tx, storeId, row.id, mediaIds);
+      await saveAnswers(
+        tx,
+        storeId,
+        row.id,
+        asked.map((q) => q.id),
+        answers,
+      );
       await this.reviews.refreshRatings(tx, [product.id]);
       if (r.status !== "completed")
         await tx.reviewRequest.update({

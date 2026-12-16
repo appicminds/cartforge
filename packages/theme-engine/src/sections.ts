@@ -1419,6 +1419,12 @@ export const SECTION_DEFS: SectionDef[] = [
       },
       { id: "show_verified", type: "checkbox", label: "Show “Verified buyer”", default: true },
       { id: "show_dates", type: "checkbox", label: "Show dates", default: true },
+      {
+        id: "show_answers",
+        type: "checkbox",
+        label: "Show answers to your extra questions (and “% recommend”)",
+        default: true,
+      },
       scheme(),
     ],
   },

@@ -13,6 +13,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { RedisService } from "../redis/redis.service";
 import { reviewFlags } from "./review-checks";
 import { reviewVideoId } from "./review-video-id";
+import { checkAnswers, questionsFor, saveAnswers } from "./review-answers";
 import { setReviewPhotos, uploadReviewPhotos } from "./review-photos";
 import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewRewardsService } from "./review-rewards.service";
@@ -151,6 +152,9 @@ export class ReviewFormService {
       }
     }
 
+    // Answers are checked before any photo is stored.
+    const asked = await questionsFor(this.prisma, storeId, product.id);
+    const answers = checkAnswers(asked, input.answers);
     const mediaIds = [
       ...(await uploadReviewPhotos(this.media, storeId, files)),
       ...(input.video_id
@@ -201,6 +205,13 @@ export class ReviewFormService {
         },
       });
       await setReviewPhotos(tx, storeId, r.id, mediaIds);
+      await saveAnswers(
+        tx,
+        storeId,
+        r.id,
+        asked.map((q) => q.id),
+        answers,
+      );
       await this.reviews.refreshRatings(tx, [product.id]);
       const emit = (event: string) =>
         this.outbox.emit(tx, {
