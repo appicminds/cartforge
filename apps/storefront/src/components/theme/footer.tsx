@@ -8,7 +8,7 @@ export function FooterSection({ section, ctx }: { section: SectionInstance; ctx:
   const heading = "mb-4 font-body text-sm font-semibold uppercase tracking-wider";
   const blocks = section.blocks.filter((b) => !b.disabled);
   return (
-    <Shell section={section} className="mt-16">
+    <Shell section={section}>
       <footer className="border-t border-line">
         <div className="sf-container grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
           {blocks.map((b) => {

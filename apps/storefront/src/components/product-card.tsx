@@ -169,6 +169,26 @@ export function ProductCard({
   );
 }
 
+/** The product grid's columns (2 on phones, 3 on tablets, `columns` on desktop). */
+export const productGridClass = (columns = 4) =>
+  `grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 lg:gap-x-6 ${LG_COLS[Math.min(5, Math.max(2, columns))] ?? LG_COLS[4]}`;
+
+/** Just the cards (list items), e.g. the next page of a grid that loads more. */
+export async function ProductCards({
+  products,
+  locale,
+  eager = 0,
+}: {
+  products: StorefrontProduct[];
+  locale?: string;
+  eager?: number;
+}) {
+  const card = await cardOptions();
+  return products.map((p, i) => (
+    <ProductCard key={p.id} product={p} locale={locale} priority={i < eager} card={card} />
+  ));
+}
+
 export async function ProductGrid({
   products,
   locale,
@@ -180,14 +200,9 @@ export async function ProductGrid({
   eager?: number;
   columns?: number;
 }) {
-  const card = await cardOptions();
   return (
-    <ul
-      className={`grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 lg:gap-x-6 ${LG_COLS[Math.min(5, Math.max(2, columns))] ?? LG_COLS[4]}`}
-    >
-      {products.map((p, i) => (
-        <ProductCard key={p.id} product={p} locale={locale} priority={i < eager} card={card} />
-      ))}
+    <ul className={productGridClass(columns)}>
+      <ProductCards products={products} locale={locale} eager={eager} />
     </ul>
   );
 }
