@@ -29,7 +29,9 @@ import {
   type ReviewEmailKey,
   type ReviewEmailPreview,
   type ReviewEmailView,
+  type ReviewWidgetsView,
 } from "@cartforge/types";
+import { REVIEW_WIDGETS, type ReviewWidget } from "@cartforge/theme-engine";
 import {
   reviewBulkSchema,
   reviewCreateSchema,
@@ -64,6 +66,7 @@ import { ReviewsDashboardService } from "./reviews-dashboard.service";
 import { ReviewPrivateReplyService } from "./review-private-reply.service";
 import { ReviewEmailEditorService } from "./review-email-editor.service";
 import { ReviewRequestsService } from "./review-requests.service";
+import { ReviewWidgetsService } from "./review-widgets.service";
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Review") });
 const orderUuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Order") });
@@ -73,6 +76,11 @@ const requestUuid = new ParseUUIDPipe({
 const emailKey = (key: string): ReviewEmailKey => {
   if (!(REVIEW_EMAIL_KEYS as readonly string[]).includes(key)) throw AppException.notFound("Email");
   return key as ReviewEmailKey;
+};
+
+const widgetKey = (key: string): ReviewWidget => {
+  if (!(REVIEW_WIDGETS as readonly string[]).includes(key)) throw AppException.notFound("Widget");
+  return key as ReviewWidget;
 };
 
 const actor = (auth: AuthContext, store: StoreContext, req: Request): ReviewActor => ({
@@ -95,6 +103,7 @@ export class ReviewsController {
     private readonly requests: ReviewRequestsService,
     private readonly privateReply: ReviewPrivateReplyService,
     private readonly emailEditor: ReviewEmailEditorService,
+    private readonly widgets: ReviewWidgetsService,
   ) {}
 
   @Get()
@@ -238,6 +247,35 @@ export class ReviewsController {
   ): Promise<DetailResponse<{ to: string }>> {
     return {
       data: await this.emailEditor.test(store.store_id, emailKey(key), body, auth.email),
+      request_id: String(req.id),
+    };
+  }
+
+  @Get("widgets")
+  @RequirePermissions(PERMISSIONS.THEMES_WRITE)
+  @ApiOperation({ summary: "Settings → Look → Widgets: which widgets the live theme has" })
+  async widgetList(
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewWidgetsView>> {
+    return { data: await this.widgets.view(store.store_id), request_id: String(req.id) };
+  }
+
+  @Post("widgets/:key")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.THEMES_WRITE)
+  @ApiOperation({
+    summary:
+      "Add to theme: put a widget in its place in the live theme (All reviews also makes its page)",
+  })
+  async addWidget(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("key") key: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewWidgetsView>> {
+    return {
+      data: await this.widgets.add(store.store_id, widgetKey(key), actor(auth, store, req)),
       request_id: String(req.id),
     };
   }

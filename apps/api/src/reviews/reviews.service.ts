@@ -85,6 +85,7 @@ export class ReviewsService {
     if (q.verified !== undefined) where.verified = q.verified;
     if (q.featured !== undefined) where.featured = q.featured;
     if (q.has_media !== undefined) where.media = q.has_media ? { some: {} } : { none: {} };
+    if (q.reported !== undefined) where.report_count = q.reported ? { gt: 0 } : 0;
     if (q.from) where.submitted_at = { gte: new Date(`${q.from}T00:00:00Z`) };
     if (q.q) {
       const contains = { contains: q.q, mode: "insensitive" as const };
@@ -410,6 +411,8 @@ function view(r: ReviewRow): ReviewView {
         ? { body: r.reply_body, replied_at: r.replied_at.toISOString() }
         : null,
     private_replied_at: r.private_replied_at?.toISOString() ?? null,
+    helpful_count: r.helpful_count,
+    report_count: r.report_count,
     media: r.media.map((m) => {
       const u = mediaUrls(m.asset);
       return {

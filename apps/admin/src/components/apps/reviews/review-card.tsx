@@ -9,6 +9,7 @@ import {
   Mail,
   MessageSquareReply,
   MoreHorizontal,
+  Flag,
   Pin,
   PinOff,
   ShieldAlert,
@@ -148,6 +149,12 @@ export function ReviewCard({
                 <Badge tone="primary">
                   <Pin aria-hidden className="size-3" />
                   Featured
+                </Badge>
+              )}
+              {review.report_count > 0 && (
+                <Badge tone="warning">
+                  <Flag aria-hidden className="size-3" />
+                  Reported {review.report_count === 1 ? "once" : `${review.report_count} times`}
                 </Badge>
               )}
             </div>

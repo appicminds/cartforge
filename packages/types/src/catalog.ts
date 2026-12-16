@@ -399,7 +399,12 @@ export interface StorefrontStore {
   /** Installed apps whose theme blocks the storefront shows (e.g. "reviews"). */
   apps?: string[];
   /** Reviews app branding (null star colour = the theme's accent). Only when installed. */
-  review_style?: { star_color: string | null; font: "body" | "heading" };
+  review_style?: {
+    star_color: string | null;
+    font: "body" | "heading";
+    /** The All reviews page's path, once the store made it. */
+    page: string | null;
+  };
   /** Coming-soon mode: the storefront shows its "coming soon" page to shoppers. */
   coming_soon?: boolean;
   /** Opening date (ISO) for the coming-soon countdown. */

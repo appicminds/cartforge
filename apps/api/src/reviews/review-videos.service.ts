@@ -13,6 +13,8 @@ import { ExtensionsService } from "../extensions/extensions.service";
 import type { DirectUpload } from "../storage/storage.driver";
 import { MediaService, type UploadedFile } from "../media/media.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { RedisService } from "../redis/redis.service";
+import { reviewVideoUploadKey } from "./review-video-id";
 import { ReviewRequestsService } from "./review-requests.service";
 
 export interface ReviewVideoContext {
@@ -30,6 +32,7 @@ export interface ReviewVideoContext {
 export class ReviewVideosService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
     private readonly media: MediaService,
     private readonly requests: ReviewRequestsService,
     private readonly extensions: ExtensionsService,
@@ -119,6 +122,7 @@ export class ReviewVideosService {
       "review",
     );
     if (a.size_bytes > this.maxBytes) throw this.tooLarge();
+    await this.redis.set(reviewVideoUploadKey(storeId, a.id), "1", "EX", 86_400);
     return { id: a.id, poster_url: a.thumb_url ?? a.url, duration_ms: a.duration_ms };
   }
 }

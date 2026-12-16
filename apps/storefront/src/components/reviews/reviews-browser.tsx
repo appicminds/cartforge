@@ -1,50 +1,65 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import type {
-  StorefrontProductReviews,
-  StorefrontRatingSummary,
-  StorefrontReview,
-  StorefrontReviewSort,
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import {
+  STOREFRONT_REVIEW_SORTS,
+  STOREFRONT_REVIEW_SORT_LABELS,
+  ratingWord,
+  type StorefrontFeaturedReview,
+  type StorefrontRatingSummary,
+  type StorefrontReview,
+  type StorefrontReviewSort,
 } from "@cartforge/types";
-import { loadReviews } from "@/app/actions/reviews";
+import { loadReviews, type LoadedReviews } from "@/app/actions/reviews";
+import { MediaThumb } from "./media-thumb";
+import { ReviewActions } from "./review-actions";
 import { Stars, formatRating, reviewCount } from "./stars";
 
-const SORTS: { value: StorefrontReviewSort; label: string }[] = [
-  { value: "newest", label: "Most recent" },
-  { value: "highest", label: "Highest rated" },
-  { value: "lowest", label: "Lowest rated" },
-  { value: "with_photos", label: "With photos or video" },
-];
+/** A product's review, or a store-wide one that names its product. */
+type AnyReview = StorefrontReview & { product?: StorefrontFeaturedReview["product"] };
+
+/** What a review list shows (theme settings of Product reviews and All reviews). */
+export interface ReviewListOptions {
+  showHelpful: boolean;
+  showVerified: boolean;
+  showDates: boolean;
+}
 
 /**
- * Product reviews: summary with a bar per star rating (each filters the list),
- * customers' photos, sort, and "Load more". The first page arrives with the page.
+ * Product reviews (one product) and All reviews (the whole store, `handle` null): summary
+ * with a bar per star rating (each filters the list), customers' photos, sort, Helpful and
+ * Report, and "Show more". The first page arrives with the page.
  */
 export function ReviewsBrowser({
   handle,
   initial,
+  summary,
+  initialSort,
   pageSize,
   storeName,
   locale,
   showBreakdown,
   showPhotos,
+  options,
 }: {
-  handle: string;
-  initial: StorefrontProductReviews;
+  handle: string | null;
+  initial: LoadedReviews;
+  summary: StorefrontRatingSummary;
+  initialSort: StorefrontReviewSort;
   pageSize: number;
   storeName: string;
   locale: string;
   showBreakdown: boolean;
   showPhotos: boolean;
+  options: ReviewListOptions;
 }) {
-  const [sort, setSort] = useState<StorefrontReviewSort>("newest");
+  const [sort, setSort] = useState<StorefrontReviewSort>(initialSort);
   const [rating, setRating] = useState<number | null>(null);
   const [items, setItems] = useState(initial.data);
   const [meta, setMeta] = useState(initial.meta);
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
-  const summary = initial.summary;
 
   const fetchPage = (next: { sort: StorefrontReviewSort; rating: number | null; page: number }) =>
     start(async () => {
@@ -125,9 +140,9 @@ export function ReviewsBrowser({
               value={sort}
               onChange={(e) => change({ sort: e.target.value as StorefrontReviewSort })}
             >
-              {SORTS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
+              {STOREFRONT_REVIEW_SORTS.map((v) => (
+                <option key={v} value={v}>
+                  {STOREFRONT_REVIEW_SORT_LABELS[v]}
                 </option>
               ))}
             </select>
@@ -140,7 +155,13 @@ export function ReviewsBrowser({
           className={`flex flex-col divide-y divide-line ${pending ? "opacity-60" : ""}`}
         >
           {items.map((r) => (
-            <ReviewItem key={r.id} review={r} storeName={storeName} dateFmt={dateFmt} />
+            <ReviewItem
+              key={r.id}
+              review={r}
+              storeName={storeName}
+              dateFmt={dateFmt}
+              options={options}
+            />
           ))}
         </ul>
         {items.length === 0 && !pending && (
@@ -174,6 +195,11 @@ function Summary({ summary }: { summary: StorefrontRatingSummary }) {
           {formatRating(Math.round(summary.average * 10) / 10)}
         </span>
         <span className="text-sm text-muted">out of 5</span>
+        {ratingWord(summary.average, summary.count) && (
+          <span className="text-sm font-semibold">
+            {ratingWord(summary.average, summary.count)}
+          </span>
+        )}
       </p>
       <Stars rating={summary.average} size={20} />
       <p className="text-sm text-muted">Based on {reviewCount(summary.count)}</p>
@@ -232,10 +258,12 @@ function ReviewItem({
   review: r,
   storeName,
   dateFmt,
+  options,
 }: {
-  review: StorefrontReview;
+  review: AnyReview;
   storeName: string;
   dateFmt: Intl.DateTimeFormat;
+  options: ReviewListOptions;
 }) {
   return (
     <li className="flex flex-col gap-2 py-6 first:pt-0">
@@ -268,7 +296,7 @@ function ReviewItem({
         )}
         <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
           <span className="font-semibold text-ink">{r.author_name}</span>
-          {r.verified && (
+          {r.verified && options.showVerified && (
             <span className="inline-flex items-center gap-1 text-ink">
               <svg
                 aria-hidden
@@ -284,8 +312,12 @@ function ReviewItem({
               Verified buyer
             </span>
           )}
-          <span aria-hidden>·</span>
-          <time dateTime={r.submitted_at}>{dateFmt.format(new Date(r.submitted_at))}</time>
+          {options.showDates && (
+            <>
+              <span aria-hidden>·</span>
+              <time dateTime={r.submitted_at}>{dateFmt.format(new Date(r.submitted_at))}</time>
+            </>
+          )}
           {r.variant_title && (
             <>
               <span aria-hidden>·</span>
@@ -293,78 +325,33 @@ function ReviewItem({
             </>
           )}
         </p>
+        {r.product && (
+          <Link
+            href={`/products/${r.product.handle}`}
+            className="flex items-center gap-2 self-start text-sm hover:underline"
+          >
+            {r.product.image_url && (
+              <img
+                src={r.product.image_url}
+                alt=""
+                loading="lazy"
+                className="size-8 shrink-0 rounded object-cover"
+              />
+            )}
+            <span>
+              <span className="sr-only">Review of </span>
+              {r.product.title}
+            </span>
+          </Link>
+        )}
         {r.reply && (
           <div className="mt-2 rounded-[var(--sf-card-radius)] bg-surface px-4 py-3 text-sm">
             <p className="font-semibold">Reply from {storeName}</p>
             <p className="mt-1 whitespace-pre-line text-muted">{r.reply.body}</p>
           </div>
         )}
+        {options.showHelpful && <ReviewActions id={r.id} helpful={r.helpful_count} />}
       </article>
     </li>
-  );
-}
-
-type ReviewMedia = StorefrontReview["media"][number];
-
-/** A photo (opens full size) or a video (plays in a dialog over the page). */
-function MediaThumb({ m, by, className }: { m: ReviewMedia; by: string; className: string }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const player = useRef<HTMLVideoElement>(null);
-  const img = (
-    <img
-      src={m.thumbnail_url ?? m.url}
-      alt={m.alt ?? (m.video_url ? `Video from ${by}` : `Photo from ${by}`)}
-      loading="lazy"
-      className={className}
-    />
-  );
-  if (!m.video_url)
-    return (
-      <a href={m.url} target="_blank" rel="noreferrer" className="block">
-        {img}
-      </a>
-    );
-  return (
-    <>
-      <button
-        type="button"
-        className="relative block"
-        aria-label={`Play video from ${by}`}
-        onClick={() => {
-          dialog.current?.showModal();
-          void player.current?.play().catch(() => {});
-        }}
-      >
-        {img}
-        <span
-          aria-hidden
-          className="absolute inset-0 grid place-items-center text-xl text-white drop-shadow"
-        >
-          ▶
-        </span>
-      </button>
-      <dialog
-        ref={dialog}
-        aria-label={`Video from ${by}`}
-        className="m-auto w-[min(56rem,92vw)] rounded-[var(--sf-card-radius)] bg-bg p-0 backdrop:bg-black/70"
-        onClose={() => player.current?.pause()}
-        onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}
-      >
-        <video
-          ref={player}
-          src={m.video_url}
-          poster={m.url}
-          controls
-          playsInline
-          preload="none"
-          className="block max-h-[80vh] w-full bg-black"
-        />
-        <form method="dialog" className="flex justify-end p-2">
-          <button type="submit" className="sf-button" data-variant="outline">
-            Close
-          </button>
-        </form>
-      </dialog>
-    </>
   );
 }

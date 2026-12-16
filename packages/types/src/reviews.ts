@@ -35,6 +35,9 @@ export interface ReviewView {
   /** Last private reply emailed to the reviewer (needs their email). */
   private_replied_at: string | null;
   media: ReviewMediaView[];
+  /** Shoppers who found it helpful, and who reported it (the store's eyes only). */
+  helpful_count: number;
+  report_count: number;
   submitted_at: string;
   published_at: string | null;
 }
@@ -55,7 +58,47 @@ export interface ReviewBulkResult {
 
 // ───────────── Storefront (public: no email, order, customer or IP fields) ─────────────
 
-export type StorefrontReviewSort = "newest" | "highest" | "lowest" | "with_photos";
+export const STOREFRONT_REVIEW_SORTS = [
+  "newest",
+  "oldest",
+  "most_helpful",
+  "with_photos",
+  "highest",
+  "lowest",
+] as const;
+export type StorefrontReviewSort = (typeof STOREFRONT_REVIEW_SORTS)[number];
+
+/** How each sort reads in a widget's menu and in its theme setting. */
+export const STOREFRONT_REVIEW_SORT_LABELS: Record<StorefrontReviewSort, string> = {
+  newest: "Most recent",
+  oldest: "Oldest",
+  most_helpful: "Most helpful",
+  with_photos: "Photos and videos first",
+  highest: "Highest rating",
+  lowest: "Lowest rating",
+};
+
+/** Why a shopper reports a review. */
+export const REVIEW_REPORT_REASONS = ["spam", "offensive", "not_about_product", "other"] as const;
+export type ReviewReportReason = (typeof REVIEW_REPORT_REASONS)[number];
+export const REVIEW_REPORT_REASON_LABELS: Record<ReviewReportReason, string> = {
+  spam: "It's spam or an ad",
+  offensive: "It's rude or offensive",
+  not_about_product: "It isn't about this product",
+  other: "Something else",
+};
+
+/**
+ * The word next to an average in widgets: Excellent (above 4), Good (3–4), Poor (2–3),
+ * Very poor (below 2). Empty when there are no reviews.
+ */
+export function ratingWord(average: number, count = 1): string {
+  if (!count || average <= 0) return "";
+  if (average > 4) return "Excellent";
+  if (average >= 3) return "Good";
+  if (average >= 2) return "Poor";
+  return "Very poor";
+}
 
 /** A published review as shoppers see it. */
 export interface StorefrontReview {
@@ -75,6 +118,8 @@ export interface StorefrontReview {
     video_url: string | null;
   }[];
   reply: { body: string; replied_at: string } | null;
+  /** "N people found this helpful". */
+  helpful_count: number;
   submitted_at: string;
 }
 
@@ -112,6 +157,21 @@ export interface StorefrontReviewSubmitResult {
 /** A review in the home-page carousel, with the product it is about. */
 export interface StorefrontFeaturedReview extends StorefrontReview {
   product: { handle: string; title: string; image_url: string | null };
+}
+
+/**
+ * `GET /storefront/reviews`: the whole store's published reviews (All reviews page,
+ * carousels, photo strip, popup, badge). The summary covers every published review.
+ */
+export interface StorefrontStoreReviews {
+  summary: StorefrontRatingSummary;
+  data: StorefrontFeaturedReview[];
+  meta: { page: number; page_size: number; total: number; total_pages: number };
+}
+
+/** `POST /storefront/reviews/{id}/helpful`. */
+export interface StorefrontReviewVote {
+  helpful_count: number;
 }
 
 // ───────────── Review requests: the write-a-review page (docs/APPS.md §3.3) ─────────────
@@ -289,4 +349,15 @@ export interface OrderReviewRequest {
   /** Why no request can be sent now; null when Send is allowed. */
   blocked: null | "no_email" | "order_canceled" | "unsubscribed" | "already_sent" | "all_reviewed";
   usage: ReviewRequestUsage;
+}
+
+// ───────────── Widgets gallery (Settings → Look, docs/APPS.md §6.4) ─────────────
+
+/** `GET /reviews/widgets`: which widgets the live theme has, for the gallery. */
+export interface ReviewWidgetsView {
+  /** The live theme, or null when the store has none yet. */
+  theme: { id: string; name: string } | null;
+  widgets: { key: string; added: boolean }[];
+  /** The All reviews page, once made. */
+  page: { id: string; handle: string; title: string } | null;
 }

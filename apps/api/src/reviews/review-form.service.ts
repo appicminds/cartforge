@@ -10,6 +10,7 @@ import { API_ENV, type ApiEnv } from "../config/env";
 import { ExtensionsService } from "../extensions/extensions.service";
 import { MediaService, type UploadedFile } from "../media/media.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { RedisService } from "../redis/redis.service";
 import { reviewFlags } from "./review-checks";
 import { reviewVideoId } from "./review-video-id";
 import { setReviewPhotos, uploadReviewPhotos } from "./review-photos";
@@ -39,6 +40,7 @@ export interface ReviewFormContext {
 export class ReviewFormService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
     private readonly extensions: ExtensionsService,
     private readonly accounts: CustomerAccountsService,
     private readonly media: MediaService,
@@ -151,7 +153,9 @@ export class ReviewFormService {
 
     const mediaIds = [
       ...(await uploadReviewPhotos(this.media, storeId, files)),
-      ...(input.video_id ? [await reviewVideoId(this.prisma, storeId, input.video_id, null)] : []),
+      ...(input.video_id
+        ? [await reviewVideoId(this.prisma, this.redis, storeId, input.video_id, null)]
+        : []),
     ];
     const bot = input.website.trim() !== "";
     const hurried = input.elapsed_ms !== undefined && input.elapsed_ms < MIN_FORM_MS;

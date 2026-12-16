@@ -18,6 +18,7 @@ import type {
   StorefrontFeaturedReview,
   StorefrontProductReviews,
   StorefrontReviewSort,
+  StorefrontStoreReviews,
   ReviewRequestView,
 } from "@cartforge/types";
 import { marketForCountry } from "@cartforge/checkout-engine/markets";
@@ -103,6 +104,11 @@ export interface ReviewsQuery {
   page_size?: number;
   sort?: StorefrontReviewSort;
   rating?: number;
+}
+
+export interface StoreReviewsQuery extends ReviewsQuery {
+  min_rating?: number;
+  media?: "any" | "photo" | "video";
 }
 
 const emptyMeta = () => ({ page: 1, page_size: 24, total: 0, total_pages: 0 });
@@ -275,6 +281,12 @@ export const storefront = {
       );
     },
   ),
+  /** Reviews app: the whole store's reviews (null when the app isn't installed). */
+  storeReviews: cache(async (q: StoreReviewsQuery = {}): Promise<StorefrontStoreReviews | null> => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined) qs.set(k, String(v));
+    return raw<StorefrontStoreReviews>(`/reviews${qs.size ? `?${qs}` : ""}`);
+  }),
   /** Reviews app: featured and recent 4★+ reviews ([] when the app isn't installed). */
   featuredReviews: cache(async (limit: number): Promise<StorefrontFeaturedReview[]> => {
     const r = await raw<{ data: StorefrontFeaturedReview[] }>(`/reviews/featured?limit=${limit}`);

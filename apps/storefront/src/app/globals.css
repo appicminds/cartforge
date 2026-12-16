@@ -195,3 +195,11 @@ body:has([data-sticky-buy][data-open="true"]) {
     padding-bottom: 5rem;
   }
 }
+
+/* Reviews app: the review popup comes in from below. */
+@keyframes sf-pop {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}

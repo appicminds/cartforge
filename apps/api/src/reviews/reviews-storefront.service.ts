@@ -1,17 +1,25 @@
-import { Injectable } from "@nestjs/common";
+import { createHash } from "node:crypto";
+import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@cartforge/database";
-import type {
-  StorefrontFeaturedReview,
-  StorefrontProductReviews,
-  StorefrontRatingSummary,
-  StorefrontReview,
+import {
+  ERROR_CODES,
+  type ReviewReportReason,
+  type StorefrontFeaturedReview,
+  type StorefrontProductReviews,
+  type StorefrontRatingSummary,
+  type StorefrontReview,
+  type StorefrontReviewVote,
+  type StorefrontStoreReviews,
 } from "@cartforge/types";
 import type {
   ReviewsSettings,
   StorefrontFeaturedReviewsQuery,
   StorefrontReviewsQuery,
+  StorefrontStoreReviewsQuery,
 } from "@cartforge/validation";
+import { RateLimitService } from "../auth/rate-limit.service";
 import { AppException } from "../common/app-exception";
+import { API_ENV, type ApiEnv } from "../config/env";
 import { ExtensionsService } from "../extensions/extensions.service";
 import { mediaUrls } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
@@ -21,9 +29,28 @@ const PUBLIC_INCLUDE = {
 } as const satisfies Prisma.ReviewInclude;
 type PublicRow = Prisma.ReviewGetPayload<{ include: typeof PUBLIC_INCLUDE }>;
 
+/** A review with its product's title, handle and first picture (store-wide widgets). */
+const WITH_PRODUCT = {
+  ...PUBLIC_INCLUDE,
+  product: {
+    select: {
+      handle: true,
+      title: true,
+      media: {
+        orderBy: [{ is_primary: "desc" }, { position: "asc" }],
+        take: 1,
+        include: { asset: { include: { derivatives: true } } },
+      },
+    },
+  },
+} as const satisfies Prisma.ReviewInclude;
+type WithProductRow = Prisma.ReviewGetPayload<{ include: typeof WITH_PRODUCT }>;
+
 const ORDER: Record<StorefrontReviewsQuery["sort"], Prisma.ReviewOrderByWithRelationInput[]> = {
   // Featured (pinned) reviews come first in the default order only.
   newest: [{ featured: "desc" }, { submitted_at: "desc" }, { id: "desc" }],
+  oldest: [{ submitted_at: "asc" }, { id: "asc" }],
+  most_helpful: [{ helpful_count: "desc" }, { submitted_at: "desc" }, { id: "desc" }],
   highest: [{ rating: "desc" }, { submitted_at: "desc" }, { id: "desc" }],
   lowest: [{ rating: "asc" }, { submitted_at: "desc" }, { id: "desc" }],
   with_photos: [{ media: { _count: "desc" } }, { submitted_at: "desc" }, { id: "desc" }],
@@ -42,6 +69,8 @@ export class ReviewsStorefrontService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly extensions: ExtensionsService,
+    private readonly limits: RateLimitService,
+    @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
   async forProduct(
@@ -128,36 +157,135 @@ export class ReviewsStorefrontService {
         OR: [{ featured: true }, { rating: { gte: 4 } }],
         product: { status: "active", deleted_at: null },
       },
-      include: {
-        ...PUBLIC_INCLUDE,
-        product: {
-          select: {
-            handle: true,
-            title: true,
-            media: {
-              orderBy: [{ is_primary: "desc" }, { position: "asc" }],
-              take: 1,
-              include: { asset: { include: { derivatives: true } } },
-            },
-          },
-        },
-      },
+      include: WITH_PRODUCT,
       orderBy: [{ featured: "desc" }, { submitted_at: "desc" }, { id: "desc" }],
       take: q.limit,
     });
-    return rows.map((r) => {
-      const asset = r.product.media[0]?.asset;
-      const u = asset ? mediaUrls(asset) : null;
-      return {
-        ...toPublic(r),
-        product: {
-          handle: r.product.handle,
-          title: r.product.title,
-          image_url: u ? (u.medium_url ?? u.url) : null,
+    return rows.map(withProduct);
+  }
+
+  /**
+   * The whole store's published reviews, on products still for sale: the All reviews page
+   * and the store-wide widgets (carousels, photo strip, popup, badge).
+   */
+  async forStore(storeId: string, q: StorefrontStoreReviewsQuery): Promise<StorefrontStoreReviews> {
+    await this.extensions.assertInstalled(storeId, "reviews");
+    const published: Prisma.ReviewWhereInput = {
+      store_id: storeId,
+      status: "published",
+      product: { status: "active", deleted_at: null },
+    };
+    const and: Prisma.ReviewWhereInput[] = [published];
+    if (q.rating) and.push({ rating: q.rating });
+    else if (q.min_rating) and.push({ rating: { gte: q.min_rating } });
+    if (q.media !== "any")
+      and.push({
+        media: {
+          some: { asset: { mime_type: { startsWith: q.media === "video" ? "video/" : "image/" } } },
         },
-      };
+      });
+    const where: Prisma.ReviewWhereInput = { AND: and };
+    const [byRating, total, rows] = await this.prisma.$transaction([
+      this.prisma.review.groupBy({
+        by: ["rating"],
+        where: published,
+        _count: { _all: true },
+        orderBy: { rating: "asc" },
+      }),
+      this.prisma.review.count({ where }),
+      this.prisma.review.findMany({
+        where,
+        include: WITH_PRODUCT,
+        orderBy: ORDER[q.sort],
+        skip: (q.page - 1) * q.page_size,
+        take: q.page_size,
+      }),
+    ]);
+    return {
+      summary: summarize(byRating),
+      data: rows.map(withProduct),
+      meta: {
+        page: q.page,
+        page_size: q.page_size,
+        total,
+        total_pages: Math.ceil(total / q.page_size),
+      },
+    };
+  }
+
+  /** "Helpful": once per shopper; a second press changes nothing. */
+  async helpful(storeId: string, id: string, ip: string): Promise<StorefrontReviewVote> {
+    const review = await this.publishedReview(storeId, id);
+    await this.limits.hit(`review-vote:${storeId}:${ip}`, 60, 3600);
+    const voter = this.shopperHash("vote", ip);
+    return this.prisma.$transaction(async (tx) => {
+      const added = await tx.reviewVote.createMany({
+        data: [{ store_id: storeId, review_id: review.id, voter_hash: voter }],
+        skipDuplicates: true,
+      });
+      if (!added.count) return { helpful_count: review.helpful_count };
+      const r = await tx.review.update({
+        where: { id: review.id },
+        data: { helpful_count: { increment: 1 } },
+        select: { helpful_count: true },
+      });
+      return { helpful_count: r.helpful_count };
     });
   }
+
+  /** "Report": once per shopper; the store sees the count on the review. */
+  async report(storeId: string, id: string, ip: string, reason: ReviewReportReason): Promise<void> {
+    const review = await this.publishedReview(storeId, id);
+    await this.limits.hit(`review-report:${storeId}:${ip}`, 20, 3600);
+    const reporter = this.shopperHash("report", ip);
+    await this.prisma.$transaction(async (tx) => {
+      const added = await tx.reviewReport.createMany({
+        data: [{ store_id: storeId, review_id: review.id, reporter_hash: reporter, reason }],
+        skipDuplicates: true,
+      });
+      if (added.count)
+        await tx.review.update({
+          where: { id: review.id },
+          data: { report_count: { increment: 1 } },
+        });
+    });
+  }
+
+  private async publishedReview(storeId: string, id: string) {
+    await this.extensions.assertInstalled(storeId, "reviews");
+    const review = await this.prisma.review.findFirst({
+      where: { id, store_id: storeId, status: "published" },
+      select: { id: true, helpful_count: true },
+    });
+    if (!review) throw AppException.notFound("Review");
+    return review;
+  }
+
+  /** A shopper, without keeping their address: salted, and different for votes and reports. */
+  private shopperHash(kind: string, ip: string): string {
+    if (!ip)
+      throw new AppException(
+        ERROR_CODES.VALIDATION_FAILED,
+        "This couldn't be saved. Please try again.",
+        HttpStatus.BAD_REQUEST,
+      );
+    return createHash("sha256")
+      .update(`${this.env.SESSION_SECRET}:review-${kind}:${ip}`)
+      .digest("hex");
+  }
+}
+
+function withProduct(r: WithProductRow): StorefrontFeaturedReview {
+  const asset = r.product.media[0]?.asset;
+  const u = asset ? mediaUrls(asset) : null;
+  return {
+    ...toPublic(r),
+    product: {
+      handle: r.product.handle,
+      title: r.product.title,
+      image_url: u ? (u.medium_url ?? u.url) : null,
+    },
+  };
 }
 
 function summarize(
@@ -200,6 +328,7 @@ function toPublic(r: PublicRow): StorefrontReview {
       r.reply_body && r.replied_at
         ? { body: r.reply_body, replied_at: r.replied_at.toISOString() }
         : null,
+    helpful_count: r.helpful_count,
     submitted_at: r.submitted_at.toISOString(),
   };
 }

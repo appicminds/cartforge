@@ -1,8 +1,10 @@
 import { z } from "zod";
 import {
+  REVIEW_REPORT_REASONS,
   REVIEW_STATUSES,
   REVIEW_VIDEO_MAX_BYTES,
   REVIEW_VIDEO_MAX_SECONDS,
+  STOREFRONT_REVIEW_SORTS,
 } from "@cartforge/types";
 import { paginationQuerySchema } from "./common.js";
 import { videoCompleteSchema } from "./media.js";
@@ -25,6 +27,8 @@ export const reviewListQuerySchema = paginationQuerySchema
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .optional(),
+    /** Reported by shoppers at least once. */
+    reported: bool.optional(),
     sort: z.enum(["newest", "oldest", "highest", "lowest"]).default("newest"),
   })
   .strict();
@@ -94,11 +98,32 @@ export const storefrontReviewsQuerySchema = z
   .object({
     page: z.coerce.number().int().min(1).max(500).default(1),
     page_size: z.coerce.number().int().min(1).max(20).default(5),
-    sort: z.enum(["newest", "highest", "lowest", "with_photos"]).default("newest"),
+    sort: z.enum(STOREFRONT_REVIEW_SORTS).default("newest"),
     rating: z.coerce.number().int().min(1).max(5).optional(),
   })
   .strict();
 export type StorefrontReviewsQuery = z.infer<typeof storefrontReviewsQuerySchema>;
+
+/** Storefront: the whole store's reviews (All reviews page and the store-wide widgets). */
+export const storefrontStoreReviewsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(500).default(1),
+    page_size: z.coerce.number().int().min(1).max(24).default(10),
+    sort: z.enum(STOREFRONT_REVIEW_SORTS).default("newest"),
+    rating: z.coerce.number().int().min(1).max(5).optional(),
+    /** This many stars and up (carousels show 4★+). */
+    min_rating: z.coerce.number().int().min(1).max(5).optional(),
+    /** Only reviews with a photo, or with a video. */
+    media: z.enum(["any", "photo", "video"]).default("any"),
+  })
+  .strict();
+export type StorefrontStoreReviewsQuery = z.infer<typeof storefrontStoreReviewsQuerySchema>;
+
+/** Storefront: a shopper reports a review. */
+export const reviewReportSchema = z
+  .object({ reason: z.enum(REVIEW_REPORT_REASONS).default("other") })
+  .strict();
+export type ReviewReportInput = z.infer<typeof reviewReportSchema>;
 
 /** Storefront: reviews for the home-page carousel. */
 export const storefrontFeaturedReviewsQuerySchema = z

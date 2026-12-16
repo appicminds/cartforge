@@ -371,21 +371,21 @@ plan.
 
 ### 6.4 Screens, section by section
 
-| Area                | What we build                                                                                                                                                                                                                                                                                                                                                                                      | Step              |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| Dashboard           | Six tiles (requests sent, response rate, reviews collected, with photos, average rating, sales from review emails), the email meter, "Needs your attention" (pending reviews and unanswered questions with approve, hide and reply), the Getting started checklist. Period 30/90 days or custom.                                                                                                   | 8 ✅, 9 ✅, 10 ✅ |
-| First run           | No wizard. Installing shows one "Reviews are on" screen (what is already on, where reviews show, a link to the storefront), then the checklist.                                                                                                                                                                                                                                                    | 9 ✅              |
-| Reviews list        | Status tabs, search, filters for rating, product, has photos, date; publish, hide, delete, public reply, private reply, feature, add highlight, make share image; bulk actions; add by hand; media viewer; export and import.                                                                                                                                                                      | 9 ✅              |
-| Video reviews       | MP4/WebM/MOV up to 60 s and 100 MB, one per review, through the video upload pipeline; poster frame; plays in widgets and the viewer.                                                                                                                                                                                                                                                              | 9 ✅              |
-| Collecting          | The Collecting page above; manual request from a customer or order (up to 5 products); request card on ShopsYard's order page; photo and video reward (percentage or fixed, single-use code, expiry, sent on approval).                                                                                                                                                                            | 9 ✅              |
-| Review form         | One form for popup and page (review link, QR code): stars, photos or video with the reward nudge, title and text, attributes, name and email with consent, thank-you. Styled by the theme.                                                                                                                                                                                                         | 9 ✅              |
-| Email allowance     | §6.3: counting, "Waiting for next month", reset and upgrade release, meter and notices.                                                                                                                                                                                                                                                                                                            | 9 ✅              |
-| Emails              | Buyer: request, reminder (asks for a photo too), reward code, reply to your review, question answered (step 13). Merchant: new review alert with Publish and Reply buttons, weekly summary. One design each; edit words, toggle blocks, live preview on desktop and mobile, test send, reset. Logo and colours from the theme. Opens and clicks tracked for the sales tile.                        | 10 ✅             |
-| Widgets             | Eight blocks with "What to show" settings only: Product reviews (sorts, breakdown, photo strip, helpful, report, store reply, Q&A tab), Star rating, Reviews carousel (one block, style choice), Photo strip, Popup, Badge (one block, 3 styles), Highlights, All reviews page (one click). A gallery on Settings › Look with a preview and "Add to theme". Sample reviews in admin previews only. | 11                |
-| Attributes          | Three kinds: Would you recommend it?, 1–5 scale, choice; ready-made examples (Fit, Quality, Value); scope all or chosen products; averages and % recommend on the product page.                                                                                                                                                                                                                    | 12                |
-| Questions           | Storefront ask form and answers; admin tabs Pending, Answered, All; answer, edit, hide; add question; auto-publish answers; answer email.                                                                                                                                                                                                                                                          | 13                |
-| Highlights, sharing | "Add highlight": select a sentence in a review, it shows in the Highlights block. "Share image": 3 templates, square and wide PNG, no options.                                                                                                                                                                                                                                                     | 14                |
-| Tidy-up             | Settings sub-tabs final pass, Google Shopping feed, every screen at 375 px, a11y, full-journey tests.                                                                                                                                                                                                                                                                                              | 15                |
+| Area                | What we build                                                                                                                                                                                                                                                                                                                                                                                      | Step                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Dashboard           | Six tiles (requests sent, response rate, reviews collected, with photos, average rating, sales from review emails), the email meter, "Needs your attention" (pending reviews and unanswered questions with approve, hide and reply), the Getting started checklist. Period 30/90 days or custom.                                                                                                   | 8 ✅, 9 ✅, 10 ✅                           |
+| First run           | No wizard. Installing shows one "Reviews are on" screen (what is already on, where reviews show, a link to the storefront), then the checklist.                                                                                                                                                                                                                                                    | 9 ✅                                        |
+| Reviews list        | Status tabs, search, filters for rating, product, has photos, date; publish, hide, delete, public reply, private reply, feature, add highlight, make share image; bulk actions; add by hand; media viewer; export and import.                                                                                                                                                                      | 9 ✅                                        |
+| Video reviews       | MP4/WebM/MOV up to 60 s and 100 MB, one per review, through the video upload pipeline; poster frame; plays in widgets and the viewer.                                                                                                                                                                                                                                                              | 9 ✅                                        |
+| Collecting          | The Collecting page above; manual request from a customer or order (up to 5 products); request card on ShopsYard's order page; photo and video reward (percentage or fixed, single-use code, expiry, sent on approval).                                                                                                                                                                            | 9 ✅                                        |
+| Review form         | One form for popup and page (review link, QR code): stars, photos or video with the reward nudge, title and text, attributes, name and email with consent, thank-you. Styled by the theme.                                                                                                                                                                                                         | 9 ✅                                        |
+| Email allowance     | §6.3: counting, "Waiting for next month", reset and upgrade release, meter and notices.                                                                                                                                                                                                                                                                                                            | 9 ✅                                        |
+| Emails              | Buyer: request, reminder (asks for a photo too), reward code, reply to your review, question answered (step 13). Merchant: new review alert with Publish and Reply buttons, weekly summary. One design each; edit words, toggle blocks, live preview on desktop and mobile, test send, reset. Logo and colours from the theme. Opens and clicks tracked for the sales tile.                        | 10 ✅                                       |
+| Widgets             | Eight blocks with "What to show" settings only: Product reviews (sorts, breakdown, photo strip, helpful, report, store reply, Q&A tab), Star rating, Reviews carousel (one block, style choice), Photo strip, Popup, Badge (one block, 3 styles), Highlights, All reviews page (one click). A gallery on Settings › Look with a preview and "Add to theme". Sample reviews in admin previews only. | 11 ✅ (Q&A tab → 13, Highlights block → 14) |
+| Attributes          | Three kinds: Would you recommend it?, 1–5 scale, choice; ready-made examples (Fit, Quality, Value); scope all or chosen products; averages and % recommend on the product page.                                                                                                                                                                                                                    | 12                                          |
+| Questions           | Storefront ask form and answers; admin tabs Pending, Answered, All; answer, edit, hide; add question; auto-publish answers; answer email.                                                                                                                                                                                                                                                          | 13                                          |
+| Highlights, sharing | "Add highlight": select a sentence in a review, it shows in the Highlights block. "Share image": 3 templates, square and wide PNG, no options.                                                                                                                                                                                                                                                     | 14                                          |
+| Tidy-up             | Settings sub-tabs final pass, Google Shopping feed, every screen at 375 px, a11y, full-journey tests.                                                                                                                                                                                                                                                                                              | 15                                          |
 
 **Cut from the reference:** the Orders and UGC Ads tabs, Nuggets tab and opportunities, the
 first-run wizard, five request designs, negative-review auto-reply, discount code reminder, daily
@@ -532,7 +532,49 @@ Each step ends with its tests, docs and a push, as in phase 1, and can go live o
   notifications, the review link) with axe; storefront `review-requests.spec` (the tracked button
   and picture).
 
-### 6.10 Decisions for phase 2 (defaults; product owner to confirm)
+### 6.10 As built: step 11
+
+- **Seven blocks** (`packages/theme-engine` `sections.ts`, all `requires_app: "reviews"`), each
+  with "What to show" settings only, styled by the theme and the Look colours:
+  - **Product reviews:** summary with the rating word (Excellent, Good, Poor, Very poor), star
+    breakdown, photo strip, "Show first" (Most recent, Oldest, Most helpful, Photos and videos
+    first, Highest rating, Lowest rating), and switches for Helpful, Verified and dates.
+  - **Star rating** (unchanged from step 3).
+  - **Reviews carousel:** one block with a style choice: cards, with the product, photos, videos,
+    or one at a time (spotlight). Autoplay is off by default, has Pause, and stops for reduced
+    motion.
+  - **Customer photos:** a photo strip of up to 24, videos optional, opening a viewer with
+    Previous and Next.
+  - **Rating badge:** one block, three styles (line, card, ribbon), linking to the All reviews page.
+  - **Review popup:** lives in the footer, so it shows on every page; comes in after a few seconds
+    (3–30, default 8), stays away for the visit once closed, and never shows on cart or checkout
+    (product pages only when switched on).
+  - **All reviews:** a section for the "reviews" page template: every published review in the
+    store with the store-wide summary, breakdown, photos and sort.
+- **Helpful and Report** on every review: "Helpful" counts once per shopper (by a hash of the IP,
+  60 an hour); "Report" asks why (spam, offensive, not about the product, something else) and
+  thanks the shopper (20 an hour). Both are remembered in the browser. The admin list has a
+  "Reported by shoppers" filter and each review shows "Reported once/N times". No shopper data is
+  kept beyond the hash. API: `GET /storefront/reviews`, `POST /storefront/reviews/{id}/helpful`,
+  `POST /storefront/reviews/{id}/report`; new tables `review_votes` and `review_reports`.
+- **Settings › Look › Widgets:** a gallery of the seven blocks, each with a preview made from
+  sample reviews (admin only), where it shows, and **Add to theme** (adds it to the live theme in
+  one click: product blocks to the product page, the popup to the footer, the rest to the end of
+  the home page) or "On your theme" with a link to the theme editor. **All reviews** creates the
+  "Reviews" page (`/pages/reviews`, or `reviews-2` if taken) with its own page template in one
+  click; the badge and storefront find it through `review_style.page`. API:
+  `GET /reviews/widgets`, `POST /reviews/widgets/{key}` (themes permission).
+- **Fix:** uploading a video that is already stored (the same clip again) gave the stored copy,
+  which the review form then refused. A finished upload is now noted for a day, so that video can
+  be used once more.
+- **Not in step 11:** the Q&A tab comes with Questions (step 13) and the Highlights block with
+  highlights (step 14). No per-widget colours, fonts or wording.
+- **Tests:** API `review-widgets.e2e` (store list, sorts and filters, Helpful once, Report and
+  the admin filter, Add to theme, the page) and `review-form.e2e` (same video uploaded twice);
+  theme-engine `apps.test`; admin `reviews.spec` (gallery, Add to theme, Reported) with axe;
+  storefront `review-widgets.spec` (carousel, badge to All reviews, Helpful, Report, popup).
+
+### 6.11 Decisions for phase 2 (defaults; product owner to confirm)
 
 1. **Sales tile**: "Sales from review emails": orders placed within 7 days of a click in a
    review email.

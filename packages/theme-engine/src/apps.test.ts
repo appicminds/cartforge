@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { PRESETS, SECTIONS, addReviewsToTheme, appAllows, validateTheme } from "./index";
+import {
+  ALL_REVIEWS_TEMPLATE,
+  PRESETS,
+  REVIEW_WIDGETS,
+  SECTIONS,
+  addReviewWidget,
+  addReviewsToTheme,
+  appAllows,
+  hasReviewWidget,
+  newSection,
+  validateTheme,
+} from "./index";
 
 describe("app blocks and sections", () => {
   it("are offered only while their app is installed", () => {
@@ -37,5 +48,43 @@ describe("app blocks and sections", () => {
       expect(next.templates.home).toBe(t.templates.home);
       expect(addReviewsToTheme(next)).toBeNull();
     }
+  });
+
+  it("Add to theme puts each Reviews widget in its place, once, as a valid theme", () => {
+    for (const p of PRESETS) {
+      let t = p.build();
+      for (const w of REVIEW_WIDGETS) {
+        const next = addReviewWidget(t, w);
+        if (w === "rating" || w === "product_reviews") {
+          expect(next, `${p.key} ${w}`).toBeNull(); // presets already carry them
+          continue;
+        }
+        expect(next, `${p.key} ${w}`).not.toBeNull();
+        expect(hasReviewWidget(next!, w)).toBe(true);
+        expect(addReviewWidget(next!, w), `${p.key} ${w} twice`).toBeNull();
+        expect(validateTheme(JSON.parse(JSON.stringify(next))).errors, `${p.key} ${w}`).toEqual([]);
+        t = next!;
+      }
+      expect(t.templates.home.at(-1)!.type).toBe("reviews_badge");
+      expect(t.groups.footer[0]!.type).toBe("reviews_popup");
+      const page = t.alternates.page[ALL_REVIEWS_TEMPLATE]!.map((s) => s.type);
+      expect(page.filter((x) => x === "all_reviews")).toHaveLength(1);
+      expect(page.indexOf("all_reviews")).toBe(page.indexOf("main_page") + 1);
+    }
+  });
+
+  it("the new Reviews sections start with settings that need no changes", () => {
+    for (const type of ["reviews_photos", "reviews_badge", "reviews_popup", "all_reviews"]) {
+      expect(SECTIONS[type]!.requires_app).toBe("reviews");
+      expect(Object.keys(newSection(type).settings).length).toBeGreaterThan(0);
+    }
+    expect(newSection("reviews_carousel").settings).toMatchObject({
+      style: "cards",
+      autoplay: false,
+    });
+    expect(newSection("product_reviews").settings).toMatchObject({
+      sort: "newest",
+      show_helpful: true,
+    });
   });
 });

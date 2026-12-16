@@ -28,6 +28,7 @@ import { MediaService, type UploadedFile } from "../media/media.service";
 import { ExtensionsService, type ExtensionActor } from "../extensions/extensions.service";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { RedisService } from "../redis/redis.service";
 import { allowanceLevel, allowanceMonth, allowanceResetsAt } from "./review-allowance";
 import { reviewFlags } from "./review-checks";
 import { reviewVideoId } from "./review-video-id";
@@ -157,6 +158,7 @@ export class ReviewRequestsService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
     private readonly mailer: Mailer,
     private readonly brands: StoreBrand,
     private readonly domains: DomainsService,
@@ -832,7 +834,7 @@ export class ReviewRequestsService {
     const kept = keptMedia.filter((m) => !isVid(m)).map((m) => m.media_asset_id);
     // One video: a new one replaces the one kept.
     const video = input.video_id
-      ? await reviewVideoId(this.prisma, storeId, input.video_id, existing?.id ?? null)
+      ? await reviewVideoId(this.prisma, this.redis, storeId, input.video_id, existing?.id ?? null)
       : (keptMedia.find(isVid)?.media_asset_id ?? null);
     const mediaIds = [
       ...(await uploadReviewPhotos(this.media, storeId, files, kept)),

@@ -533,7 +533,8 @@ describe("review form and thank-you discount", () => {
 
     // The product page's form (anyone may write): a fresh video works, one already on a review doesn't.
     await settings({ storefront_form: "anyone" });
-    const second = (await upload(mp4(), { product_handle: products.rug!.handle })).body.data;
+    const clip = mp4();
+    const second = (await upload(clip, { product_handle: products.rug!.handle })).body.data;
     await write("rug", "10.9.0.2", {
       author_email: `vid2-${RUN}@example.com`,
       video_id: video.id,
@@ -552,6 +553,33 @@ describe("review form and thank-you discount", () => {
       await sf("get", `/products/${products.rug!.handle}/reviews?page_size=20`).expect(200)
     ).body.data as { id: string; media: { video_url: string | null }[] }[];
     expect(shown.find((r) => r.id === pub.id)?.media[0]?.video_url).toEqual(expect.any(String));
+
+    // Uploading the same clip again gives the stored copy, already on a review: just
+    // uploaded, it may be used once more, and not a third time without uploading again.
+    const by = { product_handle: products.rug!.handle };
+    const start = await sf("post", "/review-videos/uploads")
+      .set("X-Shopper-IP", "10.9.0.1")
+      .send({
+        filename: "clip.mp4",
+        mime_type: "video/mp4",
+        size_bytes: clip.length,
+        checksum_sha256: sha(clip),
+        ...by,
+      })
+      .expect(200);
+    expect(start.body.data.upload).toBeNull();
+    let done = sf("post", "/review-videos").set("X-Shopper-IP", "10.9.0.1");
+    for (const [k, val] of Object.entries(meta(clip, by))) done = done.field(k, val);
+    const same = (await done.attach("poster", poster, "poster.jpg").expect(201)).body.data;
+    expect(same.id).toBe(second.id);
+    await write("rug", "10.9.0.4", {
+      author_email: `vid4-${RUN}@example.com`,
+      video_id: same.id,
+    }).expect(201);
+    await write("rug", "10.9.0.5", {
+      author_email: `vid5-${RUN}@example.com`,
+      video_id: same.id,
+    }).expect(422);
 
     // With the form off, the product page can't upload.
     await settings({ storefront_form: "off" });

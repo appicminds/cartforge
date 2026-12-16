@@ -184,6 +184,8 @@ model Store {
   reviews             Review[]
   review_requests     ReviewRequest[]
   review_unsubscribes ReviewUnsubscribe[]
+  review_votes        ReviewVote[]
+  review_reports      ReviewReport[]
   review_email_events ReviewEmailEvent[]
   articles            Article[]
   variants            ProductVariant[]
@@ -1878,14 +1880,20 @@ model Review {
   submitted_ip_hash  String?      @db.Char(64)
   /// The thank-you discount sent for this review (a one-use code), once.
   reward_discount_id String?      @db.Uuid
+  /// "N people found this helpful" (one vote per shopper, review_votes).
+  helpful_count      Int          @default(0)
+  /// Shoppers who reported it (review_reports); shown to the store, never on the storefront.
+  report_count       Int          @default(0)
   /// When the review was written (imported reviews keep their original date).
   submitted_at       DateTime     @default(now()) @db.Timestamptz(3)
   created_at         DateTime     @default(now()) @db.Timestamptz(3)
   updated_at         DateTime     @updatedAt @db.Timestamptz(3)
 
-  store   Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  product Product       @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  store   Store          @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  product Product        @relation(fields: [product_id], references: [id], onDelete: Cascade)
   media   ReviewMedia[]
+  votes   ReviewVote[]
+  reports ReviewReport[]
 
   /// One verified review per product per order (NULL order_ids don't collide).
   @@unique([order_id, product_id])
@@ -1893,6 +1901,40 @@ model Review {
   @@index([store_id, status, submitted_at(sort: Desc)])
   @@index([store_id, product_id, submitted_ip_hash, submitted_at])
   @@map("reviews")
+}
+
+/// "Helpful" on a storefront review: one per shopper (a salted hash, never a raw IP).
+model ReviewVote {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  review_id  String   @db.Uuid
+  voter_hash String   @db.Char(64)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  store  Store  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  review Review @relation(fields: [review_id], references: [id], onDelete: Cascade)
+
+  @@unique([review_id, voter_hash])
+  @@index([store_id, created_at])
+  @@map("review_votes")
+}
+
+/// "Report" on a storefront review: one per shopper; the store sees the count and reasons.
+model ReviewReport {
+  id            String   @id @default(uuid()) @db.Uuid
+  store_id      String   @db.Uuid
+  review_id     String   @db.Uuid
+  reporter_hash String   @db.Char(64)
+  /// spam | offensive | not_about_product | other
+  reason        String   @db.VarChar(20)
+  created_at    DateTime @default(now()) @db.Timestamptz(3)
+
+  store  Store  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  review Review @relation(fields: [review_id], references: [id], onDelete: Cascade)
+
+  @@unique([review_id, reporter_hash])
+  @@index([store_id, created_at])
+  @@map("review_reports")
 }
 
 model ReviewMedia {

@@ -36,7 +36,10 @@ type Tab = ReviewStatus | "all";
 const TAB_ORDER: Tab[] = ["published", "pending", "hidden", "spam", "all"];
 const PAGE_SIZES = [10, 25, 50];
 
-type Filters = Pick<ReviewListParams, "rating" | "verified" | "has_media" | "featured"> & {
+type Filters = Pick<
+  ReviewListParams,
+  "rating" | "verified" | "has_media" | "featured" | "reported"
+> & {
   sort: ReviewListQuery["sort"];
   /** Written in the last N days. */
   days?: number;
@@ -106,9 +109,14 @@ export function ReviewsList() {
   // Sorting isn't filtering: an empty tab sorted differently is still just empty.
   const filtered =
     Boolean(q) ||
-    [filters.rating, filters.verified, filters.has_media, filters.featured, filters.days].some(
-      (v) => v !== undefined,
-    );
+    [
+      filters.rating,
+      filters.verified,
+      filters.has_media,
+      filters.featured,
+      filters.reported,
+      filters.days,
+    ].some((v) => v !== undefined);
   const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : undefined;
 
   const runBulk = async (bulk: ReviewBulkInput["action"]) => {
@@ -245,7 +253,9 @@ export function ReviewsList() {
                     ? "media"
                     : filters.featured
                       ? "featured"
-                      : ""
+                      : filters.reported
+                        ? "reported"
+                        : ""
               }
               onChange={(e) => {
                 const v = e.target.value;
@@ -254,6 +264,7 @@ export function ReviewsList() {
                   verified: v === "verified" ? true : undefined,
                   has_media: v === "media" ? true : undefined,
                   featured: v === "featured" ? true : undefined,
+                  reported: v === "reported" ? true : undefined,
                 }));
               }}
             >
@@ -261,6 +272,7 @@ export function ReviewsList() {
               <option value="verified">Verified buyers</option>
               <option value="media">With photos or video</option>
               <option value="featured">Featured</option>
+              <option value="reported">Reported by shoppers</option>
             </Select>
             <Select
               aria-label="Filter by date"

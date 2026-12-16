@@ -497,4 +497,61 @@ test.describe("reviews", () => {
     await expect(page.getByText("Waiting for your approval")).toHaveCount(0);
     await scan(page, "One review");
   });
+
+  test("look: the widgets gallery adds a widget to the live theme", async ({ page }) => {
+    test.setTimeout(90_000);
+    const api = await ownerApi();
+    const live = (await api<{ id: string; role: string }[]>("GET", "/themes")).find(
+      (t) => t.role === "live",
+    )!;
+    const before = (await api<{ data: unknown }>("GET", `/themes/${live.id}`)).data;
+    try {
+      await signIn(page, "owner@cartforge.test");
+      await openStore(page, "Northwind Goods");
+      await page.goto("/admin/apps/reviews/settings/branding");
+      const gallery = page.getByRole("list", { name: "Review widgets" });
+      await expect(gallery.getByRole("listitem")).toHaveCount(7);
+      await expect(gallery.getByRole("listitem", { name: "Product reviews" })).toContainText(
+        "On your theme",
+      );
+      const photos = gallery.getByRole("listitem", { name: "Customer photos" });
+      await expect(photos).toContainText("Shows on: Home page");
+      await scan(page, "Widgets gallery");
+      await photos.getByRole("button", { name: "Add to theme: Customer photos" }).click();
+      await expect(page.getByText("Added to the end of your home page")).toBeVisible();
+      await expect(photos).toContainText("On your theme");
+      await expect(photos.getByRole("button", { name: /Add to theme/ })).toHaveCount(0);
+      await expect(
+        photos.getByRole("link", { name: "Change what it shows: Customer photos" }),
+      ).toHaveAttribute("href", `/admin/online-store/themes/${live.id}/editor`);
+    } finally {
+      await api("PUT", `/themes/${live.id}/data`, { data: before });
+      await api("POST", `/themes/${live.id}/publish`);
+    }
+  });
+
+  test("reviews: shoppers' reports show on the review and as a filter", async ({ page }) => {
+    const api = await ownerApi();
+    const [one] = await api<{ id: string; author_name: string }[]>(
+      "GET",
+      "/reviews?status=published&page_size=1",
+    );
+    const res = await fetch(`${API}/storefront/reviews/${one!.id}/report`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-store-id": STORE,
+        "x-shopper-ip": `192.0.2.${Math.floor(Math.random() * 200) + 1}`,
+      },
+      body: JSON.stringify({ reason: "spam" }),
+    });
+    expect(res.ok).toBe(true);
+    await signIn(page, "owner@cartforge.test");
+    await openStore(page, "Northwind Goods");
+    await page.goto("/admin/apps/reviews/reviews");
+    await page.getByRole("tab", { name: /^Published/ }).click();
+    await page.getByLabel("Filter by type").selectOption("reported");
+    const card = reviewByAuthor(page, one!.author_name);
+    await expect(card).toContainText(/Reported (once|\d+ times)/);
+  });
 });

@@ -13,6 +13,7 @@ import type {
   ReviewsDashboard,
   ReviewStats,
   ReviewView,
+  ReviewWidgetsView,
 } from "@cartforge/types";
 import type {
   ReviewBulkInput,
@@ -237,5 +238,34 @@ export function useReview(id: string | null) {
       apiRequest<DetailResponse<ReviewView>>(`/reviews/${id}`, { storeId, signal }).then(
         (r) => r.data,
       ),
+  });
+}
+
+// ───────────── Settings → Look → Widgets (docs/APPS.md §6.4) ─────────────
+
+/** Which review widgets the live theme has. */
+export function useReviewWidgets() {
+  const storeId = useStoreId();
+  return useQuery<ReviewWidgetsView>({
+    queryKey: storeKey(storeId, "reviews", "widgets"),
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<ReviewWidgetsView>>("/reviews/widgets", { storeId, signal }).then(
+        (r) => r.data,
+      ),
+  });
+}
+
+/** "Add to theme": the widget goes in its place in the live theme. */
+export function useAddReviewWidget() {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) =>
+      apiRequest<DetailResponse<ReviewWidgetsView>>(`/reviews/widgets/${key}`, {
+        storeId,
+        method: "POST",
+      }).then((r) => r.data),
+    onSuccess: (data) => qc.setQueryData(storeKey(storeId, "reviews", "widgets"), data),
   });
 }
