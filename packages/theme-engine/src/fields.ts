@@ -46,6 +46,8 @@ export type Field =
   | (Base & { type: "product" })
   | (Base & { type: "products"; max: number })
   | (Base & { type: "collections"; max: number })
+  /** Category handles, in the order chosen. */
+  | (Base & { type: "categories"; max: number })
   | (Base & { type: "menu"; default: string })
   /** A YouTube or Vimeo address. */
   | (Base & { type: "video" })
@@ -109,6 +111,7 @@ export function defaultValue(f: ValueField): unknown {
       return f.default;
     case "products":
     case "collections":
+    case "categories":
       return [];
     default:
       return null;
@@ -180,6 +183,7 @@ export function checkField(
         : bad("Choose one from the list");
     case "products":
     case "collections":
+    case "categories":
       if (!Array.isArray(raw)) return bad("Must be a list");
       if (raw.length > f.max) return bad(`At most ${f.max}`);
       if (!raw.every((h) => typeof h === "string" && HANDLE.test(h)))
