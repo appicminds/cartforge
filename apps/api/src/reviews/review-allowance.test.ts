@@ -3,8 +3,8 @@ import { reviewRequestAllowance } from "@cartforge/types";
 import { allowanceLevel, allowanceMonth, allowanceResetsAt } from "./review-allowance";
 
 describe("review request allowance", () => {
-  it("maps plans to monthly limits, unknown plans to the smallest", () => {
-    expect(reviewRequestAllowance("trial")).toBe(100);
+  it("maps plans to monthly limits, unknown plans to Starter's", () => {
+    expect(reviewRequestAllowance("trial")).toBe(10);
     expect(reviewRequestAllowance("starter")).toBe(100);
     expect(reviewRequestAllowance("growth")).toBe(500);
     expect(reviewRequestAllowance("scale")).toBe(1000);

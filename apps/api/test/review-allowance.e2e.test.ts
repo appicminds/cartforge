@@ -2,6 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient } from "@cartforge/database";
+import { reviewRequestAllowance } from "@cartforge/types";
 import { Mailer, type Email } from "../src/mail/mailer";
 import { ReviewRequestsService } from "../src/reviews/review-requests.service";
 import { allowanceMonth, allowanceResetsAt } from "../src/reviews/review-allowance";
@@ -146,7 +147,7 @@ describe("review request allowance", () => {
     const used = await prisma.reviewRequest.count({
       where: { store_id: storeId, counted_month: month },
     });
-    const n = 100 - left - used;
+    const n = reviewRequestAllowance(store.plan) - left - used;
     if (n <= 0) return;
     await prisma.reviewRequest.createMany({
       data: Array.from({ length: n }, () => ({
@@ -166,7 +167,7 @@ describe("review request allowance", () => {
   it("starts at 0 of the plan's allowance", async () => {
     await owner.post("/apps/reviews/install").expect(201);
     const u = (await owner.get("/reviews/usage").expect(200)).body.data;
-    expect(u).toMatchObject({ plan: "trial", limit: 100, used: 0, waiting: 0, level: "ok" });
+    expect(u).toMatchObject({ plan: "trial", limit: 10, used: 0, waiting: 0, level: "ok" });
     expect(u.month).toMatch(/^\d{4}-\d{2}$/);
     expect(Date.parse(u.resets_at)).toBeGreaterThan(Date.now());
   });
@@ -186,7 +187,7 @@ describe("review request allowance", () => {
     expect(await requestOf(held)).toMatchObject({ status: "waiting", sent_at: null });
     expect(await run(9)).toMatchObject({ sent: 0 });
     const u = (await owner.get("/reviews/usage").expect(200)).body.data;
-    expect(u).toMatchObject({ used: 100, limit: 100, waiting: 1, level: "reached" });
+    expect(u).toMatchObject({ used: 10, limit: 10, waiting: 1, level: "reached" });
   });
 
   it("sends held requests as soon as the store upgrades", async () => {
@@ -200,7 +201,7 @@ describe("review request allowance", () => {
     expect((await owner.get("/reviews/usage").expect(200)).body.data).toMatchObject({
       plan: "growth",
       limit: 500,
-      used: 101,
+      used: 11,
       level: "ok",
     });
     await setPlan("trial");

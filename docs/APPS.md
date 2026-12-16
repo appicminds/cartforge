@@ -355,9 +355,13 @@ plan.
 
 | Plan (`stores.plan`) | Review requests a month |
 | -------------------- | ----------------------- |
-| `trial`, `starter`   | 100                     |
+| `trial`              | 10                      |
+| `starter`            | 100                     |
 | `growth`             | 500                     |
 | `scale`              | 1,000                   |
+
+Plans not in the table get Starter's 100. The seeded demo store (Northwind Goods) is on
+`growth` so local tests aren't held by the trial's 10.
 
 - **What counts:** one per order, its reminder included, plus each manual request. Reward codes,
   replies to reviews, question answers and merchant emails are free.
@@ -451,7 +455,7 @@ Each step ends with its tests, docs and a push, as in phase 1, and can go live o
 ### 6.8 As built: step 9
 
 - **Email allowance:** each month the ShopsYard plan allows a number of review request emails
-  (trial and starter 100, growth 500, scale 1000), counted in the store's time zone. The request,
+  (trial 10, starter 100, growth 500, scale 1000), counted in the store's time zone. The request,
   its reminder and requests sent by hand all count; reward codes and replies don't. At the limit,
   due requests are held as "Waiting for next month" and go out when the month resets or straight
   after an upgrade, oldest first. `GET /reviews/usage` feeds the meter on the Dashboard, the

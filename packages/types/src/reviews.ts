@@ -303,10 +303,10 @@ export interface ReviewsDashboard {
 /**
  * Review requests a store can send each month, by its ShopsYard plan (`stores.plan`).
  * A request counts once, its reminder included; manual requests count too. Every other
- * review email is free. Plans not listed get the smallest allowance.
+ * review email is free. Plans not listed get Starter's allowance.
  */
 export const REVIEW_REQUEST_ALLOWANCE: Readonly<Record<string, number>> = {
-  trial: 100,
+  trial: 10,
   starter: 100,
   growth: 500,
   scale: 1000,
