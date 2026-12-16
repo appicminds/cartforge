@@ -352,7 +352,6 @@ export async function CategoryList({ section }: { section: SectionInstance; ctx:
         {(title || viewAll) && (
           <SectionHeading
             title={title}
-            centered={circle}
             size={str(s, "heading_size")}
             href={viewAll?.href}
             linkLabel={viewAll?.label || undefined}
