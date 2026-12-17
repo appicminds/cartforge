@@ -20,6 +20,7 @@
     color: var(--sf-text);
     font-family: var(--sf-font-body);
     font-size: var(--sf-base-size);
+    font-weight: var(--sf-body-weight, 400);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
@@ -47,6 +48,12 @@
 }
 
 @layer components {
+  /* Sale labels: solid by default; the "soft" sale badge color makes them a pale tint (css.ts). */
+  .sf-sale-badge {
+    background: var(--sf-sale);
+    color: #fff;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
   /* Reviews app: star colour and font from Reviews → Settings → Branding, else the theme's. */
   .sf-stars {
     color: var(--sf-review-star, var(--sf-accent));

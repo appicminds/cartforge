@@ -59,7 +59,7 @@ describe("theme sample content", () => {
       product_type: "variable",
       title: "C 3007 Black Dantel Abaya",
     });
-    expect(dantel.variants).toHaveLength(30);
+    expect(dantel.variants).toHaveLength(5); // Sizes 52" to 60", in inches only.
     // AED 550 in rupees.
     expect(dantel.variants.every((v) => v.price_minor === 41_800n && !v.inventory_tracking)).toBe(
       true,

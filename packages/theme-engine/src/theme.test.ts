@@ -114,7 +114,7 @@ describe("theme engine", () => {
     expect(css).toContain('--sf-font-heading:"Montserrat"');
     expect(css).toContain("--sf-radius:0px");
     expect(googleFontsUrl(["montserrat", "jost", "sans"])).toBe(
-      "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Jost:wght@400;500;600;700&display=swap",
+      "https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&family=Jost:wght@400;500;600;700&display=swap",
     );
     expect(googleFontsUrl(["sans", "serif"])).toBeNull();
     expect(themeCss(presetByKey("minimal")!.build())).toContain("--sf-radius:999px");

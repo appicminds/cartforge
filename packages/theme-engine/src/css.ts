@@ -27,6 +27,7 @@ export function themeCss(t: ThemeData): string {
     `--sf-font-body:${fontByKey(String(s.body_font)).stack}`,
     `--sf-base-size:${Number(s.base_size)}px`,
     `--sf-heading-weight:${Number(s.heading_weight)}`,
+    `--sf-body-weight:${s.body_weight === "300" ? 300 : 400}`,
     `--sf-heading-case:${s.heading_case === "uppercase" ? "uppercase" : "none"}`,
     `--sf-max-width:${Number(s.max_width)}px`,
     `--sf-radius:${radius >= 40 ? 999 : radius}px`,
@@ -46,9 +47,13 @@ export function themeCss(t: ThemeData): string {
     s.button_style === "outline"
       ? ".sf-button:not([data-variant]){background:transparent;color:var(--sf-accent)}"
       : "";
+  const soft =
+    s.sale_badge_tone === "soft"
+      ? ".sf-sale-badge{background:color-mix(in srgb,var(--sf-sale) 12%,var(--sf-bg));color:var(--sf-sale)}"
+      : "";
   // Theme-wide custom CSS (checked and unscoped); sections add their own when rendered.
   const custom = typeof s.custom_css === "string" ? scopeCss(s.custom_css, null) : "";
-  return `:root{${vars}}${schemes}${outline}${custom}`;
+  return `:root{${vars}}${schemes}${outline}${soft}${custom}`;
 }
 
 /** The Google Fonts stylesheet the theme needs (null: system fonts only). */
