@@ -1,6 +1,7 @@
 # Product labels (plan)
 
-Status: **planned, not built.** Agreed with the product owner on 17 Dec 2026.
+Status: **built** (17 Dec 2026), except the items under "Still to do" at the end. Agreed with
+the product owner on 17 Dec 2026.
 
 Labels are short merchandising tags on product cards, like Ounass's "NEW", "EXCLUSIVE",
 "MOST DESIRED", "NEW TO SALE" and "FURTHER REDUCTION": a small pill centred on the bottom
@@ -113,3 +114,22 @@ turns on New and New to sale.
 | Admin: Labels page, product form picker, bulk actions | 2 days   |
 | Storefront: labels, discount-in-price-line, settings  | 1–2 days |
 | Automatic labels and tests                            | 1–2 days |
+
+## What was built
+
+| Part              | Where                                                                                                                                                                                                                            |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tables            | `labels`, `product_labels`, `label_collection_rules`, `products.hide_auto_labels` (migration `20261217100000_product_labels`)                                                                                                    |
+| Admin API         | `GET/POST /labels`, `GET/PUT/DELETE /labels/:id`, `PUT /labels/order`, `GET/PUT /labels/products/:productId` (`label_ids`, `hide_auto_labels`), `POST /labels/bulk` (`add`/`remove`)                                             |
+| Ranking           | `apps/api/src/catalog/labels.resolve.ts`: own labels first (in their order), then rules and automatic labels by rank, at most two                                                                                                |
+| Default list      | Created the first time a store opens the Labels page (or adds Noor sample content). Automatic labels start **off**, so existing stores see no change until the merchant switches them on                                         |
+| Storefront        | `labels` on every product in `/storefront/products` and the product page; `ProductLabels` on cards, search tiles, quick add and the product page (title block → "Show product labels above the name")                            |
+| Theme settings    | Product cards: "Show product labels", "Label position" (top left / bottom centred), "Label shape" (rounded / square), and "Sale badge position" → "In the price line". Noor: bottom centred, square, in the price line           |
+| Admin             | Products → Labels (rank, style, on/off, days, collection rules), a Labels box on the product page (two pickers, "hide automatic labels", what shoppers see), and "Add label" / "Remove label" in the product list's bulk actions |
+| Noor sample store | Turns on New and New to sale; Most desired on Best sellers, Exclusive on Premium abayas                                                                                                                                          |
+
+## Still to do
+
+- A `Labels` column in CSV import/export.
+- Copying labels in `move-products.mjs` and `copy-store-design.mjs`.
+- Editing translations (the `translations` slot is saved but not shown; see LOCALIZATION.md).

@@ -11,6 +11,7 @@ import { HealthModule } from "./health/health.controller";
 import { PrismaModule } from "./prisma/prisma.service";
 import { CatalogModule } from "./catalog/catalog.module";
 import { AddonsModule } from "./catalog/addons.module";
+import { LabelsModule } from "./catalog/labels.module";
 import { ImportsModule } from "./imports/imports.module";
 import { CommerceModule } from "./commerce/commerce.module";
 import { MarketsModule } from "./commerce/markets/markets.module";
@@ -53,6 +54,7 @@ import { ReviewsModule } from "./reviews/reviews.module";
     OutboxModule,
     CatalogModule,
     AddonsModule,
+    LabelsModule,
     ImportsModule,
     StorefrontModule,
     StoreAccessModule,

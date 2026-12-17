@@ -4,6 +4,7 @@ import { getTheme } from "@/lib/theme";
 import { LG_COLS } from "./theme/shared";
 import { discountPercent } from "@/lib/money";
 import { Price } from "./price";
+import { ProductLabels } from "./product-labels";
 import { QuickAdd } from "./quick-add";
 import { Stars, reviewCount } from "./reviews/stars";
 
@@ -12,8 +13,11 @@ export interface CardOptions {
   show_sale_badge: boolean;
   /** "percent": −20%; "text": Sale. */
   sale_badge_style: "percent" | "text";
-  /** "image": a badge on the photo; "price": "50% off" under the prices. */
-  sale_badge_position?: "image" | "price";
+  /** "image": a badge on the photo; "price": "50% off" under the prices; "inline": in the price line. */
+  sale_badge_position?: "image" | "price" | "inline";
+  /** Product labels (Products → Labels) and where they sit on the photo. */
+  labels?: boolean;
+  label_position?: "top_left" | "bottom";
   quick_add: boolean;
   second_image: boolean;
   center: boolean;
@@ -28,7 +32,12 @@ export async function cardOptions(): Promise<CardOptions> {
     show_vendor: s.card_show_vendor === true,
     show_sale_badge: s.card_sale_badge !== false,
     sale_badge_style: s.card_sale_badge_style === "text" ? "text" : "percent",
-    sale_badge_position: s.card_sale_badge_position === "price" ? "price" : "image",
+    sale_badge_position:
+      s.card_sale_badge_position === "price" || s.card_sale_badge_position === "inline"
+        ? s.card_sale_badge_position
+        : "image",
+    labels: s.card_labels !== false,
+    label_position: s.card_label_position === "bottom" ? "bottom" : "top_left",
     quick_add: s.card_quick_add !== false,
     second_image: s.card_second_image === true,
     center: s.card_text_align === "center",
@@ -54,7 +63,13 @@ export function ProductCard({
     product.price_min_minor !== null &&
     product.compare_at_min_minor > product.price_min_minor;
   const pct = discountPercent(product);
-  const badgeOnImage = card.sale_badge_position !== "price";
+  const badgeOnImage = !card.sale_badge_position || card.sale_badge_position === "image";
+  const inlineDiscount =
+    product.available && onSale && card.show_sale_badge && card.sale_badge_position === "inline"
+      ? pct
+      : null;
+  const labels = card.labels !== false ? product.labels : undefined;
+  const labelsBottom = card.label_position === "bottom";
   const quick = card.quick_add && product.available && product.market_available !== false;
   return (
     <li className="group relative flex flex-col">
@@ -106,7 +121,7 @@ export function ProductCard({
             className="absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
           />
         )}
-        <div className="absolute left-2 top-2 flex gap-1">
+        <div className="absolute left-2 top-2 flex flex-wrap items-start gap-1">
           {!product.available && (
             <span className="rounded-full bg-ink px-2.5 py-1 text-xs font-medium text-bg">
               Sold out
@@ -127,7 +142,14 @@ export function ProductCard({
               )}
             </span>
           )}
+          {!labelsBottom && <ProductLabels labels={labels} />}
         </div>
+        {labelsBottom && (
+          <ProductLabels
+            labels={labels}
+            className={`pointer-events-none absolute bottom-3 justify-center ${quick ? "inset-x-12" : "inset-x-2"}`}
+          />
+        )}
         {quick && (
           <QuickAdd
             locale={locale}
@@ -136,6 +158,7 @@ export function ProductCard({
               title: product.title,
               currency: product.currency,
               image: img ? (img.thumb_url ?? img.medium_url ?? img.url) : null,
+              labels,
               options: product.options,
               variants: product.variants.map((v) => ({
                 id: v.id,
@@ -167,14 +190,22 @@ export function ProductCard({
             <span className="sr-only">{reviewCount(product.rating.count)}</span>
           </p>
         )}
-        <Price product={product} currency={product.currency} locale={locale} />
-        {product.available && onSale && card.show_sale_badge && !badgeOnImage && (
-          <p data-testid="sale-badge">
-            <span className="sf-sale-badge inline-block rounded-[min(var(--sf-radius),4px)] px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-[0.08em]">
-              {card.sale_badge_style === "percent" && pct ? `${pct}% off` : "Sale"}
-            </span>
-          </p>
-        )}
+        <Price
+          product={product}
+          currency={product.currency}
+          locale={locale}
+          discount={inlineDiscount}
+        />
+        {product.available &&
+          onSale &&
+          card.show_sale_badge &&
+          card.sale_badge_position === "price" && (
+            <p data-testid="sale-badge">
+              <span className="sf-sale-badge inline-block rounded-[min(var(--sf-radius),4px)] px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-[0.08em]">
+                {card.sale_badge_style === "percent" && pct ? `${pct}% off` : "Sale"}
+              </span>
+            </p>
+          )}
       </div>
     </li>
   );

@@ -49,6 +49,28 @@
 
 @layer components {
   /* Sale labels: solid by default; the "soft" sale badge color makes them a pale tint (css.ts). */
+  /* Product labels (Products → Labels): small caps with wide tracking (Fajr brand guide). */
+  .sf-label {
+    border-radius: var(--sf-label-radius, 999px);
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    white-space: nowrap;
+    font-variant-numeric: lining-nums;
+  }
+  .sf-label-neutral {
+    background: color-mix(in srgb, var(--sf-bg) 94%, var(--sf-text));
+    color: var(--sf-text);
+  }
+  .sf-label-tint {
+    background: color-mix(in srgb, var(--sf-sale) 12%, var(--sf-bg));
+    color: var(--sf-sale);
+  }
+  .sf-label-dark {
+    background: var(--sf-text);
+    color: var(--sf-bg);
+  }
   .sf-sale-badge {
     background: var(--sf-sale);
     color: #fff;

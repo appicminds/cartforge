@@ -9,6 +9,7 @@ import { ProductForm } from "@/components/products/product-form";
 import { ThemeTemplateCard } from "@/components/online-store/template-card";
 import { ProductMarketsCard } from "@/components/products/product-markets";
 import { ProductAddonsCard } from "@/components/products/product-addons";
+import { ProductLabelsCard } from "@/components/products/product-labels";
 import { ApiError } from "@/lib/api-client";
 import { useBreadcrumbTitle } from "@/lib/breadcrumbs";
 import { lastListUrl, useDeleteProduct, useProduct, useUpdateProduct } from "@/lib/products";
@@ -83,6 +84,7 @@ export default function ProductDetailPage() {
         }}
         onDelete={() => setConfirmDelete(true)}
       />
+      <ProductLabelsCard productId={product.data.id} />
       <ProductAddonsCard productId={product.data.id} />
       <ProductMarketsCard productId={product.data.id} />
       <ThemeTemplateCard kind="product" id={product.data.id} className="mt-6" />

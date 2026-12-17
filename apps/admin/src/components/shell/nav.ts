@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   Layers,
   SquarePlus,
+  Tags,
   Menu,
   Newspaper,
   Paintbrush,
@@ -77,6 +78,12 @@ export const NAV: NavSection[] = [
             label: "Add-ons",
             href: "/admin/addons",
             icon: SquarePlus,
+            permission: PERMISSIONS.PRODUCTS_READ,
+          },
+          {
+            label: "Labels",
+            href: "/admin/labels",
+            icon: Tags,
             permission: PERMISSIONS.PRODUCTS_READ,
           },
           {

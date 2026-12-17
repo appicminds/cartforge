@@ -179,9 +179,13 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
         id: "card_sale_badge_position",
         type: "select",
         label: "Sale badge position",
-        options: o(["image", "On the image"], ["price", "Beside the price"]),
+        options: o(
+          ["image", "On the image"],
+          ["price", "Beside the price"],
+          ["inline", "In the price line"],
+        ),
         default: "image",
-        info: "Beside the price shows “50% off” under the prices instead of a badge on the photo.",
+        info: "Beside the price shows a “50% off” label under the prices. In the price line adds “50% OFF” as plain text after the old price.",
       },
       {
         id: "sale_badge_tone",
@@ -190,6 +194,32 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
         options: o(["solid", "Solid sale color"], ["soft", "Soft (light tint)"]),
         default: "solid",
         info: "Soft keeps sale labels quiet: a pale tint of the sale color with the text in it.",
+      },
+      {
+        id: "card_labels",
+        type: "checkbox",
+        label: "Show product labels",
+        default: true,
+        info: "Labels such as “Exclusive” or “New to sale”, set in Products → Labels.",
+      },
+      {
+        id: "card_label_position",
+        type: "select",
+        label: "Label position",
+        options: o(
+          ["top_left", "Top left of the photo"],
+          ["bottom", "Bottom of the photo, centered"],
+        ),
+        default: "top_left",
+        visible_if: [{ id: "card_labels", in: [true] }],
+      },
+      {
+        id: "label_shape",
+        type: "select",
+        label: "Label shape",
+        options: o(["pill", "Rounded"], ["square", "Square corners"]),
+        default: "pill",
+        visible_if: [{ id: "card_labels", in: [true] }],
       },
       {
         id: "card_quick_add",

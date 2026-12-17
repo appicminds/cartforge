@@ -92,6 +92,8 @@ export function HeaderSection({
       : [],
     newHeading: str(s, "search_new_heading") || "New in",
     newCollection: str(s, "search_new_collection") || null,
+    labels: ctx.theme.data.settings.card_labels !== false,
+    discount: ctx.theme.data.settings.card_sale_badge_position === "inline" ? "inline" : "badge",
   };
   // Phones: menu | logo (centered) | search | bag. "left" keeps the older menu | logo … account | bag.
   const mobileCenter = str(s, "mobile_layout") !== "left";

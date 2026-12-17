@@ -1738,6 +1738,13 @@ export const SECTION_DEFS: SectionDef[] = [
             default: false,
             info: "“C 3007 Black Dantel Abaya” shows as “Black Dantel Abaya C 3007”.",
           },
+          {
+            id: "show_labels",
+            type: "checkbox",
+            label: "Show product labels above the name",
+            default: true,
+            info: "Labels such as “Exclusive”, set in Products → Labels.",
+          },
         ],
       },
       {
