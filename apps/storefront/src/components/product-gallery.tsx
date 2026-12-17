@@ -187,7 +187,7 @@ export function Gallery({
         </span>
       )}
       {discount ? (
-        <span className="pointer-events-none absolute right-3.5 top-3.5 z-10 rounded bg-sale px-2.5 py-1 text-xs font-semibold text-white">
+        <span className="pointer-events-none absolute right-3.5 top-3.5 z-10 sf-sale-badge rounded px-2.5 py-1 text-xs font-semibold">
           −{discount}%
         </span>
       ) : null}

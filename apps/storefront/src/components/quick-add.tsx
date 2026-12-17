@@ -2,10 +2,9 @@
 
 import type { StorefrontVariant } from "@cartforge/types";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { addToCart } from "@/app/actions/cart";
+import { addToBag } from "@/lib/cart-client";
 import { discountPercent, formatMoney } from "@/lib/money";
 import { findVariant, type Selection } from "@/lib/variants";
 
@@ -46,6 +45,13 @@ function BagPlusIcon() {
  */
 export function QuickAdd({ product, locale }: { product: QuickAddProduct; locale?: string }) {
   const [open, setOpen] = useState(false);
+  /** After a successful add the sheet closes and a short note confirms it. */
+  const [added, setAdded] = useState<string | null>(null);
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(null), 4000);
+    return () => clearTimeout(t);
+  }, [added]);
   const soldOut = !product.variants.some((v) => v.available);
   if (soldOut || !product.variants.length) return null;
   return (
@@ -65,7 +71,25 @@ export function QuickAdd({ product, locale }: { product: QuickAddProduct; locale
       </button>
       {open &&
         createPortal(
-          <QuickAddSheet product={product} locale={locale} onClose={() => setOpen(false)} />,
+          <QuickAddSheet
+            product={product}
+            locale={locale}
+            onClose={() => setOpen(false)}
+            onAdded={(message) => {
+              setOpen(false);
+              setAdded(message);
+            }}
+          />,
+          document.body,
+        )}
+      {added &&
+        createPortal(
+          <AddedToast
+            title={product.title}
+            image={product.image}
+            message={added}
+            onClose={() => setAdded(null)}
+          />,
           document.body,
         )}
     </>
@@ -92,25 +116,83 @@ function partialState(
   return matching.some((v) => v.available) ? "available" : "sold_out";
 }
 
+/** "Added to your bag": a small note at the bottom of the screen that goes away by itself. */
+function AddedToast({
+  title,
+  image,
+  message,
+  onClose,
+}: {
+  title: string;
+  image: string | null;
+  message: string;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[70] mx-auto flex max-w-md items-center gap-3 rounded-[var(--sf-box-radius)] border border-line bg-bg p-3 text-sm text-ink shadow-lg md:bottom-6"
+      data-testid="quick-add-toast"
+    >
+      {image && (
+        <img
+          src={image}
+          alt=""
+          className="h-12 w-9 shrink-0 rounded-[var(--sf-card-radius)] bg-surface object-cover"
+        />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">
+          {message === "Added to your cart." ? "Added to your bag" : message}
+        </span>
+        <span className="block truncate text-muted">{title}</span>
+      </span>
+      <Link href="/cart" className="sf-link shrink-0 font-medium">
+        View bag
+      </Link>
+      <button
+        type="button"
+        onClick={onClose}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-surface"
+      >
+        <svg
+          aria-hidden
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+        >
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+        <span className="sr-only">Dismiss</span>
+      </button>
+    </div>
+  );
+}
+
 function QuickAddSheet({
   product,
   locale,
   onClose,
+  onAdded,
 }: {
   product: QuickAddProduct;
   locale?: string;
   onClose: () => void;
+  onAdded: (message: string) => void;
 }) {
   const id = useId();
-  const router = useRouter();
   const [sel, setSel] = useState<Selection>(() =>
     // An option with a single value needs no choice.
     Object.fromEntries(
       product.options.filter((o) => o.values.length === 1).map((o) => [o.name, o.values[0]!]),
     ),
   );
-  const [pending, start] = useTransition();
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<{ message: string } | null>(null);
   const [tried, setTried] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
 
@@ -142,12 +224,14 @@ function QuickAddSheet({
 
   const add = () => {
     setTried(true);
-    if (!variant || !variant.available) return;
+    if (!variant || !variant.available || pending) return;
     setResult(null);
-    start(async () => {
-      const r = await addToCart(variant.id, 1);
-      setResult({ ok: r.ok, message: r.ok ? "Added to your bag" : r.message });
-      if (r.ok) router.refresh(); // header bag count
+    setPending(true);
+    void addToBag(variant.id, 1).then((r) => {
+      setPending(false);
+      // Done: close the sheet; the toast confirms and the header badge already updated.
+      if (r.ok) onAdded(r.message);
+      else setResult({ message: r.message });
     });
   };
 
@@ -281,15 +365,10 @@ function QuickAddSheet({
         )}
         {result && (
           <p
-            role="status"
-            className={`mt-4 flex items-center justify-between gap-3 rounded-[var(--sf-box-radius)] p-3 text-sm ${result.ok ? "bg-surface" : "border border-sale text-sale"}`}
+            role="alert"
+            className="mt-4 rounded-[var(--sf-box-radius)] border border-sale p-3 text-sm text-sale"
           >
             {result.message}
-            {result.ok && (
-              <Link href="/cart" className="sf-link font-medium">
-                View bag
-              </Link>
-            )}
           </p>
         )}
         <button

@@ -12,6 +12,8 @@ export interface CardOptions {
   show_sale_badge: boolean;
   /** "percent": −20%; "text": Sale. */
   sale_badge_style: "percent" | "text";
+  /** "image": a badge on the photo; "price": "50% off" under the prices. */
+  sale_badge_position?: "image" | "price";
   quick_add: boolean;
   second_image: boolean;
   center: boolean;
@@ -26,6 +28,7 @@ export async function cardOptions(): Promise<CardOptions> {
     show_vendor: s.card_show_vendor === true,
     show_sale_badge: s.card_sale_badge !== false,
     sale_badge_style: s.card_sale_badge_style === "text" ? "text" : "percent",
+    sale_badge_position: s.card_sale_badge_position === "price" ? "price" : "image",
     quick_add: s.card_quick_add !== false,
     second_image: s.card_second_image === true,
     center: s.card_text_align === "center",
@@ -51,6 +54,7 @@ export function ProductCard({
     product.price_min_minor !== null &&
     product.compare_at_min_minor > product.price_min_minor;
   const pct = discountPercent(product);
+  const badgeOnImage = card.sale_badge_position !== "price";
   const quick = card.quick_add && product.available && product.market_available !== false;
   return (
     <li className="group relative flex flex-col">
@@ -108,9 +112,9 @@ export function ProductCard({
               Sold out
             </span>
           )}
-          {product.available && onSale && card.show_sale_badge && (
+          {product.available && onSale && card.show_sale_badge && badgeOnImage && (
             <span
-              className="rounded-full bg-sale px-2.5 py-1 text-xs font-semibold text-white"
+              className="sf-sale-badge rounded-full px-2.5 py-1 text-xs font-semibold"
               data-testid="sale-badge"
             >
               {card.sale_badge_style === "percent" && pct ? (
@@ -164,6 +168,13 @@ export function ProductCard({
           </p>
         )}
         <Price product={product} currency={product.currency} locale={locale} />
+        {product.available && onSale && card.show_sale_badge && !badgeOnImage && (
+          <p data-testid="sale-badge">
+            <span className="sf-sale-badge inline-block rounded-[min(var(--sf-radius),4px)] px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-[0.08em]">
+              {card.sale_badge_style === "percent" && pct ? `${pct}% off` : "Sale"}
+            </span>
+          </p>
+        )}
       </div>
     </li>
   );

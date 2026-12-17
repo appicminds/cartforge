@@ -104,10 +104,8 @@ export const NOOR_COLLECTIONS: SampleCollection[] = [
   },
 ];
 
-const ABAYA_OPTIONS = [
-  { name: "Size", values: ["XS", "S", "M", "L", "XL", "2XL"] },
-  { name: "Length", values: ['52"', '54"', '56"', '58"', '60"'] },
-];
+/** Abayas are sized in inches only: the length from shoulder to floor (see the size guide). */
+const ABAYA_OPTIONS = [{ name: "Size", values: ['52"', '54"', '56"', '58"', '60"'] }];
 
 const FABRIC: Record<string, string> = {
   "dantel-abayas": "dantel lace",
@@ -398,7 +396,7 @@ export const NOOR_PRODUCTS: SampleProduct[] = CATALOG.map(
       collections,
       tags: ["abaya", fabric.split(" ")[0]!],
       photo: `${handle}.jpg`,
-      description: `<p>The ${name}: a relaxed, flowing abaya in ${fabric}, made to your size and length and paired with a matching sheila.</p><ul><li>Fabric: ${fabric}</li><li>Comes with a matching sheila</li><li>Open front with an inside snap</li><li>Choose your length from 52 to 60 inches</li></ul><p><strong>Care:</strong> Dry clean, or hand wash cold and hang to dry.</p>`,
+      description: `<p>The ${name}: a relaxed, flowing abaya in ${fabric}, made to your size and paired with a matching sheila.</p><ul><li>Fabric: ${fabric}</li><li>Comes with a matching sheila</li><li>Open front with an inside snap</li><li>Sizes in inches, from 52 to 60 (shoulder to floor)</li></ul><p><strong>Care:</strong> Dry clean, or hand wash cold and hang to dry.</p>`,
       options: ABAYA_OPTIONS,
       ...(soldOut ? { sold_out: true } : {}),
     };
@@ -429,6 +427,7 @@ export const NOOR_ADDONS: SampleAddon[] = [
 
 /** Dirhams to the store's currency, rounded to a price that looks natural there. */
 export function localPrice(aed: number, currency: string): number {
+  if (aed <= 0) return 0; // free stays free (the complimentary sheila)
   switch (currency) {
     case "AED":
     case "SAR":

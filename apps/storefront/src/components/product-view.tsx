@@ -4,7 +4,7 @@ import type { StorefrontProduct, StorefrontProductExtras } from "@cartforge/type
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
-import { addToCart } from "@/app/actions/cart";
+import { addToBag } from "@/lib/cart-client";
 import { formatMoney } from "@/lib/money";
 import { choose, initialVariant, selectionOf, valueState } from "@/lib/variants";
 import {
@@ -20,6 +20,7 @@ import {
   isSizeOption,
   swatchColour,
 } from "./product-extras";
+import { InfoDialog, SizeChart } from "./info-dialog";
 import { Gallery, type GalleryOptions } from "./product-gallery";
 import { Icon } from "./theme/icons";
 import { Stars, formatRating, reviewCount } from "./reviews/stars";
@@ -217,8 +218,8 @@ export function ProductView({
           <span className="font-semibold text-sale">{formatMoney(price, currency, locale)}</span>
           <span className="sr-only">Regular price</span>
           <s className="text-base text-muted">{formatMoney(compare!, currency, locale)}</s>
-          <span className="rounded-full bg-sale px-2.5 py-0.5 text-xs font-medium text-white">
-            Sale
+          <span className="sf-sale-badge rounded-[min(var(--sf-radius),4px)] px-2 py-0.5 text-xs font-semibold uppercase tracking-[0.08em]">
+            {percentOff ? `${percentOff}% off` : "Sale"}
           </span>
         </>
       ) : (
@@ -253,6 +254,9 @@ export function ProductView({
         priceBlock
       )}
       {addonNote}
+      {b.settings.price_match === true && text(b, "price_match_label") && (
+        <PriceMatch label={text(b, "price_match_label")} body={text(b, "price_match_text")} />
+      )}
     </div>
   );
   const addonPrice = (minor: number, kind: "fixed" | "product") =>
@@ -429,7 +433,23 @@ export function ProductView({
             </legend>
             {opt.name === guideOption &&
               text(b, "size_guide_label") &&
-              text(b, "size_guide_link") && (
+              b.settings.size_guide_popup === true &&
+              (text(b, "size_guide_chart") || text(b, "size_guide_text")) && (
+                <SizeGuide
+                  label={text(b, "size_guide_label")}
+                  heading={text(b, "size_guide_heading") || text(b, "size_guide_label")}
+                  chart={text(b, "size_guide_chart")}
+                  html={text(b, "size_guide_text")}
+                  link={text(b, "size_guide_link")}
+                />
+              )}
+            {opt.name === guideOption &&
+              text(b, "size_guide_label") &&
+              text(b, "size_guide_link") &&
+              !(
+                b.settings.size_guide_popup === true &&
+                (text(b, "size_guide_chart") || text(b, "size_guide_text"))
+              ) && (
                 <Link
                   href={text(b, "size_guide_link")}
                   className={
@@ -508,14 +528,12 @@ export function ProductView({
     if (!variant) return;
     setAdded(null);
     startTransition(async () => {
-      const r = await addToCart(variant.id, quantity, properties, addonIds);
+      const r = await addToBag(variant.id, quantity, properties, addonIds);
       if (r.ok && checkout) return router.push("/checkout");
       setAdded({ ok: r.ok, message: r.message });
-      if (r.ok) {
-        if (typeof r.subtotal_minor === "number")
-          setSubtotal(r.subtotal_minor - (price ?? 0) * qty);
-        router.refresh(); // header count
-      }
+      // The header badge updates itself (no page refresh: that re-rendered everything).
+      if (r.ok && typeof r.subtotal_minor === "number")
+        setSubtotal(r.subtotal_minor - (price ?? 0) * qty);
     });
   };
 
@@ -1187,6 +1205,127 @@ function Collapsible({
   );
 }
 
+function RulerIcon() {
+  return (
+    <svg
+      aria-hidden
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+    >
+      <rect x="2.5" y="8" width="19" height="8" rx="1" />
+      <path d="M6.5 8v3M10 8v4M13.5 8v3M17 8v4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** "Size guide" beside the size: the chart (in inches) and how to measure, in a panel. */
+function SizeGuide({
+  label,
+  heading,
+  chart,
+  html,
+  link,
+}: {
+  label: string;
+  heading: string;
+  chart: string;
+  html: string;
+  link: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium underline underline-offset-4"
+        data-testid="size-guide"
+      >
+        <RulerIcon />
+        {label}
+      </button>
+      {open && (
+        <InfoDialog title={heading} onClose={() => setOpen(false)} wide testId="size-guide-panel">
+          {chart && <SizeChart text={chart} />}
+          {html && (
+            <div
+              className="sf-prose mt-5 text-sm text-muted"
+              // Sanitized by the API against an allow-list when saved.
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          )}
+          {link && (
+            <Link href={link} className="sf-link mt-5 inline-block text-sm font-medium">
+              Read the full size guide
+            </Link>
+          )}
+        </InfoDialog>
+      )}
+    </>
+  );
+}
+
+/** "We offer price match" under the price, with the policy in a panel. */
+function PriceMatch({ label, body }: { label: string; body: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex w-fit items-center gap-2 text-sm"
+        data-testid="price-match"
+      >
+        <svg
+          aria-hidden
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        >
+          <path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9-9-9Z" strokeLinejoin="round" />
+          <circle cx="7.5" cy="7.5" r="1.25" />
+        </svg>
+        <span className="underline decoration-line underline-offset-4">{label}</span>
+        <svg
+          aria-hidden
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          className="text-muted"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
+        </svg>
+      </button>
+      {open && (
+        <InfoDialog title={label} onClose={() => setOpen(false)} testId="price-match-panel">
+          {body ? (
+            <div
+              className="sf-prose text-sm text-muted"
+              // Sanitized by the API against an allow-list when saved.
+              dangerouslySetInnerHTML={{ __html: body }}
+            />
+          ) : (
+            <p className="text-sm text-muted">
+              Found it for less at another store? Contact us and we&apos;ll match the price.
+            </p>
+          )}
+        </InfoDialog>
+      )}
+    </>
+  );
+}
+
 /** A small card with "Quick add" (one variant) or a link to choose options. */
 function CompleteLook({
   product,
@@ -1197,7 +1336,6 @@ function CompleteLook({
   locale?: string;
   canBuy: boolean;
 }) {
-  const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState("");
   const img = product.images[0];
@@ -1236,9 +1374,8 @@ function CompleteLook({
               disabled={!canBuy || pending}
               onClick={() =>
                 start(async () => {
-                  const r = await addToCart(single.id, 1);
+                  const r = await addToBag(single.id, 1);
                   setMsg(r.message);
-                  if (r.ok) router.refresh();
                 })
               }
             >
