@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { ADMIN_OWNED_PATHS, buildCsp } from "./src/lib/csp";
 
 const API_URL = process.env.API_URL ?? "http://localhost:4000";
 /**
@@ -41,7 +42,31 @@ const config: NextConfig = {
     };
   },
   async headers() {
+    const csp = [
+      {
+        key: "Content-Security-Policy",
+        value: buildCsp({
+          dev: process.env.NODE_ENV === "development",
+          storefrontUrl: process.env.STOREFRONT_URL,
+        }),
+      },
+    ];
+    // "/" is the storefront while previewing a store or theme (see rewrites).
+    const previewing: { type: "query" | "cookie"; key: string }[] = [
+      { type: "query", key: "store" },
+      { type: "query", key: "theme_preview" },
+      { type: "cookie", key: "cf_store_preview" },
+      { type: "cookie", key: "cf_theme_preview" },
+    ];
     return [
+      // Only pages this app renders: storefront pages proxied here keep their own policy.
+      ...ADMIN_OWNED_PATHS.flatMap((p) => [
+        { source: `/${p}`, headers: csp },
+        { source: `/${p}/:path*`, headers: csp },
+      ]),
+      ...(STOREFRONT_ORIGIN
+        ? [{ source: "/", missing: previewing, headers: csp }]
+        : [{ source: "/", headers: csp }]),
       {
         source: "/:path*",
         headers: [
