@@ -85,6 +85,21 @@ pages, and blogs with their posts — with the same settings and `copy-store-des
 (`-e PUBLISH=0` keeps the copied theme unpublished for a check first).
 Not copied: orders, customers, shipping, tax and payment settings (set these up again).
 
+## Updating a store that already uses Noor
+
+Theme updates apply to newly added themes. To bring a store's current Noor theme up to date
+(keeping its logo, banners and texts) and convert XS–2XL × Length abayas to inch sizes:
+
+```bash
+cd /opt/shopsyard && docker compose pull api
+docker compose run --rm -it --no-deps --entrypoint node \
+  -e CF_API=https://shopsyard.com -e STORE=<handle> -e EMAIL=<owner login> -e DRY_RUN=1 \
+  api apps/api/scripts/apply-noor-update.mjs
+```
+
+The password is asked for and not shown. Remove `-e DRY_RUN=1` to apply; `-e PUBLISH=0` saves the
+theme without publishing it. Safe to re-run.
+
 ## Updates (automatic)
 
 **Merge into the live branch and the server updates itself:**
