@@ -34,6 +34,7 @@ import { generateToken, sha256 } from "../auth/tokens";
 import { AppException } from "../common/app-exception";
 import { OrderMailer } from "./order-mailer";
 import { PaymentAccountsService } from "./payments/accounts.service";
+import { stripeDigits, toUnits } from "./payments/amounts";
 import { isOnlineProvider } from "./payments/registry";
 import { OutboxService } from "../common/outbox.service";
 import { InventoryService } from "../inventory/inventory.service";
@@ -561,6 +562,17 @@ export class CheckoutService {
     return quoteShipping(methods, address, shippable, items);
   }
 
+  /** Stripe on the checkout page: its public key and the total in Stripe's units. */
+  private async stripeInline(storeId: string, totalMinor: number, currency: string) {
+    const publishable_key = await this.accounts.stripePublishableKey(storeId);
+    if (!publishable_key) return null;
+    return {
+      publishable_key,
+      amount: toUnits(totalMinor, currency, stripeDigits(currency)),
+      currency: currency.toLowerCase(),
+    };
+  }
+
   /** Re-validates the cart, refreshes stock holds and recomputes everything. */
   private async build(tx: Tx, cart: Cart, checkout: Checkout, hold: boolean): Promise<Built> {
     const settings = await this.settings.get(cart.store_id, tx);
@@ -708,6 +720,9 @@ export class CheckoutService {
       shipping_method_id: shipping?.id ?? null,
       payment_options: payments.map((p) => p.describe(settings)),
       payment_method: payment?.key ?? null,
+      stripe: payments.some((p) => p.key === "stripe")
+        ? await this.stripeInline(cart.store_id, totals.total_minor, cart.currency)
+        : null,
       custom_fields: settings.custom_fields,
       custom_field_values: customCheck.values,
       terms: settings.terms_required

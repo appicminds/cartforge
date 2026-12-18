@@ -224,6 +224,22 @@
     color: var(--sf-text);
     padding: 0.5rem 0.75rem;
   }
+  /* Stripe's card fields: a frame inside our field box. */
+  .sf-stripe-field {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .sf-stripe-field > * {
+    width: 100%;
+  }
+  .sf-stripe-field.StripeElement--focus {
+    outline: 2px solid var(--sf-accent);
+    outline-offset: -1px;
+  }
+  .sf-stripe-field.StripeElement--invalid {
+    border-color: #b42318;
+  }
   textarea.sf-field {
     border-radius: var(--sf-box-radius);
   }

@@ -2,12 +2,13 @@
 
 import { describeEstimate } from "@cartforge/checkout-engine/shipping";
 import Link from "next/link";
-import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useRef, useState, type FormEvent } from "react";
 import { placeOrder, saveInformation, saveShipping } from "@/app/actions/checkout";
 import type { CheckoutView, FormState } from "@/lib/commerce-types";
 import { formatMoney } from "@/lib/money";
 import { SubmitButton } from "../submit-button";
 import { AddressFields, Field, FieldError, FormMessage } from "./fields";
+import { CardBrands, CardFields, useStripeInline, WALLETS } from "./stripe-methods";
 
 /**
  * React resets a form after a form action runs, which would wipe the shopper's
@@ -154,24 +155,81 @@ export function PaymentStep({
   idempotencyKey: string;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(placeOrder, {});
-  const onSubmit = useKeepValues(action);
+  const keepValues = useKeepValues(action);
+  const form = useRef<HTMLFormElement>(null);
+  // Messages from paying on this page (card / wallet), which doesn't go through the action.
+  const [inline, setInline] = useState<FormState | null>(null);
+  const stripe = useStripeInline({
+    config: view.stripe,
+    email: view.email,
+    form,
+    onState: setInline,
+  });
   const [billing, setBilling] = useState(view.billing_same_as_shipping ? "same" : "different");
   const money = (m: number) => formatMoney(m, view.cart.currency, locale);
-  const errors = state.errors ?? {};
+  const shown = inline ?? state;
+  const errors = shown.errors ?? {};
   const checkboxes = view.custom_fields.filter((f) => f.type === "checkbox").map((f) => f.key);
-  const selectedPayment = view.payment_method ?? view.payment_options[0]?.key;
+  const [method, setMethod] = useState(view.payment_method ?? view.payment_options[0]?.key);
+  const wallet = view.stripe ? WALLETS.find((w) => method === `stripe:${w.key}`) : undefined;
+  const byCard = !!view.stripe && method === "stripe";
+  const named = view.billing_address ?? view.shipping_address;
+  const cardName = [named?.first_name, named?.last_name].filter(Boolean).join(" ");
+
+  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+    if (!byCard) {
+      setInline(null);
+      return keepValues(e);
+    }
+    e.preventDefault();
+    const name = new FormData(e.currentTarget).get("card_name");
+    void stripe.payByCard(typeof name === "string" ? name.trim() : "");
+  };
+
+  const row = (
+    value: string,
+    label: React.ReactNode,
+    description?: string,
+    extra?: React.ReactNode,
+  ) => (
+    <div key={value}>
+      <label className="flex cursor-pointer items-start gap-3 p-4 has-[:checked]:bg-surface">
+        <input
+          type="radio"
+          name="payment_method"
+          value={value}
+          checked={method === value}
+          onChange={() => {
+            setMethod(value);
+            setInline(null);
+          }}
+          // Once a card payment has placed the order, it's paid by Stripe (or later).
+          disabled={!!stripe.placed && !value.startsWith("stripe")}
+          className="mt-1 accent-[var(--sf-accent)]"
+        />
+        <span className="flex-1">
+          <span className="block font-medium">{label}</span>
+          {description && <span className="block text-sm text-muted">{description}</span>}
+        </span>
+      </label>
+      {extra}
+    </div>
+  );
+
   return (
-    <form action={action} onSubmit={onSubmit} noValidate className="flex flex-col gap-8">
+    <form ref={form} action={action} onSubmit={onSubmit} noValidate className="flex flex-col gap-8">
       <input type="hidden" name="idempotency_key" value={idempotencyKey} />
       <input type="hidden" name="expected_total" value={view.totals.total_minor} />
       <input type="hidden" name="ships" value={view.shipping_required ? "1" : "0"} />
       <input type="hidden" name="custom_checkboxes" value={checkboxes.join(",")} />
-      <FormMessage message={state.message} />
+      <FormMessage message={shown.message} />
 
       <fieldset aria-describedby={errors.payment_method ? "pay-err" : undefined}>
         <legend className="mb-1 text-xl font-semibold">Payment</legend>
         <p className="mb-3 text-sm text-muted">
-          All transactions are secure. No card details are collected here.
+          {view.stripe
+            ? "All transactions are secure and encrypted."
+            : "All transactions are secure. No card details are collected here."}
         </p>
         {view.payment_options.length === 0 ? (
           <p className="rounded-[var(--sf-box-radius)] border border-line p-4 text-sm text-muted">
@@ -179,24 +237,25 @@ export function PaymentStep({
           </p>
         ) : (
           <div className="divide-y divide-line rounded-[var(--sf-box-radius)] border border-line">
-            {view.payment_options.map((p) => (
-              <label
-                key={p.key}
-                className="flex cursor-pointer items-start gap-3 p-4 has-[:checked]:bg-surface"
-              >
-                <input
-                  type="radio"
-                  name="payment_method"
-                  value={p.key}
-                  defaultChecked={p.key === selectedPayment}
-                  className="mt-1 accent-[var(--sf-accent)]"
-                />
-                <span>
-                  <span className="block font-medium">{p.label}</span>
-                  <span className="block text-sm text-muted">{p.description}</span>
-                </span>
-              </label>
-            ))}
+            {view.payment_options.flatMap((p) =>
+              p.key === "stripe" && view.stripe
+                ? [
+                    row(
+                      "stripe",
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        Credit / debit card <CardBrands />
+                      </span>,
+                      undefined,
+                      <div className={byCard ? "px-4 pb-4" : "hidden"}>
+                        <CardFields s={stripe} defaultName={cardName} />
+                      </div>,
+                    ),
+                    ...WALLETS.filter((w) => stripe.wallets[w.key]).map((w) =>
+                      row(`stripe:${w.key}`, w.label, `Pay with ${w.label}.`),
+                    ),
+                  ]
+                : [row(p.key, p.label, p.description)],
+            )}
           </div>
         )}
         <FieldError id="pay-err" message={errors.payment_method} />
@@ -365,14 +424,29 @@ export function PaymentStep({
         >
           Return to {view.shipping_required ? "shipping" : "information"}
         </Link>
-        <SubmitButton
-          className="sf-button w-full sm:w-auto sm:min-w-56"
-          pending={pending}
-          disabled={!view.payment_options.length}
-          pendingLabel="Placing your order…"
-        >
-          Place order · {money(view.totals.total_minor)}
-        </SubmitButton>
+        {/* Apple Pay / Google Pay pay with their own button, in place of "Place order". */}
+        {view.stripe && (
+          <div className={wallet ? "w-full sm:w-auto sm:min-w-56" : "h-0 w-0 overflow-hidden"}>
+            {WALLETS.map((w) => (
+              <div
+                key={w.key}
+                ref={stripe.mount(w.key)}
+                className={wallet?.key === w.key ? "" : "h-0 overflow-hidden"}
+                data-testid={`wallet-${w.key}`}
+              />
+            ))}
+          </div>
+        )}
+        {!wallet && (
+          <SubmitButton
+            className="sf-button w-full sm:w-auto sm:min-w-56"
+            pending={pending || stripe.busy}
+            disabled={!view.payment_options.length}
+            pendingLabel={stripe.busy ? "Paying…" : "Placing your order…"}
+          >
+            {byCard ? "Pay now" : "Place order"} · {money(view.totals.total_minor)}
+          </SubmitButton>
+        )}
       </div>
     </form>
   );

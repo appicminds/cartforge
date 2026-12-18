@@ -16,7 +16,13 @@ import {
 import { MultiSelect } from "@/components/multi-select";
 import { Toggle } from "@/components/toggle";
 import { useCollections } from "@/lib/catalog";
-import { AUTO_RULES, LABEL_STYLE_CLASS, useLabelAction } from "@/lib/labels";
+import {
+  AUTO_RULES,
+  LABEL_STYLE_CLASS,
+  labelLookStyle,
+  useLabelAction,
+  useLabelLook,
+} from "@/lib/labels";
 
 /** A label as shoppers see it (small caps, tracked), in the admin. */
 export function LabelChip({
@@ -30,11 +36,19 @@ export function LabelChip({
   bg?: string | null;
   fg?: string | null;
 }) {
+  // The live theme's colors and shape when known, so this matches the shop.
+  const look = useLabelLook();
   const custom = style === "custom" && bg && fg;
   return (
     <span
-      className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-[0.65rem] font-medium uppercase tracking-[0.14em] ${custom ? "" : LABEL_STYLE_CLASS[style === "custom" ? "neutral" : style]}`}
-      style={custom ? { background: bg, color: fg } : undefined}
+      className={`inline-block whitespace-nowrap px-2 py-0.5 text-[0.65rem] font-medium uppercase tracking-[0.14em] ${look ? "" : `rounded ${custom ? "" : LABEL_STYLE_CLASS[style === "custom" ? "neutral" : style]}`}`}
+      style={
+        look
+          ? labelLookStyle(look, style, bg, fg)
+          : custom
+            ? { background: bg, color: fg }
+            : undefined
+      }
     >
       {name}
     </span>

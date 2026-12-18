@@ -95,7 +95,7 @@ export const PAYMENT_PROVIDERS_INFO: ProviderInfo[] = [
     key: "stripe",
     name: "Stripe",
     checkout_label: "Card, Apple Pay or Google Pay",
-    checkout_description: "Pay securely by card or wallet on Stripe's checkout page.",
+    checkout_description: "Pay securely by card or wallet.",
     currencies: null,
     refunds: true,
     maturity: "stable",
@@ -115,6 +115,13 @@ export const PAYMENT_PROVIDERS_INFO: ProviderInfo[] = [
         secret: true,
         required: true,
         hint: "whsec_… from the webhook endpoint you add in Stripe (use the URL below).",
+      },
+      {
+        key: "publishable_key",
+        label: "Publishable key",
+        secret: false,
+        required: false,
+        hint: "pk_test_… or pk_live_…. With it, customers pay on your checkout page; without it, on Stripe's page.",
       },
     ],
   },
@@ -145,4 +152,20 @@ export interface PaymentRedirect {
   method: "GET" | "POST";
   url: string;
   fields: Record<string, string>;
+  /**
+   * Pay on the store's own page instead (Stripe Payment Element). When set, the
+   * storefront shows the card form and ignores `url`; the provider sends the shopper
+   * to `return_url` when the payment needs no more steps.
+   */
+  embedded?: EmbeddedPayment;
+}
+
+export interface EmbeddedPayment {
+  provider: "stripe";
+  publishable_key: string;
+  client_secret: string;
+  return_url: string;
+  amount_minor: number;
+  currency: string;
+  email: string | null;
 }

@@ -36,6 +36,7 @@ export function useProductLabelsDraft(productId: string | undefined) {
   return {
     value,
     showing: q.data?.showing ?? [],
+    savedIds: saved?.label_ids ?? [],
     dirty,
     onChange: setDraft,
     reset: () => setDraft(null),
@@ -61,6 +62,21 @@ export function ProductLabelsField({
   // Automatic labels aren't picked by hand; they follow their rule.
   const choices = labels.data.filter((l) => l.kind === "manual");
   const byId = new Map(choices.map((l) => [l.id, l]));
+  // Live preview: the picks first (in order, when on), then, unless hidden, whatever else
+  // the product shows now (collection and automatic labels), up to the limit.
+  const picked = value.label_ids.flatMap((id) => {
+    const l = byId.get(id);
+    return l && l.enabled
+      ? [{ key: l.key, text: l.name, style: l.style, bg: l.bg_color, fg: l.text_color }]
+      : [];
+  });
+  const savedPicks = new Set(
+    labels.data.filter((l) => draft.savedIds.includes(l.id)).map((l) => l.key),
+  );
+  const others = value.hide_auto_labels
+    ? []
+    : showing.filter((l) => !savedPicks.has(l.key) && !picked.some((p) => p.key === l.key));
+  const preview = [...picked, ...others].slice(0, MAX_PRODUCT_LABELS);
 
   return (
     <div className="flex flex-col gap-2" data-testid="product-labels">
@@ -87,14 +103,6 @@ export function ProductLabelsField({
         disabled={disabled}
         placeholder="Search labels…"
         emptyText="No labels match."
-        renderChip={(o) => {
-          const l = byId.get(o.id);
-          return l ? (
-            <LabelChip name={l.name} style={l.style} bg={l.bg_color} fg={l.text_color} />
-          ) : (
-            o.label
-          );
-        }}
       />
       <span className="text-xs text-fg-subtle">
         Tags on the product photo. Up to {MAX_PRODUCT_LABELS}; the first picked shows first.
@@ -106,14 +114,21 @@ export function ProductLabelsField({
         disabled={disabled}
         onChange={(v) => onChange({ ...value, hide_auto_labels: v })}
       />
-      <div className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
-        {draft.dirty ? "Shoppers see now (before saving):" : "Shoppers see:"}
-        {showing.length ? (
-          showing.map((l) => (
-            <LabelChip key={l.key} name={l.text} style={l.style} bg={l.bg} fg={l.fg} />
-          ))
+      <div
+        className="flex flex-col gap-1.5 rounded-lg border border-border p-3"
+        data-testid="product-labels-preview"
+      >
+        <span className="text-xs text-fg-muted">
+          {draft.dirty ? "Shoppers will see (not saved yet)" : "Shoppers see"}
+        </span>
+        {preview.length ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {preview.map((l) => (
+              <LabelChip key={l.key} name={l.text} style={l.style} bg={l.bg} fg={l.fg} />
+            ))}
+          </div>
         ) : (
-          <span>no labels</span>
+          <span className="text-xs text-fg-subtle">No labels</span>
         )}
       </div>
     </div>

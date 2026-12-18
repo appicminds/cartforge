@@ -154,6 +154,11 @@ export interface CheckoutView {
   shipping_method_id: string | null;
   payment_options: PaymentOption[];
   payment_method: string | null;
+  /**
+   * Stripe paid on the checkout page (card fields, Apple Pay, Google Pay), when Stripe is
+   * offered and has a publishable key. `amount` is in Stripe's units for `currency`.
+   */
+  stripe?: { publishable_key: string; amount: number; currency: string } | null;
   custom_fields: CheckoutCustomField[];
   custom_field_values: Record<string, string | boolean>;
   terms: { required: boolean; label: string; url: string } | null;

@@ -48,12 +48,28 @@ products.
    - Tick **Offer … at checkout** and place a test order on your storefront.
    - When it works, switch the mode to **Live** and enter the live credentials.
 
-| Provider  | Credentials                                                                      | Register in their portal                                         |
-| --------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Safepay   | API key, secret key                                                              | Return URL                                                       |
-| JazzCash  | Merchant ID, password, integrity salt                                            | Return URL; IPN URL (notification URL)                           |
-| Easypaisa | Store ID, 16-character hash key; optional account number + API username/password | Post-back URL (return URL)                                       |
-| Stripe    | Secret key (`sk_test_…` / `sk_live_…`), webhook signing secret (`whsec_…`)       | Webhook endpoint (notification URL), events `checkout.session.*` |
+| Provider  | Credentials                                                                                                    | Register in their portal                                                                                                                                    |
+| --------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Safepay   | API key, secret key                                                                                            | Return URL                                                                                                                                                  |
+| JazzCash  | Merchant ID, password, integrity salt                                                                          | Return URL; IPN URL (notification URL)                                                                                                                      |
+| Easypaisa | Store ID, 16-character hash key; optional account number + API username/password                               | Post-back URL (return URL)                                                                                                                                  |
+| Stripe    | Secret key (`sk_test_…` / `sk_live_…`), webhook signing secret (`whsec_…`), publishable key (`pk_…`, optional) | Webhook endpoint (notification URL), events `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled` and `checkout.session.*` |
+
+**Stripe on your own page:** with the publishable key saved, Stripe shows up in the checkout's
+Payment step as separate choices:
+
+- **Credit / debit card**: name on card, card number, expiry and security code right in the
+  step, drawn by Stripe in the theme's colors and font. "Pay now" places the order and pays it on
+  the same page; a 3D Secure check opens as a pop-up. A declined card can be retried on the same
+  order (no second order), or paid later from the order page.
+- **Apple Pay** and **Google Pay**: listed only on devices that have them. Their own button
+  replaces "Place order". Apple Pay needs your shop's domain added in the Stripe Dashboard
+  (Settings → Payment method domains).
+
+Card details go straight from the browser to Stripe and never reach ShopsYard. "Pay now" from the
+order page uses `/checkout/pay/…`, with Stripe's Payment Element. Without the publishable key,
+customers are sent to Stripe's hosted checkout page as before. Either way the webhook endpoint
+needs the events listed above.
 
 Without the Easypaisa API login, ShopsYard can't confirm Easypaisa payments by itself (Easypay's
 final redirect isn't signed): the order shows "Confirm this payment in the Easypay merchant portal"

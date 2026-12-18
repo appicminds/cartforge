@@ -130,6 +130,7 @@ describe("payment hub (Next 5)", () => {
       orderId: done.body.data.order_id as string,
       key: done.body.data.access_key as string,
       placed: done.body.data,
+      view: view.body.data,
     };
   };
 
@@ -237,6 +238,7 @@ describe("payment hub (Next 5)", () => {
       orderId = o.orderId;
       key = o.key;
       expect(o.placed.pay_online).toBe(true);
+      expect(o.view.stripe).toBeNull(); // no publishable key: Stripe's own page
       let order = await orderOf(s.owner, orderId);
       expect(order).toMatchObject({ payment_status: "pending", status: "pending" });
       expect(order.payment.can_pay).toBe(true);
@@ -387,6 +389,121 @@ describe("payment hub (Next 5)", () => {
           .expect(201)
       ).body.data;
       expect(manual.events.at(-1).message).toBe("Refunded $5.00");
+    });
+
+    it("with a publishable key, the shopper pays on the store's page (Payment Element)", async () => {
+      await s.owner
+        .put("/payments/accounts/stripe", {
+          mode: "test",
+          enabled: true,
+          credentials: { publishable_key: "pk_live_x" },
+        })
+        .expect(422);
+      await s.owner
+        .put("/payments/accounts/stripe", {
+          mode: "test",
+          enabled: true,
+          credentials: { publishable_key: "pk_test_pub" },
+        })
+        .expect(200);
+
+      const o = await placeOrder(s, "stripe");
+      // The checkout gets the public key and Stripe's amount, for card fields and wallets.
+      expect(o.view.stripe).toEqual({
+        publishable_key: "pk_test_pub",
+        amount: 375000,
+        currency: "usd",
+      });
+      gateway.answer = () => ({
+        status: 200,
+        text: JSON.stringify({
+          id: "pi_test_E1",
+          client_secret: "pi_test_E1_secret_abc",
+          status: "requires_payment_method",
+        }),
+      });
+      const start = (await startPayment(s.id, o.orderId, o.key).expect(200)).body.data;
+      expect(gateway.calls[0]!.url).toBe("https://api.stripe.com/v1/payment_intents");
+      const body = new URLSearchParams(gateway.calls[0]!.body);
+      expect(body.get("amount")).toBe("375000");
+      expect(body.get("currency")).toBe("usd");
+      expect(body.get("automatic_payment_methods[enabled]")).toBe("true");
+      expect(body.get("metadata[order_id]")).toBe(o.orderId);
+      expect(start.embedded).toMatchObject({
+        provider: "stripe",
+        publishable_key: "pk_test_pub",
+        client_secret: "pi_test_E1_secret_abc",
+        amount_minor: 375000,
+        currency: "USD",
+      });
+      expect(start.embedded.return_url).toMatch(/\/checkout\/return\/stripe/);
+      expect(JSON.stringify(start)).not.toContain("sk_test_abc");
+      expect((await orderOf(s.owner, o.orderId)).payments[0].provider_reference).toBe("pi_test_E1");
+
+      // A declined card that came back through the return address: still payable.
+      gateway.answer = () => ({
+        status: 200,
+        text: JSON.stringify({
+          id: "pi_test_E1",
+          status: "requires_payment_method",
+          amount: 375000,
+          currency: "usd",
+          last_payment_error: { message: "Your card was declined." },
+        }),
+      });
+      await ret(s.id, "stripe", { payment_intent: "pi_bad id" }).expect(400);
+      const declined = await ret(s.id, "stripe", { payment_intent: "pi_test_E1" }).expect(200);
+      expect(declined.body.data).toMatchObject({ order_id: o.orderId, outcome: "failed" });
+      let order = await orderOf(s.owner, o.orderId);
+      expect(order.payment_status).toBe("pending");
+      expect(order.payment.can_pay).toBe(true);
+
+      // Paid: the return asks Stripe, and the order is paid with the intent kept for refunds.
+      gateway.answer = () => ({
+        status: 200,
+        text: JSON.stringify({
+          id: "pi_test_E1",
+          status: "succeeded",
+          amount: 375000,
+          amount_received: 375000,
+          currency: "usd",
+        }),
+      });
+      const paid = await ret(s.id, "stripe", { payment_intent: "pi_test_E1" }).expect(200);
+      expect(paid.body.data).toMatchObject({ order_id: o.orderId, outcome: "paid" });
+      expect(gateway.calls.at(-1)!.url).toBe(
+        "https://api.stripe.com/v1/payment_intents/pi_test_E1",
+      );
+      order = await orderOf(s.owner, o.orderId);
+      expect(order.payment_status).toBe("paid");
+      const row = await prisma.payment.findFirstOrThrow({ where: { order_id: o.orderId } });
+      expect(row.provider_charge_id).toBe("pi_test_E1");
+
+      // The webhook for the same payment changes nothing more.
+      const event = JSON.stringify({
+        id: `evt_pi_${RUN}`,
+        type: "payment_intent.succeeded",
+        data: {
+          object: {
+            id: "pi_test_E1",
+            object: "payment_intent",
+            status: "succeeded",
+            amount: 375000,
+            amount_received: 375000,
+            currency: "usd",
+          },
+        },
+      });
+      await http()
+        .post(`/api/v1/payments/webhooks/stripe/${s.id}`)
+        .set("Content-Type", "application/json")
+        .set("Stripe-Signature", stripeSig(event, WHSEC))
+        .send(event)
+        .expect(200);
+      order = await orderOf(s.owner, o.orderId);
+      expect(
+        order.events.filter((e: { type: string }) => e.type === "payment_received"),
+      ).toHaveLength(1);
     });
   });
 
