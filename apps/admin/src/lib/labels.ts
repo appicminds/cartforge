@@ -70,8 +70,7 @@ export function useSetProductLabels(productId: string | undefined) {
         storeId,
       }).then((r) => r.data),
     // Show the saved picks straight away, before the refetch lands.
-    onSuccess: (data) =>
-      qc.setQueryData(storeKey(storeId, "labels", "product", productId), data),
+    onSuccess: (data) => qc.setQueryData(storeKey(storeId, "labels", "product", productId), data),
     onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "labels") }),
   });
 }
