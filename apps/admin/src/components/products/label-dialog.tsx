@@ -13,6 +13,7 @@ import {
   Skeleton,
   useToast,
 } from "@cartforge/ui";
+import { MultiSelect } from "@/components/multi-select";
 import { Toggle } from "@/components/toggle";
 import { useCollections } from "@/lib/catalog";
 import { AUTO_RULES, LABEL_STYLE_CLASS, useLabelAction } from "@/lib/labels";
@@ -270,32 +271,24 @@ export function LabelDialog({
               <span className="font-normal text-fg-muted">(optional)</span>
             </legend>
             <p className="mt-0.5 text-xs text-fg-muted">
-              Tick as many as you like. You can also add or remove labels from each
+              Pick as many as you like. You can also add or remove labels from each
               collection&apos;s page.
             </p>
-            <div className="mt-2 flex max-h-48 flex-col gap-1.5 overflow-y-auto rounded-lg border border-border p-3">
+            <div className="mt-2">
               {!collections.data ? (
-                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-8 w-full" />
               ) : collections.data.data.length === 0 ? (
                 <p className="text-xs text-fg-muted">No collections yet.</p>
               ) : (
-                [...collections.data.data]
-                  .sort((a, b) => Number(b.id === collectionId) - Number(a.id === collectionId))
-                  .map((c) => (
-                    <label key={c.id} className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-[var(--cf-color-primary)]"
-                        checked={picked.includes(c.id)}
-                        onChange={(e) =>
-                          setPicked((p) =>
-                            e.target.checked ? [...p, c.id] : p.filter((x) => x !== c.id),
-                          )
-                        }
-                      />
-                      {c.title}
-                    </label>
-                  ))
+                <MultiSelect
+                  label="Collections"
+                  testId="label-collections"
+                  options={collections.data.data.map((c) => ({ id: c.id, label: c.title }))}
+                  value={picked}
+                  onChange={setPicked}
+                  placeholder="Search collections…"
+                  emptyText="No collections match."
+                />
               )}
             </div>
           </fieldset>

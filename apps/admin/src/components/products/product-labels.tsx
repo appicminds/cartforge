@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { MAX_PRODUCT_LABELS, PERMISSIONS } from "@cartforge/types";
 import { Button, Card, CardBody, CardHeader, Dialog, Select, useToast } from "@cartforge/ui";
 import { LabelChip } from "@/components/products/label-dialog";
+import { MultiSelect } from "@/components/multi-select";
 import { Toggle } from "@/components/toggle";
 import { useBulkLabel, useLabels, useProductLabels, useSetProductLabels } from "@/lib/labels";
 import { useSession } from "@/lib/session";
@@ -32,11 +33,11 @@ export function ProductLabelsCard({ productId }: { productId: string }) {
   // Automatic labels aren't picked by hand; they follow their rule.
   const choices = labels.data.filter((l) => l.kind === "manual");
   const dirty = picked.join() !== q.data.label_ids.join() || hideAuto !== q.data.hide_auto_labels;
-  const slots = Array.from({ length: MAX_PRODUCT_LABELS }, (_, i) => picked[i] ?? "");
+  const byId = new Map(choices.map((l) => [l.id, l]));
 
   const save = () =>
     set.mutate(
-      { label_ids: picked.filter(Boolean), hide_auto_labels: hideAuto },
+      { label_ids: picked, hide_auto_labels: hideAuto },
       {
         onSuccess: () => toast.success("Labels saved"),
         onError: (e) => toast.error(e.message),
@@ -58,30 +59,34 @@ export function ProductLabelsCard({ productId }: { productId: string }) {
         }
       />
       <CardBody className="flex flex-col gap-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          {slots.map((value, i) => (
-            <label key={i} className="flex flex-col gap-1 text-sm">
-              {i === 0 ? "First label" : "Second label"}
-              <Select
-                value={value}
-                disabled={!canEdit || (i === 1 && !picked[0])}
-                data-testid={`product-label-${i}`}
-                onChange={(e) => {
-                  const next = [...slots];
-                  next[i] = e.target.value;
-                  setPicked(next.filter(Boolean).filter((v, j, a) => a.indexOf(v) === j));
-                }}
-              >
-                <option value="">None</option>
-                {choices.map((l) => (
-                  <option key={l.id} value={l.id} disabled={slots.includes(l.id) && value !== l.id}>
-                    {l.name}
-                    {l.enabled ? "" : " (off)"}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          ))}
+        <div className="flex max-w-lg flex-col gap-1 text-sm">
+          <span>Labels on this product</span>
+          <MultiSelect
+            label="Labels on this product"
+            testId="product-labels-select"
+            options={choices.map((l) => ({
+              id: l.id,
+              label: l.name,
+              hint: l.enabled ? undefined : "Off",
+            }))}
+            value={picked}
+            onChange={setPicked}
+            max={MAX_PRODUCT_LABELS}
+            disabled={!canEdit}
+            placeholder="Search labels…"
+            emptyText="No labels match."
+            renderChip={(o) => {
+              const l = byId.get(o.id);
+              return l ? (
+                <LabelChip name={l.name} style={l.style} bg={l.bg_color} fg={l.text_color} />
+              ) : (
+                o.label
+              );
+            }}
+          />
+          <span className="text-xs text-fg-muted">
+            Up to {MAX_PRODUCT_LABELS}. The first one picked shows first.
+          </span>
         </div>
         <Toggle
           label="Hide automatic and collection labels on this product"
