@@ -173,6 +173,11 @@ function Toolbar({ editor, disabled }: { editor: Editor; disabled?: boolean }) {
   );
 }
 
+const editorHtml = (e: Editor) => (e.isEmpty ? "" : e.getHTML());
+/** The trailing-node extension adds an empty paragraph after a closing list or quote. */
+const sameDocument = (a: string, b: string) =>
+  a.replace(/(<p><\/p>)+$/, "") === b.replace(/(<p><\/p>)+$/, "");
+
 /**
  * Description editor (PRD §8.4 A). Output is sanitized again by the API — the
  * editor's own schema is a convenience, not a security boundary.
@@ -189,6 +194,13 @@ export default function RichTextEditor({
   // Last value this editor emitted. Lets the sync effect tell its own (possibly
   // lagging) echo apart from a genuine external change such as Discard.
   const emitted = useRef(value);
+  // The value last loaded into the editor, and the editor's own HTML for it. The
+  // editor normalizes markup it loads (e.g. `<li>text</li>` becomes
+  // `<li><p>text</p></li>`), so stored HTML from sample content, imports or the
+  // API rarely round-trips byte for byte. While the document still matches what
+  // was loaded we report the loaded value, so the form doesn't count the
+  // normalization as an edit (and undoing back to it isn't one either).
+  const loaded = useRef({ source: value, html: value });
   const editor = useEditor({
     immediatelyRender: false,
     editable: !disabled,
@@ -210,10 +222,14 @@ export default function RichTextEditor({
         class: "cf-prose min-h-40 px-3 py-2 text-sm outline-none",
       },
     },
+    onCreate: ({ editor: e }) => {
+      loaded.current = { source: emitted.current, html: editorHtml(e) };
+    },
     onUpdate: ({ editor: e }) => {
-      const html = e.isEmpty ? "" : e.getHTML();
-      emitted.current = html;
-      onChange(html);
+      const html = editorHtml(e);
+      const next = sameDocument(html, loaded.current.html) ? loaded.current.source : html;
+      emitted.current = next;
+      onChange(next);
     },
     onBlur: () => onBlur?.(),
   });
@@ -224,10 +240,12 @@ export default function RichTextEditor({
     if (!editor || value === emitted.current) return;
     emitted.current = value;
     editor.commands.setContent(value, { emitUpdate: false });
+    loaded.current = { source: value, html: editorHtml(editor) };
   }, [editor, value]);
 
   useEffect(() => {
-    editor?.setEditable(!disabled);
+    // No update event: toggling editability (on mount, while saving) isn't an edit.
+    editor?.setEditable(!disabled, false);
   }, [editor, disabled]);
 
   return (

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { openStore, signIn } from "./helpers";
 
 const RUN = `e2e${Date.now().toString(36)}`;
+const MAIN_STORE = "00000000-0000-4000-8000-000000000001";
 
 async function openProducts(page: Page) {
   await page
@@ -138,6 +139,44 @@ test.describe("Products — Sprint 1 exit gate", () => {
     await expect(page.getByLabel("URL handle", { exact: true })).toHaveValue(
       `published-${RUN.toLowerCase()}`,
     );
+  });
+
+  test("opening a product shows no save bar until something is changed", async ({ page }) => {
+    await signIn(page, "catalog@cartforge.test");
+    const editor = page.getByRole("textbox", { name: "Description", exact: true });
+
+    // Made in the admin: the description is already in the editor's own markup.
+    await createProduct(page, `Pristine ${RUN}`);
+    await waitForProductPage(page);
+    await page.reload();
+    await expect(editor).toBeVisible();
+    await expect(page.getByText("Unsaved changes")).toBeHidden();
+
+    // Made elsewhere (sample content, imports, the API): markup the editor rewrites
+    // when it loads it (`<li>text</li>` → `<li><p>text</p></li>`). Not an edit.
+    const csrf = (await page.context().cookies()).find((c) => c.name === "cf_csrf")!.value;
+    const res = await page.request.post("/api/v1/products", {
+      data: {
+        title: `Imported ${RUN}`,
+        description_html:
+          "<p>Soft and light.</p><ul><li>Fabric: nada</li><li>Comes with a sheila</li></ul>",
+      },
+      headers: { "X-CSRF-Token": csrf, "X-Store-Id": MAIN_STORE },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    const { id } = (await res.json()).data as { id: string };
+    await page.goto(`/admin/products/${id}`);
+    await expect(editor.getByText("Comes with a sheila")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeEnabled();
+    await expect(page.getByText("Unsaved changes")).toBeHidden();
+
+    // A real edit still counts, and undoing it leaves nothing to save.
+    await editor.getByText("Soft and light.").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+    await expect(page.getByText("Unsaved changes")).toBeVisible();
+    await page.keyboard.press("Backspace");
+    await expect(page.getByText("Unsaved changes")).toBeHidden();
   });
 
   test("warns before leaving with unsaved changes", async ({ page }) => {
