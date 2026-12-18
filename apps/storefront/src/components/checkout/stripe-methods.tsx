@@ -9,7 +9,7 @@ import {
   type StripeExpressCheckoutElementConfirmEvent,
 } from "@stripe/stripe-js";
 import type { PlaceResult } from "@/app/checkout/place/route";
-import type { CheckoutView, FormState } from "@/lib/commerce-types";
+import type { AddressInput, CheckoutView, FormState } from "@/lib/commerce-types";
 import { appearance, cssVar, storeFonts } from "./stripe-payment";
 
 export type Wallet = "apple_pay" | "google_pay";
@@ -56,11 +56,16 @@ function paidUrl(returnUrl: string, intentId: string): string {
 export function useStripeInline({
   config,
   email,
+  phone,
+  address,
   form,
   onState,
 }: {
   config: Config | null | undefined;
   email: string | null;
+  phone?: string | null;
+  /** The billing address (or the shipping one when they're the same). */
+  address?: AddressInput | null;
   form: React.RefObject<HTMLFormElement | null>;
   onState: (s: FormState) => void;
 }) {
@@ -231,7 +236,24 @@ export function useStripeInline({
     const p = await place();
     if (!p) return setBusy(false);
     const r = await stripe.current.confirmCardPayment(p.client_secret, {
-      payment_method: { card: card.current, billing_details: { name, email: email ?? undefined } },
+      payment_method: {
+        card: card.current,
+        billing_details: {
+          name,
+          email: email ?? undefined,
+          phone: phone ?? address?.phone ?? undefined,
+          ...(address && {
+            address: {
+              line1: address.address1,
+              line2: address.address2 ?? undefined,
+              city: address.city,
+              state: address.region ?? undefined,
+              postal_code: address.postal_code ?? undefined,
+              country: address.country,
+            },
+          }),
+        },
+      },
     });
     if (r.error) {
       setCardError(r.error.message ?? "The payment didn't go through. Try another card.");

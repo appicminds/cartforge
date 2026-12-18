@@ -2,9 +2,16 @@
 
 import { describeEstimate } from "@cartforge/checkout-engine/shipping";
 import Link from "next/link";
-import { startTransition, useActionState, useRef, useState, type FormEvent } from "react";
-import { placeOrder, saveInformation, saveShipping } from "@/app/actions/checkout";
-import type { CheckoutView, FormState } from "@/lib/commerce-types";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { placeOrder, quoteShipping, saveInformation, saveShipping } from "@/app/actions/checkout";
+import type { CheckoutView, FormState, ShippingOption } from "@/lib/commerce-types";
 import { formatMoney } from "@/lib/money";
 import { SubmitButton } from "../submit-button";
 import { AddressFields, Field, FieldError, FormMessage } from "./fields";
@@ -24,12 +31,67 @@ function useKeepValues(action: (fd: FormData) => void) {
   };
 }
 
+/** What shipping prices depend on, read from the address fields as the shopper types. */
+function quoteAddress(form: HTMLFormElement) {
+  const v = (f: string) => {
+    const el = form.elements.namedItem(`shipping_address.${f}`);
+    return el && "value" in el ? String(el.value).trim() : "";
+  };
+  return { country: v("country"), region: v("region") || null, city: v("city") || null };
+}
+
 export function InformationStep({ view, locale }: { view: CheckoutView; locale?: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveInformation, {});
   const onSubmit = useKeepValues(action);
   const ships = view.shipping_required;
+  const money = (m: number) => formatMoney(m, view.cart.currency, locale);
+  const saved = view.shipping_address;
+  const savedKey = saved
+    ? JSON.stringify([saved.country, saved.region ?? null, saved.city ?? null])
+    : "";
+  // Shipping methods for the address on screen: the saved one's to start with.
+  const [quotes, setQuotes] = useState<{ key: string; options: ShippingOption[] | null }>({
+    key: savedKey,
+    options: saved ? view.shipping_options : null,
+  });
+  const [loading, setLoading] = useState(false);
+  const [method, setMethod] = useState(view.shipping_method_id ?? view.shipping_options[0]?.id);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const latest = useRef(savedKey);
+
+  const refresh = (form: HTMLFormElement) => {
+    if (!ships) return;
+    const a = quoteAddress(form);
+    const key = JSON.stringify([a.country, a.region, a.city]);
+    if (key === latest.current) return;
+    latest.current = key;
+    clearTimeout(timer.current);
+    if (!a.country || !a.city) {
+      setQuotes({ key, options: null });
+      return;
+    }
+    setLoading(true);
+    timer.current = setTimeout(async () => {
+      const options = await quoteShipping(a);
+      if (latest.current !== key) return; // the address changed again meanwhile
+      setQuotes({ key, options });
+      setLoading(false);
+      setMethod((m) => (options?.some((o) => o.id === m) ? m : options?.[0]?.id));
+    }, 400);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const options = quotes.options;
+  const err = state.errors?.shipping_method_id;
   return (
-    <form action={action} onSubmit={onSubmit} noValidate className="flex flex-col gap-8">
+    <form
+      action={action}
+      onSubmit={onSubmit}
+      onChange={(e) => refresh(e.currentTarget)}
+      onInput={(e) => refresh(e.currentTarget)}
+      noValidate
+      className="flex flex-col gap-8"
+    >
       <input type="hidden" name="ships" value={ships ? "1" : "0"} />
       <FormMessage message={state.message} />
       <fieldset className="flex flex-col gap-4">
@@ -69,18 +131,78 @@ export function InformationStep({ view, locale }: { view: CheckoutView; locale?:
           locale={locale}
         />
       </fieldset>
+      {ships && (
+        <fieldset aria-describedby={err ? "ship-err" : undefined} aria-busy={loading}>
+          <legend className="mb-3 text-xl font-semibold">Shipping method</legend>
+          {options === null ? (
+            <p className="rounded-[var(--sf-box-radius)] border border-line p-4 text-sm text-muted">
+              {loading
+                ? "Finding shipping options…"
+                : "Enter your address to see shipping options."}
+            </p>
+          ) : options.length === 0 ? (
+            <p className="rounded-[var(--sf-box-radius)] border border-line p-4 text-sm text-muted">
+              {loading
+                ? "Finding shipping options…"
+                : "We can’t ship to this address yet. Please use a different address."}
+            </p>
+          ) : (
+            <div
+              className={`divide-y divide-line rounded-[var(--sf-box-radius)] border border-line ${loading ? "opacity-60" : ""}`}
+              data-testid="shipping-methods"
+            >
+              {options.map((o) => (
+                <label
+                  key={o.id}
+                  className="flex cursor-pointer items-start gap-3 p-4 has-[:checked]:bg-surface"
+                >
+                  <input
+                    type="radio"
+                    name="shipping_method_id"
+                    value={o.id}
+                    checked={o.id === method}
+                    onChange={() => setMethod(o.id)}
+                    className="mt-1 accent-[var(--sf-accent)]"
+                  />
+                  <span className="flex-1">
+                    <span className="block font-medium">{o.name}</span>
+                    {o.description && (
+                      <span className="block text-sm text-muted">{o.description}</span>
+                    )}
+                    {describeEstimate(o.estimate) && (
+                      <span className="block text-sm text-muted">
+                        {describeEstimate(o.estimate)}
+                      </span>
+                    )}
+                  </span>
+                  <span className="font-medium">
+                    {o.price_minor === 0 ? "Free" : money(o.price_minor)}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+          <FieldError id="ship-err" message={err} />
+        </fieldset>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Link href="/cart" className="sf-link text-sm">
           Return to cart
         </Link>
-        <SubmitButton className="sf-button" pending={pending} pendingLabel="Saving…">
-          {ships ? "Continue to shipping" : "Continue to payment"}
+        <SubmitButton
+          className="sf-button"
+          pending={pending}
+          disabled={ships && (loading || options?.length === 0)}
+          pendingLabel="Saving…"
+        >
+          Continue to payment
         </SubmitButton>
       </div>
     </form>
   );
 }
 
+/** Only without JavaScript: the address step can't list shipping methods live. */
 export function ShippingStep({ view, locale }: { view: CheckoutView; locale?: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveShipping, {});
   const onSubmit = useKeepValues(action);
@@ -162,6 +284,9 @@ export function PaymentStep({
   const stripe = useStripeInline({
     config: view.stripe,
     email: view.email,
+    phone: view.phone,
+    // Billing address as it stands; a different one typed on this step isn't saved yet.
+    address: view.billing_same_as_shipping ? view.shipping_address : view.billing_address,
     form,
     onState: setInline,
   });
@@ -418,11 +543,8 @@ export function PaymentStep({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <Link
-          href={view.shipping_required ? "/checkout?step=shipping" : "/checkout?step=information"}
-          className="sf-link text-sm"
-        >
-          Return to {view.shipping_required ? "shipping" : "information"}
+        <Link href="/checkout?step=information" className="sf-link text-sm">
+          Return to information
         </Link>
         {/* Apple Pay / Google Pay pay with their own button, in place of "Place order". */}
         {view.stripe && (

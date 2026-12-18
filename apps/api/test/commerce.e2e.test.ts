@@ -810,6 +810,20 @@ describe("cart and checkout (Next 4)", () => {
             .expect(200)
         ).body.data;
         expect(ids(v)).toEqual([standard.id]);
+        // The address step asks before saving: same answers, nothing stored.
+        const quote = async (a: Record<string, unknown>) =>
+          (await s.post("/checkout/shipping-quotes", a).expect(200)).body.data.map(
+            (o: { id: string }) => o.id,
+          );
+        expect(await quote({ country: "ca", region: "ON", city: "toronto" })).toContain(local.id);
+        expect(await quote({ country: "CA", region: "ON", city: "Hamilton" })).toEqual([
+          standard.id,
+        ]);
+        expect(await quote({ country: "FR", city: "Paris" })).toEqual([]); // not shipped to
+        await s.post("/checkout/shipping-quotes", { country: "Canada" }).expect(422);
+        expect((await s.post("/checkout").expect(200)).body.data.shipping_address.city).toBe(
+          "Ottawa",
+        );
         // Choosing it, then moving out of the area, clears the choice.
         await s
           .patch("/checkout", { shipping_address: toronto, shipping_method_id: local.id })

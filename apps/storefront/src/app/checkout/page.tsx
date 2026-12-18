@@ -21,8 +21,9 @@ function allowedStep(view: CheckoutView, wanted: Step): Step {
   if (!infoDone) return "information";
   if (wanted === "information") return "information";
   if (!view.shipping_required) return "payment";
-  if (wanted === "shipping" || !view.shipping_method_id) return "shipping";
-  return "payment";
+  // Shipping is chosen with the address; its own page is only the no-JavaScript fallback.
+  if (!view.shipping_method_id) return wanted === "shipping" ? "shipping" : "information";
+  return wanted === "shipping" ? "shipping" : "payment";
 }
 
 /** Fills an empty contact/address from the signed-in customer's profile. */
@@ -41,6 +42,49 @@ function prefill(view: CheckoutView, c: StorefrontCustomer | null): CheckoutView
     phone: view.phone ?? c.phone ?? saved?.phone ?? null,
     [key]: view[key] ?? (allowed ? saved : null),
   };
+}
+
+/** On the payment step: what was entered before, with a way back to change it. */
+function Review({ view, locale }: { view: CheckoutView; locale?: string }) {
+  const a = view.shipping_required ? view.shipping_address : view.billing_address;
+  const method = view.shipping_options.find((o) => o.id === view.shipping_method_id);
+  const rows = [
+    ["Contact", view.email],
+    [
+      view.shipping_required ? "Ship to" : "Bill to",
+      a &&
+        [
+          a.address1,
+          a.address2,
+          a.city,
+          a.region,
+          a.postal_code,
+          a.country &&
+            (new Intl.DisplayNames([locale ?? "en"], { type: "region" }).of(a.country) ??
+              a.country),
+        ]
+          .filter(Boolean)
+          .join(", "),
+    ],
+    ...(view.shipping_required ? [["Shipping", method?.name]] : []),
+  ].filter((r): r is [string, string] => !!r[1]);
+  if (!rows.length) return null;
+  return (
+    <dl
+      className="divide-y divide-line rounded-[var(--sf-box-radius)] border border-line text-sm"
+      data-testid="checkout-review"
+    >
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex items-start gap-4 p-4">
+          <dt className="w-20 shrink-0 text-muted">{k}</dt>
+          <dd className="min-w-0 flex-1 break-words">{v}</dd>
+          <Link href="/checkout?step=information" className="sf-link shrink-0">
+            Change
+          </Link>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 export default async function CheckoutPage({ searchParams }: Props) {
@@ -70,11 +114,13 @@ export default async function CheckoutPage({ searchParams }: Props) {
       : "information",
   );
   const steps: { key: Step; label: string }[] = [
-    { key: "information", label: "Information" },
-    ...(view.shipping_required ? [{ key: "shipping" as const, label: "Shipping" }] : []),
+    {
+      key: "information",
+      label: view.shipping_required ? "Information & shipping" : "Information",
+    },
     { key: "payment", label: "Payment" },
   ];
-  const current = steps.findIndex((s) => s.key === step);
+  const current = steps.findIndex((s) => s.key === (step === "shipping" ? "information" : step));
   // The store hasn't finished setting up: say so instead of a form that can't be completed.
   const closed =
     view.shipping_required && view.shipping_countries?.length === 0
@@ -172,6 +218,7 @@ export default async function CheckoutPage({ searchParams }: Props) {
             <InformationStep view={prefill(view, customer)} locale={store.locale} />
           )}
           {!closed && step === "shipping" && <ShippingStep view={view} locale={store.locale} />}
+          {!closed && step === "payment" && <Review view={view} locale={store.locale} />}
           {!closed && step === "payment" && (
             <PaymentStep view={view} locale={store.locale} idempotencyKey={randomUUID()} />
           )}

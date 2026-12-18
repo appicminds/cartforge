@@ -414,17 +414,38 @@ describe("payment hub (Next 5)", () => {
         amount: 375000,
         currency: "usd",
       });
-      gateway.answer = () => ({
+      gateway.answer = (url) => ({
         status: 200,
-        text: JSON.stringify({
-          id: "pi_test_E1",
-          client_secret: "pi_test_E1_secret_abc",
-          status: "requires_payment_method",
-        }),
+        text: JSON.stringify(
+          url.includes("/customers?")
+            ? { data: [] }
+            : url.endsWith("/customers")
+              ? { id: "cus_T1" }
+              : {
+                  id: "pi_test_E1",
+                  client_secret: "pi_test_E1_secret_abc",
+                  status: "requires_payment_method",
+                },
+        ),
       });
       const start = (await startPayment(s.id, o.orderId, o.key).expect(200)).body.data;
-      expect(gateway.calls[0]!.url).toBe("https://api.stripe.com/v1/payment_intents");
-      const body = new URLSearchParams(gateway.calls[0]!.body);
+      // The shopper becomes a Stripe Customer (looked up by email first), named on the payment.
+      expect(gateway.calls.map((c) => `${c.method} ${c.url.split("?")[0]}`)).toEqual([
+        "GET https://api.stripe.com/v1/customers",
+        "POST https://api.stripe.com/v1/customers",
+        "POST https://api.stripe.com/v1/payment_intents",
+      ]);
+      const customer = new URLSearchParams(gateway.calls[1]!.body);
+      expect(customer.get("email")).toBe(`shopper-${RUN}@example.com`);
+      expect(customer.get("name")).toBe("Ayesha Khan");
+      const body = new URLSearchParams(gateway.calls[2]!.body);
+      expect(body.get("customer")).toBe("cus_T1");
+      expect(body.get("receipt_email")).toBe(`shopper-${RUN}@example.com`);
+      expect(body.get("shipping[name]")).toBe("Ayesha Khan");
+      expect(body.get("shipping[address][city]")).toBe("Lahore");
+      expect(body.get("shipping[address][country]")).toBe("PK");
+      expect(body.get("metadata[order_number]")).toBe(String(o.placed.number));
+      expect(body.get("metadata[customer_name]")).toBe("Ayesha Khan");
       expect(body.get("amount")).toBe("375000");
       expect(body.get("currency")).toBe("usd");
       expect(body.get("automatic_payment_methods[enabled]")).toBe("true");

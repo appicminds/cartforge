@@ -25,6 +25,7 @@ import {
   type DetailResponse,
   type OrderConfirmation,
   type PlacedOrder,
+  type ShippingOption,
 } from "@cartforge/types";
 import {
   cartLineAddSchema,
@@ -53,6 +54,14 @@ import { PaymentProofInterceptor } from "./payments/payment-proof.interceptor";
 import { PaymentProofsService } from "./payments/payment-proofs.service";
 
 const NO_STORE = "private, no-store";
+/** Just what shipping prices depend on. */
+const shippingQuoteSchema = z
+  .object({
+    country: z.string().trim().length(2).toUpperCase(),
+    region: z.string().trim().max(100).nullish(),
+    city: z.string().trim().max(100).nullish(),
+  })
+  .strict();
 const lineId = new ParseUUIDPipe({
   exceptionFactory: () =>
     new AppException(
@@ -224,6 +233,20 @@ export class StorefrontCommerceController {
   ): Promise<DetailResponse<CheckoutView>> {
     const cart = await this.cart(req, res);
     return { data: await this.checkout.update(cart, body), request_id: String(req.id) };
+  }
+
+  @Post("checkout/shipping-quotes")
+  @HttpCode(200)
+  @ApiHeader({ name: "X-Cart-Token", required: true })
+  @ApiZodBody(shippingQuoteSchema)
+  @ApiOperation({ summary: "Shipping methods and prices for an address (nothing is saved)" })
+  async shippingQuotes(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodValidationPipe(shippingQuoteSchema)) body: z.infer<typeof shippingQuoteSchema>,
+  ): Promise<DetailResponse<ShippingOption[]>> {
+    const cart = await this.cart(req, res);
+    return { data: await this.checkout.shippingQuotes(cart, body), request_id: String(req.id) };
   }
 
   @Post("checkout/complete")

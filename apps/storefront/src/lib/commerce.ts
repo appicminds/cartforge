@@ -10,6 +10,7 @@ import type {
   PlacedOrder,
   StorefrontCustomer,
   AddressInput,
+  ShippingOption,
 } from "./commerce-types";
 import { cookies, headers } from "next/headers";
 import { currentMarket } from "./api";
@@ -133,6 +134,11 @@ export const commerce = {
   openCheckout: (token: string) => call<CheckoutView>("POST", "/checkout", { token }),
   updateCheckout: (token: string, body: CheckoutUpdateInput) =>
     call<CheckoutView>("PATCH", "/checkout", { token, body }),
+  /** Shipping methods and prices for an address, without saving it. */
+  shippingQuotes: (
+    token: string,
+    body: { country: string; region?: string | null; city?: string | null },
+  ) => call<ShippingOption[]>("POST", "/checkout/shipping-quotes", { token, body }),
   complete: async (token: string, key: string, expected_total_minor: number) => {
     // Signed-in shoppers own their order (Next 7).
     const customer = await customerToken();
