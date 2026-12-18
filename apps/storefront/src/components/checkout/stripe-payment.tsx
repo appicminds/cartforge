@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { loadStripe, type Appearance, type Stripe, type StripeElements } from "@stripe/stripe-js";
 
 /** A theme variable from the page (the storefront sets them on :root), or a fallback. */
-function cssVar(name: string, fallback: string): string {
+export function cssVar(name: string, fallback: string): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return v || fallback;
 }
 
 /** Stripe's fields follow the store's theme: colors, corners and font. */
-function appearance(): Appearance {
+export function appearance(): Appearance {
   return {
     theme: "stripe",
     variables: {
@@ -27,6 +27,14 @@ function appearance(): Appearance {
       ".Tab": { borderColor: cssVar("--sf-border", "#d9d9d9"), boxShadow: "none" },
     },
   };
+}
+
+/** The store's web font, so Stripe's fields (drawn in frames) match the page. */
+export function storeFonts(): { cssSrc: string }[] {
+  const href = document.querySelector<HTMLLinkElement>(
+    'link[rel="stylesheet"][href^="https://fonts.googleapis.com/"]',
+  )?.href;
+  return href ? [{ cssSrc: href }] : [];
 }
 
 /**
@@ -61,15 +69,7 @@ export function StripePayment({
       .then((s) => {
         if (gone || !box.current) return;
         if (!s) throw new Error("no stripe");
-        // The store's web font, so the fields match the page (Stripe draws them in a frame).
-        const font = document.querySelector<HTMLLinkElement>(
-          'link[rel="stylesheet"][href^="https://fonts.googleapis.com/"]',
-        )?.href;
-        const els = s.elements({
-          clientSecret,
-          appearance: appearance(),
-          ...(font && { fonts: [{ cssSrc: font }] }),
-        });
+        const els = s.elements({ clientSecret, appearance: appearance(), fonts: storeFonts() });
         const el = els.create("payment", {
           layout: "tabs",
           ...(email && { defaultValues: { billingDetails: { email } } }),

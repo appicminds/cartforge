@@ -130,6 +130,7 @@ describe("payment hub (Next 5)", () => {
       orderId: done.body.data.order_id as string,
       key: done.body.data.access_key as string,
       placed: done.body.data,
+      view: view.body.data,
     };
   };
 
@@ -237,6 +238,7 @@ describe("payment hub (Next 5)", () => {
       orderId = o.orderId;
       key = o.key;
       expect(o.placed.pay_online).toBe(true);
+      expect(o.view.stripe).toBeNull(); // no publishable key: Stripe's own page
       let order = await orderOf(s.owner, orderId);
       expect(order).toMatchObject({ payment_status: "pending", status: "pending" });
       expect(order.payment.can_pay).toBe(true);
@@ -406,6 +408,12 @@ describe("payment hub (Next 5)", () => {
         .expect(200);
 
       const o = await placeOrder(s, "stripe");
+      // The checkout gets the public key and Stripe's amount, for card fields and wallets.
+      expect(o.view.stripe).toEqual({
+        publishable_key: "pk_test_pub",
+        amount: 375000,
+        currency: "usd",
+      });
       gateway.answer = () => ({
         status: 200,
         text: JSON.stringify({

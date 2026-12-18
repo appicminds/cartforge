@@ -200,6 +200,14 @@ export class PaymentAccountsService {
     };
   }
 
+  /** Stripe's publishable key for paying on the store's own pages (null: hosted page). */
+  async stripePublishableKey(storeId: string): Promise<string | null> {
+    const ctx = await this.context(storeId, "stripe");
+    const pk = ctx?.credentials.publishable_key?.trim();
+    if (!ctx || !pk) return null;
+    return pk.startsWith(ctx.mode === "live" ? "pk_live_" : "pk_test_") ? pk : null;
+  }
+
   /** Providers shoppers can choose for this currency. */
   async enabled(
     storeId: string,
