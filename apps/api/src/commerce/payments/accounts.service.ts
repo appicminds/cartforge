@@ -126,6 +126,22 @@ export class PaymentAccountsService {
           [{ path: "credentials.secret_key", message: `Should start with ${want}`, code: "mode" }],
         );
     }
+    if (provider === "stripe" && creds.publishable_key) {
+      const want = input.mode === "live" ? "pk_live_" : "pk_test_";
+      if (!creds.publishable_key.trim().startsWith(want))
+        throw new AppException(
+          PAYMENT_ERROR_CODES.PAYMENT_NOT_CONFIGURED,
+          `${input.mode === "live" ? "Live" : "Test"} mode needs a publishable key starting with ${want}.`,
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          [
+            {
+              path: "credentials.publishable_key",
+              message: `Should start with ${want}`,
+              code: "mode",
+            },
+          ],
+        );
+    }
     const sealed = this.box.seal(JSON.stringify(creds));
     await this.prisma.paymentAccount.upsert({
       where: { store_id_provider: { store_id: storeId, provider } },

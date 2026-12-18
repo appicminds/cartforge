@@ -48,12 +48,18 @@ products.
    - Tick **Offer … at checkout** and place a test order on your storefront.
    - When it works, switch the mode to **Live** and enter the live credentials.
 
-| Provider  | Credentials                                                                      | Register in their portal                                         |
-| --------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Safepay   | API key, secret key                                                              | Return URL                                                       |
-| JazzCash  | Merchant ID, password, integrity salt                                            | Return URL; IPN URL (notification URL)                           |
-| Easypaisa | Store ID, 16-character hash key; optional account number + API username/password | Post-back URL (return URL)                                       |
-| Stripe    | Secret key (`sk_test_…` / `sk_live_…`), webhook signing secret (`whsec_…`)       | Webhook endpoint (notification URL), events `checkout.session.*` |
+| Provider  | Credentials                                                                                                    | Register in their portal                                                                                                                                    |
+| --------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Safepay   | API key, secret key                                                                                            | Return URL                                                                                                                                                  |
+| JazzCash  | Merchant ID, password, integrity salt                                                                          | Return URL; IPN URL (notification URL)                                                                                                                      |
+| Easypaisa | Store ID, 16-character hash key; optional account number + API username/password                               | Post-back URL (return URL)                                                                                                                                  |
+| Stripe    | Secret key (`sk_test_…` / `sk_live_…`), webhook signing secret (`whsec_…`), publishable key (`pk_…`, optional) | Webhook endpoint (notification URL), events `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled` and `checkout.session.*` |
+
+**Stripe on your own page:** with the publishable key saved, customers pay on the store's
+`/checkout/pay/…` page with Stripe's Payment Element (cards, Apple Pay, Google Pay…), styled with
+the theme's colors, corners and font. Card details go straight from the browser to Stripe. Without
+the publishable key, customers are sent to Stripe's hosted checkout page as before. Either way the
+webhook endpoint needs the events listed above.
 
 Without the Easypaisa API login, ShopsYard can't confirm Easypaisa payments by itself (Easypay's
 final redirect isn't signed): the order shows "Confirm this payment in the Easypay merchant portal"
