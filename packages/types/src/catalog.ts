@@ -550,7 +550,7 @@ export interface ProductAddonView {
 
 // ───────────── Product labels (docs/LABELS.md) ─────────────
 
-export const LABEL_STYLES = ["neutral", "tint", "dark"] as const;
+export const LABEL_STYLES = ["neutral", "tint", "dark", "custom"] as const;
 export type LabelStyle = (typeof LABEL_STYLES)[number];
 /** Automatic labels the platform works out; each store has one row per key. */
 export const AUTO_LABEL_KEYS = [
@@ -568,6 +568,9 @@ export interface StorefrontLabel {
   key: string;
   text: string;
   style: LabelStyle;
+  /** Custom style only: background and text colours (#rrggbb). */
+  bg?: string;
+  fg?: string;
 }
 
 export interface LabelView {
@@ -575,6 +578,9 @@ export interface LabelView {
   key: string;
   name: string;
   style: LabelStyle;
+  /** Custom style: background and text colours (#rrggbb); null for the theme styles. */
+  bg_color: string | null;
+  text_color: string | null;
   position: number;
   kind: "manual" | "auto";
   /** Automatic labels: how many days the label lasts (New, New to sale, Back in stock). */
@@ -586,6 +592,11 @@ export interface LabelView {
   product_count: number;
   translations: Record<string, string>;
   updated_at: string;
+}
+
+/** The collection page's Labels box: labels shown on every product in it. */
+export interface CollectionLabelsView {
+  label_ids: string[];
 }
 
 /** The product form's Labels box. */

@@ -148,6 +148,8 @@ export class SampleContentService {
         {
           name: view.name,
           style: view.style,
+          bg_color: view.bg_color,
+          text_color: view.text_color,
           enabled: enable ? true : view.enabled,
           days: view.days,
           collection_ids: addRules ? wanted : view.collection_ids,

@@ -1,7 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { DetailResponse, LabelView, ProductLabelsView } from "@cartforge/types";
+import type {
+  CollectionLabelsView,
+  DetailResponse,
+  LabelView,
+  ProductLabelsView,
+} from "@cartforge/types";
 import type { LabelInput, ProductLabelsInput } from "@cartforge/validation";
 import { apiRequest } from "./api-client";
 import { storeKey, useSession } from "./session";
@@ -41,11 +46,11 @@ export function useLabelAction() {
   });
 }
 
-export function useProductLabels(productId: string) {
+export function useProductLabels(productId: string | undefined) {
   const storeId = useStoreId();
   return useQuery({
     queryKey: storeKey(storeId, "labels", "product", productId),
-    enabled: Boolean(storeId),
+    enabled: Boolean(storeId && productId),
     queryFn: ({ signal }) =>
       apiRequest<DetailResponse<ProductLabelsView>>(`/labels/products/${productId}`, {
         storeId,
@@ -54,7 +59,7 @@ export function useProductLabels(productId: string) {
   });
 }
 
-export function useSetProductLabels(productId: string) {
+export function useSetProductLabels(productId: string | undefined) {
   const storeId = useStoreId();
   const qc = useQueryClient();
   return useMutation({
@@ -62,6 +67,35 @@ export function useSetProductLabels(productId: string) {
       apiRequest<DetailResponse<ProductLabelsView>>(`/labels/products/${productId}`, {
         method: "PUT",
         body,
+        storeId,
+      }).then((r) => r.data),
+    // Show the saved picks straight away, before the refetch lands.
+    onSuccess: (data) => qc.setQueryData(storeKey(storeId, "labels", "product", productId), data),
+    onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "labels") }),
+  });
+}
+
+export function useCollectionLabels(collectionId: string) {
+  const storeId = useStoreId();
+  return useQuery({
+    queryKey: storeKey(storeId, "labels", "collection", collectionId),
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<CollectionLabelsView>>(`/labels/collections/${collectionId}`, {
+        storeId,
+        signal,
+      }).then((r) => r.data),
+  });
+}
+
+export function useSetCollectionLabels(collectionId: string) {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (label_ids: string[]) =>
+      apiRequest<DetailResponse<CollectionLabelsView>>(`/labels/collections/${collectionId}`, {
+        method: "PUT",
+        body: { label_ids },
         storeId,
       }).then((r) => r.data),
     onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "labels") }),
@@ -87,6 +121,7 @@ export const LABEL_STYLE_CLASS: Record<LabelView["style"], string> = {
   neutral: "bg-surface-sunken text-fg",
   tint: "bg-[#8c5539]/10 text-[#8c5539]",
   dark: "bg-fg text-surface",
+  custom: "bg-surface-sunken text-fg",
 };
 
 export const AUTO_RULES: Record<string, string> = {

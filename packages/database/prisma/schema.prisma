@@ -1781,8 +1781,11 @@ model Label {
   /// Stable id ("new", "exclusive"; automatic labels use fixed keys).
   key          String   @db.VarChar(40)
   name         String   @db.VarChar(40)
-  /// neutral | tint | dark
+  /// neutral | tint | dark | custom
   style        String   @default("neutral") @db.VarChar(10)
+  /// Custom style only: background and text colours (#rrggbb).
+  bg_color     String?  @db.VarChar(7)
+  text_color   String?  @db.VarChar(7)
   /// Rank: lower wins when a product would get more than two.
   position     Int      @default(0)
   /// manual | auto

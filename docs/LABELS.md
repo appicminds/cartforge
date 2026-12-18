@@ -128,6 +128,19 @@ turns on New and New to sale.
 | Admin             | Products → Labels (rank, style, on/off, days, collection rules), a Labels box on the product page (two pickers, "hide automatic labels", what shoppers see), and "Add label" / "Remove label" in the product list's bulk actions |
 | Noor sample store | Turns on New and New to sale; Most desired on Best sellers, Exclusive on Premium abayas                                                                                                                                          |
 
+### Added 18 Dec 2026
+
+- **Custom colors:** a fourth style, "Custom colors", with a background and a text color
+  (`bg_color`, `text_color` on `labels`; the storefront gets `bg` and `fg`).
+- **Collection page → Labels:** tick existing labels, or **New label** (created with this
+  collection ticked). Same data as the label's collection list, so both stay in sync.
+  API: `GET/PUT /labels/collections/:collectionId` (`label_ids`).
+- **Product page:** labels sit in the Organization box under Tags and save with the
+  product's main Save (no separate Labels card or button). Discard undoes them too.
+- **Searchable pickers:** the product page's labels (up to two, first picked shows first)
+  and the label dialog's collections use one search-as-you-type multi-select with chips
+  (`apps/admin/src/components/multi-select.tsx`) instead of two dropdowns and a tick list.
+
 ## Still to do
 
 - A `Labels` column in CSV import/export.

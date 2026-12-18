@@ -25,6 +25,7 @@ import {
   useToast,
 } from "@cartforge/ui";
 import { CoverImageField, toCoverImage } from "@/components/cover-image-field";
+import { CollectionLabelsCard } from "@/components/products/collection-labels";
 import { ApiError } from "@/lib/api-client";
 import { useBreadcrumbTitle } from "@/lib/breadcrumbs";
 import {
@@ -408,6 +409,7 @@ function CollectionEditor({ c }: { c: CollectionDetail }) {
               </Field>
             </CardBody>
           </Card>
+          <CollectionLabelsCard collectionId={c.id} />
           <ThemeTemplateCard kind="collection" id={c.id} />
         </div>
       </fieldset>

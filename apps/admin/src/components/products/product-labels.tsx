@@ -2,124 +2,121 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { MAX_PRODUCT_LABELS, PERMISSIONS, type LabelView } from "@cartforge/types";
-import { Button, Card, CardBody, CardHeader, Dialog, Select, useToast } from "@cartforge/ui";
+import { MAX_PRODUCT_LABELS } from "@cartforge/types";
+import { Button, Dialog, Select, useToast } from "@cartforge/ui";
+import { LabelChip } from "@/components/products/label-dialog";
+import { MultiSelect } from "@/components/multi-select";
 import { Toggle } from "@/components/toggle";
-import {
-  LABEL_STYLE_CLASS,
-  useBulkLabel,
-  useLabels,
-  useProductLabels,
-  useSetProductLabels,
-} from "@/lib/labels";
-import { useSession } from "@/lib/session";
+import { useBulkLabel, useLabels, useProductLabels, useSetProductLabels } from "@/lib/labels";
 
-export function LabelChip({ name, style }: { name: string; style: LabelView["style"] }) {
-  return (
-    <span
-      className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-[0.65rem] font-medium uppercase tracking-[0.14em] ${LABEL_STYLE_CLASS[style]}`}
-    >
-      {name}
-    </span>
-  );
+export { LabelChip };
+
+export interface LabelsDraft {
+  label_ids: string[];
+  hide_auto_labels: boolean;
 }
 
-/** Product page: up to two labels picked on this product, and what shoppers see. */
-export function ProductLabelsCard({ productId }: { productId: string }) {
-  const { can } = useSession();
-  const canEdit = can(PERMISSIONS.PRODUCTS_WRITE);
-  const labels = useLabels();
+/**
+ * The product page's label picks, held as a draft so they save with the product form's
+ * main Save (and count as unsaved changes) instead of having their own button.
+ */
+export function useProductLabelsDraft(productId: string | undefined) {
   const q = useProductLabels(productId);
   const set = useSetProductLabels(productId);
-  const toast = useToast();
-  const [picked, setPicked] = useState<string[]>([]);
-  const [hideAuto, setHideAuto] = useState(false);
+  const [draft, setDraft] = useState<LabelsDraft | null>(null);
+  const saved: LabelsDraft | null = q.data
+    ? { label_ids: q.data.label_ids, hide_auto_labels: q.data.hide_auto_labels }
+    : null;
+  const value = draft ?? saved;
+  const dirty =
+    !!draft &&
+    !!saved &&
+    (draft.label_ids.join() !== saved.label_ids.join() ||
+      draft.hide_auto_labels !== saved.hide_auto_labels);
+  return {
+    value,
+    showing: q.data?.showing ?? [],
+    dirty,
+    onChange: setDraft,
+    reset: () => setDraft(null),
+    save: async () => {
+      if (!dirty || !draft) return;
+      await set.mutateAsync(draft);
+      setDraft(null);
+    },
+  };
+}
 
-  useEffect(() => {
-    if (!q.data) return;
-    setPicked(q.data.label_ids);
-    setHideAuto(q.data.hide_auto_labels);
-  }, [q.data]);
-
-  if (!q.data || !labels.data) return null;
+/** Labels field for the product form's Organization box, under Tags. */
+export function ProductLabelsField({
+  draft,
+  disabled,
+}: {
+  draft: ReturnType<typeof useProductLabelsDraft>;
+  disabled?: boolean;
+}) {
+  const labels = useLabels();
+  const { value, showing, onChange } = draft;
+  if (!value || !labels.data) return null;
   // Automatic labels aren't picked by hand; they follow their rule.
   const choices = labels.data.filter((l) => l.kind === "manual");
-  const dirty = picked.join() !== q.data.label_ids.join() || hideAuto !== q.data.hide_auto_labels;
-  const slots = Array.from({ length: MAX_PRODUCT_LABELS }, (_, i) => picked[i] ?? "");
-
-  const save = () =>
-    set.mutate(
-      { label_ids: picked.filter(Boolean), hide_auto_labels: hideAuto },
-      {
-        onSuccess: () => toast.success("Labels saved"),
-        onError: (e) => toast.error(e.message),
-      },
-    );
+  const byId = new Map(choices.map((l) => [l.id, l]));
 
   return (
-    <Card className="mt-6">
-      <CardHeader
-        title="Labels"
-        description="Tags on the product photo, like “Exclusive”. Up to two show."
-        actions={
-          <Link
-            href="/admin/labels"
-            className="text-sm text-primary underline-offset-2 hover:underline"
-          >
-            Manage labels
-          </Link>
-        }
-      />
-      <CardBody className="flex flex-col gap-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          {slots.map((value, i) => (
-            <label key={i} className="flex flex-col gap-1 text-sm">
-              {i === 0 ? "First label" : "Second label"}
-              <Select
-                value={value}
-                disabled={!canEdit || (i === 1 && !picked[0])}
-                data-testid={`product-label-${i}`}
-                onChange={(e) => {
-                  const next = [...slots];
-                  next[i] = e.target.value;
-                  setPicked(next.filter(Boolean).filter((v, j, a) => a.indexOf(v) === j));
-                }}
-              >
-                <option value="">None</option>
-                {choices.map((l) => (
-                  <option key={l.id} value={l.id} disabled={slots.includes(l.id) && value !== l.id}>
-                    {l.name}
-                    {l.enabled ? "" : " (off)"}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          ))}
-        </div>
-        <Toggle
-          label="Hide automatic and collection labels on this product"
-          description="Only the labels picked above show."
-          checked={hideAuto}
-          disabled={!canEdit}
-          onChange={setHideAuto}
-        />
-        <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
-          Shoppers see:{" "}
-          {q.data.showing.length ? (
-            q.data.showing.map((l) => <LabelChip key={l.key} name={l.text} style={l.style} />)
+    <div className="flex flex-col gap-2" data-testid="product-labels">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm text-fg">Labels</span>
+        <Link
+          href="/admin/labels"
+          className="text-xs text-primary underline-offset-2 hover:underline"
+        >
+          Manage
+        </Link>
+      </div>
+      <MultiSelect
+        label="Labels"
+        testId="product-labels-select"
+        options={choices.map((l) => ({
+          id: l.id,
+          label: l.name,
+          hint: l.enabled ? undefined : "Off",
+        }))}
+        value={value.label_ids}
+        onChange={(ids) => onChange({ ...value, label_ids: ids })}
+        max={MAX_PRODUCT_LABELS}
+        disabled={disabled}
+        placeholder="Search labels…"
+        emptyText="No labels match."
+        renderChip={(o) => {
+          const l = byId.get(o.id);
+          return l ? (
+            <LabelChip name={l.name} style={l.style} bg={l.bg_color} fg={l.text_color} />
           ) : (
-            <span>no labels</span>
-          )}
-        </div>
-        {canEdit && (
-          <div>
-            <Button onClick={save} disabled={!dirty} loading={set.isPending}>
-              Save labels
-            </Button>
-          </div>
+            o.label
+          );
+        }}
+      />
+      <span className="text-xs text-fg-subtle">
+        Tags on the product photo. Up to {MAX_PRODUCT_LABELS}; the first picked shows first.
+      </span>
+      <Toggle
+        label="Only show these labels"
+        description="Hides automatic and collection labels on this product."
+        checked={value.hide_auto_labels}
+        disabled={disabled}
+        onChange={(v) => onChange({ ...value, hide_auto_labels: v })}
+      />
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
+        {draft.dirty ? "Shoppers see now (before saving):" : "Shoppers see:"}
+        {showing.length ? (
+          showing.map((l) => (
+            <LabelChip key={l.key} name={l.text} style={l.style} bg={l.bg} fg={l.fg} />
+          ))
+        ) : (
+          <span>no labels</span>
         )}
-      </CardBody>
-    </Card>
+      </div>
+    </div>
   );
 }
 

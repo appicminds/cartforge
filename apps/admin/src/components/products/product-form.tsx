@@ -15,6 +15,7 @@ import { VariantsCard } from "./variants-card";
 import { ActivityCard } from "./activity-card";
 import { ChipPicker } from "@/components/chip-picker";
 import { TagInput } from "@/components/tag-input";
+import { ProductLabelsField, useProductLabelsDraft } from "./product-labels";
 import { useCategories, useCollections, useDuplicateProduct } from "@/lib/catalog";
 import { useRouter } from "next/navigation";
 import {
@@ -283,7 +284,11 @@ function ProductFormInner({
   const { errors, isDirty, isSubmitting, dirtyFields } = form.formState;
   const title = form.watch("title");
 
-  useUnsavedChangesGuard(isDirty && !isSubmitting);
+  // Label picks live outside react-hook-form but save with the same Save button.
+  const labels = useProductLabelsDraft(product?.id);
+  const toast = useToast();
+  const unsaved = isDirty || labels.dirty;
+  useUnsavedChangesGuard(unsaved && !isSubmitting);
   const canAdjust = can(PERMISSIONS.INVENTORY_ADJUST);
   const categories = useCategories();
   const collections = useCollections();
@@ -408,6 +413,15 @@ function ProductFormInner({
       }
       body.handle = v.handle;
     }
+    if (labels.dirty) {
+      try {
+        await labels.save();
+      } catch (e) {
+        setFormError(e instanceof Error ? e.message : "Couldn't save labels");
+        return;
+      }
+      if (!Object.keys(body).length) toast.success("Product saved");
+    }
     if (!Object.keys(body).length) return form.reset(form.getValues());
     if (handleResult(await onUpdate(body)) === "confirm") setConfirmHandle(body);
   });
@@ -420,7 +434,7 @@ function ProductFormInner({
   };
 
   const heading = isNew ? "Add product" : product.title;
-  const showSaveBar = canWrite && (isNew || isDirty);
+  const showSaveBar = canWrite && (isNew || unsaved);
 
   // Ctrl/⌘+S saves when there is something to save.
   useEffect(() => {
@@ -461,7 +475,7 @@ function ProductFormInner({
         </div>
         {product && (
           <div className="flex flex-wrap gap-2">
-            <PreviewButton productId={product.id} unsaved={isDirty} />
+            <PreviewButton productId={product.id} unsaved={unsaved} />
             {canWrite && (
               <Button
                 variant="secondary"
@@ -947,6 +961,9 @@ function ProductFormInner({
                   <TagInput label="Tags" values={field.value} onChange={field.onChange} />
                 )}
               />
+              {product && (
+                <ProductLabelsField draft={labels} disabled={!canWrite || isSubmitting} />
+              )}
             </CardBody>
           </Card>
 
@@ -998,7 +1015,10 @@ function ProductFormInner({
           ) : (
             <Button
               variant="ghost"
-              onClick={() => form.reset()}
+              onClick={() => {
+                form.reset();
+                labels.reset();
+              }}
               disabled={isSubmitting}
               className="text-savebar-fg hover:bg-white/10 hover:text-white"
             >

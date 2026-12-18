@@ -7,6 +7,7 @@ import {
   LOW_STOCK_MAX,
   MAX_PRODUCT_LABELS,
   type AutoLabelKey,
+  type CollectionLabelsView,
   type LabelStyle,
   type LabelView,
   type ProductLabelsView,
@@ -15,6 +16,7 @@ import {
 import {
   slugify,
   type BulkLabelInput,
+  type CollectionLabelsInput,
   type LabelInput,
   type ProductLabelsInput,
 } from "@cartforge/validation";
@@ -54,11 +56,19 @@ const daysOf = (row: { key: string; settings: Prisma.JsonValue }): number | null
   const s = row.settings as { days?: unknown } | null;
   return typeof s?.days === "number" ? s.days : DEFAULT_DAYS[row.key]!;
 };
+/** Colours are kept only for the custom style. */
+const colorsOf = (input: Pick<LabelInput, "style" | "bg_color" | "text_color">) =>
+  input.style === "custom"
+    ? { bg_color: input.bg_color, text_color: input.text_color }
+    : { bg_color: null, text_color: null };
+
 const def = (r: {
   id: string;
   key: string;
   name: string;
   style: string;
+  bg_color: string | null;
+  text_color: string | null;
   position: number;
   kind: string;
   enabled: boolean;
@@ -67,6 +77,8 @@ const def = (r: {
   key: r.key,
   name: r.name,
   style: styleOf(r.style),
+  bg_color: r.bg_color,
+  text_color: r.text_color,
   position: r.position,
   kind: r.kind === "auto" ? "auto" : "manual",
   enabled: r.enabled,
@@ -138,6 +150,7 @@ export class LabelsService {
           key,
           name: input.name,
           style: input.style,
+          ...colorsOf(input),
           kind: "manual",
           enabled: input.enabled,
           translations: input.translations,
@@ -160,6 +173,7 @@ export class LabelsService {
         data: {
           name: input.name,
           style: input.style,
+          ...colorsOf(input),
           enabled: input.enabled,
           translations: input.translations,
           ...(days !== undefined ? { settings: { days } } : {}),
@@ -193,6 +207,52 @@ export class LabelsService {
       ),
     );
     return this.list(storeId);
+  }
+
+  /** Collection page: the labels shown on every product in this collection. */
+  async forCollection(storeId: string, collectionId: string): Promise<CollectionLabelsView> {
+    await this.collectionRow(this.prisma, storeId, collectionId);
+    const rules = await this.prisma.labelCollectionRule.findMany({
+      where: { collection_id: collectionId, store_id: storeId },
+      select: { label_id: true, label: { select: { position: true } } },
+    });
+    return {
+      label_ids: rules.sort((a, b) => a.label.position - b.label.position).map((r) => r.label_id),
+    };
+  }
+
+  /** Collection page: replace the labels shown on every product in this collection. */
+  async setForCollection(
+    collectionId: string,
+    input: CollectionLabelsInput,
+    actor: CatalogActor,
+  ): Promise<CollectionLabelsView> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.collectionRow(tx, actor.store_id, collectionId);
+      await this.checkLabels(tx, actor.store_id, input.label_ids);
+      await tx.labelCollectionRule.deleteMany({
+        where: { collection_id: collectionId, label_id: { notIn: input.label_ids } },
+      });
+      if (input.label_ids.length)
+        await tx.labelCollectionRule.createMany({
+          data: input.label_ids.map((label_id) => ({
+            label_id,
+            collection_id: collectionId,
+            store_id: actor.store_id,
+          })),
+          skipDuplicates: true,
+        });
+      await this.audit.recordIn(tx, {
+        action: "collection.labels_updated",
+        resource_type: "collection",
+        resource_id: collectionId,
+        store_id: actor.store_id,
+        actor_user_id: actor.user_id,
+        metadata: { label_ids: input.label_ids },
+        request_id: actor.request_id,
+      });
+    });
+    return this.forCollection(actor.store_id, collectionId);
   }
 
   /** Product form: the labels picked on it and what shoppers see now. */
@@ -476,6 +536,27 @@ export class LabelsService {
     return l;
   }
 
+  private async collectionRow(client: Client, storeId: string, id: string) {
+    const c = await client.collection.findFirst({
+      where: { id, store_id: storeId },
+      select: { id: true },
+    });
+    if (!c) throw AppException.notFound("Collection");
+    return c;
+  }
+
+  private async checkLabels(client: Client, storeId: string, ids: string[]) {
+    if (!ids.length) return;
+    const found = await client.label.count({ where: { id: { in: ids }, store_id: storeId } });
+    if (found !== ids.length)
+      throw new AppException(
+        ERROR_CODES.VALIDATION_FAILED,
+        "Please check the highlighted fields.",
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        [{ path: "label_ids", message: "A label was not found" }],
+      );
+  }
+
   private async checkCollections(client: Client, storeId: string, ids: string[]) {
     if (!ids.length) return;
     const c = await client.collection.count({ where: { id: { in: ids }, store_id: storeId } });
@@ -524,6 +605,8 @@ export class LabelsService {
       key: l.key,
       name: l.name,
       style: styleOf(l.style),
+      bg_color: l.style === "custom" ? l.bg_color : null,
+      text_color: l.style === "custom" ? l.text_color : null,
       position: l.position,
       kind: l.kind === "auto" ? "auto" : "manual",
       days: daysOf(l),
