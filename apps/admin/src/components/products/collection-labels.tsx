@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { MAX_PRODUCT_LABELS } from "@cartforge/types";
-import { LabelChip, LabelDialog } from "@/components/products/label-dialog";
+import { LabelDialog } from "@/components/products/label-dialog";
 import { MultiSelect } from "@/components/multi-select";
 import { useCollectionLabels, useLabels, useSetCollectionLabels } from "@/lib/labels";
 
@@ -49,7 +49,6 @@ export function CollectionLabelsField({
   const [creating, setCreating] = useState(false);
   const { value, onChange } = draft;
   if (!value || !labels.data) return null;
-  const byId = new Map(labels.data.map((l) => [l.id, l]));
 
   return (
     <div className="flex flex-col gap-2" data-testid="collection-labels">
@@ -86,14 +85,6 @@ export function CollectionLabelsField({
         disabled={disabled}
         placeholder="Search labels…"
         emptyText="No labels match."
-        renderChip={(o) => {
-          const l = byId.get(o.id);
-          return l ? (
-            <LabelChip name={l.name} style={l.style} bg={l.bg_color} fg={l.text_color} />
-          ) : (
-            o.label
-          );
-        }}
       />
       <span className="text-xs text-fg-subtle">
         Shown on every product in this collection, after the labels picked on each product. A

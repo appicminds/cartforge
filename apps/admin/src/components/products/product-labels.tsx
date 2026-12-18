@@ -103,14 +103,6 @@ export function ProductLabelsField({
         disabled={disabled}
         placeholder="Search labels…"
         emptyText="No labels match."
-        renderChip={(o) => {
-          const l = byId.get(o.id);
-          return l ? (
-            <LabelChip name={l.name} style={l.style} bg={l.bg_color} fg={l.text_color} />
-          ) : (
-            o.label
-          );
-        }}
       />
       <span className="text-xs text-fg-subtle">
         Tags on the product photo. Up to {MAX_PRODUCT_LABELS}; the first picked shows first.
