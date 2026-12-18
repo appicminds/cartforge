@@ -6,12 +6,76 @@ import type {
   DetailResponse,
   LabelView,
   ProductLabelsView,
+  StorefrontThemePayload,
 } from "@cartforge/types";
 import type { LabelInput, ProductLabelsInput } from "@cartforge/validation";
 import { apiRequest } from "./api-client";
 import { storeKey, useSession } from "./session";
 
 const useStoreId = () => useSession().store?.store_id;
+
+/** The live theme's colors and label shape, so admin label chips look like the shop's. */
+export interface LabelLook {
+  bg: string;
+  text: string;
+  sale: string;
+  radius: string;
+}
+
+const HEX = /^#[0-9a-f]{3,8}$/i;
+
+export function useLabelLook(): LabelLook | null {
+  const storeId = useStoreId();
+  const q = useQuery({
+    queryKey: storeKey(storeId, "labels", "look"),
+    enabled: Boolean(storeId),
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<StorefrontThemePayload>>("/storefront/theme", {
+        storeId,
+        signal,
+      }).then((r) => r.data),
+  });
+  // `data` is the theme as stored (unknown to the type): read only what's needed, checked.
+  const theme = q.data?.data as
+    | { color_schemes?: { background: string; text: string }[]; settings?: unknown }
+    | null
+    | undefined;
+  const scheme = theme?.color_schemes?.[0];
+  const settings = (theme?.settings ?? {}) as Record<string, unknown>;
+  const sale = String(settings.sale_color ?? "");
+  if (!scheme || !HEX.test(scheme.background) || !HEX.test(scheme.text)) return null;
+  return {
+    bg: scheme.background,
+    text: scheme.text,
+    sale: HEX.test(sale) ? sale : scheme.text,
+    radius: settings.label_shape === "square" ? "0px" : "999px",
+  };
+}
+
+/** A label's colors as the shop paints them (mirrors the storefront's .sf-label-* rules). */
+export function labelLookStyle(
+  look: LabelLook,
+  style: LabelView["style"],
+  bg?: string | null,
+  fg?: string | null,
+): { background: string; color: string; borderRadius: string } {
+  const r = look.radius;
+  if (style === "custom" && bg && fg) return { background: bg, color: fg, borderRadius: r };
+  if (style === "tint")
+    return {
+      background: `color-mix(in srgb, ${look.sale} 12%, ${look.bg})`,
+      color: look.sale,
+      borderRadius: r,
+    };
+  if (style === "dark") return { background: look.text, color: look.bg, borderRadius: r };
+  return {
+    background: `color-mix(in srgb, ${look.bg} 94%, ${look.text})`,
+    color: look.text,
+    borderRadius: r,
+  };
+}
 
 export function useLabels() {
   const storeId = useStoreId();
