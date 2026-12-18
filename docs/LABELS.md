@@ -135,6 +135,8 @@ turns on New and New to sale.
 - **Collection page → Labels:** tick existing labels, or **New label** (created with this
   collection ticked). Same data as the label's collection list, so both stay in sync.
   API: `GET/PUT /labels/collections/:collectionId` (`label_ids`).
+- **Product page:** labels sit in the Organization box under Tags and save with the
+  product's main Save (no separate Labels card or button). Discard undoes them too.
 - **Searchable pickers:** the product page's labels (up to two, first picked shows first)
   and the label dialog's collections use one search-as-you-type multi-select with chips
   (`apps/admin/src/components/multi-select.tsx`) instead of two dropdowns and a tick list.

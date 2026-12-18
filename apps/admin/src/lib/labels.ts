@@ -46,11 +46,11 @@ export function useLabelAction() {
   });
 }
 
-export function useProductLabels(productId: string) {
+export function useProductLabels(productId: string | undefined) {
   const storeId = useStoreId();
   return useQuery({
     queryKey: storeKey(storeId, "labels", "product", productId),
-    enabled: Boolean(storeId),
+    enabled: Boolean(storeId && productId),
     queryFn: ({ signal }) =>
       apiRequest<DetailResponse<ProductLabelsView>>(`/labels/products/${productId}`, {
         storeId,
@@ -59,7 +59,7 @@ export function useProductLabels(productId: string) {
   });
 }
 
-export function useSetProductLabels(productId: string) {
+export function useSetProductLabels(productId: string | undefined) {
   const storeId = useStoreId();
   const qc = useQueryClient();
   return useMutation({
@@ -69,6 +69,9 @@ export function useSetProductLabels(productId: string) {
         body,
         storeId,
       }).then((r) => r.data),
+    // Show the saved picks straight away, before the refetch lands.
+    onSuccess: (data) =>
+      qc.setQueryData(storeKey(storeId, "labels", "product", productId), data),
     onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "labels") }),
   });
 }
