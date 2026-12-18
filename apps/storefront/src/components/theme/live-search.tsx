@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { ProductLabels } from "../product-labels";
 import type {
   SearchBrowse,
   SearchLink,
@@ -19,6 +20,10 @@ export interface SearchPanelConfig {
   newHeading: string;
   /** Collection handle for the products; null = newest products. */
   newCollection: string | null;
+  /** Product labels on result tiles (theme: Product cards → Show product labels). */
+  labels?: boolean;
+  /** "inline": the discount as plain text in the price line; otherwise a small label. */
+  discount?: "badge" | "inline";
 }
 
 const DEFAULT_CONFIG: SearchPanelConfig = {
@@ -181,12 +186,15 @@ function ProductTile({
   onPick,
   active = false,
   id,
+  config,
 }: {
   p: SearchSuggestion;
   onPick: () => void;
   active?: boolean;
   id?: string;
+  config: SearchPanelConfig;
 }) {
+  const inline = config.discount === "inline";
   return (
     <Link
       href={`/products/${p.handle}`}
@@ -194,7 +202,13 @@ function ProductTile({
       id={id}
       className={`group flex flex-col rounded-[var(--sf-card-radius)] outline-offset-4 ${active ? "outline outline-2 outline-accent" : ""}`}
     >
-      <span className="block aspect-[2/3] overflow-hidden rounded-[var(--sf-card-radius)] bg-surface">
+      <span className="relative block aspect-[2/3] overflow-hidden rounded-[var(--sf-card-radius)] bg-surface">
+        {config.labels !== false && (
+          <ProductLabels
+            labels={p.labels}
+            className="pointer-events-none absolute inset-x-1.5 bottom-1.5 z-[1] justify-center"
+          />
+        )}
         {p.image && (
           <img
             src={p.image}
@@ -220,8 +234,13 @@ function ProductTile({
             <span className="text-muted">Price on request</span>
           )}
           {p.compare_at && <s className="text-muted">{p.compare_at}</s>}
+          {inline && p.discount ? (
+            <span className="whitespace-nowrap text-xs uppercase tracking-[0.08em] text-muted">
+              {p.discount}% off
+            </span>
+          ) : null}
         </span>
-        {p.discount ? (
+        {!inline && p.discount ? (
           <span className="mt-0.5">
             <span className="sf-sale-badge inline-block rounded-[min(var(--sf-radius),4px)] px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-[0.08em]">
               {p.discount}% off
@@ -270,7 +289,8 @@ function PanelBody({
   let products: ReactNode;
 
   if (!typing) {
-    const popular: SearchLink[] = browse?.popular ?? [];
+    // Phones show the top three, so the new-in products stay in view.
+    const popular: SearchLink[] = (browse?.popular ?? []).slice(0, desktop ? undefined : 3);
     links = popular.length ? (
       <section>
         <PanelHeading>{config.popularHeading}</PanelHeading>
@@ -318,7 +338,7 @@ function PanelBody({
               key={p.handle}
               className={`${desktop ? "" : "w-[44%] shrink-0 snap-start"} ${desktop && i === 4 ? "hidden xl:block" : ""}`}
             >
-              <ProductTile p={p} onPick={onPick} />
+              <ProductTile p={p} onPick={onPick} config={config} />
             </li>
           ))}
         </ul>
@@ -396,7 +416,13 @@ function PanelBody({
               aria-selected={i === active}
               className={desktop && i === 4 ? "hidden xl:block" : ""}
             >
-              <ProductTile p={p} onPick={onPick} active={i === active} id={`${listId}-${i}`} />
+              <ProductTile
+                p={p}
+                onPick={onPick}
+                active={i === active}
+                id={`${listId}-${i}`}
+                config={config}
+              />
             </li>
           ))}
         </ul>

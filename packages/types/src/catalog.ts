@@ -359,6 +359,8 @@ export interface StorefrontProduct {
   template_suffix?: string | null;
   /** Add-on groups offered with this product (product page only). */
   addons?: StorefrontAddonGroup[];
+  /** Merchandising labels to show ("Exclusive", "New to sale"), strongest first, at most two. */
+  labels?: StorefrontLabel[];
   /** Stars from published reviews; null without reviews or when the Reviews app isn't installed. */
   rating?: { average: number; count: number } | null;
 }
@@ -544,4 +546,53 @@ export interface ProductAddonView {
   enabled: boolean;
   /** Why: "all", "collections" or "products". */
   via: "all" | "collections" | "products" | null;
+}
+
+// ───────────── Product labels (docs/LABELS.md) ─────────────
+
+export const LABEL_STYLES = ["neutral", "tint", "dark"] as const;
+export type LabelStyle = (typeof LABEL_STYLES)[number];
+/** Automatic labels the platform works out; each store has one row per key. */
+export const AUTO_LABEL_KEYS = [
+  "new",
+  "new_to_sale",
+  "further_reduction",
+  "back_in_stock",
+  "low_stock",
+] as const;
+export type AutoLabelKey = (typeof AUTO_LABEL_KEYS)[number];
+/** Labels shown per product. */
+export const MAX_PRODUCT_LABELS = 2;
+
+export interface StorefrontLabel {
+  key: string;
+  text: string;
+  style: LabelStyle;
+}
+
+export interface LabelView {
+  id: string;
+  key: string;
+  name: string;
+  style: LabelStyle;
+  position: number;
+  kind: "manual" | "auto";
+  /** Automatic labels: how many days the label lasts (New, New to sale, Back in stock). */
+  days: number | null;
+  enabled: boolean;
+  /** "Show on products in these collections." */
+  collection_ids: string[];
+  /** Products that picked this label themselves. */
+  product_count: number;
+  translations: Record<string, string>;
+  updated_at: string;
+}
+
+/** The product form's Labels box. */
+export interface ProductLabelsView {
+  /** Picked on the product, in order (at most two). */
+  label_ids: string[];
+  hide_auto_labels: boolean;
+  /** What shoppers see right now, after rules and automatic labels. */
+  showing: StorefrontLabel[];
 }

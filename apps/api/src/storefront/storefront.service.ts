@@ -26,6 +26,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ExtensionsService } from "../extensions/extensions.service";
 import { MarketsService, type ResolvedMarket } from "../commerce/markets/markets.service";
 import { AddonsService } from "../catalog/addons.service";
+import { LabelsService } from "../catalog/labels.service";
 import { SalesService } from "../commerce/sales/sales.service";
 
 const PRODUCT_INCLUDE = {
@@ -97,6 +98,7 @@ export class StorefrontService {
     private readonly markets: MarketsService,
     private readonly sales: SalesService,
     private readonly addons: AddonsService,
+    private readonly labels: LabelsService,
     private readonly extensions: ExtensionsService,
   ) {}
 
@@ -114,6 +116,15 @@ export class StorefrontService {
       );
       return new Map([...priced].map(([id, p]) => [id, p.price_minor]));
     });
+  }
+
+  /** Adds each product's labels (worked out on the server so every page agrees). */
+  private async withLabels<T extends StorefrontProduct>(
+    storeId: string,
+    products: T[],
+  ): Promise<T[]> {
+    const labels = await this.labels.forStorefront(storeId, products);
+    return products.map((p) => ({ ...p, labels: labels.get(p.id) ?? [] }));
   }
 
   /** The shopper's market from a request's `market` value ("primary"/unknown → primary). */
@@ -270,9 +281,14 @@ export class StorefrontService {
     const cats = rows.length ? await this.visibleCategories(storeId) : new Map();
     const ratings = rows.length ? await this.showsRatings(storeId) : false;
     return {
-      data: await this.inMarket(
-        ids.map((id) => this.toPublic(byId.get(id)!, market.pricing.store_currency, cats, ratings)),
-        market,
+      data: await this.withLabels(
+        storeId,
+        await this.inMarket(
+          ids.map((id) =>
+            this.toPublic(byId.get(id)!, market.pricing.store_currency, cats, ratings),
+          ),
+          market,
+        ),
       ),
       meta: {
         page: q.page,
@@ -307,7 +323,8 @@ export class StorefrontService {
         market,
         hidden,
       );
-      return { ...out!, addons: await this.productAddons(storeId, p.id, market) };
+      const [labelled] = await this.withLabels(storeId, [out!]);
+      return { ...labelled!, addons: await this.productAddons(storeId, p.id, market) };
     }
     const redirect = await this.prisma.urlRedirect.findUnique({
       where: { store_id_path_from: { store_id: storeId, path_from: `/products/${handle}` } },
@@ -364,7 +381,12 @@ export class StorefrontService {
       ],
       market,
     );
-    return { ...out!, status: p.status, addons: await this.productAddons(storeId, p.id, market) };
+    const [labelled] = await this.withLabels(storeId, [out!]);
+    return {
+      ...labelled!,
+      status: p.status,
+      addons: await this.productAddons(storeId, p.id, market),
+    };
   }
 
   /** Active categories whose ancestors are all active, in tree order. */

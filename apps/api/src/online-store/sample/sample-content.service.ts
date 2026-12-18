@@ -16,12 +16,14 @@ import { ProductsService } from "../../products/products.service";
 import { VariantsService } from "../../products/variants.service";
 import { ThemesService } from "../themes.service";
 import { AddonsService } from "../../catalog/addons.service";
+import { LabelsService } from "../../catalog/labels.service";
 import { SAMPLE_KITS, hasSampleContent } from "./kits";
 import {
   NOOR_HERO,
   localPrice,
   type SampleAddon,
   type SampleCollection,
+  type SampleLabels,
   type SampleProduct,
 } from "./noor-kit";
 
@@ -59,6 +61,7 @@ export class SampleContentService {
     private readonly collections: CollectionsService,
     private readonly media: MediaService,
     private readonly addons: AddonsService,
+    private readonly labels: LabelsService,
   ) {}
 
   async status(storeId: string, themeId: string): Promise<SampleContentProgress> {
@@ -88,6 +91,7 @@ export class SampleContentService {
 
     const collectionIds = await this.ensureCollections(kit.collections, actor);
     await this.ensureAddons(kit.addons, [...collectionIds.values()], store.currency, actor);
+    if (kit.labels) await this.ensureLabels(kit.labels, collectionIds, actor);
     const existing = await this.existingProducts(actor.store_id, kit.products);
     for (const p of kit.products) {
       if (existing.has(p.handle)) continue;
@@ -110,6 +114,49 @@ export class SampleContentService {
   }
 
   // ───────────── Steps ─────────────
+
+  /**
+   * Sample labels: the store's default list, the kit's automatic labels switched on, and
+   * collection rules. A label the merchant already set rules for is left alone.
+   */
+  private async ensureLabels(
+    kit: SampleLabels,
+    collectionIds: Map<string, string>,
+    actor: SampleActor,
+  ) {
+    await this.labels.ensureDefaults(this.prisma, actor.store_id);
+    const rows = await this.prisma.label.findMany({
+      where: { store_id: actor.store_id },
+      include: { collections: { select: { collection_id: true } } },
+    });
+    const byKey = new Map(rows.map((r) => [r.key, r]));
+    const ctx = { store_id: actor.store_id, user_id: actor.user_id, request_id: actor.request_id };
+    const keys = new Set([...kit.enable, ...kit.rules.map((r) => r.label)]);
+    for (const key of keys) {
+      const l = byKey.get(key);
+      if (!l) continue;
+      const wanted = kit.rules
+        .filter((r) => r.label === key)
+        .map((r) => collectionIds.get(r.collection))
+        .filter((id): id is string => !!id);
+      const enable = kit.enable.includes(key) && !l.enabled;
+      const addRules = wanted.length > 0 && l.collections.length === 0;
+      if (!enable && !addRules) continue;
+      const view = this.labels.view({ ...l, _count: { products: 0 } });
+      await this.labels.update(
+        l.id,
+        {
+          name: view.name,
+          style: view.style,
+          enabled: enable ? true : view.enabled,
+          days: view.days,
+          collection_ids: addRules ? wanted : view.collection_ids,
+          translations: view.translations,
+        },
+        ctx,
+      );
+    }
+  }
 
   /**
    * Sample add-ons (e.g. Sheila), shown on the sample collections' products.

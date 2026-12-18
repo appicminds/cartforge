@@ -36,6 +36,7 @@ export function themeCss(t: ThemeData): string {
     // Cards and images round gently even when buttons are pills.
     `--sf-card-radius:${Math.min(Math.round(radius / 2), 12)}px`,
     `--sf-card-ratio:${RATIOS[s.card_image_ratio as keyof typeof RATIOS] ?? RATIOS.portrait}`,
+    `--sf-label-radius:${s.label_shape === "square" ? "0px" : "999px"}`,
     `--sf-card-fit:${s.card_image_fit === "contain" ? "contain" : "cover"}`,
     `--sf-section-space:${SECTION_SPACE[s.section_spacing as keyof typeof SECTION_SPACE] ?? SECTION_SPACE.comfortable}`,
   ].join(";");

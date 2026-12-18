@@ -178,6 +178,7 @@ model Store {
   blogs               Blog[]
   saved_sections      SavedSection[]
   addon_groups        AddonGroup[]
+  labels              Label[]
   import_jobs         ImportJob[]
   stock_alerts        StockAlert[]
   apps                StoreApp[]
@@ -328,9 +329,12 @@ model Product {
   /// Reviews app: average of published reviews (0 when none) and their count.
   rating_avg        Decimal       @default(0) @db.Decimal(3, 2)
   rating_count      Int           @default(0)
+  /// Labels: no collection-rule or automatic labels on this product (its own still show).
+  hide_auto_labels  Boolean       @default(false)
 
   store       Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
   reviews     Review[]
+  labels      ProductLabel[]
   variants    ProductVariant[]
   media       ProductMedia[]
   options     ProductOption[]
@@ -703,8 +707,9 @@ model Collection {
   /// Alternate theme template; null = default.
   template_suffix  String?          @db.VarChar(30)
 
-  store    Store               @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  products CollectionProduct[]
+  store       Store                 @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  products    CollectionProduct[]
+  label_rules LabelCollectionRule[]
 
   @@unique([store_id, handle])
   @@index([store_id, status])
@@ -1765,6 +1770,68 @@ model AddonOption {
 
   @@index([group_id, position])
   @@map("addon_options")
+}
+
+// ───────────── Product labels ─────────────
+
+/// A merchandising label on product cards ("Exclusive", "New to sale"). See docs/LABELS.md.
+model Label {
+  id           String   @id @default(uuid()) @db.Uuid
+  store_id     String   @db.Uuid
+  /// Stable id ("new", "exclusive"; automatic labels use fixed keys).
+  key          String   @db.VarChar(40)
+  name         String   @db.VarChar(40)
+  /// neutral | tint | dark
+  style        String   @default("neutral") @db.VarChar(10)
+  /// Rank: lower wins when a product would get more than two.
+  position     Int      @default(0)
+  /// manual | auto
+  kind         String   @default("manual") @db.VarChar(10)
+  /// Automatic labels: e.g. { "days": 30 }.
+  settings     Json     @default("{}")
+  enabled      Boolean  @default(true)
+  /// Language code → text. Empty until localization lands (docs/LOCALIZATION.md).
+  translations Json     @default("{}")
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+  updated_at   DateTime @updatedAt @db.Timestamptz(3)
+
+  store       Store                 @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  products    ProductLabel[]
+  collections LabelCollectionRule[]
+
+  @@unique([store_id, key])
+  @@index([store_id, position])
+  @@map("labels")
+}
+
+/// A label picked on a product (at most two, in order).
+model ProductLabel {
+  product_id String   @db.Uuid
+  label_id   String   @db.Uuid
+  store_id   String   @db.Uuid
+  position   Int      @default(0)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  product Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  label   Label   @relation(fields: [label_id], references: [id], onDelete: Cascade)
+
+  @@id([product_id, label_id])
+  @@index([label_id])
+  @@map("product_labels")
+}
+
+/// "Show this label on every product in this collection."
+model LabelCollectionRule {
+  label_id      String @db.Uuid
+  collection_id String @db.Uuid
+  store_id      String @db.Uuid
+
+  label      Label      @relation(fields: [label_id], references: [id], onDelete: Cascade)
+  collection Collection @relation(fields: [collection_id], references: [id], onDelete: Cascade)
+
+  @@id([label_id, collection_id])
+  @@index([collection_id])
+  @@map("label_collection_rules")
 }
 
 // ───────────── CSV imports ─────────────

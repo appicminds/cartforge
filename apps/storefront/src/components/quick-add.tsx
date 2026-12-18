@@ -1,12 +1,13 @@
 "use client";
 
-import type { StorefrontVariant } from "@cartforge/types";
+import type { StorefrontLabel, StorefrontVariant } from "@cartforge/types";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { addToBag } from "@/lib/cart-client";
 import { discountPercent, formatMoney } from "@/lib/money";
 import { findVariant, type Selection } from "@/lib/variants";
+import { ProductLabels } from "./product-labels";
 
 /** What the quick-add panel needs from a product (kept small: it's sent to the browser). */
 export interface QuickAddProduct {
@@ -14,6 +15,7 @@ export interface QuickAddProduct {
   title: string;
   currency: string;
   image: string | null;
+  labels?: StorefrontLabel[];
   options: { name: string; values: string[] }[];
   variants: Pick<
     StorefrontVariant,
@@ -267,6 +269,7 @@ function QuickAddSheet({
             />
           )}
           <div className="min-w-0 flex-1">
+            <ProductLabels labels={product.labels} className="mb-1.5" />
             <p id={`${id}-title`} className="text-base font-medium leading-snug">
               {product.title}
             </p>
@@ -279,7 +282,9 @@ function QuickAddSheet({
               {pct && shown.compare_at_minor !== null && (
                 <>
                   <s className="text-sm text-muted">{money(shown.compare_at_minor)}</s>
-                  <span className="text-sm font-semibold text-sale">−{pct}%</span>
+                  <span className="whitespace-nowrap text-xs uppercase tracking-[0.08em] text-muted">
+                    {pct}% off
+                  </span>
                 </>
               )}
             </p>

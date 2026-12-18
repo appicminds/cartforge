@@ -132,7 +132,9 @@ const SIZE_CHART = [
 const SETTINGS = {
   sale_color: "#8c5539",
   sale_badge_tone: "soft",
-  card_sale_badge_position: "price",
+  card_sale_badge_position: "inline",
+  card_label_position: "bottom",
+  label_shape: "square",
   heading_font: "cormorant",
   body_font: "montserrat",
   heading_weight: "400",

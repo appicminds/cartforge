@@ -24,6 +24,7 @@ import { InfoDialog, SizeChart } from "./info-dialog";
 import { Gallery, type GalleryOptions } from "./product-gallery";
 import { Icon } from "./theme/icons";
 import { Stars, formatRating, reviewCount } from "./reviews/stars";
+import { ProductLabels } from "./product-labels";
 
 export type { GalleryOptions };
 
@@ -554,20 +555,31 @@ export function ProductView({
       case "title": {
         const [name, code] =
           b.settings.split_code === true ? splitCode(product.title) : [product.title, ""];
-        return b.settings.style === "spaced" ? (
-          <h1 className="font-body text-base font-medium uppercase tracking-[0.25em] md:text-lg">
-            {name}
-            {code && (
-              <span className="ml-3 align-middle text-xs normal-case tracking-normal text-muted">
-                {code}
-              </span>
-            )}
-          </h1>
-        ) : (
-          <h1 className="text-3xl md:text-4xl">
-            {name}
-            {code && <span className="ml-3 align-middle text-base text-muted">{code}</span>}
-          </h1>
+        const labels =
+          b.settings.show_labels !== false ? (
+            <ProductLabels labels={product.labels} size="md" className="mb-3" />
+          ) : null;
+        const heading =
+          b.settings.style === "spaced" ? (
+            <h1 className="font-body text-base font-medium uppercase tracking-[0.25em] md:text-lg">
+              {name}
+              {code && (
+                <span className="ml-3 align-middle text-xs normal-case tracking-normal text-muted">
+                  {code}
+                </span>
+              )}
+            </h1>
+          ) : (
+            <h1 className="text-3xl md:text-4xl">
+              {name}
+              {code && <span className="ml-3 align-middle text-base text-muted">{code}</span>}
+            </h1>
+          );
+        return (
+          <>
+            {labels}
+            {heading}
+          </>
         );
       }
       case "price":

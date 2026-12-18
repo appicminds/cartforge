@@ -445,3 +445,19 @@ export function localPrice(aed: number, currency: string): number {
       return Math.max(1, Math.round(aed / 3.67)) - 0.01;
   }
 }
+
+/** Sample labels (Products → Labels): turned on, and shown on whole collections. */
+export interface SampleLabels {
+  /** Automatic labels to switch on. */
+  enable: string[];
+  /** Label key → collection handle. */
+  rules: { label: string; collection: string }[];
+}
+
+export const NOOR_LABELS: SampleLabels = {
+  enable: ["new", "new_to_sale"],
+  rules: [
+    { label: "most_desired", collection: "best-sellers" },
+    { label: "exclusive", collection: "premium-abayas" },
+  ],
+};

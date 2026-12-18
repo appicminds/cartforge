@@ -1,4 +1,4 @@
-import type { StorefrontProduct } from "@cartforge/types";
+import type { StorefrontLabel, StorefrontProduct } from "@cartforge/types";
 import { NextResponse, type NextRequest } from "next/server";
 import { storefront } from "@/lib/api";
 import { discountPercent, priceView } from "@/lib/money";
@@ -12,6 +12,7 @@ export interface SearchSuggestion {
   compare_at: string | null;
   discount: number | null;
   available: boolean;
+  labels: StorefrontLabel[];
 }
 
 /** A collection shown as a quick link ("Black abayas ›"). */
@@ -50,6 +51,7 @@ function suggestion(p: StorefrontProduct, locale: string): SearchSuggestion {
     compare_at: view?.compareAt ?? null,
     discount: discountPercent(p),
     available: p.available,
+    labels: p.labels ?? [],
   };
 }
 
