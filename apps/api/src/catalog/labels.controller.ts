@@ -16,16 +16,19 @@ import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger
 import type { Request } from "express";
 import {
   PERMISSIONS,
+  type CollectionLabelsView,
   type DetailResponse,
   type LabelView,
   type ProductLabelsView,
 } from "@cartforge/types";
 import {
   bulkLabelSchema,
+  collectionLabelsSchema,
   labelOrderSchema,
   labelSchema,
   productLabelsSchema,
   type BulkLabelInput,
+  type CollectionLabelsInput,
   type LabelInput,
   type ProductLabelsInput,
 } from "@cartforge/validation";
@@ -106,6 +109,37 @@ export class LabelsController {
   ): Promise<{ data: { updated: number; skipped: number }; request_id: string }> {
     return {
       data: await this.labels.bulk(body, this.actor(auth, store, req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Get("collections/:collectionId")
+  @RequirePermissions(PERMISSIONS.PRODUCTS_READ)
+  @ApiOperation({ summary: "Labels shown on every product in a collection" })
+  async forCollection(
+    @CurrentStore() store: StoreContext,
+    @Param("collectionId", uuid("Collection")) collectionId: string,
+    @Req() req: Request,
+  ): Promise<DetailResponse<CollectionLabelsView>> {
+    return {
+      data: await this.labels.forCollection(store.store_id, collectionId),
+      request_id: String(req.id),
+    };
+  }
+
+  @Put("collections/:collectionId")
+  @RequirePermissions(PERMISSIONS.PRODUCTS_WRITE)
+  @ApiOperation({ summary: "Choose the labels shown on every product in a collection" })
+  @ApiZodBody(collectionLabelsSchema)
+  async setForCollection(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Param("collectionId", uuid("Collection")) collectionId: string,
+    @Body(new ZodValidationPipe(collectionLabelsSchema)) body: CollectionLabelsInput,
+    @Req() req: Request,
+  ): Promise<DetailResponse<CollectionLabelsView>> {
+    return {
+      data: await this.labels.setForCollection(collectionId, body, this.actor(auth, store, req)),
       request_id: String(req.id),
     };
   }

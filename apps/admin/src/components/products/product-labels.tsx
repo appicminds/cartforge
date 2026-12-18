@@ -2,27 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { MAX_PRODUCT_LABELS, PERMISSIONS, type LabelView } from "@cartforge/types";
+import { MAX_PRODUCT_LABELS, PERMISSIONS } from "@cartforge/types";
 import { Button, Card, CardBody, CardHeader, Dialog, Select, useToast } from "@cartforge/ui";
+import { LabelChip } from "@/components/products/label-dialog";
 import { Toggle } from "@/components/toggle";
-import {
-  LABEL_STYLE_CLASS,
-  useBulkLabel,
-  useLabels,
-  useProductLabels,
-  useSetProductLabels,
-} from "@/lib/labels";
+import { useBulkLabel, useLabels, useProductLabels, useSetProductLabels } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 
-export function LabelChip({ name, style }: { name: string; style: LabelView["style"] }) {
-  return (
-    <span
-      className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-[0.65rem] font-medium uppercase tracking-[0.14em] ${LABEL_STYLE_CLASS[style]}`}
-    >
-      {name}
-    </span>
-  );
-}
+export { LabelChip };
 
 /** Product page: up to two labels picked on this product, and what shoppers see. */
 export function ProductLabelsCard({ productId }: { productId: string }) {
@@ -106,7 +93,9 @@ export function ProductLabelsCard({ productId }: { productId: string }) {
         <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
           Shoppers see:{" "}
           {q.data.showing.length ? (
-            q.data.showing.map((l) => <LabelChip key={l.key} name={l.text} style={l.style} />)
+            q.data.showing.map((l) => (
+              <LabelChip key={l.key} name={l.text} style={l.style} bg={l.bg} fg={l.fg} />
+            ))
           ) : (
             <span>no labels</span>
           )}

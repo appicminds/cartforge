@@ -175,4 +175,66 @@ describe("product labels", () => {
     expect(custom).toMatchObject({ key: "eid_exclusive", kind: "manual", position: 9 });
     await owner.delete(`/labels/${custom.id}`).expect(200);
   });
+
+  it("keeps custom colours, and lets a collection choose its labels", async () => {
+    const bad = await owner.post("/labels", { name: "Eid edit", style: "custom" }).expect(422);
+    expect(bad.body.error.fields.map((f: { path: string }) => f.path)).toEqual([
+      "bg_color",
+      "text_color",
+    ]);
+    const eid = (
+      await owner
+        .post("/labels", {
+          name: "Eid edit",
+          style: "custom",
+          bg_color: "#1F3A2E",
+          text_color: "#F5E9D3",
+          collection_ids: [ramadan],
+        })
+        .expect(201)
+    ).body.data;
+    expect(eid).toMatchObject({ style: "custom", bg_color: "#1f3a2e", text_color: "#f5e9d3" });
+    expect(
+      (await owner.get(`/labels/collections/${ramadan}`).expect(200)).body.data.label_ids,
+    ).toContain(eid.id);
+    // Ranked first, so it shows ahead of the kaftan's other labels.
+    const ids = (await owner.get("/labels").expect(200)).body.data.map((l: { id: string }) => l.id);
+    await owner
+      .put("/labels/order", { ids: [eid.id, ...ids.filter((i: string) => i !== eid.id)] })
+      .expect(200);
+    const card = (await shop(`/products/${kaftan.handle}`).expect(200)).body.data.labels;
+    expect(card).toContainEqual({
+      key: "eid_edit",
+      text: "Eid edit",
+      style: "custom",
+      bg: "#1f3a2e",
+      fg: "#f5e9d3",
+    });
+
+    // The collection page replaces its list: only Exclusive now.
+    const set = await owner
+      .put(`/labels/collections/${ramadan}`, { label_ids: [byKey("exclusive").id] })
+      .expect(200);
+    expect(set.body.data.label_ids).toEqual([byKey("exclusive").id]);
+    const after = (await owner.get("/labels").expect(200)).body.data as {
+      id: string;
+      collection_ids: string[];
+    }[];
+    expect(after.find((l) => l.id === eid.id)!.collection_ids).toEqual([]);
+    expect(await shown(kaftan.handle)).toContain("exclusive");
+    expect(await shown(kaftan.handle)).not.toContain("eid_edit");
+
+    // Switching to a theme style drops the colours.
+    const plain = (
+      await owner
+        .put(`/labels/${eid.id}`, {
+          name: "Eid edit",
+          style: "dark",
+          bg_color: "#000000",
+          text_color: "#ffffff",
+        })
+        .expect(200)
+    ).body.data;
+    expect(plain).toMatchObject({ style: "dark", bg_color: null, text_color: null });
+  });
 });

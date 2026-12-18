@@ -12,6 +12,9 @@ export interface LabelDef {
   key: string;
   name: string;
   style: LabelStyle;
+  /** Custom style only. */
+  bg_color?: string | null;
+  text_color?: string | null;
   position: number;
   kind: "manual" | "auto";
   enabled: boolean;
@@ -76,5 +79,9 @@ export function resolveLabels(input: {
     [...input.rules, ...input.auto]
       .sort((a, b) => a.position - b.position || a.key.localeCompare(b.key))
       .forEach(add);
-  return out.map((l) => ({ key: l.key, text: l.name, style: l.style }));
+  return out.map((l) =>
+    l.style === "custom" && l.bg_color && l.text_color
+      ? { key: l.key, text: l.name, style: l.style, bg: l.bg_color, fg: l.text_color }
+      : { key: l.key, text: l.name, style: l.style === "custom" ? "neutral" : l.style },
+  );
 }
