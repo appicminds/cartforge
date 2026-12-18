@@ -106,6 +106,7 @@ export default function LabelsPage() {
       </Card>
       <Card>
         <CardHeader
+          className="pb-4"
           title="How they look"
           description="The label's style is set here. Where labels sit on the photo, and their shape, are theme settings: Online store → Customize → Theme settings → Product cards."
         />

@@ -98,6 +98,8 @@ export function useSetCollectionLabels(collectionId: string) {
         body: { label_ids },
         storeId,
       }).then((r) => r.data),
+    onSuccess: (data) =>
+      qc.setQueryData(storeKey(storeId, "labels", "collection", collectionId), data),
     onSettled: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "labels") }),
   });
 }

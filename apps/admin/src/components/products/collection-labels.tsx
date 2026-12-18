@@ -1,108 +1,114 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Plus } from "lucide-react";
-import { PERMISSIONS } from "@cartforge/types";
-import { Button, Card, CardBody, CardHeader, Skeleton, useToast } from "@cartforge/ui";
+import { MAX_PRODUCT_LABELS } from "@cartforge/types";
 import { LabelChip, LabelDialog } from "@/components/products/label-dialog";
+import { MultiSelect } from "@/components/multi-select";
 import { useCollectionLabels, useLabels, useSetCollectionLabels } from "@/lib/labels";
-import { useSession } from "@/lib/session";
 
 /**
- * Collection page: the labels every product in this collection shows. Tick existing labels,
- * or create one here (it starts ticked for this collection).
+ * The collection page's labels, held as a draft so they save with the collection's main
+ * Save (and Discard) instead of having their own button. Same flow as the product page.
  */
-export function CollectionLabelsCard({ collectionId }: { collectionId: string }) {
-  const { can } = useSession();
-  const canEdit = can(PERMISSIONS.PRODUCTS_WRITE);
-  const labels = useLabels();
+export function useCollectionLabelsDraft(collectionId: string) {
   const q = useCollectionLabels(collectionId);
   const set = useSetCollectionLabels(collectionId);
-  const toast = useToast();
-  const [picked, setPicked] = useState<string[]>([]);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const saved = q.data?.label_ids ?? null;
+  const value = draft ?? saved;
+  const dirty = !!draft && !!saved && [...draft].sort().join() !== [...saved].sort().join();
+  return {
+    value,
+    dirty,
+    saving: set.isPending,
+    onChange: setDraft,
+    /** A label made from this page is already saved with this collection: just show it. */
+    added: (id: string) => setDraft((d) => (d && !d.includes(id) ? [...d, id] : d)),
+    reset: () => setDraft(null),
+    save: async () => {
+      if (!dirty || !draft) return;
+      await set.mutateAsync(draft);
+      setDraft(null);
+    },
+  };
+}
+
+/** Labels field on the collection page: search to pick, with a preview under it. */
+export function CollectionLabelsField({
+  collectionId,
+  draft,
+  disabled,
+}: {
+  collectionId: string;
+  draft: ReturnType<typeof useCollectionLabelsDraft>;
+  disabled?: boolean;
+}) {
+  const labels = useLabels();
   const [creating, setCreating] = useState(false);
-
-  useEffect(() => {
-    if (q.data) setPicked(q.data.label_ids);
-  }, [q.data]);
-
-  const saved = q.data?.label_ids ?? [];
-  const dirty = [...picked].sort().join() !== [...saved].sort().join();
-  const save = () =>
-    set.mutate(picked, {
-      onSuccess: () => toast.success("Collection labels saved"),
-      onError: (e) => toast.error(e.message),
-    });
+  const { value, onChange } = draft;
+  if (!value || !labels.data) return null;
+  const byId = new Map(labels.data.map((l) => [l.id, l]));
 
   return (
-    <Card data-testid="collection-labels">
-      <CardHeader
-        title="Labels"
-        description="Shown on every product in this collection, after the labels picked on each product."
-        actions={
+    <div className="flex flex-col gap-2" data-testid="collection-labels">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm text-fg">Labels</span>
+        <span className="flex items-baseline gap-3">
+          {!disabled && (
+            <button
+              type="button"
+              onClick={() => setCreating(true)}
+              className="inline-flex items-center gap-0.5 text-xs text-primary underline-offset-2 hover:underline"
+            >
+              <Plus aria-hidden className="size-3" /> New
+            </button>
+          )}
           <Link
             href="/admin/labels"
-            className="text-sm text-primary underline-offset-2 hover:underline"
+            className="text-xs text-primary underline-offset-2 hover:underline"
           >
-            Manage labels
+            Manage
           </Link>
-        }
+        </span>
+      </div>
+      <MultiSelect
+        label="Labels"
+        testId="collection-labels-select"
+        options={labels.data.map((l) => ({
+          id: l.id,
+          label: l.name,
+          hint: l.enabled ? undefined : "Off",
+        }))}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        placeholder="Search labels…"
+        emptyText="No labels match."
+        renderChip={(o) => {
+          const l = byId.get(o.id);
+          return l ? (
+            <LabelChip name={l.name} style={l.style} bg={l.bg_color} fg={l.text_color} />
+          ) : (
+            o.label
+          );
+        }}
       />
-      <CardBody className="flex flex-col gap-3">
-        {!labels.data || !q.data ? (
-          <Skeleton className="h-24 w-full" />
-        ) : (
-          <>
-            {labels.data.length === 0 ? (
-              <p className="text-sm text-fg-muted">No labels yet.</p>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {labels.data.map((l) => (
-                  <li key={l.id}>
-                    <label className="flex items-center gap-3 text-sm">
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-[var(--cf-color-primary)]"
-                        disabled={!canEdit}
-                        checked={picked.includes(l.id)}
-                        onChange={(e) =>
-                          setPicked((p) =>
-                            e.target.checked ? [...p, l.id] : p.filter((x) => x !== l.id),
-                          )
-                        }
-                      />
-                      <LabelChip name={l.name} style={l.style} bg={l.bg_color} fg={l.text_color} />
-                      {!l.enabled && <span className="text-xs text-fg-muted">Off</span>}
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {canEdit && (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Button onClick={save} disabled={!dirty} loading={set.isPending}>
-                  Save labels
-                </Button>
-                <Button variant="secondary" onClick={() => setCreating(true)}>
-                  <Plus aria-hidden /> New label
-                </Button>
-              </div>
-            )}
-          </>
-        )}
-      </CardBody>
+      <span className="text-xs text-fg-subtle">
+        Shown on every product in this collection, after the labels picked on each product. A
+        product shows up to {MAX_PRODUCT_LABELS}.
+      </span>
       {creating && (
         <LabelDialog
           label={null}
           collectionId={collectionId}
           onClose={() => setCreating(false)}
-          onSaved={(l) =>
-            // Saved with this collection ticked: show it ticked without touching other edits.
-            setPicked((p) => (l.collection_ids.includes(collectionId) ? [...p, l.id] : p))
-          }
+          onSaved={(l) => {
+            if (l.collection_ids.includes(collectionId)) draft.added(l.id);
+          }}
         />
       )}
-    </Card>
+    </div>
   );
 }
