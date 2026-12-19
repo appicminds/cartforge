@@ -30,6 +30,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      live: ${{ steps.tags.outputs.live }}
     steps:
       - uses: actions/checkout@v4
 
@@ -51,9 +53,9 @@ jobs:
           sha="${GITHUB_SHA::7}"
           branch="${GITHUB_REF_NAME//\//-}"
           if [ "$GITHUB_REF_NAME" = "$LIVE_BRANCH" ] || [ "$GITHUB_REF_NAME" = "main" ]; then
-            extra="live latest"
+            extra="live latest"; echo "live=true" >> "$GITHUB_OUTPUT"
           else
-            extra="branch-${branch}"
+            extra="branch-${branch}"; echo "live=false" >> "$GITHUB_OUTPUT"
           fi
           app="${REGISTRY}/shopsyard-app:${sha}"; caddy="${REGISTRY}/shopsyard-caddy:${sha}"
           for t in $extra; do app="$app,${REGISTRY}/shopsyard-app:$t"; caddy="$caddy,${REGISTRY}/shopsyard-caddy:$t"; done
@@ -67,7 +69,9 @@ jobs:
           file: infrastructure/docker/Dockerfile
           push: true
           tags: ${{ steps.tags.outputs.app }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           build-args: |
+            GIT_SHA=${{ github.sha }}
             NEXT_PUBLIC_SITE_URL=${{ vars.SITE_URL || 'https://shopsyard.com' }}
             NEXT_PUBLIC_LICENSE_URL=${{ vars.LICENSE_URL }}
           cache-from: type=gha,scope=app
@@ -79,3 +83,31 @@ jobs:
           context: infrastructure/docker/caddy
           push: true
           tags: ${{ steps.tags.outputs.caddy }}
+
+  # After a live build: wait for the server's updater to switch to it, and fail loudly if it
+  # doesn't, so a deploy that didn't happen shows up red here instead of going unnoticed.
+  # The server reports its commit at /api/v1/health. Set the repository variable SERVER_URL if
+  # the server isn't at SITE_URL, or SERVER_CHECK=off to skip this.
+  server:
+    needs: build
+    if: needs.build.outputs.live == 'true' && vars.SERVER_CHECK != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Wait for the server to run this commit
+        env:
+          URL: ${{ vars.SERVER_URL || vars.SITE_URL || 'https://shopsyard.com' }}
+          WANT: ${{ github.sha }}
+        run: |
+          health="${URL%/}/api/v1/health"
+          for i in $(seq 1 40); do
+            got=$(curl -fsS --max-time 10 "$health" | sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p' || true)
+            if [ "$got" = "$WANT" ]; then
+              echo "The server at $URL runs ${WANT::7}."
+              exit 0
+            fi
+            echo "$(date -u +%T) server runs ${got:-an older version}; waiting…"
+            sleep 30
+          done
+          echo "::error::The server at $URL did not switch to ${WANT::7} within 20 minutes. On the server: cd /opt/shopsyard && docker compose logs --tail 30 updater"
+          exit 1

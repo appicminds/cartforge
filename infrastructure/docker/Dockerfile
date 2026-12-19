@@ -52,6 +52,10 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app /app
 COPY infrastructure/docker/entrypoint.sh /usr/local/bin/shopsyard
 RUN chmod +x /usr/local/bin/shopsyard && mkdir -p /data/storage && chown -R node:node /data
+# The commit this image was built from: /api/v1/health reports it, so anyone can see what's live.
+ARG GIT_SHA=
+ENV SHOPSYARD_COMMIT=$GIT_SHA
+LABEL org.opencontainers.image.revision=$GIT_SHA
 # compose runs it with `init: true`, so signals and child processes are handled.
 ENTRYPOINT ["/usr/local/bin/shopsyard"]
 CMD ["api"]
