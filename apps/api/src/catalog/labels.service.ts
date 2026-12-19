@@ -31,6 +31,7 @@ import {
   resolveLabels,
   type LabelDef,
 } from "./labels.resolve";
+import { SELLABLE_LEVELS, sellableFree } from "../inventory/inventory.service";
 
 type Client = Prisma.TransactionClient | PrismaService;
 
@@ -504,7 +505,7 @@ export class LabelsService {
             inventory_tracking: true,
             continue_selling: true,
             inventory: {
-              where: { location: { is_default: true } },
+              where: SELLABLE_LEVELS,
               select: { on_hand: true, reserved: true },
             },
           },
@@ -515,8 +516,7 @@ export class LabelsService {
       id: r.id,
       published_at: r.published_at?.toISOString() ?? null,
       variants: r.variants.map((v) => {
-        const level = v.inventory[0];
-        const left = (level?.on_hand ?? 0) - (level?.reserved ?? 0);
+        const left = sellableFree(v.inventory);
         const counted = v.inventory_tracking && !v.continue_selling;
         return {
           id: v.id,

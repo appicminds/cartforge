@@ -1,13 +1,19 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   History,
   ImageIcon,
   MoreHorizontal,
   Pencil,
+  Search,
+  Sheet,
+  Trash2,
+  X,
 } from "lucide-react";
 import { MAX_VARIANTS, parseMoneyToMinor, formatMoney } from "@cartforge/validation";
 import {
@@ -16,15 +22,18 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ConfirmDialog,
   Input,
   Menu,
   Select,
   cn,
+  useToast,
   type MenuItem,
 } from "@cartforge/ui";
 import { MovementsDialog } from "@/components/inventory/movements-dialog";
 import { useCategoryAttributes } from "@/lib/taxonomy";
 import { BulkEditDialog, type BulkField } from "./variants/bulk-edit-dialog";
+import { BulkEditor } from "./variants/bulk-editor";
 import { CellError, MoneyInput } from "./variants/cells";
 import type { RowFields, VariantDraftState, VariantRow } from "./variants/draft";
 import { OptionsEditor } from "./variants/options-editor";
@@ -44,6 +53,7 @@ export function VariantsCard({
   canWrite,
   canAdjust,
   productTitle,
+  variantHref,
 }: {
   draft: VariantDraftState;
   currency: string;
@@ -53,6 +63,11 @@ export function VariantsCard({
   canWrite: boolean;
   canAdjust: boolean;
   productTitle: string;
+  /**
+   * The variant's own page, or null to edit in a dialog instead (a product not saved
+   * yet, or one with unsaved changes the page would lose).
+   */
+  variantHref?: (variantId: string) => string | null;
 }) {
   const attributes = useCategoryAttributes(categoryId);
   const { rows, count } = draft;
@@ -84,6 +99,7 @@ export function VariantsCard({
             canWrite={canWrite}
             canAdjust={canAdjust}
             productTitle={productTitle}
+            variantHref={variantHref}
           />
         )}
       </CardBody>
@@ -112,6 +128,7 @@ function VariantsTable({
   canWrite,
   canAdjust,
   productTitle,
+  variantHref,
 }: {
   rows: VariantRow[];
   draft: VariantDraftState;
@@ -121,8 +138,24 @@ function VariantsTable({
   canWrite: boolean;
   canAdjust: boolean;
   productTitle: string;
+  variantHref?: (variantId: string) => string | null;
 }) {
+  const router = useRouter();
+  const toast = useToast();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState("");
+  /** Option index → values shown (none = all). */
+  const [filters, setFilters] = useState<Record<number, string[]>>({});
+  const [page, setPage] = useState(0);
+  const [deleting, setDeleting] = useState<VariantRow[] | null>(null);
+  const [sheet, setSheet] = useState<VariantRow[] | null>(null);
+  const locations = draft.locations;
+  const mainId = locations[0]?.id ?? "";
+  /** Location whose stock the table shows ("all" adds them up, read-only). */
+  const [loc, setLoc] = useState<string>(mainId);
+  useEffect(() => {
+    if (loc !== "all" && !locations.some((l) => l.id === loc)) setLoc(mainId);
+  }, [locations, loc, mainId]);
   const [groupBy, setGroupBy] = useState(0);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<VariantRow | null>(null);
@@ -141,15 +174,62 @@ function VariantsTable({
     if (groupBy >= optionNames.length) setGroupBy(0);
   }, [groupBy, optionNames.length]);
 
-  const groups = useMemo(() => {
-    if (!grouping) return [{ value: "", rows }];
+  /** Rows matching the search (title, SKU or barcode) and the value filters. */
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return rows.filter(
+      (r) =>
+        (!q ||
+          r.title.toLowerCase().includes(q) ||
+          r.fields.sku.toLowerCase().includes(q) ||
+          r.fields.barcode.toLowerCase().includes(q)) &&
+        Object.entries(filters).every(
+          ([i, vals]) => !vals.length || vals.includes(r.combination[Number(i)]!),
+        ),
+    );
+  }, [rows, query, filters]);
+  const filtering = Boolean(query.trim()) || Object.values(filters).some((v) => v.length);
+
+  const allGroups = useMemo(() => {
+    if (!grouping) return [{ value: "", rows: visible }];
     const map = new Map<string, VariantRow[]>();
-    for (const r of rows) {
+    for (const r of visible) {
       const v = r.combination[by]!;
       map.set(v, [...(map.get(v) ?? []), r]);
     }
     return [...map].map(([value, list]) => ({ value, rows: list }));
-  }, [rows, grouping, by]);
+  }, [visible, grouping, by]);
+
+  // Long lists come in pages: 50 variants, or 25 groups, at a time.
+  const perPage = grouping ? 25 : 50;
+  const units = grouping ? allGroups.length : visible.length;
+  const pages = Math.max(1, Math.ceil(units / perPage));
+  const current = Math.min(page, pages - 1);
+  useEffect(() => setPage(0), [query, filters, by]);
+  const groups = grouping
+    ? allGroups.slice(current * perPage, (current + 1) * perPage)
+    : [{ value: "", rows: visible.slice(current * perPage, (current + 1) * perPage) }];
+
+  const stockOf = (r: VariantRow, at: string): number => {
+    if (at === "all")
+      return (
+        (Number(r.fields.available) || 0) + r.levels.reduce((n, l) => n + (Number(l.value) || 0), 0)
+      );
+    if (at === mainId) return Number(r.fields.available) || 0;
+    return Number(r.levels.find((l) => l.location_id === at)?.value) || 0;
+  };
+  const stockText = (r: VariantRow, at: string): string =>
+    at === mainId ? r.fields.available : (r.levels.find((l) => l.location_id === at)?.value ?? "0");
+  const setStock = (keys: string[], at: string, value: string) => {
+    if (at === mainId) draft.editRow(keys, { available: value });
+    else draft.editStock(keys, at, value);
+  };
+
+  const openVariant = (r: VariantRow) => {
+    const href = r.variant ? variantHref?.(r.variant.id) : null;
+    if (href) router.push(href);
+    else setEditing(r);
+  };
 
   const selectedRows = rows.filter((r) => selected.has(r.key));
   const toggle = (ks: string[], on: boolean) =>
@@ -166,9 +246,16 @@ function VariantsTable({
 
   const totalAvailable = rows
     .filter((r) => r.fields.tracking)
-    .reduce((n, r) => n + (Number(r.fields.available) || 0), 0);
+    .reduce((n, r) => n + stockOf(r, loc), 0);
+  const locName =
+    loc === "all" ? "all locations" : (locations.find((l) => l.id === loc)?.name ?? "");
 
   const bulkItems: MenuItem[] = [
+    {
+      label: "Open bulk editor",
+      icon: <Sheet />,
+      onSelect: () => setSheet(selectedRows),
+    },
     ...(
       [
         ["price", "Edit prices"],
@@ -197,13 +284,112 @@ function VariantsTable({
       label: "Stop selling when out of stock",
       onSelect: () => draft.editRow([...selected], { cont: false }),
     },
+    {
+      label: "Delete variants",
+      icon: <Trash2 />,
+      destructive: true,
+      onSelect: () => setDeleting(selectedRows),
+    },
   ];
+
+  const confirmDelete = () => {
+    if (!deleting) return;
+    const keys = deleting.map((r) => r.key);
+    if (!draft.deleteRows(keys)) {
+      toast.error("A product needs at least one variant.");
+    } else {
+      setSelected((s) => new Set([...s].filter((k) => !keys.includes(k))));
+      toast.success(
+        `${keys.length === 1 ? deleting[0]!.title : `${keys.length} variants`} will be deleted when you save.`,
+      );
+    }
+    setDeleting(null);
+  };
 
   const selectBy = (option: number, value: string) =>
     setSelected(new Set(rows.filter((r) => r.combination[option] === value).map((r) => r.key)));
 
   return (
     <div className="flex flex-col gap-2">
+      {(rows.length > 8 || filtering) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-48 flex-1">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-subtle"
+            />
+            <Input
+              type="search"
+              aria-label="Search variants"
+              placeholder="Search variants by name, SKU or barcode"
+              className="h-8 pl-8"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          {draft.options
+            .filter((o) => o.name.trim() && o.values.some((v) => v.value.trim()))
+            .map((o, i) => {
+              const on = filters[i] ?? [];
+              return (
+                <Menu
+                  key={o.key}
+                  label={`Filter by ${o.name}`}
+                  align="start"
+                  triggerClassName={cn(
+                    "size-auto h-8 whitespace-nowrap rounded-md border px-2.5 text-sm",
+                    on.length
+                      ? "border-primary bg-primary/5 text-primary"
+                      : "border-border-strong bg-surface text-fg",
+                  )}
+                  trigger={
+                    <span className="inline-flex items-center gap-1">
+                      {o.name}
+                      {on.length > 0 && `: ${on.length === 1 ? on[0] : on.length}`}
+                      <ChevronDown aria-hidden className="size-3.5" />
+                    </span>
+                  }
+                  items={[
+                    ...o.values
+                      .filter((v) => v.value.trim())
+                      .map((v) => {
+                        const val = v.value.trim();
+                        const checked = on.includes(val);
+                        return {
+                          label: `${checked ? "✓ " : ""}${val}`,
+                          onSelect: () =>
+                            setFilters((f) => ({
+                              ...f,
+                              [i]: checked ? on.filter((x) => x !== val) : [...on, val],
+                            })),
+                        };
+                      }),
+                    ...(on.length
+                      ? [
+                          {
+                            label: "Show all",
+                            onSelect: () => setFilters((f) => ({ ...f, [i]: [] })),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              );
+            })}
+          {filtering && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setQuery("");
+                setFilters({});
+              }}
+            >
+              <X aria-hidden /> Clear
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         {canWrite && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1" aria-label="Select variants">
@@ -211,7 +397,7 @@ function VariantsTable({
             <button
               type="button"
               className="text-primary hover:underline"
-              onClick={() => setSelected(new Set(rows.map((r) => r.key)))}
+              onClick={() => setSelected(new Set(visible.map((r) => r.key)))}
             >
               All
             </button>
@@ -241,8 +427,31 @@ function VariantsTable({
               ))}
           </div>
         )}
-        {grouping && (
+        {locations.length > 1 && (
           <label className="ml-auto flex items-center gap-2 text-fg-muted">
+            Stock at
+            <Select
+              aria-label="Show stock at"
+              value={loc}
+              onChange={(e) => setLoc(e.target.value)}
+              className="h-8 w-auto"
+            >
+              <option value="all">All locations</option>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
+        {grouping && (
+          <label
+            className={cn(
+              "flex items-center gap-2 text-fg-muted",
+              locations.length <= 1 && "ml-auto",
+            )}
+          >
             Group by
             <Select
               aria-label="Group variants by"
@@ -295,25 +504,45 @@ function VariantsTable({
                     type="checkbox"
                     aria-label="Select all variants"
                     className="size-4 accent-primary"
-                    checked={selected.size === rows.length && rows.length > 0}
+                    checked={visible.length > 0 && visible.every((r) => selected.has(r.key))}
                     ref={(el) => {
-                      if (el) el.indeterminate = selected.size > 0 && selected.size < rows.length;
+                      if (el)
+                        el.indeterminate =
+                          visible.some((r) => selected.has(r.key)) &&
+                          !visible.every((r) => selected.has(r.key));
                     }}
                     onChange={(e) =>
-                      setSelected(e.target.checked ? new Set(rows.map((r) => r.key)) : new Set())
+                      toggle(
+                        visible.map((r) => r.key),
+                        e.target.checked,
+                      )
                     }
                   />
                 </th>
               )}
               <th className={cn("py-2", !canWrite && "pl-4")}>Variant</th>
               <th className="w-36 py-2">Price</th>
-              <th className="w-28 py-2">Available</th>
+              <th className="w-28 py-2">
+                Available
+                {locations.length > 1 && (
+                  <span className="block font-normal text-fg-subtle">
+                    {loc === "all" ? "All locations" : locations.find((l) => l.id === loc)?.name}
+                  </span>
+                )}
+              </th>
               <th className="w-12 py-2 pr-4">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
           </thead>
           <tbody>
+            {visible.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-4 py-6 text-center text-sm text-fg-muted">
+                  No variants match.
+                </td>
+              </tr>
+            )}
             {groups.map((g) => {
               const open = !grouping || !collapsed.has(g.value);
               const gKeys = g.rows.map((r) => r.key);
@@ -339,6 +568,9 @@ function VariantsTable({
                       }
                       onSelect={(on) => toggle(gKeys, on)}
                       onPrice={(price) => draft.editRow(gKeys, { price })}
+                      available={g.rows
+                        .filter((r) => r.fields.tracking)
+                        .reduce((n, r) => n + stockOf(r, loc), 0)}
                     />
                   )}
                   {open &&
@@ -358,13 +590,18 @@ function VariantsTable({
                         errorOf={(f) => errorsShown(r, f)}
                         onSelect={(on) => toggle([r.key], on)}
                         onEdit={(patch) => draft.editRow([r.key], patch)}
+                        stock={{
+                          editable: loc !== "all",
+                          text: loc === "all" ? String(stockOf(r, "all")) : stockText(r, loc),
+                          onChange: (v) => setStock([r.key], loc, v),
+                        }}
                         menu={[
                           ...(canWrite
                             ? [
                                 {
                                   label: "Edit variant",
                                   icon: <Pencil />,
-                                  onSelect: () => setEditing(r),
+                                  onSelect: () => openVariant(r),
                                 },
                               ]
                             : []),
@@ -381,8 +618,18 @@ function VariantsTable({
                                 },
                               ]
                             : []),
+                          ...(canWrite
+                            ? [
+                                {
+                                  label: "Delete variant",
+                                  icon: <Trash2 />,
+                                  destructive: true,
+                                  onSelect: () => setDeleting([r]),
+                                },
+                              ]
+                            : []),
                         ]}
-                        onOpen={() => setEditing(r)}
+                        onOpen={() => openVariant(r)}
                       />
                     ))}
                 </Fragment>
@@ -391,9 +638,40 @@ function VariantsTable({
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-fg-muted">
-        Total inventory at your main location: {totalAvailable} available
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
+        <p>
+          Total inventory at {locations.length > 1 ? locName : "your main location"}:{" "}
+          {totalAvailable} available
+          {draft.deletedCount > 0 &&
+            ` · ${draft.deletedCount} variant${draft.deletedCount === 1 ? "" : "s"} to delete on save`}
+        </p>
+        {pages > 1 && (
+          <nav aria-label="Variant pages" className="flex items-center gap-2">
+            <span>
+              {grouping ? "Groups" : "Variants"} {current * perPage + 1}–
+              {Math.min(units, (current + 1) * perPage)} of {units}
+            </span>
+            <Button
+              size="icon"
+              variant="secondary"
+              aria-label="Previous page of variants"
+              disabled={current === 0}
+              onClick={() => setPage(current - 1)}
+            >
+              <ChevronLeft aria-hidden />
+            </Button>
+            <Button
+              size="icon"
+              variant="secondary"
+              aria-label="Next page of variants"
+              disabled={current >= pages - 1}
+              onClick={() => setPage(current + 1)}
+            >
+              <ChevronRight aria-hidden />
+            </Button>
+          </nav>
+        )}
+      </div>
 
       <VariantDialog
         row={editing}
@@ -411,6 +689,34 @@ function VariantsTable({
         onClose={() => setBulk(null)}
       />
       <MovementsDialog target={history} onClose={() => setHistory(null)} />
+      <BulkEditor
+        rows={sheet}
+        draft={draft}
+        currency={currency}
+        canAdjust={canAdjust}
+        onClose={() => setSheet(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title={
+          deleting?.length === 1
+            ? `Delete ${deleting[0]!.title}?`
+            : `Delete ${deleting?.length ?? 0} variants?`
+        }
+        description={
+          <>
+            {deleting?.length === 1 ? "This variant is" : "These variants are"} deleted when you
+            save the product.
+            {deleting?.some((r) => r.variant && r.variant.inventory.on_hand > 0) &&
+              " The stock recorded on them goes with them."}{" "}
+            Past orders keep their copies.
+          </>
+        }
+        confirmLabel="Delete"
+        destructive
+        onClose={() => setDeleting(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }
@@ -441,6 +747,7 @@ function GroupRow({
   onToggleOpen,
   onSelect,
   onPrice,
+  available,
 }: {
   value: string;
   rows: VariantRow[];
@@ -452,14 +759,13 @@ function GroupRow({
   onToggleOpen: () => void;
   onSelect: (on: boolean) => void;
   onPrice: (price: string) => void;
+  /** Available over the group's tracked variants, at the location shown. */
+  available: number;
 }) {
   const prices = new Set(rows.map((r) => r.fields.price));
   const same = prices.size === 1 ? [...prices][0]! : null;
   const [price, setPrice] = useState(same ?? "");
   useEffect(() => setPrice(same ?? ""), [same]);
-  const available = rows
-    .filter((r) => r.fields.tracking)
-    .reduce((n, r) => n + (Number(r.fields.available) || 0), 0);
   const tracked = rows.some((r) => r.fields.tracking);
   return (
     <tr className="border-b border-border bg-surface">
@@ -538,9 +844,11 @@ function VariantLine({
   errorOf,
   onSelect,
   onEdit,
+  stock,
   menu,
   onOpen,
 }: {
+  stock: { editable: boolean; text: string; onChange: (v: string) => void };
   row: VariantRow;
   nested: boolean;
   label: string;
@@ -620,21 +928,21 @@ function VariantLine({
       <td className="py-2 pr-2 align-top">
         {!f.tracking ? (
           <span className="inline-block pt-1.5 text-xs text-fg-subtle">Not tracked</span>
-        ) : canWrite && canAdjust ? (
+        ) : canWrite && canAdjust && stock.editable ? (
           <>
             <Input
               aria-label={`Available for ${row.title}`}
               aria-describedby={availErr ? `${idBase}-avail` : undefined}
               inputMode="numeric"
               className="tabular-nums"
-              value={f.available}
+              value={stock.text}
               invalid={Boolean(availErr)}
-              onChange={(e) => onEdit({ available: e.target.value })}
+              onChange={(e) => stock.onChange(e.target.value)}
             />
             <CellError id={`${idBase}-avail`} message={availErr} />
           </>
         ) : (
-          <span className="inline-block pt-1.5 tabular-nums">{f.available}</span>
+          <span className="inline-block pt-1.5 tabular-nums">{stock.text}</span>
         )}
       </td>
       <td className="py-2 pr-4 align-top">

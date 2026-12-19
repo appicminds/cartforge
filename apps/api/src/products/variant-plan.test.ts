@@ -4,6 +4,7 @@ import {
   combinations,
   comboTitle,
   planVariants,
+  usedOptions,
   type ExistingVariant,
 } from "./variant-plan";
 
@@ -132,5 +133,65 @@ describe("applyRenames", () => {
       existing,
     );
     expect(titles(plan).remove).toEqual(["a"]);
+  });
+});
+
+describe("planVariants with deleted variants (combinations can be missing)", () => {
+  const opts = [
+    { name: "Color", values: ["White", "Navy"] },
+    { name: "Size", values: ["S", "M"] },
+  ];
+  // Navy / S was deleted earlier.
+  const existing = [
+    v("ws", 0, { Color: "White", Size: "S" }),
+    v("wm", 1, { Color: "White", Size: "M" }),
+    v("nm", 2, { Color: "Navy", Size: "M" }),
+  ];
+
+  it("doesn't bring back a deleted combination on a later save", () => {
+    const p = planVariants(opts, existing);
+    expect(titles(p)).toEqual({
+      keep: ["ws→White / S", "wm→White / M", "nm→Navy / M"],
+      create: [],
+      remove: [],
+    });
+    expect(p.ordered.map(comboTitle)).toEqual(["White / S", "White / M", "Navy / M"]);
+  });
+
+  it("a new value creates its variants next to the existing ones only", () => {
+    const p = planVariants([opts[0]!, { name: "Size", values: ["S", "M", "XL"] }], existing);
+    expect(titles(p).create).toEqual(["White / XL", "Navy / XL"]);
+  });
+
+  it("a new option keeps the gap", () => {
+    const p = planVariants([...opts, { name: "Fabric", values: ["Cotton", "Linen"] }], existing);
+    expect(titles(p).create).toEqual([
+      "White / S / Linen",
+      "White / M / Linen",
+      "Navy / M / Linen",
+    ]);
+  });
+
+  it("deleting one variant removes just it", () => {
+    const p = planVariants(opts, existing, { deleted: [["White", "M"]] });
+    expect(titles(p)).toEqual({
+      keep: ["ws→White / S", "nm→Navy / M"],
+      create: [],
+      remove: ["wm"],
+    });
+  });
+
+  it("deleting the last variant with a value doesn't re-create the value's other variants", () => {
+    const p = planVariants(opts, existing, { deleted: [["Navy", "M"]] });
+    expect(titles(p).create).toEqual([]);
+    expect(usedOptions(opts, p.ordered)).toEqual([
+      { name: "Color", values: ["White"] },
+      { name: "Size", values: ["S", "M"] },
+    ]);
+  });
+
+  it("a deleted combination is never created", () => {
+    const p = planVariants(opts, [v("d", 0, {})], { deleted: [["Navy", "S"]] });
+    expect(p.ordered.map(comboTitle)).toEqual(["White / S", "White / M", "Navy / M"]);
   });
 });

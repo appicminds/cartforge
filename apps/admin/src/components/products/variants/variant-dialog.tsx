@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Alert, Button, Dialog, Field, Input, cn } from "@cartforge/ui";
-import { MoneyInput } from "./cells";
+import { WEIGHT_UNITS, type WeightUnit } from "@cartforge/validation";
+import { Alert, Button, Dialog, Field, Input, Select, cn } from "@cartforge/ui";
+import { CountrySelect, MoneyInput } from "./cells";
 import type { RowFields, VariantDraftState, VariantRow } from "./draft";
 
 export interface GalleryImage {
@@ -32,7 +33,13 @@ export function VariantDialog({
   onClose: () => void;
 }) {
   const [f, setF] = useState<RowFields | null>(null);
-  useEffect(() => setF(row ? { ...row.fields } : null), [row]);
+  /** Available at the other locations, as typed (location id → count). */
+  const [stock, setStock] = useState<Record<string, string>>({});
+  useEffect(() => {
+    setF(row ? { ...row.fields } : null);
+    setStock(row ? Object.fromEntries(row.levels.map((l) => [l.location_id, l.value])) : {});
+  }, [row]);
+  const mainName = draft.locations[0]?.name;
   const errors = row ? draft.rowErrors[row.key] : undefined;
   const set =
     <K extends keyof RowFields>(k: K) =>
@@ -53,7 +60,12 @@ export function VariantDialog({
           </Button>
           <Button
             onClick={() => {
-              if (row && f) draft.editRow([row.key], f);
+              if (row && f) {
+                draft.editRow([row.key], f);
+                for (const l of row.levels)
+                  if (stock[l.location_id] !== l.value)
+                    draft.editStock([row.key], l.location_id, stock[l.location_id] ?? "0");
+              }
               onClose();
             }}
           >
@@ -142,13 +154,15 @@ export function VariantDialog({
           {f.tracking && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field
-                label="Available"
+                label={row.levels.length ? `Available · ${mainName}` : "Available"}
                 hint={
                   !canAdjust
                     ? "Someone with inventory access can change stock."
                     : row.reserved > 0
                       ? `${row.reserved} more held for open orders.`
-                      : "At your main location."
+                      : row.levels.length
+                        ? "Your main location."
+                        : "At your main location."
                 }
               >
                 {({ id, describedBy }) => (
@@ -162,6 +176,24 @@ export function VariantDialog({
                   />
                 )}
               </Field>
+              {row.levels.map((l) => (
+                <Field
+                  key={l.location_id}
+                  label={`Available · ${l.location_name}`}
+                  hint={l.reserved > 0 ? `${l.reserved} more held for open orders.` : undefined}
+                >
+                  {({ id, describedBy }) => (
+                    <Input
+                      id={id}
+                      aria-describedby={describedBy}
+                      inputMode="numeric"
+                      disabled={!canAdjust}
+                      value={stock[l.location_id] ?? "0"}
+                      onChange={(e) => setStock((s) => ({ ...s, [l.location_id]: e.target.value }))}
+                    />
+                  )}
+                </Field>
+              ))}
               <Field label="Low-stock alert at" hint="Leave blank for no alert.">
                 {({ id, describedBy }) => (
                   <Input
@@ -175,6 +207,48 @@ export function VariantDialog({
               </Field>
             </div>
           )}
+          <fieldset className="grid gap-3 sm:grid-cols-3">
+            <legend className="mb-1 text-sm font-medium">Shipping</legend>
+            <Field label="Weight">
+              {({ id }) => (
+                <div className="flex gap-1.5">
+                  <Input
+                    id={id}
+                    inputMode="decimal"
+                    value={f.weight}
+                    onChange={(e) => set("weight")(e.target.value)}
+                  />
+                  <Select
+                    aria-label="Weight unit"
+                    className="w-20"
+                    value={f.unit}
+                    onChange={(e) => set("unit")(e.target.value as WeightUnit)}
+                  >
+                    {WEIGHT_UNITS.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+            </Field>
+            <Field label="Country of origin">
+              {({ id }) => <CountrySelect id={id} value={f.origin} onValue={set("origin")} />}
+            </Field>
+            <Field label="HS code" hint="For customs.">
+              {({ id, describedBy }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  inputMode="numeric"
+                  value={f.hs}
+                  maxLength={20}
+                  onChange={(e) => set("hs")(e.target.value)}
+                />
+              )}
+            </Field>
+          </fieldset>
           {images.length > 0 && (
             <fieldset>
               <legend className="mb-1 text-sm">Variant image</legend>

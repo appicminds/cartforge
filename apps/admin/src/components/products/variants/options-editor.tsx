@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { GripVertical, Plus, Trash2 } from "lucide-react";
+import { GripVertical, Link2, Plus, Trash2, Unlink } from "lucide-react";
 import { MAX_OPTIONS } from "@cartforge/validation";
 import { Button, cn } from "@cartforge/ui";
 import { Swatch } from "@/components/tag-input";
@@ -182,6 +182,19 @@ export function OptionsEditor({
 
 type GripProps = ReturnType<ReturnType<typeof useReorder>["handle"]>;
 
+function LinkedBadge() {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary"
+      title="Values come from the product category's standard list"
+    >
+      <Link2 aria-hidden className="size-3" /> Linked to category
+    </span>
+  );
+}
+
+const lower = (s: string) => s.trim().toLowerCase();
+
 function Grip({ props }: { props?: GripProps }) {
   if (!props) return <span className="w-5" aria-hidden />;
   return (
@@ -222,8 +235,9 @@ function ClosedOption({
         aria-label={readOnly ? undefined : `Edit ${option.name || `option ${index + 1}`}`}
         className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-md text-left enabled:hover:opacity-80"
       >
-        <span className="text-sm font-semibold text-fg">
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-fg">
           {option.name || <span className="text-fg-subtle">Option {index + 1}</span>}
+          {option.linked && <LinkedBadge />}
         </span>
         <span className="flex flex-wrap gap-1.5">
           {values.map((v) => {
@@ -279,7 +293,43 @@ function OpenOption({
     }),
   );
   const used = new Set(option.values.map((v) => v.value.trim().toLowerCase()));
-  const problem = tried || draft.showErrors ? draft.problems[option.key] : undefined;
+  /** The category attribute this option follows (when the category is known). */
+  const attr = option.linked ? attributes.find((a) => a.handle === option.linked) : undefined;
+  const standard = new Map(attr?.values.map((v) => [lower(v), v]) ?? []);
+  const notInList = attr
+    ? option.values.filter((v) => v.value.trim() && !standard.has(lower(v.value)))
+    : [];
+  const linkedProblem = notInList.length
+    ? `${notInList.map((v) => `"${v.value.trim()}"`).join(", ")} ${notInList.length === 1 ? "isn't" : "aren't"} in the category's ${attr!.name} list. Choose from the list, or unlink the option to use your own values.`
+    : undefined;
+  const problem =
+    (tried || draft.showErrors ? draft.problems[option.key] : undefined) ?? linkedProblem;
+
+  /**
+   * Picking a category attribute's name links the option (like Shopify's category
+   * metafields): its values then come from the standard list, with their spelling.
+   */
+  const setName = (name: string) =>
+    onChange((o) => {
+      const match = attributes.find((a) => lower(a.name) === lower(name));
+      const fits =
+        match &&
+        o.values.every(
+          (v) => !v.value.trim() || match.values.some((x) => lower(x) === lower(v.value)),
+        );
+      if (match && fits && !o.linked) {
+        const spell = new Map(match.values.map((x) => [lower(x), x]));
+        return {
+          ...o,
+          name: match.name,
+          linked: match.handle,
+          values: o.values.map((v) => ({ ...v, value: spell.get(lower(v.value)) ?? v.value })),
+        };
+      }
+      // A different name breaks the link.
+      const keep = o.linked && match?.handle === o.linked;
+      return { ...o, name, linked: keep ? o.linked : null };
+    });
   const valueInputs = useRef<(HTMLInputElement | null)[]>([]);
 
   const setValue = (key: string, value: string) =>
@@ -311,11 +361,24 @@ function OpenOption({
           <SuggestInput
             id={`${id}-name`}
             value={option.name}
-            onChange={(name) => onChange((o) => ({ ...o, name }))}
+            onChange={setName}
             suggestions={suggestions.names}
             placeholder={suggestions.names[0] ?? "Size"}
             autoFocus={!option.name}
           />
+          {option.linked && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+              <LinkedBadge />
+              <span>Values come from the category&apos;s standard list.</span>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                onClick={() => onChange((o) => ({ ...o, linked: null }))}
+              >
+                <Unlink aria-hidden className="size-3" /> Unlink
+              </button>
+            </div>
+          )}
         </div>
 
         <fieldset className="flex flex-col gap-1.5">
@@ -348,15 +411,18 @@ function OpenOption({
                       id={`${id}-v-${v.key}`}
                       value={v.value}
                       onChange={(value) => setValue(v.key, value)}
-                      suggestions={suggestions.values.filter(
+                      suggestions={(attr ? attr.values : suggestions.values).filter(
                         (s) =>
                           !used.has(s.toLowerCase()) || s.toLowerCase() === v.value.toLowerCase(),
                       )}
+                      readOnly={Boolean(attr) && !last && standard.has(lower(v.value))}
                       placeholder={last ? "Add another value" : undefined}
                       aria-label={
                         last ? `Add a value to ${option.name || "option"}` : `Value ${i + 1}`
                       }
-                      aria-invalid={dupes.has(v.key) || undefined}
+                      aria-invalid={
+                        dupes.has(v.key) || notInList.some((x) => x.key === v.key) || undefined
+                      }
                       maxLength={80}
                       className={sw ? "pl-7" : undefined}
                       ref={(el: HTMLInputElement | null) => {
@@ -411,7 +477,7 @@ function OpenOption({
             size="sm"
             onClick={() => {
               setTried(true);
-              onDone();
+              if (!linkedProblem) onDone();
             }}
           >
             Done

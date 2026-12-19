@@ -31,7 +31,7 @@ import { InventoryService } from "../inventory/inventory.service";
 import { MEDIA_RESOURCE, MediaService } from "../media/media.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { toDetail, toListItem, type ListAggregates } from "./product.mapper";
-import { VariantsService, isSkuViolation, skuTaken } from "./variants.service";
+import { VARIANT_TX, VariantsService, isSkuViolation, skuTaken } from "./variants.service";
 import { publishErrors, type PublishCandidate } from "./publish-rules";
 
 export interface ActorContext {
@@ -200,15 +200,15 @@ export class ProductsService {
     });
     // Same 404 for "other store" and "missing" so IDs can't be probed (BE-012).
     if (!product) throw AppException.notFound("Product");
-    const [currency, actors, location] = await Promise.all([
+    const [currency, actors, locations] = await Promise.all([
       this.storeCurrency(this.prisma, storeId),
       this.actors([product.created_by, product.updated_by]),
-      this.inventory.defaultLocation(this.prisma, storeId),
+      this.inventory.activeLocations(this.prisma, storeId),
     ]);
     const paths = product.categories.length
       ? new Map((await this.categories.list(storeId)).map((c) => [c.id, c.path]))
       : new Map<string, string>();
-    return toDetail(product, currency, location.id, actors, paths);
+    return toDetail(product, currency, locations, actors, paths);
   }
 
   // ───────────── Commands ─────────────
@@ -374,7 +374,7 @@ export class ProductsService {
           ip: ctx.ip,
         });
         return product.id;
-      });
+      }, VARIANT_TX);
       return this.get(ctx.store_id, id);
     } catch (err) {
       if (input.handle && isHandleViolation(err)) throw handleTaken(input.handle);
@@ -602,7 +602,7 @@ export class ProductsService {
           request_id: ctx.request_id,
           ip: ctx.ip,
         });
-      });
+      }, VARIANT_TX);
     } catch (err) {
       if (input.handle && isHandleViolation(err)) throw handleTaken(input.handle);
       if (input.variant_setup && isSkuViolation(err)) throw skuTaken("(variants)", "variants");
@@ -1164,8 +1164,8 @@ export class ProductsService {
              MAX(v.price_minor) AS price_max,
              SUM(CASE WHEN v.inventory_tracking THEN COALESCE(l.on_hand, 0) - COALESCE(l.reserved, 0) END) AS available
       FROM product_variants v
-      JOIN inventory_locations loc ON loc.store_id = v.store_id AND loc.is_default
-      LEFT JOIN inventory_levels l ON l.variant_id = v.id AND l.location_id = loc.id
+      LEFT JOIN (inventory_levels l JOIN inventory_locations loc ON loc.id = l.location_id AND loc.status = 'active')
+        ON l.variant_id = v.id
       WHERE v.deleted_at IS NULL AND v.product_id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
       GROUP BY v.product_id`;
     const n = (v: bigint | null) => (v === null ? null : Number(v));

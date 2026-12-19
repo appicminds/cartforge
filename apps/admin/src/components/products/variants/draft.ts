@@ -7,6 +7,7 @@ import {
   MAX_OPTIONS,
   MAX_VARIANTS,
   applyRenames,
+  combinationCount,
   comboKey,
   comboTitle,
   minorToDecimalString,
@@ -16,6 +17,7 @@ import {
   type OptionRenames,
   type ProductOptionsApplyInput,
   type VariantDraft,
+  type WeightUnit,
 } from "@cartforge/validation";
 import { ApiError } from "@/lib/api-client";
 
@@ -36,6 +38,8 @@ export interface DraftOption {
   key: string;
   name: string;
   original: string | null;
+  /** Category attribute the option follows (values come from its standard list). */
+  linked: string | null;
   values: DraftValue[];
 }
 
@@ -45,12 +49,17 @@ export interface RowFields {
   cost: string;
   sku: string;
   barcode: string;
-  /** Available to sell (on hand − reserved), as typed. */
+  /** Available to sell at the main location (on hand − reserved), as typed. */
   available: string;
   threshold: string;
   tracking: boolean;
   cont: boolean;
   media: string;
+  weight: string;
+  unit: WeightUnit;
+  /** Country of origin (ISO code) or "". */
+  origin: string;
+  hs: string;
 }
 export type RowField = keyof RowFields;
 export type RowErrors = Partial<Record<RowField, string>>;
@@ -64,8 +73,25 @@ export interface VariantRow {
   variant: ProductVariantSummary | null;
   base: RowFields;
   fields: RowFields;
-  /** Units held by open orders (on hand = available + reserved). */
+  /** Units held by open orders at the main location (on hand = available + reserved). */
   reserved: number;
+  /** Stock at the other active locations. */
+  levels: RowLevel[];
+}
+
+export interface RowLevel {
+  location_id: string;
+  location_name: string;
+  /** Available there, as saved and as typed. */
+  base: string;
+  value: string;
+  reserved: number;
+}
+
+/** An active stock location (main first). */
+export interface DraftLocation {
+  id: string;
+  name: string;
 }
 
 export interface Removal {
@@ -91,6 +117,7 @@ function fromProduct(p: ProductDetail | undefined): DraftOption[] {
     key: o.id,
     name: o.name,
     original: o.name,
+    linked: o.linked,
     values: o.values.map((v) => ({ key: v.id, value: v.value, original: v.value })),
   }));
 }
@@ -141,20 +168,27 @@ function renamesOf(options: DraftOption[]): OptionRenames {
   return out;
 }
 
-function fieldsOf(v: ProductVariantSummary, currency: string): RowFields {
+function fieldsOf(v: ProductVariantSummary, currency: string, mainId?: string): RowFields {
+  const main = v.levels.find((l) => l.location_id === mainId) ?? v.levels[0];
   return {
     price: minorToDecimalString(v.price_minor, currency),
     compare: minorToDecimalString(v.compare_at_minor, currency),
     cost: minorToDecimalString(v.cost_minor, currency),
     sku: v.sku ?? "",
     barcode: v.barcode ?? "",
-    available: String(v.inventory.available),
+    available: String(main?.available ?? v.inventory.available),
     threshold: v.inventory.low_stock_threshold?.toString() ?? "",
     tracking: v.inventory_tracking,
     cont: v.continue_selling,
     media: v.media_asset_id ?? "",
+    weight: v.weight === null ? "" : String(v.weight),
+    unit: v.weight_unit,
+    origin: v.country_of_origin ?? "",
+    hs: v.hs_code ?? "",
   };
 }
+
+const WEIGHT = /^\d{1,7}(\.\d{1,3})?$/;
 
 export const ROW_FIELD_OF: Record<string, RowField> = {
   price_minor: "price",
@@ -167,19 +201,31 @@ export const ROW_FIELD_OF: Record<string, RowField> = {
   media_asset_id: "media",
   inventory_tracking: "tracking",
   continue_selling: "cont",
+  levels: "available",
+  weight: "weight",
+  weight_unit: "unit",
+  country_of_origin: "origin",
+  hs_code: "hs",
 };
 
 export function useVariantDraft({
   product,
   currency,
   fallback,
+  locations: activeLocations,
 }: {
   product: ProductDetail | undefined;
   currency: string;
   fallback: DraftFallback;
+  /** The store's active locations, main first (the product's own levels while loading). */
+  locations?: DraftLocation[];
 }) {
   const [options, setOptions] = useState<DraftOption[]>(() => fromProduct(product));
   const [edits, setEdits] = useState<Record<string, Partial<RowFields>>>({});
+  /** Typed stock at the other locations: row key → location id → available. */
+  const [stockEdits, setStockEdits] = useState<Record<string, Record<string, string>>>({});
+  /** Rows deleted on their own (row keys). */
+  const [deleted, setDeleted] = useState<Set<string>>(() => new Set());
   const [serverErrors, setServerErrors] = useState<Record<string, RowErrors>>({});
   const [showErrors, setShowErrors] = useState(false);
 
@@ -194,26 +240,76 @@ export function useVariantDraft({
     [product],
   );
 
+  const locations = useMemo<DraftLocation[]>(
+    () =>
+      activeLocations?.length
+        ? activeLocations
+        : (product?.variants[0]?.levels ?? []).map((l) => ({
+            id: l.location_id,
+            name: l.location_name,
+          })),
+    [activeLocations, product],
+  );
+  const mainId = locations[0]?.id;
+  const others = locations.slice(1);
+
   const clean = useMemo(() => cleanOptions(options), [options]);
   const renames = useMemo(() => renamesOf(options), [options]);
   const input = useMemo(
-    () => clean.map((o) => ({ name: o.name, values: o.values.map((v) => v.value.trim()) })),
+    () =>
+      clean.map((o) => ({
+        name: o.name,
+        ...(o.option.linked && { linked: o.option.linked }),
+        values: o.values.map((v) => v.value.trim()),
+      })),
     [clean],
   );
-  const count = input.length ? input.reduce((n, o) => n * o.values.length, 1) : 0;
+  /** Combinations the options allow (an upper bound on the variant count). */
+  const count = combinationCount(input);
+
+  /** Row key (value keys joined) ↔ combination, for the current options. */
+  const keyOf = useMemo(
+    () => clean.map((o) => new Map(o.values.map((v) => [norm(v.value), v.key]))),
+    [clean],
+  );
+  const rowKey = useCallback(
+    (combination: string[]) => combination.map((v, i) => keyOf[i]!.get(norm(v))!).join("|"),
+    [keyOf],
+  );
+  const deletedCombos = useMemo(() => {
+    const valueOf = clean.map((o) => new Map(o.values.map((v) => [v.key, v.value.trim()])));
+    const out: string[][] = [];
+    for (const k of deleted) {
+      const parts = k.split("|");
+      if (parts.length !== valueOf.length) continue;
+      const combo = parts.map((p, i) => valueOf[i]!.get(p));
+      if (combo.every((x): x is string => x !== undefined)) out.push(combo);
+    }
+    return out;
+  }, [deleted, clean]);
 
   const plan = useMemo(
-    () => (product ? planVariants(input, applyRenames(existing, renames)) : null),
-    [product, input, existing, renames],
+    () =>
+      input.length && count <= MAX_VARIANTS
+        ? planVariants(input, applyRenames(existing, renames), { deleted: deletedCombos })
+        : null,
+    [input, count, existing, renames, deletedCombos],
   );
 
   const rows: VariantRow[] = useMemo(() => {
-    if (!input.length || count > MAX_VARIANTS) return [];
+    if (!plan) return [];
     const byId = new Map((product?.variants ?? []).map((v) => [v.id, v]));
-    const kept = new Map(plan?.keep.map((k) => [comboKey(k.combination), k.variant_id]) ?? []);
-    const first = plan?.keep[0] ? byId.get(plan.keep[0].variant_id) : product?.variants[0];
+    const kept = new Map(plan.keep.map((k) => [comboKey(k.combination), k.variant_id]));
+    const first = plan.keep[0] ? byId.get(plan.keep[0].variant_id) : product?.variants[0];
     const template: RowFields = first
-      ? { ...fieldsOf(first, currency), sku: "", barcode: "", available: "0", threshold: "" }
+      ? {
+          ...fieldsOf(first, currency, mainId),
+          sku: "",
+          barcode: "",
+          available: "0",
+          threshold: "",
+          media: "",
+        }
       : {
           price: fallback.price,
           compare: fallback.compare,
@@ -225,17 +321,18 @@ export function useVariantDraft({
           tracking: fallback.tracking,
           cont: fallback.cont,
           media: "",
+          weight: "",
+          unit: "kg",
+          origin: "",
+          hs: "",
         };
-    const keyOf = clean.map((o) => new Map(o.values.map((v) => [norm(v.value), v.key])));
-    const combos = input.reduce<string[][]>(
-      (acc, o) => acc.flatMap((c) => o.values.map((v) => [...c, v])),
-      [[]],
-    );
-    return combos.map((combination) => {
-      const key = combination.map((v, i) => keyOf[i]!.get(norm(v))!).join("|");
+    return plan.ordered.map((combination) => {
+      const key = rowKey(combination);
       const id = kept.get(comboKey(combination));
       const variant = id ? (byId.get(id) ?? null) : null;
-      const base = variant ? fieldsOf(variant, currency) : template;
+      const base = variant ? fieldsOf(variant, currency, mainId) : template;
+      const level = (locId: string | undefined) =>
+        variant?.levels.find((l) => l.location_id === locId);
       return {
         key,
         combination,
@@ -243,33 +340,55 @@ export function useVariantDraft({
         variant,
         base,
         fields: { ...base, ...edits[key] },
-        reserved: variant ? variant.inventory.on_hand - variant.inventory.available : 0,
+        reserved: level(mainId)?.reserved ?? 0,
+        levels: others.map((loc) => {
+          const saved = String(level(loc.id)?.available ?? 0);
+          return {
+            location_id: loc.id,
+            location_name: loc.name,
+            base: saved,
+            value: stockEdits[key]?.[loc.id] ?? saved,
+            reserved: level(loc.id)?.reserved ?? 0,
+          };
+        }),
       };
     });
-  }, [input, count, clean, plan, product, currency, fallback, edits]);
+  }, [plan, rowKey, product, currency, fallback, edits, stockEdits, mainId, others]);
 
+  /** Variants this save removes because an option or value went (not deleted one by one). */
   const removals: Removal[] = useMemo(() => {
     if (!plan) return [];
     const byId = new Map((product?.variants ?? []).map((v) => [v.id, v]));
-    return plan.remove.map((r) => {
-      const v = byId.get(r.id);
-      return { title: r.title, sku: v?.sku ?? null, on_hand: v?.inventory.on_hand ?? 0 };
-    });
-  }, [plan, product]);
+    const gone = new Set(deletedCombos.map(comboKey));
+    const renamed = new Map(applyRenames(existing, renames).map((e) => [e.id, e]));
+    return plan.remove
+      .filter((r) => {
+        const vals = renamed.get(r.id)?.values ?? {};
+        const lookup = new Map(Object.entries(vals).map(([k, v]) => [norm(k), v]));
+        const combo = input.map((o) => lookup.get(norm(o.name)) ?? "");
+        return !gone.has(comboKey(combo));
+      })
+      .map((r) => {
+        const v = byId.get(r.id);
+        return { title: r.title, sku: v?.sku ?? null, on_hand: v?.inventory.on_hand ?? 0 };
+      });
+  }, [plan, product, deletedCombos, existing, renames, input]);
 
   const problems = useMemo(() => optionProblems(options), [options]);
 
   const optionsChanged = useMemo(() => {
     const saved = (product?.options ?? []).map((o) => ({
       name: o.name,
+      ...(o.linked && { linked: o.linked }),
       values: o.values.map((v) => v.value),
     }));
     return JSON.stringify(saved) !== JSON.stringify(input) || options.length !== clean.length;
   }, [product, input, options.length, clean.length]);
 
-  const rowsChanged = rows.some((r) =>
-    (Object.keys(r.base) as RowField[]).some((f) => r.fields[f] !== r.base[f]),
-  );
+  const rowChanged = (r: VariantRow) =>
+    (Object.keys(r.base) as RowField[]).some((f) => r.fields[f] !== r.base[f]) ||
+    r.levels.some((l) => l.value !== l.base);
+  const rowsChanged = rows.some(rowChanged) || deletedCombos.length > 0;
   // A new product's variants are always "changes": they are created with it.
   const dirty = optionsChanged || rowsChanged || (!product && input.length > 0);
 
@@ -288,8 +407,17 @@ export function useVariantDraft({
       money("cost");
       if (price !== null && compare !== null && compare <= price)
         e.compare = "Must be higher than the price";
-      if (r.fields.tracking && !/^\d{1,7}$/.test(r.fields.available.trim()))
+      if (
+        r.fields.tracking &&
+        (!/^\d{1,7}$/.test(r.fields.available.trim()) ||
+          r.levels.some((l) => !/^\d{1,7}$/.test(l.value.trim())))
+      )
         e.available = "Enter a whole number";
+      if (r.fields.weight.trim() && !WEIGHT.test(r.fields.weight.trim()))
+        e.weight = "Enter a weight like 0.5";
+      if (r.fields.origin && !/^[A-Z]{2}$/.test(r.fields.origin)) e.origin = "Choose a country";
+      if (r.fields.hs.trim() && !/^\d{6,13}$/.test(r.fields.hs.replace(/[.\s]/g, "")))
+        e.hs = "Use 6 to 13 digits";
       if (r.fields.threshold.trim() && !/^\d{1,7}$/.test(r.fields.threshold.trim()))
         e.threshold = "Enter a whole number";
       if (Object.keys(e).length) out[r.key] = e;
@@ -319,9 +447,46 @@ export function useVariantDraft({
     });
   }, []);
 
+  const editStock = useCallback((keys: string[], locationId: string, value: string) => {
+    setStockEdits((e) => {
+      const next = { ...e };
+      for (const k of keys) next[k] = { ...next[k], [locationId]: value };
+      return next;
+    });
+  }, []);
+
+  /**
+   * Deletes variants on their own (Shopify's "Delete variant"). A value none of the
+   * remaining variants use is taken off its option. At least one variant stays.
+   */
+  const deleteRows = useCallback(
+    (keys: string[]): boolean => {
+      const gone = new Set(keys);
+      const left = rows.filter((r) => !gone.has(r.key));
+      if (!left.length) return false;
+      setDeleted((d) => new Set([...d, ...keys]));
+      const used = clean.map((_, i) => new Set(left.map((r) => norm(r.combination[i]!))));
+      const cleanKeys = new Map(clean.map((c, i) => [c.option.key, i]));
+      setOptions((opts) =>
+        opts.map((o) => {
+          const i = cleanKeys.get(o.key);
+          if (i === undefined) return o;
+          return {
+            ...o,
+            values: o.values.filter((v) => !v.value.trim() || used[i]!.has(norm(v.value))),
+          };
+        }),
+      );
+      return true;
+    },
+    [rows, clean],
+  );
+
   const reset = useCallback((p: ProductDetail | undefined) => {
     setOptions(fromProduct(p));
     setEdits({});
+    setStockEdits({});
+    setDeleted(new Set());
     setServerErrors({});
     setShowErrors(false);
   }, []);
@@ -330,7 +495,7 @@ export function useVariantDraft({
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const serverKey = product
-    ? `${product.updated_at}|${product.variants.map((v) => `${v.id}:${v.inventory.on_hand}:${v.inventory.available}`).join(",")}`
+    ? `${product.updated_at}|${product.variants.map((v) => `${v.id}:${v.levels.map((l) => `${l.on_hand}/${l.available}`).join(";")}`).join(",")}`
     : "";
   useEffect(() => {
     if (product && !dirtyRef.current) reset(product);
@@ -360,30 +525,49 @@ export function useVariantDraft({
         setShowErrors(true);
         return { ok: false, message: "Fix the highlighted variants before saving." };
       }
-      const variants: VariantDraft[] = rows.map((r) => {
-        const f = r.fields;
-        const money = (v: string) => parseMoneyToMinor(v, currency);
-        const d: VariantDraft = {
-          combination: r.combination,
-          price_minor: money(f.price),
-          compare_at_minor: money(f.compare),
-          cost_minor: money(f.cost),
-          sku: f.sku.trim() || null,
-          barcode: f.barcode.trim() || null,
-          inventory_tracking: f.tracking,
-          continue_selling: f.cont,
-        };
-        if (f.media !== r.base.media || (!r.variant && f.media)) d.media_asset_id = f.media || null;
-        if (f.threshold !== r.base.threshold || (!r.variant && f.threshold))
-          d.low_stock_threshold = f.threshold.trim() ? Number(f.threshold) : null;
-        const avail = Number(f.available);
-        if (
-          f.tracking &&
-          (f.available !== r.base.available || (!r.variant && avail > 0) || !r.base.tracking)
-        )
-          d.on_hand = avail + r.reserved;
-        return d;
-      });
+      const money = (v: string) => parseMoneyToMinor(v, currency);
+      // A new product sends every variant; a saved one only new and changed variants.
+      const variants: VariantDraft[] = rows
+        .filter((r) => !product || !r.variant || rowChanged(r))
+        .map((r) => {
+          const f = r.fields;
+          const d: VariantDraft = {
+            combination: r.combination,
+            price_minor: money(f.price),
+            compare_at_minor: money(f.compare),
+            cost_minor: money(f.cost),
+            sku: f.sku.trim() || null,
+            barcode: f.barcode.trim() || null,
+            inventory_tracking: f.tracking,
+            continue_selling: f.cont,
+          };
+          const changed = (k: RowField) => f[k] !== r.base[k] || (!r.variant && Boolean(f[k]));
+          if (changed("media")) d.media_asset_id = f.media || null;
+          if (changed("threshold"))
+            d.low_stock_threshold = f.threshold.trim() ? Number(f.threshold) : null;
+          if (changed("weight") || changed("unit")) {
+            d.weight = f.weight.trim() ? Number(f.weight) : null;
+            d.weight_unit = f.unit;
+          }
+          if (changed("origin")) d.country_of_origin = f.origin || null;
+          if (changed("hs")) d.hs_code = f.hs.trim() || null;
+          if (f.tracking) {
+            const startTracking = !r.base.tracking;
+            const avail = Number(f.available);
+            if (
+              mainId &&
+              (f.available !== r.base.available || (!r.variant && avail > 0) || startTracking)
+            )
+              d.on_hand = avail + r.reserved;
+            const levels = r.levels
+              .filter(
+                (l) => l.value !== l.base || (!r.variant && Number(l.value) > 0) || startTracking,
+              )
+              .map((l) => ({ location_id: l.location_id, on_hand: Number(l.value) + l.reserved }));
+            if (levels.length) d.levels = levels;
+          }
+          return d;
+        });
       const hasRenames = renames.options.length || renames.values.length;
       return {
         ok: true,
@@ -392,11 +576,30 @@ export function useVariantDraft({
           options: input,
           ...(hasRenames && { renames }),
           ...(variants.length && { variants }),
-          ...(confirm_removals && { confirm_removals: true }),
+          ...(deletedCombos.length && { deleted: deletedCombos }),
+          // Variants deleted one by one were confirmed when deleted.
+          ...((confirm_removals || (!removals.length && plan?.remove.length)) && {
+            confirm_removals: true,
+          }),
         },
       };
     },
-    [dirty, problems, count, rowErrors, rows, renames, input, removals, currency],
+
+    [
+      dirty,
+      problems,
+      count,
+      rowErrors,
+      rows,
+      renames,
+      input,
+      removals,
+      currency,
+      product,
+      mainId,
+      deletedCombos,
+      plan,
+    ],
   );
 
   /**
@@ -407,9 +610,11 @@ export function useVariantDraft({
     (err: unknown): unknown => {
       if (!(err instanceof ApiError) || !err.fields.length) return err;
       const mine: Record<string, RowErrors> = {};
+      // Errors point into the variants that were sent (`variants.<i>`), not every row.
+      const sent = rows.filter((r) => !product || !r.variant || rowChanged(r));
       const rest = err.fields.filter((f) => {
         const m = /^(?:variant_setup\.)?variants\.(\d+)\.([a-z_]+)/.exec(f.path);
-        const row = m ? rows[Number(m[1])] : undefined;
+        const row = m ? sent[Number(m[1])] : undefined;
         if (!m || !row) return !/^(?:variant_setup\.)?variants?\b/.test(f.path);
         const field = ROW_FIELD_OF[m[2]!] ?? "price";
         mine[row.key] = { ...mine[row.key], [field]: f.message.replace(/^[^:]+: /, "") };
@@ -419,7 +624,8 @@ export function useVariantDraft({
       if (Object.keys(mine).length) setShowErrors(true);
       return new ApiError(err.status, err.code, err.message, err.requestId, rest);
     },
-    [rows],
+
+    [rows, product],
   );
 
   return {
@@ -433,7 +639,11 @@ export function useVariantDraft({
     showErrors,
     dirty,
     variable: input.length > 0,
+    locations,
+    deletedCount: deletedCombos.length,
     editRow,
+    editStock,
+    deleteRows,
     reset,
     build,
     takeServerErrors,
@@ -441,6 +651,7 @@ export function useVariantDraft({
       key: uid(),
       name: "",
       original: null,
+      linked: null,
       values: [{ key: uid(), value: "", original: null }],
     }),
     newValue: (): DraftValue => ({ key: uid(), value: "", original: null }),

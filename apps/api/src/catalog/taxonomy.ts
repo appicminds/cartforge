@@ -27,6 +27,7 @@ interface Loaded {
   attrs: TaxonomyAttribute[];
   cats: (TaxonomyCategory & { attrs: number[]; words: Set<string>; path: Set<string> })[];
   byId: Map<string, number>;
+  attrByHandle?: Map<string, TaxonomyAttribute>;
 }
 
 let data: Loaded | null = null;
@@ -91,6 +92,13 @@ const view = (c: TaxonomyCategory): TaxonomyCategory => ({
 
 export function taxonomyVersion(): string {
   return load().version;
+}
+
+/** A category attribute by its handle ("color"), with its standard values. */
+export function attribute(handle: string): TaxonomyAttribute | null {
+  const d = load();
+  if (!d.attrByHandle) d.attrByHandle = new Map(d.attrs.map((a) => [a.handle, a]));
+  return d.attrByHandle.get(handle) ?? null;
 }
 
 export function categoryExists(id: string): boolean {

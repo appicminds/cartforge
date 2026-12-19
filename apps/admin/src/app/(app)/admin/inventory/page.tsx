@@ -18,6 +18,7 @@ import {
   Input,
   PageHeader,
   Pagination,
+  Select,
   Skeleton,
   TBody,
   THead,
@@ -26,12 +27,14 @@ import {
   Td,
   Th,
   Tr,
+  cn,
 } from "@cartforge/ui";
 import { AdjustStockDialog, type AdjustTarget } from "@/components/inventory/adjust-stock-dialog";
 import { MovementsDialog } from "@/components/inventory/movements-dialog";
 import {
   STOCK_LABEL,
   STOCK_TONE,
+  useActiveLocations,
   useInventoryList,
   type InventoryListParams,
 } from "@/lib/inventory";
@@ -59,6 +62,7 @@ function InventoryInner() {
       stock: stock === "low" || stock === "out" ? stock : "all",
       page: Math.max(1, Number(sp.get("page")) || 1),
       page_size: PAGE_SIZES.includes(size) ? size : 25,
+      location_id: sp.get("location") ?? undefined,
     };
   }, [sp]);
   const update = (patch: Partial<InventoryListParams>, resetPage = true) => {
@@ -68,6 +72,7 @@ function InventoryInner() {
     if (next.stock !== "all") qs.set("stock", next.stock);
     if (next.page !== 1) qs.set("page", String(next.page));
     if (next.page_size !== 25) qs.set("page_size", String(next.page_size));
+    if (next.location_id) qs.set("location", next.location_id);
     const s = qs.toString();
     router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false });
   };
@@ -80,6 +85,7 @@ function InventoryInner() {
   }, [debounced]);
 
   const list = useInventoryList(params);
+  const locations = useActiveLocations().data ?? [];
   const [adjust, setAdjust] = useState<AdjustTarget | null>(null);
   const [history, setHistory] = useState<{ variant_id: string; label: string } | null>(null);
   const data = list.data;
@@ -89,7 +95,11 @@ function InventoryInner() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Inventory"
-        description="Stock levels at your main location. Every change is recorded with a reason."
+        description={
+          locations.length > 1
+            ? "Stock levels at your locations. Every change is recorded with a reason."
+            : "Stock levels at your main location. Every change is recorded with a reason."
+        }
         secondaryActions={
           <>
             {can(PERMISSIONS.INVENTORY_ADJUST) && (
@@ -118,7 +128,25 @@ function InventoryInner() {
               { value: "out", label: "Out of stock" },
             ]}
           />
-          <div className="relative flex-1 sm:ml-auto sm:max-w-80" role="search">
+          {locations.length > 1 && (
+            <Select
+              aria-label="Location"
+              value={params.location_id ?? ""}
+              onChange={(e) => update({ location_id: e.target.value || undefined })}
+              className="sm:ml-auto sm:w-48"
+            >
+              <option value="">All locations</option>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </Select>
+          )}
+          <div
+            className={cn("relative flex-1 sm:max-w-80", locations.length > 1 ? "" : "sm:ml-auto")}
+            role="search"
+          >
             <Search
               aria-hidden
               className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-subtle"
@@ -258,6 +286,7 @@ function InventoryInner() {
                                       variant_id: r.variant_id,
                                       label: label(r),
                                       on_hand: r.on_hand,
+                                      ...(params.location_id && { location_id: r.location_id }),
                                     })
                                   }
                                   aria-label={`Adjust stock for ${label(r)}`}

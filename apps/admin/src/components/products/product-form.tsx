@@ -9,6 +9,7 @@ import { z } from "zod";
 import { ArrowLeft, Copy, Eye } from "lucide-react";
 import { CATALOG_ERROR_CODES, PERMISSIONS, type ProductDetail } from "@cartforge/types";
 import { AdjustStockDialog } from "@/components/inventory/adjust-stock-dialog";
+import { useActiveLocations } from "@/lib/inventory";
 import { MovementsDialog } from "@/components/inventory/movements-dialog";
 import { MediaGallery, type GalleryValue } from "./media-gallery";
 import { VariantsCard } from "./variants-card";
@@ -301,7 +302,12 @@ function ProductFormInner({
     }),
     [priceText, compareText, costText, trackingOn, continueOn],
   );
-  const variants = useVariantDraft({ product, currency, fallback });
+  const activeLocations = useActiveLocations().data;
+  const draftLocations = useMemo(
+    () => activeLocations?.map((l) => ({ id: l.id, name: l.name })),
+    [activeLocations],
+  );
+  const variants = useVariantDraft({ product, currency, fallback, locations: draftLocations });
   const productType = variants.variable ? "variable" : "simple";
   const [removing, setRemoving] = useState<Removal[] | null>(null);
   const money = (v: string) => parseMoneyToMinor(v, currency);
@@ -838,6 +844,9 @@ function ProductFormInner({
             canWrite={canWrite}
             canAdjust={canAdjust}
             productTitle={title || "Product"}
+            variantHref={(variantId) =>
+              product && !unsaved ? `/admin/products/${product.id}/variants/${variantId}` : null
+            }
           />
 
           <Card>
@@ -1094,6 +1103,7 @@ function ProductFormInner({
               onClick={() => {
                 form.reset();
                 labels.reset();
+                variants.reset(product);
               }}
               disabled={isSubmitting}
               className="text-savebar-fg hover:bg-white/10 hover:text-white"
@@ -1116,6 +1126,7 @@ function ProductFormInner({
                     variant_id: product.variants[0].id,
                     label: product.title,
                     on_hand: product.variants[0].inventory.on_hand,
+                    levels: product.variants[0].levels,
                   }
                 : null
             }

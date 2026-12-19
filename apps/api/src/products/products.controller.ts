@@ -178,7 +178,13 @@ export class ProductsController {
     @Req() req: Request,
   ): Promise<DetailResponse<VariantPlan>> {
     return {
-      data: await this.variants.preview(store.store_id, id, body.options, body.renames),
+      data: await this.variants.preview(
+        store.store_id,
+        id,
+        body.options,
+        body.renames,
+        body.deleted,
+      ),
       request_id: String(req.id),
     };
   }
