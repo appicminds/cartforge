@@ -63,6 +63,11 @@ export function InformationStep({
   const errors = Object.fromEntries(
     Object.entries(state.errors ?? {}).filter(([k]) => !editedNames.has(k)),
   );
+  // After a submit with errors, take the shopper to the first field that needs fixing.
+  useEffect(() => {
+    if (!state.errors || !Object.keys(state.errors).length) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [state]);
   const markEdited = (e: FormEvent<HTMLFormElement>) => {
     const name = (e.target as HTMLInputElement).name;
     if (name && state.errors?.[name] && !editedNames.has(name))
@@ -154,33 +159,24 @@ export function InformationStep({
     >
       <input type="hidden" name="ships" value={ships ? "1" : "0"} />
       <div className="sf-co-card flex flex-col gap-7">
-        <FormMessage message={state.message} />
-        <fieldset className="min-w-0">
-          <legend className="sf-co-h mb-4">
-            {ships ? "Where would you like us to deliver?" : "Billing address"}
-          </legend>
-          <AddressFields
-            prefix={prefix}
-            value={address}
-            countries={ships ? view.shipping_countries : null}
-            errors={errors}
-            locale={locale}
-            names={false}
-            checkout
-          />
-        </fieldset>
-        <hr className="border-line" />
+        {/* Field errors speak for themselves; a message only for anything else. */}
+        <FormMessage message={Object.keys(state.errors ?? {}).length ? undefined : state.message} />
         <fieldset className="flex min-w-0 flex-col gap-4">
-          <legend className="sf-co-h mb-4">How can we reach you?</legend>
-          {signIn && (
-            <p className="-mt-2 text-sm text-muted">
-              Have an account?{" "}
-              <Link href="/account/login?next=/checkout" className="sf-link text-ink">
-                Sign in
-              </Link>{" "}
-              to use your saved details.
+          {/* The legend names the group; the heading beside "Sign in" is what's seen. */}
+          <legend className="sr-only">How can we reach you?</legend>
+          <div className="flex items-baseline justify-between gap-4">
+            <p className="sf-co-h" aria-hidden>
+              How can we reach you?
             </p>
-          )}
+            {signIn && (
+              <Link
+                href="/account/login?next=/checkout"
+                className="sf-link shrink-0 text-sm font-medium"
+              >
+                Sign in
+              </Link>
+            )}
+          </div>
           <NameFields prefix={prefix} value={address} errors={errors} />
           <Field
             name="email"
@@ -203,6 +199,21 @@ export function InformationStep({
               required={view.phone_mode === "required"}
             />
           )}
+        </fieldset>
+        <hr className="border-line" />
+        <fieldset className="min-w-0">
+          <legend className="sf-co-h mb-4">
+            {ships ? "Where would you like us to deliver?" : "Billing address"}
+          </legend>
+          <AddressFields
+            prefix={prefix}
+            value={address}
+            countries={ships ? view.shipping_countries : null}
+            errors={errors}
+            locale={locale}
+            names={false}
+            checkout
+          />
         </fieldset>
         {ships && <hr className="border-line" />}
         {ships && (
@@ -456,7 +467,7 @@ export function PaymentStep({
       <input type="hidden" name="expected_total" value={view.totals.total_minor} />
       <input type="hidden" name="ships" value={view.shipping_required ? "1" : "0"} />
       <input type="hidden" name="custom_checkboxes" value={checkboxes.join(",")} />
-      <FormMessage message={shown.message} />
+      <FormMessage message={Object.keys(errors).length ? undefined : shown.message} />
 
       <div className="sf-co-card flex flex-col gap-7">
         <fieldset aria-describedby={errors.payment_method ? "pay-err" : undefined}>
