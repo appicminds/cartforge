@@ -249,6 +249,26 @@ export class StorefrontCommerceController {
     return { data: await this.checkout.shippingQuotes(cart, body), request_id: String(req.id) };
   }
 
+  @Post("checkout/express-quotes")
+  @HttpCode(200)
+  @ApiHeader({ name: "X-Cart-Token", required: true })
+  @ApiZodBody(shippingQuoteSchema)
+  @ApiOperation({
+    summary: "Express checkout: shipping methods for an address, each with the order total",
+  })
+  async expressQuotes(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodValidationPipe(shippingQuoteSchema)) body: z.infer<typeof shippingQuoteSchema>,
+  ): Promise<
+    DetailResponse<
+      (ShippingOption & { total_minor: number; amount: number; shipping_amount: number })[]
+    >
+  > {
+    const cart = await this.cart(req, res);
+    return { data: await this.checkout.expressQuotes(cart, body), request_id: String(req.id) };
+  }
+
   @Post("checkout/complete")
   @InvalidatesStorefront()
   @ApiHeader({ name: "X-Cart-Token", required: true })

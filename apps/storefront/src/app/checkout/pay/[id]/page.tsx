@@ -47,6 +47,7 @@ export default async function PayPage({ params, searchParams }: Props) {
           returnUrl={embedded.return_url}
           amountLabel={amount}
           email={embedded.email}
+          wallets={embedded.wallets}
         />
         <p className="mt-6 text-center text-sm">
           <Link href={orderUrl} className="text-muted underline underline-offset-2">

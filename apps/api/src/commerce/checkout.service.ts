@@ -222,6 +222,78 @@ export class CheckoutService {
     }, TX_OPTIONS);
   }
 
+  /**
+   * Express checkout (Apple Pay / Google Pay sheet): the delivery options for the address the
+   * wallet shares (country, region, city only), each with the order total it would make, in
+   * Stripe's units. Nothing is saved.
+   */
+  async expressQuotes(
+    cart: Cart,
+    address: { country: string; region?: string | null; city?: string | null },
+  ): Promise<
+    (ShippingOption & { total_minor: number; amount: number; shipping_amount: number })[]
+  > {
+    return this.prisma.$transaction(async (tx) => {
+      const market = await this.markets.resolve(cart.store_id, cart.market_id, null, tx);
+      const countries = await this.countriesFor(tx, cart.store_id, market);
+      if (countries && !countries.includes(address.country)) return [];
+      const cartView = await this.carts.viewIn(tx, cart);
+      const options = await this.quotes(tx, cart.store_id, address, cartView, market);
+      if (!options.length) return [];
+      const settings = await this.settings.get(cart.store_id, tx);
+      const checkout = await tx.checkout.findUnique({ where: { cart_id: cart.id } });
+      const { rules } = await this.discounts.forCheckout(
+        tx,
+        cart.store_id,
+        market,
+        checkout?.discount_code ?? null,
+        checkout?.email ?? null,
+      );
+      const collections = await this.collectionsOf(
+        tx,
+        cartView.lines.map((l) => l.product_id),
+      );
+      const discountLines = cartView.lines.map((l) => ({
+        key: l.id,
+        product_id: l.product_id,
+        collection_ids: collections.get(l.product_id) ?? [],
+        unit_price_minor: l.unit_price_minor,
+        quantity: l.quantity,
+      }));
+      const tax = resolveTax(settings, {
+        country: address.country,
+        region: address.region ?? null,
+      });
+      return options.map((o) => {
+        const selection = rules.length
+          ? selectDiscounts(rules, discountLines, o.price_minor)
+          : { line_minor: new Map<string, number>(), order_minor: 0, shipping_minor: 0 };
+        const totals = computeTotals({
+          lines: cartView.lines.map((l) => ({
+            key: l.id,
+            unit_price_minor: l.unit_price_minor,
+            quantity: l.quantity,
+            requires_shipping: l.requires_shipping,
+          })),
+          shipping_minor: o.price_minor - selection.shipping_minor,
+          line_discounts: cartView.lines.map((l) => selection.line_minor.get(l.id) ?? 0),
+          discount_minor: selection.order_minor,
+          tax: {
+            rate_bps: tax.rate_bps,
+            prices_include_tax: settings.prices_include_tax,
+            tax_shipping: settings.tax_shipping,
+          },
+        });
+        return {
+          ...o,
+          total_minor: totals.total_minor,
+          amount: toUnits(totals.total_minor, cart.currency, stripeDigits(cart.currency)),
+          shipping_amount: toUnits(o.price_minor, cart.currency, stripeDigits(cart.currency)),
+        };
+      });
+    }, TX_OPTIONS);
+  }
+
   /** Places the order. Wrapped by the idempotency layer in the controller. */
   async complete(cart: Cart, expectedTotal: number | undefined): Promise<PlacedOrder> {
     const placed = await this.prisma.$transaction(async (tx) => {
@@ -583,8 +655,11 @@ export class CheckoutService {
   private async stripeInline(storeId: string, totalMinor: number, currency: string) {
     const publishable_key = await this.accounts.stripePublishableKey(storeId);
     if (!publishable_key) return null;
+    const { express, ...wallets } = await this.accounts.stripeWallets(storeId);
     return {
       publishable_key,
+      wallets,
+      express: express && (wallets.apple_pay || wallets.google_pay),
       amount: toUnits(totalMinor, currency, stripeDigits(currency)),
       currency: currency.toLowerCase(),
     };

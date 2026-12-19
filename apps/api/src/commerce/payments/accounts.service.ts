@@ -3,6 +3,7 @@ import {
   PAYMENT_ERROR_CODES,
   PAYMENT_PROVIDERS_INFO,
   providerInfo,
+  toggleOn,
   type OnlineProviderKey,
   type PaymentAccountView,
 } from "@cartforge/types";
@@ -102,6 +103,9 @@ export class PaymentAccountsService {
     const known = new Set(info.fields.map((f) => f.key));
     for (const [k, v] of Object.entries(input.credentials)) {
       if (!known.has(k)) throw notConfigured(`Unknown setting "${k}" for ${info.name}.`);
+      const field = info.fields.find((f) => f.key === k)!;
+      if (field.type === "toggle" && v && v !== "on" && v !== "off")
+        throw notConfigured(`${field.label} is either "on" or "off".`);
       if (v) creds[k] = v;
     }
     const missing = info.fields.filter((f) => f.required && !creds[f.key]);
@@ -206,6 +210,20 @@ export class PaymentAccountsService {
     const pk = ctx?.credentials.publishable_key?.trim();
     if (!ctx || !pk) return null;
     return pk.startsWith(ctx.mode === "live" ? "pk_live_" : "pk_test_") ? pk : null;
+  }
+
+  /** Which Stripe wallets the store offers, and whether at the top of checkout. */
+  async stripeWallets(
+    storeId: string,
+  ): Promise<{ apple_pay: boolean; google_pay: boolean; express: boolean }> {
+    const creds = (await this.context(storeId, "stripe"))?.credentials ?? {};
+    const fields = providerInfo("stripe")!.fields;
+    const on = (key: string) => toggleOn(fields.find((f) => f.key === key)!, creds[key]);
+    return {
+      apple_pay: on("apple_pay"),
+      google_pay: on("google_pay"),
+      express: on("express_checkout"),
+    };
   }
 
   /** Providers shoppers can choose for this currency. */

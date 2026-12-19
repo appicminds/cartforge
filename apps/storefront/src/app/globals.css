@@ -349,6 +349,12 @@
   .sf-choices > * + * {
     border-top: 1px solid var(--sf-border);
   }
+  /* Apple Pay / Google Pay marks: white, as the brands show them. */
+  .sf-choice-icon.sf-wallet-mark {
+    min-width: 3.25rem;
+    background: #fff;
+    border-color: #d0d0d0;
+  }
   .sf-choice-icon {
     display: inline-flex;
     height: 2rem;

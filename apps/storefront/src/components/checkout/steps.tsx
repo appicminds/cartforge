@@ -15,6 +15,7 @@ import type { CheckoutView, FormState, ShippingOption } from "@/lib/commerce-typ
 import { formatMoney } from "@/lib/money";
 import { SubmitButton } from "../submit-button";
 import { announceDeliveryPick } from "./delivery-total";
+import { ExpressCheckout } from "./express-checkout";
 import { AddressFields, Field, FieldError, FormMessage, NameFields, PhoneField } from "./fields";
 import { CardFields, useStripeInline, WALLETS } from "./stripe-methods";
 
@@ -126,6 +127,10 @@ export function InformationStep({
   const err = errors.shipping_method_id;
   const prefix = ships ? "shipping_address" : "billing_address";
   const address = ships ? view.shipping_address : view.billing_address;
+  // Wallet buttons up here pay in one step, so only when nothing else must be asked first
+  // (terms are accepted by the line under the buttons; a wallet can't fill custom fields).
+  const express = !!view.stripe?.express && ships && !view.custom_fields.some((f) => f.required);
+  const [expressMsg, setExpressMsg] = useState<string | null>(null);
   const countries = ships ? view.shipping_countries : null;
   // The address's country, for the phone number's default code.
   const [country, setCountry] = useState(
@@ -162,6 +167,10 @@ export function InformationStep({
     >
       <input type="hidden" name="ships" value={ships ? "1" : "0"} />
       <div className="sf-co-card flex flex-col gap-7">
+        {express && (
+          <ExpressCheckout view={view} startCountry={startCountry} onMessage={setExpressMsg} />
+        )}
+        <FormMessage message={expressMsg ?? undefined} />
         {/* Field errors speak for themselves; a message only for anything else. */}
         <FormMessage message={Object.keys(state.errors ?? {}).length ? undefined : state.message} />
         <fieldset className="flex min-w-0 flex-col gap-4">
@@ -689,13 +698,9 @@ function MethodIcon({ method, currency }: { method: string; currency: string }) 
         <path d="M3 6h18v12H3zM3 10h18M7 15h4" />
       </svg>
     ) : k === "stripe:apple_pay" ? (
-      <svg aria-hidden width="14" height="16" viewBox="0 0 17 20" fill="currentColor">
-        <path d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1.1 7.3c-1.9 3.2-.5 8 1.3 10.6.9 1.3 1.9 2.7 3.3 2.6 1.3-.1 1.8-.9 3.4-.9s2 .9 3.4.8c1.4 0 2.3-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.9-1.1-3-4.2zM11.5 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z" />
-      </svg>
+      <ApplePayMark />
     ) : k === "stripe:google_pay" ? (
-      <span className="text-sm font-bold">
-        <span className="text-[#4285f4]">G</span>
-      </span>
+      <GooglePayMark />
     ) : /cod|cash/.test(k) ? (
       <span className="text-[10px]">{currency}</span>
     ) : (
@@ -711,9 +716,49 @@ function MethodIcon({ method, currency }: { method: string; currency: string }) 
         <path d="M3 10 12 4l9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18" />
       </svg>
     );
+  const mark = k === "stripe:apple_pay" || k === "stripe:google_pay";
   return (
-    <span className="sf-choice-icon" aria-hidden>
+    <span className={`sf-choice-icon ${mark ? "sf-wallet-mark" : ""}`} aria-hidden>
       {content}
+    </span>
+  );
+}
+
+/** The Apple Pay mark: the Apple logo and "Pay", black on white. */
+function ApplePayMark() {
+  return (
+    <span className="flex items-center gap-[2px] text-[13px] font-semibold leading-none text-black">
+      <svg width="11" height="13" viewBox="0 0 17 20" fill="currentColor">
+        <path d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1.1 7.3c-1.9 3.2-.5 8 1.3 10.6.9 1.3 1.9 2.7 3.3 2.6 1.3-.1 1.8-.9 3.4-.9s2 .9 3.4.8c1.4 0 2.3-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.9-1.1-3-4.2zM11.5 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z" />
+      </svg>
+      Pay
+    </span>
+  );
+}
+
+/** The Google Pay mark: Google's four-colour "G" and "Pay". */
+function GooglePayMark() {
+  return (
+    <span className="flex items-center gap-[3px] text-[13px] font-medium leading-none text-[#3c4043]">
+      <svg width="13" height="13" viewBox="0 0 48 48">
+        <path
+          fill="#4285F4"
+          d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.7-2.1 5-4.4 6.6v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.1z"
+        />
+        <path
+          fill="#34A853"
+          d="M24 46c5.9 0 10.9-2 14.5-5.4l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.3-9H4.4v5.7C8 41.1 15.4 46 24 46z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M11.7 28.2c-.4-1.3-.7-2.7-.7-4.2s.3-2.9.7-4.2v-5.7H4.4C2.9 17.1 2 20.4 2 24s.9 6.9 2.4 9.9l7.3-5.7z"
+        />
+        <path
+          fill="#EA4335"
+          d="M24 10.8c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.4 2 8 6.9 4.4 14.1l7.3 5.7c1.8-5.2 6.6-9 12.3-9z"
+        />
+      </svg>
+      Pay
     </span>
   );
 }

@@ -1,24 +1,7 @@
 import type { NextRequest } from "next/server";
-import { commerce } from "@/lib/commerce";
-import { rememberOrder, submitOrder } from "@/lib/place-order";
+import { payOnPage, sameOrigin, submitOrder, type PlaceResult } from "@/lib/place-order";
 
-/** What the on-page card / wallet payment gets back after placing the order. */
-export type PlaceResult =
-  | { ok: false; message?: string; errors?: Record<string, string> }
-  | { ok: true; order_url: string; next: string }
-  | { ok: true; order_url: string; client_secret: string; return_url: string };
-
-/** Same site only: a form on another site must not place orders with this cart. */
-function sameOrigin(req: NextRequest): boolean {
-  const origin = req.headers.get("origin");
-  if (!origin) return false;
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
-}
+export type { PlaceResult } from "@/lib/place-order";
 
 /**
  * Places the order for a card or wallet payment made on the checkout page, and starts the
@@ -33,20 +16,5 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   const r = await submitOrder(await req.formData());
   if (!r.ok) return json({ ok: false, ...r.state });
-  const { order } = r;
-  await rememberOrder(order);
-  const target = `${order.order_id}?key=${encodeURIComponent(order.access_key)}`;
-  const order_url = `/orders/${target}`;
-  if (!order.pay_online) return json({ ok: true, order_url, next: order_url });
-
-  const pay = await commerce.startPayment(order.order_id, order.access_key);
-  const embedded = pay.ok ? pay.data.embedded : undefined;
-  // Anything else (Stripe's own page, or a hiccup): the pay page sorts it out.
-  if (!embedded) return json({ ok: true, order_url, next: `/checkout/pay/${target}` });
-  return json({
-    ok: true,
-    order_url,
-    client_secret: embedded.client_secret,
-    return_url: embedded.return_url,
-  });
+  return json(await payOnPage(r.order));
 }

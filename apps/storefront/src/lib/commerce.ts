@@ -139,6 +139,16 @@ export const commerce = {
     token: string,
     body: { country: string; region?: string | null; city?: string | null },
   ) => call<ShippingOption[]>("POST", "/checkout/shipping-quotes", { token, body }),
+  /** Express checkout: the same, each with the order total it makes (and in Stripe's units). */
+  expressQuotes: (
+    token: string,
+    body: { country: string; region?: string | null; city?: string | null },
+  ) =>
+    call<(ShippingOption & { total_minor: number; amount: number; shipping_amount: number })[]>(
+      "POST",
+      "/checkout/express-quotes",
+      { token, body },
+    ),
   complete: async (token: string, key: string, expected_total_minor: number) => {
     // Signed-in shoppers own their order (Next 7).
     const customer = await customerToken();

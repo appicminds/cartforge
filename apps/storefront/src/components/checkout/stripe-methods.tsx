@@ -10,7 +10,7 @@ import {
 } from "@stripe/stripe-js";
 import type { PlaceResult } from "@/app/checkout/place/route";
 import type { AddressInput, CheckoutView, FormState } from "@/lib/commerce-types";
-import { appearance, cssVar, storeFonts } from "./stripe-payment";
+import { cssVar, storeFonts, walletAppearance } from "./stripe-payment";
 import { Icon } from "@/components/theme/icons";
 
 export type Wallet = "apple_pay" | "google_pay";
@@ -125,6 +125,8 @@ export function useStripeInline({
   const pk = config?.publishable_key;
   const amount = config?.amount;
   const currency = config?.currency;
+  const appleOn = config?.wallets?.apple_pay !== false;
+  const googleOn = config?.wallets?.google_pay !== false;
   useEffect(() => {
     if (!pk || amount === undefined || !currency) return;
     let gone = false;
@@ -158,12 +160,13 @@ export function useStripeInline({
         // Apple Pay / Google Pay: one button each, shown only where the device has it.
         for (const w of WALLETS) {
           const box = mounts.current[w.key];
-          if (!box) continue;
+          // Turned off in the store's Stripe settings.
+          if (!box || !(w.key === "apple_pay" ? appleOn : googleOn)) continue;
           const wEls = s.elements({
             mode: "payment",
             amount,
             currency,
-            appearance: appearance(),
+            appearance: walletAppearance(),
             fonts,
           });
           const ece = wEls.create("expressCheckout", {
@@ -177,6 +180,7 @@ export function useStripeInline({
             },
             buttonType: { applePay: "buy", googlePay: "buy" },
             buttonHeight: 48,
+            layout: { maxColumns: 1, maxRows: 1, overflow: "never" },
           });
           ece.on("ready", (e) =>
             setWallets((v) => ({ ...v, [w.key]: !!e.availablePaymentMethods?.[w.stripe] })),
@@ -219,7 +223,7 @@ export function useStripeInline({
       gone = true;
       cleanup.forEach((f) => f());
     };
-  }, [pk, amount, currency, form, place]);
+  }, [pk, amount, currency, appleOn, googleOn, form, place]);
 
   /** "Place order" with the card: check the fields, place the order, then pay (3DS pops up). */
   const payByCard = async (name: string) => {

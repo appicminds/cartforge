@@ -232,6 +232,10 @@ export const stripe: OnlineProvider = {
             amount_minor: req.amount_minor,
             currency: req.currency,
             email: req.email,
+            wallets: {
+              apple_pay: (ctx.credentials.apple_pay ?? "on") === "on",
+              google_pay: (ctx.credentials.google_pay ?? "on") === "on",
+            },
           },
         },
       };

@@ -52,6 +52,20 @@ export async function quoteShipping(addr: {
   return r.ok ? r.data : null;
 }
 
+/** Express checkout: delivery options for the wallet's address, each with its order total. */
+export async function expressQuote(addr: {
+  country: string;
+  region: string | null;
+  city: string | null;
+}): Promise<
+  (ShippingOption & { total_minor: number; amount: number; shipping_amount: number })[] | null
+> {
+  const token = await cartToken();
+  if (!token || !/^[A-Z]{2}$/.test(addr.country)) return null;
+  const r = await commerce.expressQuotes(token, addr);
+  return r.ok ? r.data : null;
+}
+
 /** Step 2: shipping method. */
 export async function saveShipping(_prev: FormState, fd: FormData): Promise<FormState> {
   const id = str(fd, "shipping_method_id");
