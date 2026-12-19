@@ -488,7 +488,7 @@ export function PaymentStep({
           {view.payment_options.length === 0 ? (
             <p className="py-3 text-sm text-muted">This store isn’t accepting orders right now.</p>
           ) : (
-            <div className="sf-choices sf-co-rule border-b border-line">
+            <div className="sf-choices sf-co-rule">
               {sortedOptions.flatMap((p) =>
                 p.key === "stripe" && view.stripe
                   ? [

@@ -28,6 +28,20 @@ interface Pending {
   order_url: string;
 }
 
+/**
+ * A colour at an opacity, as plain rgba(): Stripe's fields don't read color-mix(), so the
+ * placeholder matches the other fields' (muted at 75%, as in globals.css) this way.
+ */
+function faded(color: string, alpha: number): string {
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return color;
+  ctx.fillStyle = color;
+  const hex = /^#([0-9a-f]{6})$/i.exec(ctx.fillStyle)?.[1];
+  if (!hex) return color;
+  const n = parseInt(hex, 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
 /** Card fields drawn by Stripe, in the theme's colours and font. */
 function cardStyle(): StripeElementStyle {
   return {
@@ -35,7 +49,7 @@ function cardStyle(): StripeElementStyle {
       color: cssVar("--sf-text", "#111111"),
       fontFamily: cssVar("--sf-font-body", "system-ui, sans-serif"),
       fontSize: "16px",
-      "::placeholder": { color: cssVar("--sf-muted", "#6b6b6b") },
+      "::placeholder": { color: faded(cssVar("--sf-muted", "#6b6b6b"), 0.75) },
     },
     invalid: { color: "#d92d20", iconColor: "#d92d20" },
   };

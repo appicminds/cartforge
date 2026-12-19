@@ -83,7 +83,6 @@ test("guest checkout from product page to order confirmation", async ({ page }) 
 
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   await expect(page).toHaveURL(/\/checkout$/);
-  await expect(page.getByText(/We’re holding your items until/)).toBeVisible();
 
   // Server-side validation comes back onto the fields.
   await page.getByRole("button", { name: "Continue", exact: true }).click();

@@ -234,12 +234,6 @@ export default async function CheckoutPage({ searchParams }: Props) {
       : view.payment_options.length === 0
         ? "This store isn’t taking payments yet."
         : null;
-  const holdUntil = view.reserved_until
-    ? new Date(view.reserved_until).toLocaleTimeString(store.locale, {
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : null;
 
   return (
     <div className="sf-container mx-auto max-w-[62rem] py-6 md:py-10">
@@ -298,6 +292,12 @@ export default async function CheckoutPage({ searchParams }: Props) {
           {!closed && step === "payment" && (
             <PaymentStep view={view} locale={store.locale} idempotencyKey={randomUUID()} />
           )}
+          {/* Phones: where it's going comes after paying, not before. */}
+          {!closed && step === "payment" && (
+            <div className="lg:hidden">
+              <DeliveryDetails view={view} locale={store.locale} />
+            </div>
+          )}
         </div>
         <aside className="order-first flex min-w-0 flex-col gap-3 lg:order-none lg:sticky lg:top-6 lg:self-start">
           <OrderSummary
@@ -307,9 +307,10 @@ export default async function CheckoutPage({ searchParams }: Props) {
             policyLink={checkoutPolicyLink(theme)}
             step={step === "payment" ? "payment" : "information"}
           />
-          {!closed && step === "payment" && <DeliveryDetails view={view} locale={store.locale} />}
-          {holdUntil && (
-            <p className="text-sm text-muted">We’re holding your items until {holdUntil}.</p>
+          {!closed && step === "payment" && (
+            <div className="hidden lg:block">
+              <DeliveryDetails view={view} locale={store.locale} />
+            </div>
           )}
         </aside>
       </div>
