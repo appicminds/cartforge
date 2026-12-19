@@ -1,39 +1,20 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import type { StorefrontStore } from "@cartforge/types";
-import type { CommerceAddress, OrderConfirmation } from "@/lib/commerce-types";
+import type { OrderConfirmation } from "@/lib/commerce-types";
 import { formatMoney } from "@/lib/money";
 import { PaymentProofForm } from "./payment-proof-form";
 
-const PAYMENT_STATUS: Record<string, string> = {
-  pending: "Awaiting payment",
-  authorized: "Payment authorized",
-  paid: "Paid",
-  partially_refunded: "Partially refunded",
-  refunded: "Refunded",
-  voided: "Voided",
-  failed: "Payment failed",
-};
-
 type Line = OrderConfirmation["lines"][number];
-
-/** One line: who it goes to and where. */
-function addressLine(a: CommerceAddress, locale?: string): string {
-  const country =
-    new Intl.DisplayNames([locale ?? "en"], { type: "region" }).of(a.country) ?? a.country;
-  const name = [a.first_name, a.last_name].filter(Boolean).join(" ");
-  const place = [a.address1, a.address2, a.city, a.region, a.postal_code, country]
-    .filter(Boolean)
-    .join(", ");
-  return [name, place].filter(Boolean).join(" · ");
-}
 
 /** "5–7 days", "3 days", "Up to 4 days"; null when the method has no estimate. */
 function estimateOf(e: { min_days: number | null; max_days: number | null } | null) {
   if (!e) return null;
   const { min_days: min, max_days: max } = e;
   if (min != null && max != null)
-    return min === max ? `${min} day${min === 1 ? "" : "s"}` : `${min}–${max} days`;
+    return min === max
+      ? `${min} calendar day${min === 1 ? "" : "s"}`
+      : `${min}–${max} calendar days`;
   if (max != null) return `Up to ${max} day${max === 1 ? "" : "s"}`;
   if (min != null) return `${min}+ days`;
   return null;
@@ -52,29 +33,11 @@ function lineMeta(l: Line, money: (m: number) => string): string[] {
   return parts;
 }
 
-/** Where the order is, in the customer's words; `quiet` = nothing beyond "we've got it". */
-function progressOf(o: OrderConfirmation): { title: string; detail: string; quiet?: boolean } {
-  if (o.canceled_at)
-    return { title: "Canceled", detail: "This order was canceled. Questions? Contact the store." };
-  if (o.fulfillment_status === "fulfilled")
-    return o.fulfillments.every((f) => f.delivered_at)
-      ? { title: "Delivered", detail: "Your order has arrived." }
-      : { title: "Shipped", detail: "Your order is on its way." };
-  if (o.fulfillment_status === "partially_fulfilled")
-    return {
-      title: "Partly shipped",
-      detail: "Some items are on their way; the rest will follow.",
-    };
-  if (o.payment_status === "paid")
-    return { title: "Preparing your order", detail: "Payment received — we're getting it ready." };
-  return { title: "Confirmed", detail: "We've got your order.", quiet: true };
-}
-
 /**
- * An order as its customer sees it: a big confirmation, the items and total, delivery
- * (status, shipments, tracking) and payment. `payKey` (the private link key) enables
- * "Pay now" and payment screenshots. `variant="account"` is the same order seen later from
- * the customer's account: a plain heading instead of the thank-you.
+ * The order confirmation (thank-you) page: a big confirmation, the items and total, and the
+ * delivery method with a Track button once shipped. Payment shows only when the shopper still
+ * has to act (`payKey`, the private link key, enables it). `variant="account"` is the same
+ * order seen later from the customer's account: a plain heading instead of the thank-you.
  */
 export function OrderView({
   o,
@@ -90,7 +53,6 @@ export function OrderView({
   const key = payKey ?? "";
   const money = (m: number) => formatMoney(m, o.currency, store.locale);
   const t = o.totals;
-  const status = progressOf(o);
   const canceled = !!o.canceled_at;
   const wa = store.whatsapp?.replace(/\D/g, "");
   const contactHref = wa
@@ -121,17 +83,65 @@ export function OrderView({
         .filter(Boolean)
         .join(" · ")
     : null;
-  const tracked = o.fulfillments.filter((f) => f.tracking_url);
-  const trackUrl = tracked.length === 1 ? tracked[0]!.tracking_url : null;
+  // The latest shipment with a tracking link.
+  const trackUrl = o.fulfillments.findLast((f) => f.tracking_url)?.tracking_url ?? null;
 
-  const paymentNeedsAction =
-    !!o.payment && !canceled && ((o.payment.can_pay && !!payKey) || o.payment.proof.can_upload);
+  // Payment is left off this page, except what the shopper still has to do: retry an online
+  // payment, or send a bank-transfer screenshot (with the store's transfer details).
+  const payAction = !!payKey && !!o.payment && !canceled && o.payment_status === "pending";
+  const canPay = payAction && o.payment!.can_pay;
+  const canUpload = payAction && o.payment!.proof.can_upload;
+  // Bank or wallet transfer: keep the transfer details up even after the last screenshot.
+  const transfer = canUpload || (payAction && o.payment!.proof.submitted > 0);
+  const paymentAction = (canPay || transfer) && (
+    <section aria-label="Payment" className="sf-ty-card md:-mx-9">
+      {transfer && o.payment!.instructions && (
+        <p className="whitespace-pre-line text-sm" data-testid="payment-instructions">
+          {o.payment!.instructions}
+        </p>
+      )}
+      {canPay && (
+        <>
+          {o.payment!.failure_reason && (
+            <p className="mb-3 text-sm" role="status">
+              Last attempt: {o.payment!.failure_reason}
+            </p>
+          )}
+          <Link
+            href={`/checkout/pay/${o.id}?key=${encodeURIComponent(key)}`}
+            className="sf-button rounded-full px-8"
+          >
+            Pay now
+          </Link>
+        </>
+      )}
+      {transfer && o.payment!.proof.submitted > 0 && (
+        <p className="mt-3 text-sm" role="status" data-testid="payment-proof-received">
+          {o.payment!.proof.submitted === 1
+            ? "We've received your payment screenshot."
+            : `We've received ${o.payment!.proof.submitted} payment screenshots.`}{" "}
+          The store will confirm your order once the money arrives.
+        </p>
+      )}
+      {canUpload && (
+        <PaymentProofForm
+          orderId={o.id}
+          orderKey={payKey!}
+          again={o.payment!.proof.submitted > 0}
+        />
+      )}
+    </section>
+  );
 
-  const deliveryCard = (
-    <section aria-labelledby="status-h" className="sf-ty-card md:-mx-9" data-testid="order-status">
-      <div className="flex items-start justify-between gap-4">
-        <h2 id="status-h" className="font-body text-lg font-semibold md:text-xl">
-          {status.quiet ? "Delivery" : status.title}
+  const deliveryCard = method && !canceled && (
+    <section
+      aria-labelledby="delivery-h"
+      className="sf-ty-card md:-mx-9"
+      data-testid="order-status"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="delivery-h" className="font-body text-lg font-semibold md:text-xl">
+          Delivery
         </h2>
         {trackUrl && (
           <a
@@ -145,104 +155,7 @@ export function OrderView({
           </a>
         )}
       </div>
-      {!status.quiet && <p className="mt-2 text-sm text-muted md:text-base">{status.detail}</p>}
-      {deliveryLine && !canceled && (
-        <p className="mt-2 text-sm text-muted md:text-base">{deliveryLine}</p>
-      )}
-      {o.shipping_address && !canceled && (
-        <p className="mt-1 text-sm text-muted">{addressLine(o.shipping_address, store.locale)}</p>
-      )}
-      {!method && !o.shipping_address && status.quiet && (
-        <p className="mt-2 text-sm text-muted md:text-base">Nothing to ship for this order.</p>
-      )}
-      {o.refunded_minor > 0 && (
-        <p className="mt-3 text-sm">
-          Refunded: {money(o.refunded_minor)}. It can take a few days to show up, depending on how
-          you paid.
-        </p>
-      )}
-      {o.fulfillments.length > 0 && (
-        <ul className="mt-4 space-y-3 text-sm" aria-label="Shipments">
-          {o.fulfillments.map((f, i) => (
-            <li
-              key={f.id}
-              className="border-t border-[color-mix(in_srgb,var(--sf-border)_80%,transparent)] pt-3"
-            >
-              <p className="font-medium">
-                {o.fulfillments.length > 1 ? `Shipment ${i + 1}: ` : ""}
-                {f.delivered_at ? "delivered" : "shipped"}{" "}
-                {new Intl.DateTimeFormat(store.locale, { dateStyle: "medium" }).format(
-                  new Date(f.delivered_at ?? f.shipped_at),
-                )}
-              </p>
-              <p className="text-muted">
-                {f.items.map((x) => `${x.quantity} × ${x.title}`).join(", ")}
-              </p>
-              {(f.tracking_company || f.tracking_number) && (
-                <p>
-                  {[f.tracking_company, f.tracking_number].filter(Boolean).join(" ")}
-                  {f.tracking_url && !trackUrl && (
-                    <>
-                      {" · "}
-                      <a
-                        href={f.tracking_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline underline-offset-2"
-                      >
-                        Track
-                      </a>
-                    </>
-                  )}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-
-  const paymentCard = o.payment && !canceled && (
-    <section aria-labelledby="pay-h" className="sf-ty-card md:-mx-9">
-      <h2 id="pay-h" className="font-body text-lg font-semibold md:text-xl">
-        Payment
-      </h2>
-      <p className="mt-2 text-sm text-muted md:text-base">
-        {o.payment.label} · {PAYMENT_STATUS[o.payment_status] ?? o.payment_status} ·{" "}
-        {money(t.total_minor)}
-      </p>
-      {o.payment.instructions && o.payment_status === "pending" && (
-        <p className="mt-3 whitespace-pre-line text-sm" data-testid="payment-instructions">
-          {o.payment.instructions}
-        </p>
-      )}
-      {o.payment.can_pay && payKey && (
-        <div className="mt-4">
-          {o.payment.failure_reason && (
-            <p className="text-sm" role="status">
-              Last attempt: {o.payment.failure_reason}
-            </p>
-          )}
-          <Link
-            href={`/checkout/pay/${o.id}?key=${encodeURIComponent(key)}`}
-            className="sf-button mt-3 rounded-full px-8"
-          >
-            Pay now
-          </Link>
-        </div>
-      )}
-      {o.payment.proof.submitted > 0 && o.payment_status === "pending" && (
-        <p className="mt-3 text-sm" role="status" data-testid="payment-proof-received">
-          {o.payment.proof.submitted === 1
-            ? "We've received your payment screenshot."
-            : `We've received ${o.payment.proof.submitted} payment screenshots.`}{" "}
-          The store will confirm your order once the money arrives.
-        </p>
-      )}
-      {o.payment.proof.can_upload && payKey && (
-        <PaymentProofForm orderId={o.id} orderKey={payKey} again={o.payment.proof.submitted > 0} />
-      )}
+      <p className="mt-3 text-sm text-muted md:text-base">{deliveryLine}</p>
     </section>
   );
 
@@ -273,7 +186,7 @@ export function OrderView({
         </p>
       </header>
 
-      {paymentNeedsAction && <div className="mt-10">{paymentCard}</div>}
+      {paymentAction && <div className="mt-10">{paymentAction}</div>}
 
       <section aria-labelledby="items-h" className="sf-co-rule mt-10 pt-8 md:mt-12 md:pt-10">
         <h2 id="items-h" className="sf-ty-eyebrow font-body text-muted">
@@ -359,10 +272,7 @@ export function OrderView({
         </dl>
       </section>
 
-      <div className="sf-co-rule space-y-4 pt-10 md:pt-12">
-        {deliveryCard}
-        {!paymentNeedsAction && paymentCard}
-      </div>
+      {deliveryCard && <div className="sf-co-rule pt-10 md:pt-12">{deliveryCard}</div>}
 
       <div className="mt-10 flex flex-col items-center gap-6 md:mt-12 md:flex-row md:justify-center md:gap-9">
         <Link href="/products" className="sf-button min-h-14 rounded-full px-10 text-base">
