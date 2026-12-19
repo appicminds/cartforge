@@ -95,27 +95,44 @@ export function InformationStep({
   const latest = useRef("");
   const formRef = useRef<HTMLFormElement>(null);
 
-  const refresh = (form: HTMLFormElement) => {
+  // The last lookup threw (no connection, or the page is older than the site's deploy).
+  const [failed, setFailed] = useState(false);
+
+  /** `again`: look the same address up once more, after a failed lookup. */
+  const refresh = (form: HTMLFormElement, again = false) => {
     const c = form.elements.namedItem(`${ships ? "shipping" : "billing"}_address.country`);
     if (c && "value" in c && c.value) setCountry(String(c.value));
     if (!ships) return;
     const a = quoteAddress(form);
     const key = JSON.stringify([a.country, a.region, a.city]);
-    if (key === latest.current) return;
+    if (key === latest.current && !again) return;
     latest.current = key;
     clearTimeout(timer.current);
+    setFailed(false);
     if (!a.country || !a.city) {
       setQuotes({ key, options: null });
+      setLoading(false); // a lookup for the earlier address may have been waiting
       return;
     }
     setLoading(true);
-    timer.current = setTimeout(async () => {
-      const options = await quoteShipping(a);
-      if (latest.current !== key) return; // the address changed again meanwhile
-      setQuotes({ key, options });
-      setLoading(false);
-      setMethod((m) => (options?.some((o) => o.id === m) ? m : options?.[0]?.id));
-    }, 400);
+    timer.current = setTimeout(
+      async () => {
+        let options: ShippingOption[] | null;
+        try {
+          options = await quoteShipping(a);
+        } catch {
+          if (latest.current !== key) return;
+          setLoading(false);
+          setFailed(true);
+          return;
+        }
+        if (latest.current !== key) return; // the address changed again meanwhile
+        setQuotes({ key, options });
+        setLoading(false);
+        setMethod((m) => (options?.some((o) => o.id === m) ? m : options?.[0]?.id));
+      },
+      again ? 0 : 400,
+    );
   };
   useEffect(() => {
     if (formRef.current) refresh(formRef.current);
@@ -232,7 +249,18 @@ export function InformationStep({
         {ships && (
           <fieldset aria-describedby={err ? "ship-err" : undefined} aria-busy={loading}>
             <legend className="sf-co-h mb-2">Delivery options</legend>
-            {options === null ? (
+            {failed && !loading ? (
+              <p className="py-3 text-sm text-muted" role="alert">
+                We couldn’t load delivery options.{" "}
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={(e) => refresh(e.currentTarget.form!, true)}
+                >
+                  Try again
+                </button>
+              </p>
+            ) : options === null ? (
               <p className="py-3 text-sm text-muted">
                 {loading
                   ? "Finding delivery options…"
@@ -291,7 +319,7 @@ export function InformationStep({
         <SubmitButton
           className="sf-button w-full sm:w-auto sm:min-w-72"
           pending={pending}
-          disabled={ships && (loading || options?.length === 0)}
+          disabled={ships && (loading || failed || options?.length === 0)}
           pendingLabel="Saving…"
         >
           Continue <span aria-hidden>→</span>

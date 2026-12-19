@@ -1,4 +1,4 @@
-import { currencyExponent, slugify } from "@cartforge/validation";
+import { COUNTRY_CODES, currencyExponent, slugify, type WeightUnit } from "@cartforge/validation";
 import type { ImportFormat } from "@cartforge/types";
 import type { CsvTable } from "./csv";
 
@@ -152,11 +152,13 @@ const COUNTRY_BY_NAME = (() => {
   return map;
 })();
 
+const KNOWN_COUNTRIES = new Set<string>(COUNTRY_CODES);
+
 /** "PK", "pk", "Pakistan" → "PK"; null when unknown. */
 export function countryCode(v: string | undefined): string | null {
   const s = (v ?? "").trim();
   if (!s) return null;
-  if (/^[a-z]{2}$/i.test(s)) return s.toUpperCase();
+  if (/^[a-z]{2}$/i.test(s)) return KNOWN_COUNTRIES.has(s.toUpperCase()) ? s.toUpperCase() : null;
   return COUNTRY_BY_NAME.get(norm(s)) ?? null;
 }
 
@@ -269,6 +271,30 @@ const PRODUCT_FIELDS = {
     aliases: ["variantrequiresshipping", "requiresshipping", "shippingrequired", "physical"],
   },
   taxable: { label: "Taxable", aliases: ["varianttaxable", "taxable", "taxstatus", "chargetax"] },
+  grams: { label: "Weight (grams)", aliases: ["variantgrams", "grams", "weightgrams", "weightg"] },
+  weight: {
+    label: "Weight",
+    aliases: [
+      "variantweight",
+      "weight",
+      "weightkg",
+      "weightkgs",
+      "weightlbs",
+      "weightlb",
+      "weightoz",
+      "productweight",
+      "shippingweight",
+    ],
+  },
+  weight_unit: { label: "Weight unit", aliases: ["variantweightunit", "weightunit"] },
+  hs_code: {
+    label: "HS code",
+    aliases: ["varianthscode", "hscode", "harmonizedsystemcode", "hstariffcode", "tariffcode"],
+  },
+  origin: {
+    label: "Country of origin",
+    aliases: ["variantcountryoforigin", "countryoforigin", "origincountry", "madein"],
+  },
   image: {
     label: "Image",
     aliases: [
@@ -302,6 +328,11 @@ export interface VariantDraft {
   track: boolean | null;
   continue_selling: boolean | null;
   image: string | null;
+  /** In `weight_unit`; null when the file has none. */
+  weight?: number | null;
+  weight_unit?: WeightUnit | null;
+  hs_code?: string | null;
+  country_of_origin?: string | null;
 }
 
 export interface ProductDraft {
@@ -343,7 +374,33 @@ const asHtml = (s: string) =>
         )
         .join("");
 
-export function parseProducts(table: CsvTable, currency: string): ParsedImport<ProductDraft> {
+/** "kg", "Kilograms", "lbs"… → a weight unit. */
+export function parseWeightUnit(v: string | undefined): WeightUnit | null {
+  const k = norm(v ?? "");
+  if (["kg", "kgs", "kilo", "kilos", "kilogram", "kilograms"].includes(k)) return "kg";
+  if (["g", "gr", "grs", "gram", "grams", "gramme", "grammes"].includes(k)) return "g";
+  if (["lb", "lbs", "pound", "pounds"].includes(k)) return "lb";
+  if (["oz", "ounce", "ounces"].includes(k)) return "oz";
+  return null;
+}
+
+export const GRAMS_PER: Record<WeightUnit, number> = {
+  kg: 1000,
+  g: 1,
+  lb: 453.59237,
+  oz: 28.349523125,
+};
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/**
+ * Products from a CSV. `weightUnit` is the store's unit, used for a weight column that
+ * doesn't say its own.
+ */
+export function parseProducts(
+  table: CsvTable,
+  currency: string,
+  weightUnit: WeightUnit = "kg",
+): ParsedImport<ProductDraft> {
   const keys = table.headers.map(norm);
   const woo =
     keys.includes("regularprice") || keys.includes("parent") || keys.includes("attribute1name");
@@ -379,6 +436,86 @@ export function parseProducts(table: CsvTable, currency: string): ParsedImport<P
       return null;
     }
     return v;
+  };
+
+  // A weight column named with its unit ("Weight (kg)", WooCommerce) uses that unit.
+  const weightAt = (at as Record<string, number>).weight!;
+  const headerUnit =
+    weightAt >= 0 ? parseWeightUnit(norm(table.headers[weightAt]!).replace(/^weight/, "")) : null;
+
+  /** Weight, HS code and country of origin of one variant row. */
+  const shippingOf = (
+    r: string[],
+    rowNo: number,
+    title: string,
+  ): Pick<VariantDraft, "weight" | "weight_unit" | "hs_code" | "country_of_origin"> => {
+    const out: Pick<VariantDraft, "weight" | "weight_unit" | "hs_code" | "country_of_origin"> = {};
+    const unitText = get(r, "weight_unit");
+    const rowUnit = parseWeightUnit(unitText);
+    if (unitText && !rowUnit)
+      issues.push({
+        row: rowNo,
+        level: "warning",
+        message: `${title}: weight unit "${unitText}" not recognised; ${headerUnit ?? weightUnit} used.`,
+      });
+    const amount = (text: string) => {
+      const n = Number(text.replace(",", "."));
+      return text !== "" && Number.isFinite(n) && n >= 0 ? n : null;
+    };
+    const weightText = get(r, "weight");
+    const gramsText = get(r, "grams");
+    if (weightText) {
+      const n = amount(weightText);
+      const unit = headerUnit ?? rowUnit ?? weightUnit;
+      if (n === null || round3(n) > 1_000_000)
+        issues.push({
+          row: rowNo,
+          level: "warning",
+          message: `${title}: weight "${weightText}" isn't a weight; left empty.`,
+        });
+      else if (n > 0) Object.assign(out, { weight: round3(n), weight_unit: unit });
+    } else if (gramsText) {
+      // Shopify: "Variant Grams" is always grams; "Variant Weight Unit" is how it's shown.
+      const g = amount(gramsText);
+      const unit = rowUnit ?? weightUnit;
+      if (g === null)
+        issues.push({
+          row: rowNo,
+          level: "warning",
+          message: `${title}: weight "${gramsText}" isn't a number of grams; left empty.`,
+        });
+      else if (g > 0) {
+        const w = round3(g / GRAMS_PER[unit]);
+        // Too small for the unit (e.g. 0.2 g in kg): keep it in grams.
+        Object.assign(
+          out,
+          w > 0 ? { weight: w, weight_unit: unit } : { weight: round3(g), weight_unit: "g" },
+        );
+      }
+    }
+    const hsText = get(r, "hs_code");
+    if (hsText) {
+      const hs = hsText.replace(/[.\s-]/g, "");
+      if (/^\d{6,13}$/.test(hs)) out.hs_code = hs;
+      else
+        issues.push({
+          row: rowNo,
+          level: "warning",
+          message: `${title}: HS code "${hsText}" should have 6 to 13 digits; left empty.`,
+        });
+    }
+    const originText = get(r, "origin");
+    if (originText) {
+      const c = countryCode(originText);
+      if (c) out.country_of_origin = c;
+      else
+        issues.push({
+          row: rowNo,
+          level: "warning",
+          message: `${title}: country of origin "${originText}" not recognised; left empty.`,
+        });
+    }
+    return out;
   };
 
   const products: ProductDraft[] = [];
@@ -537,6 +674,7 @@ export function parseProducts(table: CsvTable, currency: string): ParsedImport<P
     }
     if (compare !== null && price !== null && compare <= price) compare = null;
     const qty = parseCount(get(r, "qty"));
+    const shipping = shippingOf(r, rowNo, p.title);
     const tracker = get(r, "tracker");
     const policy = get(r, "policy").toLowerCase();
     p.variants.push({
@@ -561,6 +699,7 @@ export function parseProducts(table: CsvTable, currency: string): ParsedImport<P
         ? policy === "continue" || policy === "notify" || parseBool(policy) === true
         : null,
       image: imageUrls(get(r, "variant_image"))[0] ?? null,
+      ...shipping,
     });
     if (p.requires_shipping === null) p.requires_shipping = parseBool(get(r, "shipping"));
   });
@@ -900,6 +1039,11 @@ export interface InventoryDraft {
   handle: string | null;
   title: string | null;
   values: string[];
+  /** The location named in the file, if any. */
+  location: string | null;
+  /** Resolved against the store's locations when the file is previewed. */
+  location_id?: string;
+  location_name?: string;
   /** Set the count to this… */
   quantity: number;
   /** …as on hand (true) or as available to sell (false; held items are added back). */
@@ -952,19 +1096,16 @@ export function parseInventory(table: CsvTable): ParsedImport<InventoryDraft> {
       });
       return;
     }
-    const key = sku
-      ? `sku:${sku.toLowerCase()}`
-      : `h:${handle}:${simpleValues.join("/").toLowerCase()}`;
-    const prev = merged.get(key);
-    if (prev) {
-      // One row per location in Shopify: we have one location, so counts add up.
-      prev.quantity += n;
-      if (get(r, "location"))
-        issues.push({
-          row: rowNo,
-          level: "warning",
-          message: "Several locations for the same item; their counts are added together.",
-        });
+    const location = cut(get(r, "location"), 120);
+    const key = `${
+      sku ? `sku:${sku.toLowerCase()}` : `h:${handle}:${simpleValues.join("/").toLowerCase()}`
+    }@${(location ?? "").toLowerCase()}`;
+    if (merged.has(key)) {
+      issues.push({
+        row: rowNo,
+        level: "warning",
+        message: "This item is listed twice for the same location; the first row is used.",
+      });
       return;
     }
     merged.set(key, {
@@ -973,6 +1114,7 @@ export function parseInventory(table: CsvTable): ParsedImport<InventoryDraft> {
       handle,
       title: get(r, "title") || null,
       values: simpleValues,
+      location,
       quantity: n,
       is_on_hand: pick.on,
     });

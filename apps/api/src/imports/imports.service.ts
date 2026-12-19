@@ -30,6 +30,7 @@ import {
   parseCustomers,
   parseInventory,
   parseProducts,
+  parseWeightUnit,
   type CustomerDraft,
   type ImportIssue,
   type InventoryDraft,
@@ -146,14 +147,14 @@ export class ImportsService {
     if (handler) return this.previewWith(kind, handler, table, file, actor);
     const store = await this.prisma.store.findUniqueOrThrow({
       where: { id: actor.store_id },
-      select: { currency: true },
+      select: { currency: true, weight_unit: true },
     });
     const parsed: ParsedImport<ProductDraft | CustomerDraft | InventoryDraft> =
       kind === "products"
-        ? parseProducts(table, store.currency)
+        ? parseProducts(table, store.currency, parseWeightUnit(store.weight_unit) ?? "kg")
         : kind === "customers"
           ? parseCustomers(table)
-          : parseInventory(table);
+          : await this.withLocations(parseInventory(table), actor.store_id);
     if (!parsed.columns.some((c) => c.used_as))
       throw AppException.validation([
         {
@@ -249,6 +250,73 @@ export class ImportsService {
     };
   }
 
+  /**
+   * Matches each stock row's location to the store's, by name. A store with one location
+   * takes every row there, adding up an item's counts from several locations (as before
+   * locations existed); otherwise a name that isn't one of the store's is skipped.
+   */
+  private async withLocations(
+    parsed: ParsedImport<InventoryDraft>,
+    storeId: string,
+  ): Promise<ParsedImport<InventoryDraft>> {
+    const all = await this.prisma.inventoryLocation.findMany({
+      where: { store_id: storeId },
+      orderBy: [{ is_default: "desc" }, { created_at: "asc" }],
+      select: { id: true, name: true, status: true, is_default: true },
+    });
+    const active = all.filter((l) => l.status === "active");
+    const main = active.find((l) => l.is_default) ?? active[0];
+    if (!main) return parsed;
+    const byName = new Map(all.map((l) => [l.name.trim().toLowerCase(), l]));
+    const issues = [...parsed.issues];
+    const unknown = new Set<string>();
+    const merged = new Map<string, InventoryDraft>();
+    for (const item of parsed.items) {
+      const named = item.location ? byName.get(item.location.trim().toLowerCase()) : main;
+      let loc = named;
+      if (named && named.status !== "active") {
+        issues.push({
+          row: item.row,
+          level: "error",
+          message: `Location "${named.name}" is inactive; row skipped.`,
+        });
+        continue;
+      }
+      if (!loc) {
+        if (active.length > 1) {
+          issues.push({
+            row: item.row,
+            level: "error",
+            message: `No location named "${item.location}". Add it in Settings → Locations or fix the name; row skipped.`,
+          });
+          continue;
+        }
+        loc = main;
+        if (!unknown.has(item.location!.toLowerCase())) {
+          unknown.add(item.location!.toLowerCase());
+          issues.push({
+            row: item.row,
+            level: "warning",
+            message: `Location "${item.location}" isn't one of yours; its counts go to ${main.name}.`,
+          });
+        }
+      }
+      const key = `${item.sku ? `sku:${item.sku.toLowerCase()}` : `h:${item.handle}:${item.values.join("/").toLowerCase()}`}@${loc.id}`;
+      const prev = merged.get(key);
+      if (prev) {
+        prev.quantity += item.quantity;
+        issues.push({
+          row: item.row,
+          level: "warning",
+          message: `Counts from several locations are added together at ${loc.name}.`,
+        });
+        continue;
+      }
+      merged.set(key, { ...item, location_id: loc.id, location_name: loc.name });
+    }
+    return { ...parsed, items: [...merged.values()], issues };
+  }
+
   private keyOf(
     kind: ImportKind,
     item: ProductDraft | CustomerDraft | InventoryDraft,
@@ -335,6 +403,7 @@ export class ImportsService {
       detail: [
         i.sku ? `SKU ${i.sku}` : null,
         i.values.join(" / ") || null,
+        i.location_name ?? null,
         `${i.is_on_hand ? "On hand" : "Available"}: ${i.quantity}`,
       ]
         .filter(Boolean)
@@ -539,6 +608,12 @@ export class ImportsService {
       ...(v.track !== null ? { inventory_tracking: v.track } : {}),
       ...(v.continue_selling !== null ? { continue_selling: v.continue_selling } : {}),
     });
+    /** Weight and customs details: only what the file has (variant updates take them). */
+    const shippingFields = (v: ProductDraft["variants"][number]) => ({
+      ...(v.weight != null ? { weight: v.weight, weight_unit: v.weight_unit ?? undefined } : {}),
+      ...(v.hs_code != null ? { hs_code: v.hs_code } : {}),
+      ...(v.country_of_origin != null ? { country_of_origin: v.country_of_origin } : {}),
+    });
     const base = {
       title: p.title,
       description_html: p.body_html,
@@ -597,6 +672,19 @@ export class ImportsService {
         ),
       );
     }
+    if (simple && Object.keys(shippingFields(first)).length) {
+      const only = await this.prisma.productVariant.findFirst({
+        where: { product_id: productId, deleted_at: null },
+        orderBy: { position: "asc" },
+        select: { id: true },
+      });
+      if (only)
+        await this.variants
+          .update(only.id, variantUpdateSchema.parse(shippingFields(first)), actor)
+          .catch((err) =>
+            note("warning", `${p.title}: weight or customs details left out. ${errorText(err)}`),
+          );
+    }
     if (p.requires_shipping !== null)
       await this.prisma.product.update({
         where: { id: productId },
@@ -634,6 +722,7 @@ export class ImportsService {
         if (!row) continue;
         const fields = {
           ...variantFields(v),
+          ...shippingFields(v),
           ...(v.image && assetBySrc.get(v.image)
             ? { media_asset_id: assetBySrc.get(v.image)! }
             : {}),
@@ -714,12 +803,14 @@ export class ImportsService {
     quantity: number,
     job: { id: string; file_name: string },
     actor: ImportActor,
+    locationId?: string,
   ) {
     await this.prisma.$transaction(async (tx) => {
       try {
         await this.inventory.applyInTx(tx, {
           store_id: actor.store_id,
           variant_id: variantId,
+          ...(locationId && { location_id: locationId }),
           mode: "set",
           quantity,
           type: "correction",
@@ -880,7 +971,11 @@ export class ImportsService {
       },
       include: {
         option_values: { include: { option_value: { include: { option: true } } } },
-        inventory: { where: { location: { is_default: true } } },
+        inventory: {
+          where: i.location_id
+            ? { location_id: i.location_id }
+            : { location: { is_default: true } },
+        },
       },
     });
     const match = i.sku
@@ -906,9 +1001,28 @@ export class ImportsService {
       });
       note("warning", `${i.sku ?? i.handle}: stock tracking was turned on.`);
     }
+    if (i.location_id) {
+      const loc = await this.prisma.inventoryLocation.findFirst({
+        where: { id: i.location_id, store_id: actor.store_id, status: "active" },
+        select: { id: true },
+      });
+      if (!loc) {
+        note(
+          "warning",
+          `${i.sku ?? i.handle}: ${i.location_name ?? "that location"} is no longer active; skipped.`,
+        );
+        return "skipped";
+      }
+    }
     // "Available" excludes items held in checkouts: add those back to get on hand.
     const held = match.inventory[0]?.reserved ?? 0;
-    await this.setStock(match.id, i.is_on_hand ? i.quantity : i.quantity + held, job, actor);
+    await this.setStock(
+      match.id,
+      i.is_on_hand ? i.quantity : i.quantity + held,
+      job,
+      actor,
+      i.location_id,
+    );
     return "updated";
   }
 }
