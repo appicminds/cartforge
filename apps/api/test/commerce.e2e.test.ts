@@ -352,6 +352,7 @@ describe("cart and checkout (Next 4)", () => {
       });
       expect(conf.payment.instructions).toContain(`order number ${order.number}`);
       expect(conf.lines[0]).toMatchObject({ quantity: 2, unit_price_minor: 4550, tax_minor: 910 });
+      expect(conf.lines[0]).toHaveProperty("image");
 
       // Admin views.
       const list = (await ordersStaff.get(`/orders?q=${order.number}`).expect(200)).body.data;

@@ -6,9 +6,11 @@ import { getTheme } from "@/lib/theme";
 /**
  * The slim header on the checkout page: back to the cart, the store's logo, and a way to
  * ask for help. The store's own header and footer are left out so nothing pulls the
- * shopper away mid-checkout.
+ * shopper away mid-checkout. On the order confirmation page ("order") it leads back to
+ * the store instead, and the help link reads simply "WhatsApp".
  */
-export async function CheckoutHeader() {
+export async function CheckoutHeader({ variant = "checkout" }: { variant?: "checkout" | "order" }) {
+  const order = variant === "order";
   const [store, theme] = await Promise.all([storefront.store(), getTheme()]);
   const header = theme.data.groups.header.find((s) => s.type === "header");
   const s = header?.settings ?? {};
@@ -17,7 +19,7 @@ export async function CheckoutHeader() {
   const help = theme.data.settings.checkout_help !== false;
   const wa = store.whatsapp?.replace(/\D/g, "");
   const helpHref = wa
-    ? `https://wa.me/${wa}?text=${encodeURIComponent("Hi, I need help with my order.")}`
+    ? `https://wa.me/${wa}?text=${encodeURIComponent(order ? "Hi, I have a question about my order." : "Hi, I need help with my order.")}`
     : store.contact_email
       ? `mailto:${store.contact_email}`
       : null;
@@ -26,7 +28,7 @@ export async function CheckoutHeader() {
     <header className="border-b border-line bg-bg" data-testid="checkout-header">
       <div className="sf-container grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-3 md:h-[4.75rem]">
         <Link
-          href="/cart"
+          href={order ? "/" : "/cart"}
           className="inline-flex items-center gap-1.5 justify-self-start text-sm font-medium"
         >
           <svg
@@ -40,7 +42,13 @@ export async function CheckoutHeader() {
           >
             <path d="m15 18-6-6 6-6" />
           </svg>
-          Back<span className="sr-only"> to cart</span>
+          {order ? (
+            "Back to store"
+          ) : (
+            <>
+              Back<span className="sr-only"> to cart</span>
+            </>
+          )}
         </Link>
         <Link href="/" className="justify-self-center font-heading text-xl tracking-tight">
           {logo ? (
@@ -56,23 +64,34 @@ export async function CheckoutHeader() {
           )}
         </Link>
         <div className="justify-self-end text-sm">
-          {help && helpHref && (
+          {order && helpHref ? (
             <a
               href={helpHref}
               {...(wa && { target: "_blank", rel: "noopener noreferrer" })}
-              className="inline-flex items-center gap-2"
+              className="sf-ty-highlight inline-flex items-center gap-2 font-semibold"
             >
-              <span className="hidden text-muted sm:inline">Need help?</span>
-              {wa ? (
-                <>
-                  <Icon name="whatsapp" className="h-[18px] w-[18px]" />
-                  <span className="hidden font-medium sm:inline">WhatsApp</span>
-                  <span className="sr-only sm:hidden">Chat on WhatsApp</span>
-                </>
-              ) : (
-                <span className="font-medium">Contact us</span>
-              )}
+              {wa ? "WhatsApp" : "Contact us"}
             </a>
+          ) : (
+            help &&
+            helpHref && (
+              <a
+                href={helpHref}
+                {...(wa && { target: "_blank", rel: "noopener noreferrer" })}
+                className="inline-flex items-center gap-2"
+              >
+                <span className="hidden text-muted sm:inline">Need help?</span>
+                {wa ? (
+                  <>
+                    <Icon name="whatsapp" className="h-[18px] w-[18px]" />
+                    <span className="hidden font-medium sm:inline">WhatsApp</span>
+                    <span className="sr-only sm:hidden">Chat on WhatsApp</span>
+                  </>
+                ) : (
+                  <span className="font-medium">Contact us</span>
+                )}
+              </a>
+            )
           )}
         </div>
       </div>

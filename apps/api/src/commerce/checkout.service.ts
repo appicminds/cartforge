@@ -359,7 +359,12 @@ export class CheckoutService {
             view.billing_same_as_shipping ? view.shipping_address : view.billing_address,
           ),
           shipping_method: shipping
-            ? { id: shipping.id, name: shipping.name, price_minor: shipping.price_minor }
+            ? {
+                id: shipping.id,
+                name: shipping.name,
+                price_minor: shipping.price_minor,
+                estimate: shipping.estimate,
+              }
             : Prisma.DbNull,
           payment_method: provider.key,
           payment_method_label: provider.label,
