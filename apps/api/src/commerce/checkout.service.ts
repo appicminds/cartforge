@@ -205,6 +205,23 @@ export class CheckoutService {
     }, TX_OPTIONS);
   }
 
+  /**
+   * Shipping methods (with prices) for an address, without saving anything: the address step
+   * shows them while the shopper is still typing.
+   */
+  async shippingQuotes(
+    cart: Cart,
+    address: { country: string; region?: string | null; city?: string | null },
+  ): Promise<ShippingOption[]> {
+    return this.prisma.$transaction(async (tx) => {
+      const market = await this.markets.resolve(cart.store_id, cart.market_id, null, tx);
+      const countries = await this.countriesFor(tx, cart.store_id, market);
+      if (countries && !countries.includes(address.country)) return [];
+      const cartView = await this.carts.viewIn(tx, cart);
+      return this.quotes(tx, cart.store_id, address, cartView, market);
+    }, TX_OPTIONS);
+  }
+
   /** Places the order. Wrapped by the idempotency layer in the controller. */
   async complete(cart: Cart, expectedTotal: number | undefined): Promise<PlacedOrder> {
     const placed = await this.prisma.$transaction(async (tx) => {

@@ -66,7 +66,7 @@ test("a code is checked, explained until it applies, and kept on the order", asy
   await page.getByRole("button", { name: "Add to cart" }).click();
   await expect(page.getByText(/Added to your cart/)).toBeVisible();
   await page.goto("/cart");
-  await page.getByRole("button", { name: "Check out" }).click();
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
   await expect(page).toHaveURL(/\/checkout/);
 
   const code = page.getByRole("textbox", { name: "Discount code" });
@@ -97,7 +97,6 @@ test("a code is checked, explained until it applies, and kept on the order", asy
   await page.getByLabel("City").fill("Lahore");
   await page.getByLabel("State / province").selectOption("Punjab");
   await page.getByLabel("Postal code").fill("54000");
-  await page.getByRole("button", { name: "Continue to shipping" }).click();
   await page.getByLabel(/Courier/).check();
   await page.getByRole("button", { name: "Continue to payment" }).click();
   await expect(page.getByTestId("checkout-total")).toContainText(/7,450/); // 8,000 − 800 + 250

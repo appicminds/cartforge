@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CART_COUNT_EVENT } from "@/lib/cart-client";
+import { usePathname } from "next/navigation";
+import { CART_COUNT_EVENT, hasCartDrawer, openCartDrawer } from "@/lib/cart-client";
 
 /** The header's bag icon. The count follows adds made in the browser without a page refresh. */
 export function CartLink({ count: initial }: { count: number }) {
@@ -16,9 +17,16 @@ export function CartLink({ count: initial }: { count: number }) {
     window.addEventListener(CART_COUNT_EVENT, on);
     return () => window.removeEventListener(CART_COUNT_EVENT, on);
   }, []);
+  const path = usePathname();
   return (
     <Link
       href="/cart"
+      // Drawer themes: open the side cart instead (the cart page itself just reloads).
+      onClick={(e) => {
+        if (path === "/cart" || !hasCartDrawer() || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        openCartDrawer();
+      }}
       className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-surface"
     >
       <svg

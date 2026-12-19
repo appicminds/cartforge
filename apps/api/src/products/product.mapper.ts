@@ -1,3 +1,4 @@
+import { category } from "../catalog/taxonomy";
 import type {
   Category,
   Collection,
@@ -133,6 +134,7 @@ export function toDetail(
     description_html: p.description_html,
     product_type: p.product_type,
     vendor: p.vendor,
+    taxonomy_category: taxonomyView(p.taxonomy_category),
     status: p.status,
     published_at: p.published_at?.toISOString() ?? null,
     taxable: p.taxable,
@@ -171,4 +173,10 @@ export function toDetail(
     created_by: (p.created_by && actors.get(p.created_by)) || null,
     updated_by: (p.updated_by && actors.get(p.updated_by)) || null,
   };
+}
+
+/** The stored category id with its names, or null (also for an id a newer taxonomy dropped). */
+function taxonomyView(id: string | null) {
+  const c = id ? category(id) : null;
+  return c ? { id: c.id, name: c.name, full_name: c.full_name } : null;
 }

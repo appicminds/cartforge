@@ -2,22 +2,44 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { cartToken, commerce } from "@/lib/commerce";
 import { address, patch, rememberOrder, str, submitOrder } from "@/lib/place-order";
-import type { CheckoutUpdateInput, FormState } from "@/lib/commerce-types";
+import type { CheckoutUpdateInput, FormState, ShippingOption } from "@/lib/commerce-types";
 
-/** Step 1: contact + shipping address (or billing address for orders that don't ship). */
+/**
+ * Step 1: contact, shipping address and shipping method together (or the billing address for
+ * orders that don't ship), then on to payment.
+ */
 export async function saveInformation(_prev: FormState, fd: FormData): Promise<FormState> {
   const ships = fd.get("ships") === "1";
   const body: CheckoutUpdateInput = { email: str(fd, "email") };
   if (fd.has("phone")) body.phone = str(fd, "phone") || null;
-  if (ships) body.shipping_address = address(fd, "shipping_address");
-  else {
+  if (ships) {
+    body.shipping_address = address(fd, "shipping_address");
+    const method = str(fd, "shipping_method_id");
+    if (method) body.shipping_method_id = method;
+  } else {
     body.billing_same_as_shipping = false;
     body.billing_address = address(fd, "billing_address");
   }
   const err = await patch(body);
   if (err) return err;
-  redirect(ships ? "/checkout?step=shipping" : "/checkout?step=payment");
+  // No method picked (no JavaScript, so none were listed): choose one on its own page.
+  redirect(
+    ships && !body.shipping_method_id ? "/checkout?step=shipping" : "/checkout?step=payment",
+  );
+}
+
+/** Shipping methods for the address being typed (nothing saved); null when unknown. */
+export async function quoteShipping(addr: {
+  country: string;
+  region: string | null;
+  city: string | null;
+}): Promise<ShippingOption[] | null> {
+  const token = await cartToken();
+  if (!token || !/^[A-Z]{2}$/.test(addr.country)) return null;
+  const r = await commerce.shippingQuotes(token, addr);
+  return r.ok ? r.data : null;
 }
 
 /** Step 2: shipping method. */

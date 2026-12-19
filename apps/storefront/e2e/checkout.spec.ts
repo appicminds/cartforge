@@ -81,18 +81,16 @@ test("guest checkout from product page to order confirmation", async ({ page }) 
   await expect(page.getByTestId("cart-subtotal")).toHaveText("$90.00");
   await expect(more).toBeDisabled(); // all 3 in stock are in the cart
 
-  await page.getByRole("button", { name: "Check out" }).click();
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
   await expect(page).toHaveURL(/\/checkout$/);
   await expect(page.getByText(/We’re holding your items until/)).toBeVisible();
 
   // Server-side validation comes back onto the fields.
-  await page.getByRole("button", { name: "Continue to shipping" }).click();
+  await page.getByRole("button", { name: "Continue to payment" }).click();
   await expect(page.getByText("Please check the highlighted fields.")).toBeVisible();
   await expect(page.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
 
   await fillInformation(page);
-  await page.getByRole("button", { name: "Continue to shipping" }).click();
-  await expect(page).toHaveURL(/step=shipping/);
   await page.getByLabel(new RegExp(courier)).check();
   await page.getByRole("button", { name: "Continue to payment" }).click();
   await expect(page).toHaveURL(/step=payment/);
@@ -175,9 +173,9 @@ test("cart reports price changes and sold-out items", async ({ page }) => {
   const notices = page.getByRole("status").filter({ hasText: "Your cart was updated" });
   await expect(notices).toContainText("changed from $15.00 to $18.00");
   await expect(notices).toContainText(`Vanishing Vase ${RUN} just sold out`);
-  await expect(page.getByRole("button", { name: "Check out" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeDisabled();
   await page.getByRole("button", { name: `Remove Vanishing Vase ${RUN}` }).click();
-  await expect(page.getByRole("button", { name: "Check out" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeEnabled();
   await expect(page.getByTestId("cart-subtotal")).toHaveText("$18.00");
 });
 
@@ -206,15 +204,13 @@ test("cart and checkout meet WCAG 2.1 AA", async ({ page }) => {
   await addToCart(page, p.handle);
   await page.goto("/cart");
   await scan();
-  await page.getByRole("button", { name: "Check out" }).click();
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
   await expect(page).toHaveURL(/\/checkout$/);
   await scan();
-  await page.getByRole("button", { name: "Continue to shipping" }).click();
+  await page.getByRole("button", { name: "Continue to payment" }).click();
   await expect(page.getByText("Please check the highlighted fields.")).toBeVisible();
   await scan(); // with errors
   await fillInformation(page);
-  await page.getByRole("button", { name: "Continue to shipping" }).click();
-  await expect(page).toHaveURL(/step=shipping/);
   await scan();
   await page.getByLabel(new RegExp(courier)).check();
   await page.getByRole("button", { name: "Continue to payment" }).click();

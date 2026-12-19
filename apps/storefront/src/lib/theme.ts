@@ -63,3 +63,9 @@ export const firstScheme = async (): Promise<ColorScheme> =>
 export async function setting<T>(id: string): Promise<T> {
   return (await getTheme()).data.settings[id] as T;
 }
+
+/** The reassurance line under the cart and checkout summary (theme setting). */
+export const checkoutTrust = (theme: LoadedTheme): string => {
+  const v = theme.data.settings.checkout_trust;
+  return typeof v === "string" ? v.trim() : "Secure checkout";
+};

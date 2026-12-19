@@ -256,6 +256,8 @@ export const PRESETS: Preset[] = [
           card_text_align: "center",
           card_second_image: true,
           max_width: 1440,
+          checkout_trust: "Secure checkout · 7-day exchanges and returns",
+          cart_type: "drawer",
         },
         [
           {

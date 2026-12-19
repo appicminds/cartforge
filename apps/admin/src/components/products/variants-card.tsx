@@ -1,15 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  History,
-  ImageIcon,
-  MoreHorizontal,
-  PackagePlus,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { History, ImageIcon, MoreHorizontal, PackagePlus, Pencil, Plus } from "lucide-react";
 import {
   PERMISSIONS,
   type ProductDetail,
@@ -47,9 +39,10 @@ import {
   type MenuItem,
 } from "@cartforge/ui";
 import { AdjustStockDialog, type AdjustTarget } from "@/components/inventory/adjust-stock-dialog";
-import { TagInput } from "@/components/tag-input";
+import { OptionRow } from "@/components/products/option-row";
 import { MovementsDialog } from "@/components/inventory/movements-dialog";
 import { ApiError } from "@/lib/api-client";
+import { useCategoryAttributes } from "@/lib/taxonomy";
 import {
   STOCK_LABEL,
   STOCK_TONE,
@@ -312,6 +305,7 @@ function OptionsEditor({ product, onDone }: { product: ProductDetail; onDone: ()
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<VariantPlan | null>(null);
   const preview = usePreviewOptions(product.id);
+  const attributes = useCategoryAttributes(product.taxonomy_category?.id);
 
   const input = normalize(draft);
   const count = input.length ? input.reduce((n, o) => n * Math.max(o.values.length, 1), 1) : 1;
@@ -338,47 +332,26 @@ function OptionsEditor({ product, onDone }: { product: ProductDetail; onDone: ()
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
       {draft.map((opt, i) => (
-        <div
+        <OptionRow
           key={opt.key}
-          className="flex flex-col gap-2 rounded-lg bg-surface-sunken/60 p-3 sm:flex-row sm:items-start"
-        >
-          <div className="sm:w-44">
-            <Field label={`Option ${i + 1} name`}>
-              {({ id }) => (
-                <Input
-                  id={id}
-                  value={opt.name}
-                  maxLength={60}
-                  placeholder={["Size", "Color", "Material"][i] ?? "Option"}
-                  onChange={(e) =>
-                    setDraft((d) =>
-                      d.map((o) => (o.key === opt.key ? { ...o, name: e.target.value } : o)),
-                    )
-                  }
-                />
-              )}
-            </Field>
-          </div>
-          <div className="min-w-0 flex-1">
-            <TagInput
-              label={`${opt.name || `Option ${i + 1}`} values`}
-              values={opt.values}
-              onChange={(values) =>
-                setDraft((d) => d.map((o) => (o.key === opt.key ? { ...o, values } : o)))
-              }
-            />
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Remove option ${opt.name || i + 1}`}
-            className="self-end sm:mt-5 sm:self-start"
-            onClick={() => setDraft((d) => d.filter((o) => o.key !== opt.key))}
-          >
-            <Trash2 aria-hidden />
-          </Button>
-        </div>
+          index={i}
+          name={opt.name}
+          values={opt.values}
+          attributes={attributes.data ?? []}
+          takenNames={draft.filter((o) => o.key !== opt.key).map((o) => o.name)}
+          onName={(name) => setDraft((d) => d.map((o) => (o.key === opt.key ? { ...o, name } : o)))}
+          onValues={(values) =>
+            setDraft((d) => d.map((o) => (o.key === opt.key ? { ...o, values } : o)))
+          }
+          onRemove={() => setDraft((d) => d.filter((o) => o.key !== opt.key))}
+        />
       ))}
+      {!product.taxonomy_category && (
+        <p className="text-xs text-fg-subtle">
+          Tip: choose a product category (in Organization) to get option and value suggestions that
+          fit it.
+        </p>
+      )}
 
       {error && <Alert tone="danger" title={error} />}
 

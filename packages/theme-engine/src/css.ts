@@ -23,6 +23,8 @@ export function themeCss(t: ThemeData): string {
   const vars = [
     schemeVars(first),
     `--sf-sale:${s.sale_color}`,
+    // Cart and checkout cards: a lighter tint of a light page, else the surface color.
+    `--sf-panel:${luminance(first.background) > 0.5 ? `color-mix(in srgb,${first.background} 45%,#fff)` : first.surface}`,
     `--sf-font-heading:${fontByKey(String(s.heading_font)).stack}`,
     `--sf-font-body:${fontByKey(String(s.body_font)).stack}`,
     `--sf-base-size:${Number(s.base_size)}px`,

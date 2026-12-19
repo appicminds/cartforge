@@ -6,6 +6,7 @@ import {
   type OnlineProvider,
   type ProviderContext,
   type ProviderMessage,
+  type SessionRequest,
 } from "../provider";
 
 const API = "https://api.stripe.com/v1";
@@ -148,12 +149,47 @@ function publishableKey(ctx: ProviderContext): string | null {
  * Element on its own page; without one, Stripe Checkout (Stripe's hosted page). Cards,
  * Apple Pay, Google Pay… either way.
  */
+/**
+ * The shopper as a Stripe Customer (found by email, else created), so the payment shows their
+ * name and email in the Dashboard and repeat buyers group together. Never blocks the payment.
+ */
+async function customerFor(ctx: ProviderContext, req: SessionRequest): Promise<string | null> {
+  if (!req.email) return null;
+  const details = form({
+    email: req.email,
+    name: req.customer_name,
+    phone: req.phone,
+    "address[line1]": req.shipping?.line1,
+    "address[line2]": req.shipping?.line2,
+    "address[city]": req.shipping?.city,
+    "address[state]": req.shipping?.region,
+    "address[postal_code]": req.shipping?.postal_code,
+    "address[country]": req.shipping?.country,
+  });
+  try {
+    const found = (await call(
+      ctx,
+      "GET",
+      `/customers?${form({ email: req.email, limit: 1 })}`,
+    )) as { data?: { id?: string }[] };
+    const id = found.data?.[0]?.id;
+    const c = (await call(ctx, "POST", id ? `/customers/${id}` : "/customers", details)) as {
+      id?: string;
+    };
+    return typeof c.id === "string" && c.id.startsWith("cus_") ? c.id : null;
+  } catch {
+    return null;
+  }
+}
+
 export const stripe: OnlineProvider = {
   key: "stripe",
 
   async createSession(ctx, req) {
     const pk = publishableKey(ctx);
     if (pk) {
+      const customer = await customerFor(ctx, req);
+      const ship = req.shipping;
       const pi = (await call(
         ctx,
         "POST",
@@ -164,8 +200,21 @@ export const stripe: OnlineProvider = {
           "automatic_payment_methods[enabled]": "true",
           description: req.description,
           receipt_email: req.email,
+          customer,
+          "shipping[name]": ship?.name,
+          "shipping[phone]": ship?.phone,
+          "shipping[address][line1]": ship?.line1,
+          "shipping[address][line2]": ship?.line2,
+          "shipping[address][city]": ship?.city,
+          "shipping[address][state]": ship?.region,
+          "shipping[address][postal_code]": ship?.postal_code,
+          "shipping[address][country]": ship?.country,
           "metadata[order_id]": req.order_id,
+          "metadata[order_number]": req.order_number,
           "metadata[payment_id]": req.payment_id,
+          "metadata[customer_name]": req.customer_name,
+          "metadata[customer_email]": req.email,
+          "metadata[customer_phone]": req.phone,
         }),
       )) as unknown as Intent;
       if (!pi.id || !pi.client_secret) throw new ProviderError("Stripe didn't start the payment.");

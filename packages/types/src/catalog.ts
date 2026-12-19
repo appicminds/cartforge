@@ -167,6 +167,8 @@ export interface ProductDetail {
   description_html: string;
   product_type: ProductType;
   vendor: string | null;
+  /** Standard product category (Shopify's taxonomy), e.g. Abayas & Jilbabs. */
+  taxonomy_category: { id: string; name: string; full_name: string } | null;
   status: ProductStatus;
   published_at: string | null;
   taxable: boolean;

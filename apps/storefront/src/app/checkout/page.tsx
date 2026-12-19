@@ -1,3 +1,4 @@
+import { describeEstimate } from "@cartforge/checkout-engine/shipping";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -6,6 +7,7 @@ import { CartNotices } from "@/components/cart-notices";
 import { InformationStep, PaymentStep, ShippingStep } from "@/components/checkout/steps";
 import { OrderSummary } from "@/components/checkout/summary";
 import { storefront } from "@/lib/api";
+import { checkoutTrust, getTheme } from "@/lib/theme";
 import { cartToken, commerce, currentCustomer } from "@/lib/commerce";
 import type { CheckoutView, StorefrontCustomer } from "@/lib/commerce-types";
 
@@ -21,8 +23,9 @@ function allowedStep(view: CheckoutView, wanted: Step): Step {
   if (!infoDone) return "information";
   if (wanted === "information") return "information";
   if (!view.shipping_required) return "payment";
-  if (wanted === "shipping" || !view.shipping_method_id) return "shipping";
-  return "payment";
+  // Shipping is chosen with the address; its own page is only the no-JavaScript fallback.
+  if (!view.shipping_method_id) return wanted === "shipping" ? "shipping" : "information";
+  return wanted === "shipping" ? "shipping" : "payment";
 }
 
 /** Fills an empty contact/address from the signed-in customer's profile. */
@@ -43,15 +46,126 @@ function prefill(view: CheckoutView, c: StorefrontCustomer | null): CheckoutView
   };
 }
 
+const country = (code: string, locale?: string) =>
+  new Intl.DisplayNames([locale ?? "en"], { type: "region" }).of(code) ?? code;
+
+/** On the payment step: who and where the order goes, with a way back to change it. */
+function DeliveryDetails({ view, locale }: { view: CheckoutView; locale?: string }) {
+  const a = view.shipping_required ? view.shipping_address : view.billing_address;
+  const method = view.shipping_options.find((o) => o.id === view.shipping_method_id);
+  const name = [a?.first_name, a?.last_name].filter(Boolean).join(" ");
+  const lines = [
+    [a?.address1, a?.address2].filter(Boolean).join(", "),
+    [a?.city, a?.region, a?.postal_code].filter(Boolean).join(", "),
+    a?.country ? country(a.country, locale) : "",
+  ].filter(Boolean);
+  const estimate = method && describeEstimate(method.estimate);
+  return (
+    <section
+      aria-labelledby="delivery-h"
+      className="sf-co-card text-sm"
+      data-testid="checkout-review"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="delivery-h" className="sf-co-h">
+          {view.shipping_required ? "Delivery details" : "Your details"}
+        </h2>
+        <Link href="/checkout?step=information" className="sf-pill px-3 py-1">
+          Edit<span className="sr-only"> details</span>
+        </Link>
+      </div>
+      <div className="mt-4 space-y-1">
+        {name && <p className="font-semibold">{name}</p>}
+        {view.email && <p className="break-words text-muted">{view.email}</p>}
+        {(view.phone ?? a?.phone) && <p className="text-muted">{view.phone ?? a?.phone}</p>}
+        {lines.map((l) => (
+          <p key={l} className="text-muted">
+            {l}
+          </p>
+        ))}
+      </div>
+      {view.shipping_required && method && (
+        <p className="sf-pill mt-4 px-3 py-1.5">
+          {method.name}
+          {estimate ? ` · ${estimate}` : ""}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** "01 Cart — 02 Information — 03 Payment": done steps link back and show a check. */
+function StepPills({
+  steps,
+  current,
+}: {
+  steps: { href: string; label: string }[];
+  current: number;
+}) {
+  return (
+    <nav aria-label="Checkout steps" className="text-sm">
+      <ol className="flex flex-wrap items-center gap-x-2 gap-y-2">
+        {steps.map((s, i) => {
+          const state = i < current ? "done" : i === current ? "current" : "next";
+          const inner = (
+            <>
+              <span className="sf-step-num" aria-hidden>
+                {state === "done" ? (
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                  >
+                    <path d="m5 12 5 5 9-10" />
+                  </svg>
+                ) : (
+                  String(i + 1).padStart(2, "0")
+                )}
+              </span>
+              <span className={state === "current" ? "" : "sr-only sm:not-sr-only"}>{s.label}</span>
+            </>
+          );
+          return (
+            <li key={s.label} className="flex items-center gap-2">
+              {i > 0 && <span aria-hidden className="h-px w-4 bg-line" />}
+              {state === "done" ? (
+                <Link
+                  href={s.href}
+                  data-state={state}
+                  className="inline-flex items-center gap-2 text-muted hover:text-ink"
+                >
+                  {inner}
+                </Link>
+              ) : (
+                <span
+                  data-state={state}
+                  aria-current={state === "current" ? "step" : undefined}
+                  className={`inline-flex items-center gap-2 ${state === "current" ? "rounded-full bg-[color-mix(in_srgb,var(--sf-text)_7%,transparent)] py-1 pl-1 pr-3 font-semibold" : "text-muted"}`}
+                >
+                  {inner}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
 export default async function CheckoutPage({ searchParams }: Props) {
   const token = await cartToken();
   if (!token) redirect("/cart");
   // Opening (re)holds the stock for the store's reservation window.
-  const [r, store, sp, customer] = await Promise.all([
+  const [r, store, sp, customer, theme] = await Promise.all([
     commerce.openCheckout(token),
     storefront.store(),
     searchParams,
     currentCustomer(),
+    getTheme(),
   ]);
   if (!r.ok)
     redirect(
@@ -60,6 +174,7 @@ export default async function CheckoutPage({ searchParams }: Props) {
         : `/cart?error=${encodeURIComponent(r.message)}`,
     );
   const view = r.data;
+  const trust = checkoutTrust(theme);
   if (!view.cart.lines.length) redirect("/cart");
 
   const raw = typeof sp.step === "string" ? sp.step : "information";
@@ -69,12 +184,12 @@ export default async function CheckoutPage({ searchParams }: Props) {
       ? (raw as Step)
       : "information",
   );
-  const steps: { key: Step; label: string }[] = [
-    { key: "information", label: "Information" },
-    ...(view.shipping_required ? [{ key: "shipping" as const, label: "Shipping" }] : []),
-    { key: "payment", label: "Payment" },
+  const steps = [
+    { href: "/cart", label: "Cart" },
+    { href: "/checkout?step=information", label: "Information" },
+    { href: "/checkout?step=payment", label: "Payment" },
   ];
-  const current = steps.findIndex((s) => s.key === step);
+  const current = step === "payment" ? 2 : 1;
   // The store hasn't finished setting up: say so instead of a form that can't be completed.
   const closed =
     view.shipping_required && view.shipping_countries?.length === 0
@@ -90,39 +205,14 @@ export default async function CheckoutPage({ searchParams }: Props) {
     : null;
 
   return (
-    <div className="sf-container py-5 md:py-12">
-      <div className="mb-5 md:mb-8">
-        <h1 className="text-2xl md:text-4xl">Checkout</h1>
-        <nav aria-label="Checkout steps" className="mt-3 text-sm">
-          <ol className="flex flex-wrap items-center gap-2">
-            <li>
-              <Link href="/cart" className="sf-link text-muted">
-                Cart
-              </Link>
-            </li>
-            {steps.map((s, i) => (
-              <li key={s.key} className="flex items-center gap-2">
-                <span aria-hidden className="text-muted">
-                  ›
-                </span>
-                {i < current ? (
-                  <Link href={`/checkout?step=${s.key}`} className="sf-link text-muted">
-                    {s.label}
-                  </Link>
-                ) : (
-                  <span
-                    aria-current={i === current ? "step" : undefined}
-                    className={i === current ? "font-semibold" : "text-muted"}
-                  >
-                    {s.label}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ol>
-        </nav>
+    <div className="sf-container py-6 md:py-10">
+      <div className="mb-6 flex flex-col gap-4 md:mb-8 md:flex-row md:items-end md:gap-8">
+        <h1 className="sf-co-title">{step === "payment" ? "Payment" : "Checkout"}</h1>
+        <div className="md:pb-2">
+          <StepPills steps={steps} current={current} />
+        </div>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-16">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-10 xl:grid-cols-[minmax(0,1fr)_28rem]">
         <div className="flex min-w-0 flex-col gap-6">
           <CartNotices notices={view.cart.notices} />
           {!view.cart.ready && (
@@ -176,8 +266,9 @@ export default async function CheckoutPage({ searchParams }: Props) {
             <PaymentStep view={view} locale={store.locale} idempotencyKey={randomUUID()} />
           )}
         </div>
-        <aside className="order-first flex min-w-0 flex-col gap-3 lg:order-none lg:sticky lg:top-28 lg:self-start">
-          <OrderSummary view={view} locale={store.locale} />
+        <aside className="order-first flex min-w-0 flex-col gap-3 lg:order-none lg:sticky lg:top-6 lg:self-start">
+          <OrderSummary view={view} locale={store.locale} trust={trust} />
+          {!closed && step === "payment" && <DeliveryDetails view={view} locale={store.locale} />}
           {holdUntil && (
             <p className="text-sm text-muted">We’re holding your items until {holdUntil}.</p>
           )}

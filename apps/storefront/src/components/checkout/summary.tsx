@@ -1,25 +1,39 @@
+import Link from "next/link";
+import { Icon } from "@/components/theme/icons";
 import type { CheckoutView } from "@/lib/commerce-types";
 import { formatMoney } from "@/lib/money";
 import { DiscountForm } from "./discount-form";
 import { SummaryToggle } from "./summary-toggle";
 
-export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: string }) {
+export function OrderSummary({
+  view,
+  locale,
+  trust,
+}: {
+  view: CheckoutView;
+  locale?: string;
+  /** The theme's reassurance line, shown under the totals. */
+  trust?: string;
+}) {
   const money = (m: number) => formatMoney(m, view.cart.currency, locale);
   const t = view.totals;
+  const method = view.shipping_options.find((o) => o.id === view.shipping_method_id);
   const rate = t.tax_rate_bps ? ` (${(t.tax_rate_bps / 100).toLocaleString(locale)}%)` : "";
   const count = view.cart.lines
     .filter((l) => !l.parent_line_id)
     .reduce((n, l) => n + l.quantity, 0);
   return (
     <SummaryToggle count={count} total={money(t.total_minor)}>
-      <section
-        aria-labelledby="summary-h"
-        className="rounded-[var(--sf-box-radius)] bg-surface p-4 sm:p-6"
-      >
-        <h2 id="summary-h" className="font-body text-lg font-semibold">
-          Order summary
-        </h2>
-        <ul className="mt-4 divide-y divide-line">
+      <section aria-labelledby="summary-h" className="sf-co-card">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="summary-h" className="sf-co-h">
+            Order summary
+          </h2>
+          <Link href="/cart" className="sf-pill px-3 py-1">
+            Edit<span className="sr-only"> cart</span>
+          </Link>
+        </div>
+        <ul className="sf-co-rule mt-4 max-h-[22rem] divide-y divide-line overflow-y-auto overscroll-contain">
           {view.cart.lines.map((l) => {
             const details = [
               ...l.options.map((o) => `${o.option}: ${o.value}`),
@@ -36,7 +50,7 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
                 data-testid="summary-line"
               >
                 <div
-                  className={`relative shrink-0 rounded-[var(--sf-card-radius)] bg-bg ${l.parent_line_id ? "h-12 w-10" : "h-20 w-16"}`}
+                  className={`shrink-0 overflow-hidden rounded-[var(--sf-card-radius)] bg-surface ${l.parent_line_id ? "h-12 w-10" : "h-20 w-16"}`}
                 >
                   {l.image && (
                     <img
@@ -45,10 +59,6 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
                       className="h-full w-full rounded-[var(--sf-card-radius)] object-cover"
                     />
                   )}
-                  <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1 text-[11px] font-semibold text-white">
-                    <span className="sr-only">Quantity </span>
-                    {l.quantity}
-                  </span>
                 </div>
                 <div className="min-w-0 flex-1 text-sm">
                   {l.parent_line_id && (
@@ -64,11 +74,14 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
                       {p.price_minor ? ` (+${money(p.price_minor)})` : ""}
                     </p>
                   ))}
-                  {l.quantity > 1 && (
-                    <p className="text-xs text-muted">
-                      {l.quantity} × {money(l.unit_price_minor)}
-                    </p>
-                  )}
+                  <p className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <span className="sf-pill">Qty {l.quantity}</span>
+                    {l.quantity > 1 && (
+                      <span className="text-xs text-muted">
+                        {l.quantity} × {money(l.unit_price_minor)}
+                      </span>
+                    )}
+                  </p>
                 </div>
                 <div className="shrink-0 text-right text-sm">
                   <p className={wasMinor ? "font-medium text-sale" : "font-medium"}>
@@ -97,10 +110,10 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
           ))}
           {view.shipping_required && (
             <div className="flex justify-between">
-              <dt>Shipping</dt>
+              <dt>{method?.name ?? "Delivery"}</dt>
               <dd>
                 {t.shipping_minor === null ? (
-                  <span className="text-muted">Calculated at next step</span>
+                  <span className="text-muted">Chosen with your address</span>
                 ) : t.shipping_minor + t.shipping_discount_minor === 0 ? (
                   "Free"
                 ) : (
@@ -120,7 +133,7 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
             </div>
           )}
           <div className="flex items-baseline justify-between border-t border-line pt-3 text-base">
-            <dt className="font-semibold">Total</dt>
+            <dt className="text-lg font-semibold">Total</dt>
             <dd className="text-xl font-semibold" data-testid="checkout-total">
               {/* The code clarifies "$"-style symbols; skip it when the price already shows it. */}
               {!money(t.total_minor).includes(view.cart.currency) && (
@@ -136,6 +149,12 @@ export function OrderSummary({ view, locale }: { view: CheckoutView; locale?: st
             </p>
           )}
         </dl>
+        {trust && (
+          <p className="sf-co-rule mt-5 flex items-center gap-2 pt-4 text-xs text-muted">
+            <Icon name="shield" className="h-4 w-4 shrink-0" />
+            {trust}
+          </p>
+        )}
       </section>
     </SummaryToggle>
   );
