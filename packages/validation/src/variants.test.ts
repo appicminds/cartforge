@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { inventoryAdjustSchema, productOptionsSchema, variantUpdateSchema } from "./variants.js";
+import {
+  MAX_OPTION_VALUES,
+  MAX_VARIANTS,
+  inventoryAdjustSchema,
+  productOptionsSchema,
+  variantUpdateSchema,
+} from "./variants.js";
 
 describe("options", () => {
   it("accepts up to 3 options within the variant cap", () => {
@@ -21,11 +27,22 @@ describe("options", () => {
       ]).success,
     ).toBe(false);
     const many = (n: number) => Array.from({ length: n }, (_, i) => `v${i}`);
+    // 45 × 45 = 2025 variants fit; 46 × 45 = 2070 is over the cap.
+    expect(MAX_VARIANTS).toBe(2048);
     expect(
       productOptionsSchema.safeParse([
-        { name: "A", values: many(11) },
-        { name: "B", values: many(10) },
+        { name: "A", values: many(45) },
+        { name: "B", values: many(45) },
       ]).success,
+    ).toBe(true);
+    expect(
+      productOptionsSchema.safeParse([
+        { name: "A", values: many(46) },
+        { name: "B", values: many(45) },
+      ]).success,
+    ).toBe(false);
+    expect(
+      productOptionsSchema.safeParse([{ name: "A", values: many(MAX_OPTION_VALUES + 1) }]).success,
     ).toBe(false);
     expect(
       productOptionsSchema.safeParse(
