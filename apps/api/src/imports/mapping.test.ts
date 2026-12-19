@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { decodeCsv, parseCsv, readTable, toCsv } from "./csv";
-import { parseAmount, parseCustomers, parseInventory, parseProducts } from "./mapping";
+import {
+  parseAmount,
+  parseCustomers,
+  parseInventory,
+  parseProducts,
+  parseWeightUnit,
+} from "./mapping";
 
 const table = (csv: string) => readTable(Buffer.from(csv, "utf8"));
 
@@ -212,6 +218,50 @@ describe("customers", () => {
   });
 });
 
+describe("weight and customs details", () => {
+  it("reads Shopify's grams in the variant's weight unit; 0 grams means no weight", () => {
+    const csv = `Handle,Title,Option1 Name,Option1 Value,Variant SKU,Variant Grams,Variant Weight Unit,Variant Price
+tee,Tee,Size,S,T-S,500,kg,10
+tee,,,M,T-M,454,lb,10
+tee,,,L,T-L,0,kg,10
+tee,,,XL,T-XL,0.2,kg,10`;
+    const r = parseProducts(table(csv), "USD");
+    expect(r.items[0]!.variants.map((v) => [v.weight, v.weight_unit])).toEqual([
+      [0.5, "kg"],
+      [1.001, "lb"],
+      [undefined, undefined],
+      [0.2, "g"],
+    ]);
+  });
+
+  it("takes a weight column's unit from its name, a unit column or the store", () => {
+    const woo = parseProducts(table("Name,Regular price,Weight (lbs)\nMug,5,1.5"), "USD");
+    expect(woo.items[0]!.variants[0]).toMatchObject({ weight: 1.5, weight_unit: "lb" });
+    const sheet = parseProducts(table("Title,Price,Weight,Weight unit\nCup,5,250,Grams"), "USD");
+    expect(sheet.items[0]!.variants[0]).toMatchObject({ weight: 250, weight_unit: "g" });
+    const store = parseProducts(table('Title,Price,Weight\nBowl,5,"0,75"'), "USD", "lb");
+    expect(store.items[0]!.variants[0]).toMatchObject({ weight: 0.75, weight_unit: "lb" });
+    expect(parseWeightUnit("Kilograms")).toBe("kg");
+    expect(parseWeightUnit("stone")).toBeNull();
+  });
+
+  it("reads HS codes and countries of origin, warning about ones it can't use", () => {
+    const csv = `Title,Price,Weight,HS Code,Country of Origin
+Scarf,20,heavy,6214.10,Pakistan
+Shawl,30,0.4,12,ZZ`;
+    const r = parseProducts(table(csv), "USD");
+    expect(r.items[0]!.variants[0]).toMatchObject({ hs_code: "621410", country_of_origin: "PK" });
+    expect(r.items[0]!.variants[0]!.weight).toBeUndefined();
+    expect(r.items[1]!.variants[0]).toMatchObject({ weight: 0.4, weight_unit: "kg" });
+    expect(r.items[1]!.variants[0]!.hs_code).toBeUndefined();
+    expect(r.issues.map((i) => i.message)).toEqual([
+      expect.stringContaining('weight "heavy"'),
+      expect.stringContaining('HS code "12"'),
+      expect.stringContaining('country of origin "ZZ"'),
+    ]);
+  });
+});
+
 describe("inventory", () => {
   it("reads Shopify's inventory file (on hand new, one row per location)", () => {
     const csv = `Handle,Title,Option1 Name,Option1 Value,Option2 Name,Option2 Value,Option3 Name,Option3 Value,SKU,HS Code,COO,Location,Bin name,Incoming (not editable),Unavailable (not editable),Committed (not editable),Available (not editable),On hand (current),On hand (new)
@@ -220,17 +270,20 @@ black-dantel-abaya,C 3007,Size,XS,Length,52,,,C3007-XS-52,,,Warehouse,,0,0,0,1,1
 plain-sheila,Plain Sheila,Title,Default Title,,,,,,,,Shop,,0,0,0,4,4,`;
     const r = parseInventory(table(csv));
     expect(r.format).toBe("shopify");
+    // Kept per location; the store's locations are matched when the file is previewed.
     expect(r.items).toEqual([
-      expect.objectContaining({ sku: "C3007-XS-52", quantity: 9, is_on_hand: true }),
+      expect.objectContaining({ sku: "C3007-XS-52", location: "Shop", quantity: 7 }),
+      expect.objectContaining({ sku: "C3007-XS-52", location: "Warehouse", quantity: 2 }),
       expect.objectContaining({
         sku: null,
         handle: "plain-sheila",
         values: [],
+        location: "Shop",
         quantity: 4,
         is_on_hand: true,
       }),
     ]);
-    expect(r.issues.some((i) => i.message.includes("locations"))).toBe(true);
+    expect(r.issues).toEqual([]);
   });
 
   it("accepts a simple SKU + quantity sheet", () => {

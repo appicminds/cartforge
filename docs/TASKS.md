@@ -207,8 +207,23 @@ Design notes:
 - **Category-linked options:** an option named after an attribute of the product's category (e.g.
   Color) links to it; its values come from the category's list and the server checks and normalises
   them (`ProductOption.linked_attribute`). It can be unlinked to use custom values.
-- Not done yet: CSV import doesn't read weight or per-location stock; returns go back to the main
-  location; no transfers between locations.
+- Not done yet: returns go back to the main location; no transfers between locations.
+
+**Follow-up (2026-12-19): CSV import of weight, customs details and stock per location.**
+
+- Product CSV: weight from Shopify's "Variant Grams" (always grams) shown in "Variant Weight Unit",
+  or from a "Weight" column whose unit comes from its name ("Weight (kg)", WooCommerce), a "Weight
+  unit" column or the store's weight unit. 0 grams means no weight. "HS Code" and "Country of
+  origin" (code or name) are read too. Columns missing from the file leave the variant as it is.
+  "Variant Inventory Qty" still sets the main location.
+- Inventory CSV: each row's "Location" is matched to the store's locations by name and its count is
+  set there; no location means the main one. A name that isn't the store's is skipped (an error in
+  the preview) when the store has several locations; with one location, every row goes to it and
+  an item's counts from several locations are added up, as before.
+- Inventory export: one row per item and active location (Shopify's layout), with HS code and
+  country of origin, so the file imports back unchanged.
+- Country of origin must now be a real ISO country code (the API and the import both check).
+- Evidence: `apps/api/test/import-weight-stock.e2e.test.ts` (4), `mapping.test.ts` (14).
 - Evidence: `apps/api/test/variant-gaps.e2e.test.ts` (9), `variant-plan.test.ts` (17),
   `apps/admin/e2e/variants-inventory.spec.ts` (8).
 - Reservations (`reserved`) exist in the schema; reserve/release logic arrives with checkout (Next 4).

@@ -1,7 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@cartforge/database";
 import type { CommerceAddress } from "@cartforge/types";
-import { minorToDecimalString, type OrderListQuery } from "@cartforge/validation";
+import { minorToDecimalString, type OrderListQuery, type WeightUnit } from "@cartforge/validation";
+import { GRAMS_PER } from "./mapping";
 import { API_ENV, type ApiEnv } from "../config/env";
 import { PrismaService } from "../prisma/prisma.service";
 import { toCsv } from "./csv";
@@ -445,9 +446,11 @@ export class ExportsService {
   }
 
   async inventory(storeId: string): Promise<string> {
-    const location = await this.prisma.inventoryLocation.findFirst({
-      where: { store_id: storeId, is_default: true },
-      select: { name: true },
+    // One row per item and active location, main location first (Shopify's layout).
+    const locations = await this.prisma.inventoryLocation.findMany({
+      where: { store_id: storeId, status: "active" },
+      orderBy: [{ is_default: "desc" }, { created_at: "asc" }],
+      select: { id: true, name: true },
     });
     const variants = await this.prisma.productVariant.findMany({
       where: { store_id: storeId, deleted_at: null, product: { deleted_at: null } },
@@ -456,10 +459,10 @@ export class ExportsService {
       include: {
         product: { select: { handle: true, title: true, product_type: true } },
         option_values: { include: { option_value: { include: { option: true } } } },
-        inventory: { where: { location: { is_default: true } } },
+        inventory: { where: { location: { status: "active" } } },
       },
     });
-    const rows = variants.map((v) => {
+    const rows = variants.flatMap((v) => {
       const ovs = [...v.option_values].sort(
         (a, b) => a.option_value.option.position - b.option_value.option.position,
       );
@@ -468,32 +471,32 @@ export class ExportsService {
         const ov = ovs[k];
         return ov ? [ov.option_value.option.name, ov.option_value.value] : ["", ""];
       });
-      const level = v.inventory[0];
-      const onHand = level?.on_hand ?? 0;
-      const held = level?.reserved ?? 0;
-      return [
-        v.product.handle,
-        v.product.title,
-        ...opts,
-        v.sku ?? "",
-        "",
-        "",
-        location?.name ?? "Default",
-        0,
-        0,
-        held,
-        onHand - held,
-        onHand,
-        "",
-      ];
+      return locations.map((loc) => {
+        const level = v.inventory.find((l) => l.location_id === loc.id);
+        const onHand = level?.on_hand ?? 0;
+        const held = level?.reserved ?? 0;
+        return [
+          v.product.handle,
+          v.product.title,
+          ...opts,
+          v.sku ?? "",
+          v.hs_code ?? "",
+          v.country_of_origin ?? "",
+          loc.name,
+          0,
+          0,
+          held,
+          onHand - held,
+          onHand,
+          "",
+        ];
+      });
     });
     return toCsv(INVENTORY_COLUMNS, rows);
   }
 }
 
-const GRAMS_PER = { kg: 1000, g: 1, lb: 453.59237, oz: 28.349523125 } as const;
-
 /** Shopify's "Variant Grams": the weight in whole grams. */
-function grams(weight: { toNumber(): number } | null, unit: keyof typeof GRAMS_PER): string {
+function grams(weight: { toNumber(): number } | null, unit: WeightUnit): string {
   return weight === null ? "0" : String(Math.round(weight.toNumber() * GRAMS_PER[unit]));
 }

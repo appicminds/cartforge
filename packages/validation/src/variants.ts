@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COUNTRY_CODES } from "@cartforge/checkout-engine";
 import { paginationQuerySchema, uuidSchema } from "./common.js";
 import { moneyMinorSchema } from "./money.js";
 
@@ -82,6 +83,8 @@ export type LevelInput = z.output<typeof levelSchema>;
 export const WEIGHT_UNITS = ["kg", "g", "lb", "oz"] as const;
 export type WeightUnit = (typeof WEIGHT_UNITS)[number];
 
+const KNOWN_COUNTRIES = new Set<string>(COUNTRY_CODES);
+
 /** Shipping and customs details of a variant (Shopify's variant page "Shipping" card). */
 export const shippingFieldsSchema = {
   weight: z
@@ -97,7 +100,7 @@ export const shippingFieldsSchema = {
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z]{2}$/, "Choose a country")
+    .refine((c) => KNOWN_COUNTRIES.has(c), "Choose a country")
     .nullable()
     .optional(),
   /** Harmonized System code: 6 to 13 digits (dots allowed, removed). */
