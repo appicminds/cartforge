@@ -51,7 +51,8 @@ export function TagInput({
     .slice(0, 8);
   const showList = open && matches.length > 0;
 
-  const add = (raw: string) => {
+  /** Adds typed or picked values. A pick keeps the list open for the next; typing closes it. */
+  const add = (raw: string, picked = false) => {
     const parts = raw
       .split(",")
       .map((s) => s.trim())
@@ -62,6 +63,7 @@ export function TagInput({
     onChange(next);
     setText("");
     setActive(-1);
+    if (!picked) setOpen(false);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (showList && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
@@ -78,7 +80,7 @@ export function TagInput({
     }
     if (e.key === "Enter" && showList && active >= 0 && active < matches.length) {
       e.preventDefault();
-      add(matches[active]!);
+      add(matches[active]!, true);
       return;
     }
     if ((e.key === "Enter" || e.key === "," || (e.key === "Tab" && text.trim())) && text.trim()) {
@@ -109,7 +111,10 @@ export function TagInput({
               <button
                 type="button"
                 aria-label={`Remove ${v}`}
-                onClick={() => onChange(values.filter((x) => x !== v))}
+                onClick={(e) => {
+                  e.stopPropagation(); // don't focus the input and open the list
+                  onChange(values.filter((x) => x !== v));
+                }}
                 className="rounded text-fg-muted hover:text-fg"
               >
                 <X aria-hidden className="size-3" />
@@ -127,10 +132,12 @@ export function TagInput({
           aria-autocomplete={suggestions ? "list" : undefined}
           aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
           onChange={(e) => {
-            setOpen(true);
             setActive(-1);
             if (e.target.value.includes(",")) add(e.target.value);
-            else setText(e.target.value);
+            else {
+              setText(e.target.value);
+              setOpen(true);
+            }
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKey}
@@ -151,7 +158,7 @@ export function TagInput({
         <ul
           id={listId}
           role="listbox"
-          aria-label={`${label} suggestions`}
+          aria-label="Suggestions"
           className="absolute top-full z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
         >
           {matches.map((s, i) => {
@@ -164,7 +171,7 @@ export function TagInput({
                 aria-selected={i === active}
                 onMouseDown={(e) => {
                   e.preventDefault(); // keep focus in the input
-                  add(s);
+                  add(s, true);
                 }}
                 onMouseEnter={() => setActive(i)}
                 className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm ${i === active ? "bg-surface-sunken" : ""}`}

@@ -32,14 +32,12 @@ function SuggestInput({
   onChange,
   suggestions,
   placeholder,
-  label,
 }: {
   id: string;
   value: string;
   onChange: (v: string) => void;
   suggestions: string[];
   placeholder?: string;
-  label: string;
 }) {
   const listId = `${id}-list`;
   const [open, setOpen] = useState(false);
@@ -96,7 +94,7 @@ function SuggestInput({
         <ul
           id={listId}
           role="listbox"
-          aria-label={`${label} suggestions`}
+          aria-label="Suggestions"
           className="absolute top-full z-20 mt-1 max-h-64 w-full min-w-44 overflow-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
         >
           {matches.map((s, i) => (
@@ -180,7 +178,6 @@ export function OptionRow({
         </label>
         <SuggestInput
           id={id}
-          label={`Option ${index + 1} name`}
           value={name}
           onChange={onName}
           suggestions={nameSuggestions}
