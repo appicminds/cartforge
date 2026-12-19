@@ -11,6 +11,7 @@ import {
 import type { PlaceResult } from "@/app/checkout/place/route";
 import type { AddressInput, CheckoutView, FormState } from "@/lib/commerce-types";
 import { appearance, cssVar, storeFonts } from "./stripe-payment";
+import { Icon } from "@/components/theme/icons";
 
 export type Wallet = "apple_pay" | "google_pay";
 export const WALLETS: { key: Wallet; label: string; stripe: "applePay" | "googlePay" }[] = [
@@ -283,15 +284,37 @@ function precheck(form: HTMLFormElement | null): FormState | null {
 }
 
 /** Card brand marks next to "Credit / debit card". */
+const BRANDS: { name: string; className: string }[] = [
+  { name: "VISA", className: "border-line bg-white italic text-[#1a1f71]" },
+  { name: "Mastercard", className: "border-line bg-white text-[#222]" },
+  { name: "AMEX", className: "border-[#2e77bb] bg-[#2e77bb] text-white" },
+  { name: "UnionPay", className: "border-line bg-white text-[#222]" },
+];
+
+/** The card networks taken, as small badges. */
 export function CardBrands() {
   return (
-    <span className="flex items-center gap-1" aria-hidden>
-      {["VISA", "MC", "AMEX"].map((b) => (
+    <span
+      className="flex flex-wrap items-center gap-1.5"
+      aria-label="Cards accepted: Visa, Mastercard, American Express, UnionPay"
+    >
+      {BRANDS.map((b) => (
         <span
-          key={b}
-          className="rounded-[3px] border border-line px-1.5 py-0.5 text-[10px] font-bold leading-none tracking-wide text-muted"
+          key={b.name}
+          aria-hidden
+          className={`rounded-[4px] border px-2 py-1 text-[10px] font-bold leading-none tracking-wide ${b.className}`}
         >
-          {b}
+          {b.name === "Mastercard" ? (
+            <span className="inline-flex items-center gap-1">
+              <span className="relative inline-block h-2.5 w-4">
+                <span className="absolute left-0 top-0 size-2.5 rounded-full bg-[#eb001b]" />
+                <span className="absolute right-0 top-0 size-2.5 rounded-full bg-[#f79e1b] mix-blend-multiply" />
+              </span>
+              Mastercard
+            </span>
+          ) : (
+            b.name
+          )}
         </span>
       ))}
     </span>
@@ -323,8 +346,11 @@ export function CardFields({
       <div>
         <span className="mb-1 block text-sm">Card number</span>
         <div ref={s.mount("number")} className="sf-field sf-stripe-field" />
+        <div className="mt-2">
+          <CardBrands />
+        </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_minmax(0,1.3fr)] sm:items-end">
         <div>
           <span className="mb-1 block text-sm">Expiry date</span>
           <div ref={s.mount("expiry")} className="sf-field sf-stripe-field" />
@@ -333,6 +359,13 @@ export function CardFields({
           <span className="mb-1 block text-sm">Security code (CVC)</span>
           <div ref={s.mount("cvc")} className="sf-field sf-stripe-field" />
         </div>
+        <p className="col-span-2 flex items-start gap-2 text-xs text-muted sm:col-span-1 sm:pb-1">
+          <Icon name="shield" className="mt-0.5 h-5 w-5 shrink-0 text-ink" />
+          <span>
+            <span className="block font-semibold text-ink">Secure, encrypted payment</span>
+            Your card details go straight to Stripe, never to our servers.
+          </span>
+        </p>
       </div>
       {!s.ready && !s.cardError && <p className="text-sm text-muted">Loading card fields…</p>}
       {s.cardError && (
@@ -349,9 +382,6 @@ export function CardFields({
           .
         </p>
       )}
-      <p className="text-xs text-muted">
-        Secured by Stripe. Your card details never reach our servers.
-      </p>
     </div>
   );
 }

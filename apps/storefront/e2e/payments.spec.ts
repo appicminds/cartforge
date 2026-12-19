@@ -98,7 +98,7 @@ async function checkoutWith(page: Page, method: RegExp) {
   await page.getByRole("button", { name: "Add to cart" }).click();
   await expect(page.getByText(/Added to your cart/)).toBeVisible();
   await page.goto("/cart");
-  await page.getByRole("button", { name: "Check out" }).click();
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
   await page.getByLabel("Email").fill(`ayesha+${RUN}@example.com`);
   await page.getByLabel("Country / region").selectOption("PK");
   await page.getByLabel("First name").fill("Ayesha");
@@ -107,7 +107,6 @@ async function checkoutWith(page: Page, method: RegExp) {
   await page.getByLabel("City").fill("Lahore");
   await page.getByLabel("State / province").selectOption("Punjab");
   await page.getByLabel("Postal code").fill("54000");
-  await page.getByRole("button", { name: "Continue to shipping" }).click();
   await page.getByLabel(/TCS/).check();
   await page.getByRole("button", { name: "Continue to payment" }).click();
   await page.getByRole("radio", { name: method }).check();

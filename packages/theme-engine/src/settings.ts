@@ -251,6 +251,27 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
     ],
   },
   {
+    key: "checkout",
+    name: "Cart and checkout",
+    settings: [
+      {
+        id: "checkout_trust",
+        type: "text",
+        label: "Reassurance line",
+        default: "Secure checkout",
+        max: 120,
+        info: "Under the order summary in the cart and at checkout, e.g. “Secure checkout · 7-day exchanges and returns”.",
+      },
+      {
+        id: "checkout_help",
+        type: "checkbox",
+        label: "Show “Need help?” in the checkout header",
+        default: true,
+        info: "Links to your WhatsApp number (Settings → General), else your contact email.",
+      },
+    ],
+  },
+  {
     key: "custom_css",
     name: "Custom CSS",
     settings: [
