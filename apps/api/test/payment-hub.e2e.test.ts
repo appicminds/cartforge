@@ -411,6 +411,9 @@ describe("payment hub (Next 5)", () => {
       // The checkout gets the public key and Stripe's amount, for card fields and wallets.
       expect(o.view.stripe).toEqual({
         publishable_key: "pk_test_pub",
+        // Wallet switches default to on; express needs at least one wallet.
+        wallets: { apple_pay: true, google_pay: true },
+        express: true,
         amount: 375000,
         currency: "usd",
       });
@@ -456,6 +459,7 @@ describe("payment hub (Next 5)", () => {
         client_secret: "pi_test_E1_secret_abc",
         amount_minor: 375000,
         currency: "USD",
+        wallets: { apple_pay: true, google_pay: true },
       });
       expect(start.embedded.return_url).toMatch(/\/checkout\/return\/stripe/);
       expect(JSON.stringify(start)).not.toContain("sk_test_abc");
