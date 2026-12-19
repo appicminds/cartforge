@@ -178,6 +178,7 @@ export function AddressFields({
   phoneRequired = false,
   names = true,
   checkout = false,
+  startCountry,
 }: {
   prefix: "shipping_address" | "billing_address";
   value: CommerceAddress | null;
@@ -191,6 +192,8 @@ export function AddressFields({
   names?: boolean;
   /** Checkout's shorter form: no company, and no country list when there's only one. */
   checkout?: boolean;
+  /** The country to start on when the address has none. */
+  startCountry?: string;
 }) {
   const options = useMemo(() => {
     const names = new Intl.DisplayNames([locale ?? "en"], { type: "region" });
@@ -203,7 +206,9 @@ export function AddressFields({
     value?.country ??
       (options.length === 1
         ? options[0]!.code
-        : (options.find((o) => o.code === "US")?.code ?? "")),
+        : (options.find((o) => o.code === startCountry)?.code ??
+          options.find((o) => o.code === "US")?.code ??
+          "")),
   );
   const savedRegion = value?.country === country ? regionKey(country, value?.region) : "";
   const [regionName, setRegionName] = useState(

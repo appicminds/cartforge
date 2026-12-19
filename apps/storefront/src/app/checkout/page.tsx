@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import { CartNotices } from "@/components/cart-notices";
 import { InformationStep, PaymentStep, ShippingStep } from "@/components/checkout/steps";
 import { OrderSummary } from "@/components/checkout/summary";
-import { storefront } from "@/lib/api";
+import { currentMarket, storefront } from "@/lib/api";
+import { headers } from "next/headers";
 import { ADDRESS_FORMATS } from "@/lib/address-formats";
 import { checkoutPolicyLink, checkoutTrust, getTheme } from "@/lib/theme";
 import { cartToken, commerce, currentCustomer } from "@/lib/commerce";
@@ -30,6 +31,37 @@ function allowedStep(view: CheckoutView, wanted: Step): Step {
 }
 
 /** Fills an empty contact/address from the signed-in customer's profile. */
+/**
+ * The country the address form starts on when none is saved: the shopper's market, else
+ * where they're browsing from, else the store's own country (from its locale or currency).
+ */
+async function startCountry(
+  allowed: string[] | null,
+  store: { locale: string; currency: string },
+): Promise<string> {
+  const ok = (c: string | null | undefined): c is string =>
+    !!c && /^[A-Z]{2}$/.test(c) && (!allowed || allowed.includes(c));
+  if (allowed?.length === 1) return allowed[0]!;
+  const market = await currentMarket();
+  const h = await headers();
+  const fromLocale = (() => {
+    try {
+      return new Intl.Locale(store.locale).maximize().region;
+    } catch {
+      return undefined;
+    }
+  })();
+  const candidates = [
+    ...market.countries,
+    h.get("x-vercel-ip-country") ?? h.get("cf-ipcountry"),
+    // Most currency codes start with their country's code: AED → AE, PKR → PK.
+    store.currency.slice(0, 2),
+    fromLocale,
+    "US",
+  ];
+  return candidates.find(ok) ?? allowed?.[0] ?? "";
+}
+
 function prefill(view: CheckoutView, c: StorefrontCustomer | null): CheckoutView {
   if (!c) return view;
   const saved = c.addresses.find((a) => a.is_default)?.address ?? null;
@@ -259,6 +291,7 @@ export default async function CheckoutPage({ searchParams }: Props) {
               view={prefill(view, customer)}
               locale={store.locale}
               signIn={!customer}
+              startCountry={await startCountry(view.shipping_countries, store)}
             />
           )}
           {!closed && step === "shipping" && <ShippingStep view={view} locale={store.locale} />}

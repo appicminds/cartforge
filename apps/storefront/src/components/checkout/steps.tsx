@@ -45,11 +45,14 @@ export function InformationStep({
   view,
   locale,
   signIn = false,
+  startCountry,
 }: {
   view: CheckoutView;
   locale?: string;
   /** Offer signing in, for a saved address. */
   signIn?: boolean;
+  /** The address form's country when none is saved; its phone code is the default too. */
+  startCountry?: string;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveInformation, {});
   const onSubmit = useKeepValues(action);
@@ -126,7 +129,7 @@ export function InformationStep({
   const countries = ships ? view.shipping_countries : null;
   // The address's country, for the phone number's default code.
   const [country, setCountry] = useState(
-    address?.country ?? (countries?.length === 1 ? countries[0]! : null),
+    address?.country ?? (countries?.length === 1 ? countries[0]! : startCountry) ?? null,
   );
   // The order summary shows the delivery price of the option picked here.
   const picked = options?.find((o) => o.id === method);
@@ -213,6 +216,7 @@ export function InformationStep({
             locale={locale}
             names={false}
             checkout
+            startCountry={startCountry}
           />
         </fieldset>
         {ships && <hr className="border-line" />}
