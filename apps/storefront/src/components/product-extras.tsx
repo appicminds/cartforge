@@ -210,7 +210,7 @@ export function StockNotice({
             </button>
           </div>
           {msg && (
-            <p className={msg.ok ? "text-ink" : "text-sale"} role="status">
+            <p className={msg.ok ? "text-ink" : "text-error"} role="status">
               {msg.text}
             </p>
           )}

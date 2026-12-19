@@ -773,7 +773,7 @@ export function ProductView({
             )}
             <div aria-live="polite" className="-mt-2 min-h-6 text-sm empty:-mt-4 empty:min-h-0">
               {added && (
-                <p className={added.ok ? "flex flex-wrap items-center gap-x-3" : "text-sale"}>
+                <p className={added.ok ? "flex flex-wrap items-center gap-x-3" : "text-error"}>
                   <span>{added.message}</span>
                   {added.ok && (
                     <Link href="/cart" className="sf-link font-medium">

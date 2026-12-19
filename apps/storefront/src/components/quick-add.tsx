@@ -355,7 +355,7 @@ function QuickAddSheet({
                 })}
               </div>
               {needs && (
-                <p id={`${id}-${o.name}-err`} className="mt-2 text-sm text-sale" role="alert">
+                <p id={`${id}-${o.name}-err`} className="mt-2 text-sm text-error" role="alert">
                   Please select a {o.name.toLowerCase()}.
                 </p>
               )}
@@ -364,14 +364,14 @@ function QuickAddSheet({
         })}
 
         {variant && !variant.available && (
-          <p className="mt-4 text-sm text-sale" role="status">
+          <p className="mt-4 text-sm text-error" role="status">
             This combination is sold out. Please choose another.
           </p>
         )}
         {result && (
           <p
             role="alert"
-            className="mt-4 rounded-[var(--sf-box-radius)] border border-sale p-3 text-sm text-sale"
+            className="mt-4 rounded-[var(--sf-box-radius)] border border-error p-3 text-sm text-error"
           >
             {result.message}
           </p>

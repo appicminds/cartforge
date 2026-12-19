@@ -742,9 +742,15 @@ export class CheckoutService {
         : null,
       custom_fields: settings.custom_fields,
       custom_field_values: customCheck.values,
-      terms: settings.terms_required
-        ? { required: true, label: settings.terms_label, url: settings.terms_url }
-        : null,
+      // A terms link without the checkbox: "By placing your order, you agree to …".
+      terms:
+        settings.terms_required || settings.terms_url
+          ? {
+              required: settings.terms_required,
+              label: settings.terms_label,
+              url: settings.terms_url,
+            }
+          : null,
       terms_accepted: checkout.terms_accepted,
       totals: {
         subtotal_minor: totals.subtotal_minor,

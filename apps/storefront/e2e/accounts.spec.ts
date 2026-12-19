@@ -159,7 +159,7 @@ test("sign up, save an address, check out with it, see the order in the account"
   await expect(page.getByLabel(/Lahore rider/)).toHaveCount(0);
   await expect(page.getByText("2 to 4 business days")).toBeVisible();
   await page.getByLabel(/Leopards/).check();
-  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("radio", { name: /Cash on delivery/ }).check();
   await page.getByRole("button", { name: /Place order/ }).click();
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}\?key=/);

@@ -96,7 +96,7 @@ test.describe("review journey", () => {
       await page.getByLabel("State / province").selectOption("Illinois");
       await page.getByLabel("Postal code").fill("62701");
       await page.getByLabel(new RegExp(courier)).check();
-      await page.getByRole("button", { name: "Continue to payment" }).click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
       await page.getByLabel("Cash on delivery").check();
       await page.getByRole("button", { name: /Place order/ }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Thank you, Maya!" })).toBeVisible();

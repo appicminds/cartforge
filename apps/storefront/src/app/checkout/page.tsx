@@ -7,7 +7,8 @@ import { CartNotices } from "@/components/cart-notices";
 import { InformationStep, PaymentStep, ShippingStep } from "@/components/checkout/steps";
 import { OrderSummary } from "@/components/checkout/summary";
 import { storefront } from "@/lib/api";
-import { checkoutTrust, getTheme } from "@/lib/theme";
+import { ADDRESS_FORMATS } from "@/lib/address-formats";
+import { checkoutPolicyLink, checkoutTrust, getTheme } from "@/lib/theme";
 import { cartToken, commerce, currentCustomer } from "@/lib/commerce";
 import type { CheckoutView, StorefrontCustomer } from "@/lib/commerce-types";
 
@@ -54,10 +55,14 @@ function DeliveryDetails({ view, locale }: { view: CheckoutView; locale?: string
   const a = view.shipping_required ? view.shipping_address : view.billing_address;
   const method = view.shipping_options.find((o) => o.id === view.shipping_method_id);
   const name = [a?.first_name, a?.last_name].filter(Boolean).join(" ");
+  // Area and emirate first where addresses go that way (the UAE), then the building.
+  const areaFirst = !!(a?.country && ADDRESS_FORMATS[a.country]);
+  const street = [a?.address1, a?.address2].filter(Boolean).join(areaFirst ? " · " : ", ");
+  const place = [a?.city, a?.region, a?.postal_code].filter(Boolean).join(", ");
   const lines = [
-    [a?.address1, a?.address2].filter(Boolean).join(", "),
-    [a?.city, a?.region, a?.postal_code].filter(Boolean).join(", "),
-    a?.country ? country(a.country, locale) : "",
+    ...(areaFirst ? [place, street] : [street, place]),
+    // The country only when the store delivers to more than one.
+    a?.country && view.shipping_countries?.length !== 1 ? country(a.country, locale) : "",
   ].filter(Boolean);
   const estimate = method && describeEstimate(method.estimate);
   return (
@@ -205,20 +210,20 @@ export default async function CheckoutPage({ searchParams }: Props) {
     : null;
 
   return (
-    <div className="sf-container py-6 md:py-10">
+    <div className="sf-container mx-auto max-w-[62rem] py-6 md:py-10">
       <div className="mb-6 flex flex-col gap-4 md:mb-8 md:flex-row md:items-end md:gap-8">
         <h1 className="sf-co-title">{step === "payment" ? "Payment" : "Checkout"}</h1>
         <div className="md:pb-2">
           <StepPills steps={steps} current={current} />
         </div>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-10 xl:grid-cols-[minmax(0,1fr)_28rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-7">
         <div className="flex min-w-0 flex-col gap-6">
           <CartNotices notices={view.cart.notices} />
           {!view.cart.ready && (
             <p
               role="alert"
-              className="rounded-[var(--sf-box-radius)] border border-sale p-4 text-sm text-sale"
+              className="rounded-[var(--sf-box-radius)] border border-error p-4 text-sm text-error"
             >
               Some items can’t be bought right now.{" "}
               <Link href="/cart" className="sf-link">
@@ -249,17 +254,12 @@ export default async function CheckoutPage({ searchParams }: Props) {
               </p>
             </div>
           )}
-          {!closed && step === "information" && !customer && (
-            <p className="text-sm">
-              Have an account?{" "}
-              <Link href="/account/login?next=/checkout" className="sf-link">
-                Sign in
-              </Link>{" "}
-              to use your saved address.
-            </p>
-          )}
           {!closed && step === "information" && (
-            <InformationStep view={prefill(view, customer)} locale={store.locale} />
+            <InformationStep
+              view={prefill(view, customer)}
+              locale={store.locale}
+              signIn={!customer}
+            />
           )}
           {!closed && step === "shipping" && <ShippingStep view={view} locale={store.locale} />}
           {!closed && step === "payment" && (
@@ -267,7 +267,13 @@ export default async function CheckoutPage({ searchParams }: Props) {
           )}
         </div>
         <aside className="order-first flex min-w-0 flex-col gap-3 lg:order-none lg:sticky lg:top-6 lg:self-start">
-          <OrderSummary view={view} locale={store.locale} trust={trust} />
+          <OrderSummary
+            view={view}
+            locale={store.locale}
+            trust={trust}
+            policyLink={checkoutPolicyLink(theme)}
+            step={step === "payment" ? "payment" : "information"}
+          />
           {!closed && step === "payment" && <DeliveryDetails view={view} locale={store.locale} />}
           {holdUntil && (
             <p className="text-sm text-muted">We’re holding your items until {holdUntil}.</p>

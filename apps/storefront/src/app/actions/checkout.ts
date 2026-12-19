@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { cartToken, commerce } from "@/lib/commerce";
 import { address, patch, rememberOrder, str, submitOrder } from "@/lib/place-order";
 import type { CheckoutUpdateInput, FormState, ShippingOption } from "@/lib/commerce-types";
+import { joinPhone } from "@/lib/dial-codes";
+import { ADDRESS2_REQUIRED } from "@/lib/address-formats";
 
 /**
  * Step 1: contact, shipping address and shipping method together (or the billing address for
@@ -13,17 +15,25 @@ import type { CheckoutUpdateInput, FormState, ShippingOption } from "@/lib/comme
 export async function saveInformation(_prev: FormState, fd: FormData): Promise<FormState> {
   const ships = fd.get("ships") === "1";
   const body: CheckoutUpdateInput = { email: str(fd, "email") };
-  if (fd.has("phone")) body.phone = str(fd, "phone") || null;
+  if (fd.has("phone")) body.phone = joinPhone(str(fd, "phone_code"), str(fd, "phone")) || null;
+  const prefix = ships ? "shipping_address" : "billing_address";
+  const addr = address(fd, prefix);
   if (ships) {
-    body.shipping_address = address(fd, "shipping_address");
+    body.shipping_address = addr;
     const method = str(fd, "shipping_method_id");
     if (method) body.shipping_method_id = method;
   } else {
     body.billing_same_as_shipping = false;
-    body.billing_address = address(fd, "billing_address");
+    body.billing_address = addr;
   }
+  // Checkout asks for more than an address book does: a first name, and in some countries
+  // the apartment or villa.
+  const missing: Record<string, string> = {};
+  if (!addr.first_name) missing[`${prefix}.first_name`] = "Enter a first name";
+  if (ADDRESS2_REQUIRED.has(addr.country) && !addr.address2)
+    missing[`${prefix}.address2`] = "Enter an apartment, hotel room or villa";
   const err = await patch(body);
-  if (err) return err;
+  if (err || Object.keys(missing).length) return { ...err, errors: { ...missing, ...err?.errors } };
   // No method picked (no JavaScript, so none were listed): choose one on its own page.
   redirect(
     ships && !body.shipping_method_id ? "/checkout?step=shipping" : "/checkout?step=payment",

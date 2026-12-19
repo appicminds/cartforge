@@ -66,7 +66,7 @@ async function CartContent({ searchParams, heading }: Props & { heading: string 
         {error && (
           <p
             role="alert"
-            className="rounded-[var(--sf-box-radius)] border border-sale p-4 text-sm text-sale"
+            className="rounded-[var(--sf-box-radius)] border border-error p-4 text-sm text-error"
           >
             {error}
           </p>
@@ -207,7 +207,7 @@ async function CartContent({ searchParams, heading }: Props & { heading: string 
             </p>
           )}
           {!cart.ready && (
-            <p className="mt-3 text-sm text-sale">Remove sold-out items to check out.</p>
+            <p className="mt-3 text-sm text-error">Remove sold-out items to check out.</p>
           )}
         </aside>
       </div>

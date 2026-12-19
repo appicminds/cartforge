@@ -169,7 +169,7 @@ export function SignupForm({ button, light = false }: { button: string; light?: 
         </button>
       </div>
       {error && (
-        <p id="cs-email-error" role="alert" className="mt-2 px-4 text-sm text-sale">
+        <p id="cs-email-error" role="alert" className="mt-2 px-4 text-sm text-error">
           {error}
         </p>
       )}
@@ -240,7 +240,7 @@ export function PasswordForm({ light = false }: { light?: boolean }) {
         </button>
       </div>
       {error && (
-        <p id="cs-password-error" role="alert" className="mt-2 text-sm text-sale">
+        <p id="cs-password-error" role="alert" className="mt-2 text-sm text-error">
           {error}
         </p>
       )}

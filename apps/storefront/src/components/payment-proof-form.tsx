@@ -45,7 +45,7 @@ export function PaymentProofForm({
         </p>
       </div>
       {err && (
-        <p role="alert" className="text-sm text-sale">
+        <p role="alert" className="text-sm text-error">
           {err.message}
         </p>
       )}

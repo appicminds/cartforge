@@ -65,6 +65,12 @@ export async function setting<T>(id: string): Promise<T> {
 }
 
 /** The reassurance line under the cart and checkout summary (theme setting). */
+/** The theme's returns policy link for checkout, if it's a safe one. */
+export const checkoutPolicyLink = (theme: LoadedTheme): string | undefined => {
+  const v = theme.data.settings.checkout_policy_link;
+  return typeof v === "string" && /^(\/(?!\/)|https:\/\/)/.test(v.trim()) ? v.trim() : undefined;
+};
+
 export const checkoutTrust = (theme: LoadedTheme): string => {
   const v = theme.data.settings.checkout_trust;
   return typeof v === "string" ? v.trim() : "Secure checkout";

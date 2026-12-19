@@ -14,7 +14,8 @@ import { placeOrder, quoteShipping, saveInformation, saveShipping } from "@/app/
 import type { CheckoutView, FormState, ShippingOption } from "@/lib/commerce-types";
 import { formatMoney } from "@/lib/money";
 import { SubmitButton } from "../submit-button";
-import { AddressFields, Field, FieldError, FormMessage } from "./fields";
+import { announceDeliveryPick } from "./delivery-total";
+import { AddressFields, Field, FieldError, FormMessage, NameFields, PhoneField } from "./fields";
 import { CardFields, useStripeInline, WALLETS } from "./stripe-methods";
 
 /**
@@ -40,10 +41,33 @@ function quoteAddress(form: HTMLFormElement) {
   return { country: v("country"), region: v("region") || null, city: v("city") || null };
 }
 
-export function InformationStep({ view, locale }: { view: CheckoutView; locale?: string }) {
+export function InformationStep({
+  view,
+  locale,
+  signIn = false,
+}: {
+  view: CheckoutView;
+  locale?: string;
+  /** Offer signing in, for a saved address. */
+  signIn?: boolean;
+}) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveInformation, {});
   const onSubmit = useKeepValues(action);
   const ships = view.shipping_required;
+  // A field's error goes once the shopper changes it; the next submit checks again.
+  const [edited, setEdited] = useState<{ for: FormState; names: Set<string> }>({
+    for: state,
+    names: new Set(),
+  });
+  const editedNames = edited.for === state ? edited.names : new Set<string>();
+  const errors = Object.fromEntries(
+    Object.entries(state.errors ?? {}).filter(([k]) => !editedNames.has(k)),
+  );
+  const markEdited = (e: FormEvent<HTMLFormElement>) => {
+    const name = (e.target as HTMLInputElement).name;
+    if (name && state.errors?.[name] && !editedNames.has(name))
+      setEdited({ for: state, names: new Set([...editedNames, name]) });
+  };
   const money = (m: number) => formatMoney(m, view.cart.currency, locale);
   const saved = view.shipping_address;
   const savedKey = saved
@@ -63,6 +87,8 @@ export function InformationStep({ view, locale }: { view: CheckoutView; locale?:
   const formRef = useRef<HTMLFormElement>(null);
 
   const refresh = (form: HTMLFormElement) => {
+    const c = form.elements.namedItem(`${ships ? "shipping" : "billing"}_address.country`);
+    if (c && "value" in c && c.value) setCountry(String(c.value));
     if (!ships) return;
     const a = quoteAddress(form);
     const key = JSON.stringify([a.country, a.region, a.city]);
@@ -89,54 +115,91 @@ export function InformationStep({ view, locale }: { view: CheckoutView; locale?:
   }, []);
 
   const options = quotes.options;
-  const err = state.errors?.shipping_method_id;
+  const err = errors.shipping_method_id;
+  const prefix = ships ? "shipping_address" : "billing_address";
+  const address = ships ? view.shipping_address : view.billing_address;
+  const countries = ships ? view.shipping_countries : null;
+  // The address's country, for the phone number's default code.
+  const [country, setCountry] = useState(
+    address?.country ?? (countries?.length === 1 ? countries[0]! : null),
+  );
+  // The order summary shows the delivery price of the option picked here.
+  const picked = options?.find((o) => o.id === method);
+  const pickedName = picked?.name;
+  const pickedPrice = picked?.price_minor;
+  useEffect(() => {
+    announceDeliveryPick(
+      pickedName !== undefined && pickedPrice !== undefined
+        ? { name: pickedName, price_minor: pickedPrice }
+        : null,
+    );
+  }, [pickedName, pickedPrice]);
+  // Leaving the step: the summary goes back to what's saved.
+  useEffect(() => () => announceDeliveryPick(undefined), []);
   return (
     <form
       ref={formRef}
       action={action}
       onSubmit={onSubmit}
-      onChange={(e) => refresh(e.currentTarget)}
-      onInput={(e) => refresh(e.currentTarget)}
+      onChange={(e) => {
+        refresh(e.currentTarget);
+        markEdited(e);
+      }}
+      onInput={(e) => {
+        refresh(e.currentTarget);
+        markEdited(e);
+      }}
       noValidate
       className="flex flex-col gap-6"
     >
       <input type="hidden" name="ships" value={ships ? "1" : "0"} />
       <div className="sf-co-card flex flex-col gap-7">
         <FormMessage message={state.message} />
-        <fieldset>
+        <fieldset className="min-w-0">
           <legend className="sf-co-h mb-4">
             {ships ? "Where would you like us to deliver?" : "Billing address"}
           </legend>
           <AddressFields
-            prefix={ships ? "shipping_address" : "billing_address"}
-            value={ships ? view.shipping_address : view.billing_address}
+            prefix={prefix}
+            value={address}
             countries={ships ? view.shipping_countries : null}
-            errors={state.errors}
+            errors={errors}
             locale={locale}
+            names={false}
+            checkout
           />
         </fieldset>
         <hr className="border-line" />
-        <fieldset className="flex flex-col gap-4">
+        <fieldset className="flex min-w-0 flex-col gap-4">
           <legend className="sf-co-h mb-4">How can we reach you?</legend>
+          {signIn && (
+            <p className="-mt-2 text-sm text-muted">
+              Have an account?{" "}
+              <Link href="/account/login?next=/checkout" className="sf-link text-ink">
+                Sign in
+              </Link>{" "}
+              to use your saved details.
+            </p>
+          )}
+          <NameFields prefix={prefix} value={address} errors={errors} />
           <Field
             name="email"
             label="Email"
             type="email"
             inputMode="email"
             autoComplete="email"
+            placeholder="e.g. mail@example.com"
             defaultValue={view.email}
-            errors={state.errors}
+            errors={errors}
             required
           />
           {view.phone_mode !== "hidden" && (
-            <Field
+            <PhoneField
               name="phone"
-              label="Phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              defaultValue={view.phone}
-              errors={state.errors}
+              label="Phone number"
+              value={view.phone}
+              country={country}
+              errors={errors}
               required={view.phone_mode === "required"}
             />
           )}
@@ -207,7 +270,7 @@ export function InformationStep({ view, locale }: { view: CheckoutView; locale?:
           disabled={ships && (loading || options?.length === 0)}
           pendingLabel="Saving…"
         >
-          Continue to payment <span aria-hidden>→</span>
+          Continue <span aria-hidden>→</span>
         </SubmitButton>
       </div>
     </form>
@@ -311,6 +374,10 @@ export function PaymentStep({
   const wallet = view.stripe ? WALLETS.find((w) => method === `stripe:${w.key}`) : undefined;
   const byCard = !!view.stripe && method === "stripe";
   const named = view.billing_address ?? view.shipping_address;
+  // Card and wallets first, then the store's other ways to pay, in their order.
+  const sortedOptions = [...view.payment_options].sort(
+    (a, b) => Number(b.key === "stripe") - Number(a.key === "stripe"),
+  );
   const cardName = [named?.first_name, named?.last_name].filter(Boolean).join(" ");
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -354,8 +421,37 @@ export function PaymentStep({
     </div>
   );
 
+  // The card's billing address: the delivery address unless the shopper says otherwise.
+  const billingChoice = (
+    <div className="mt-5">
+      <label className="flex cursor-pointer items-center gap-3 text-sm">
+        <input
+          type="checkbox"
+          checked={billing === "same"}
+          onChange={(e) => setBilling(e.target.checked ? "same" : "different")}
+          className="size-4 accent-[var(--sf-accent)]"
+        />
+        Billing address is the same as the delivery address
+      </label>
+      {billing === "different" && (
+        <fieldset className="mt-4">
+          <legend className="mb-3 text-sm font-semibold">Billing address</legend>
+          <AddressFields
+            prefix="billing_address"
+            value={view.billing_address}
+            countries={null}
+            errors={errors}
+            locale={locale}
+            checkout
+          />
+        </fieldset>
+      )}
+    </div>
+  );
+
   return (
     <form ref={form} action={action} onSubmit={onSubmit} noValidate className="flex flex-col gap-8">
+      <input type="hidden" name="billing" value={byCard ? billing : "same"} />
       <input type="hidden" name="idempotency_key" value={idempotencyKey} />
       <input type="hidden" name="expected_total" value={view.totals.total_minor} />
       <input type="hidden" name="ships" value={view.shipping_required ? "1" : "0"} />
@@ -364,25 +460,21 @@ export function PaymentStep({
 
       <div className="sf-co-card flex flex-col gap-7">
         <fieldset aria-describedby={errors.payment_method ? "pay-err" : undefined}>
-          <legend className="sf-co-h mb-1">Select payment method</legend>
-          <p className="mb-2 text-sm text-muted">
-            {view.stripe
-              ? "All transactions are secure and encrypted."
-              : "All transactions are secure. No card details are collected here."}
-          </p>
+          <legend className="sf-co-h mb-4">Select payment method</legend>
           {view.payment_options.length === 0 ? (
             <p className="py-3 text-sm text-muted">This store isn’t accepting orders right now.</p>
           ) : (
             <div className="sf-choices sf-co-rule border-b border-line">
-              {view.payment_options.flatMap((p) =>
+              {sortedOptions.flatMap((p) =>
                 p.key === "stripe" && view.stripe
                   ? [
                       row(
                         "stripe",
                         "Credit or debit card",
                         undefined,
-                        <div className={byCard ? "pb-5 sm:pl-[4.75rem]" : "hidden"}>
+                        <div className={byCard ? "pb-5 sm:pl-7" : "hidden"}>
                           <CardFields s={stripe} defaultName={cardName} />
+                          {view.shipping_required && billingChoice}
                         </div>,
                       ),
                       ...WALLETS.filter((w) => stripe.wallets[w.key]).map((w) =>
@@ -396,43 +488,8 @@ export function PaymentStep({
           <FieldError id="pay-err" message={errors.payment_method} />
         </fieldset>
 
-        {view.shipping_required && (
-          <fieldset>
-            <legend className="sf-co-h mb-2">Billing address</legend>
-            <div className="sf-choices">
-              {[
-                ["same", "Same as shipping address"],
-                ["different", "Use a different billing address"],
-              ].map(([v, label]) => (
-                <label key={v} className="flex cursor-pointer items-center gap-3 py-3.5">
-                  <input
-                    type="radio"
-                    name="billing"
-                    value={v}
-                    checked={billing === v}
-                    onChange={() => setBilling(v!)}
-                    className="size-4 accent-[var(--sf-accent)]"
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-            {billing === "different" && (
-              <div className="mt-4">
-                <AddressFields
-                  prefix="billing_address"
-                  value={view.billing_address}
-                  countries={null}
-                  errors={errors}
-                  locale={locale}
-                />
-              </div>
-            )}
-          </fieldset>
-        )}
-
         {view.custom_fields.length > 0 && (
-          <fieldset className="flex flex-col gap-4">
+          <fieldset className="flex min-w-0 flex-col gap-4">
             <legend className="sf-co-h mb-4">Additional details</legend>
             {view.custom_fields.map((f) => {
               const name = `custom.${f.key}`;
@@ -515,7 +572,7 @@ export function PaymentStep({
           </fieldset>
         )}
 
-        {view.terms && (
+        {view.terms?.required && (
           <div>
             <label className="flex items-start gap-3">
               <input
@@ -550,12 +607,27 @@ export function PaymentStep({
         )}
 
         <div className="sf-co-rule flex flex-col-reverse items-stretch gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <Link
-            href="/checkout?step=information"
-            className="inline-flex items-center gap-2 self-center text-sm sm:self-auto"
-          >
-            <span aria-hidden>←</span> Return to information
-          </Link>
+          {view.terms && !view.terms.required && view.terms.url ? (
+            <p className="text-sm text-muted">
+              By placing your order, you agree to our{" "}
+              <a
+                href={view.terms.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="sf-link text-ink"
+              >
+                Terms and conditions
+              </a>
+              .
+            </p>
+          ) : (
+            <Link
+              href="/checkout?step=information"
+              className="inline-flex items-center gap-2 self-center text-sm sm:self-auto"
+            >
+              <span aria-hidden>←</span> Return to information
+            </Link>
+          )}
           {/* Apple Pay / Google Pay pay with their own button, in place of "Place order". */}
           {view.stripe && (
             <div className={wallet ? "w-full sm:w-auto sm:min-w-72" : "h-0 w-0 overflow-hidden"}>
@@ -576,7 +648,7 @@ export function PaymentStep({
               disabled={!view.payment_options.length}
               pendingLabel={stripe.busy ? "Paying…" : "Placing your order…"}
             >
-              {byCard ? "Pay now" : "Place order"} · {money(view.totals.total_minor)}
+              Place order · {money(view.totals.total_minor)}
             </SubmitButton>
           )}
         </div>

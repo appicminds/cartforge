@@ -150,7 +150,7 @@ export function ReviewsBrowser({
           <p className="text-sm text-muted">No reviews with {rating} stars yet.</p>
         )}
         {failed && (
-          <p role="alert" className="text-sm text-sale">
+          <p role="alert" className="text-sm text-error">
             Couldn’t load reviews. Please try again.
           </p>
         )}

@@ -86,13 +86,13 @@ test("guest checkout from product page to order confirmation", async ({ page }) 
   await expect(page.getByText(/We’re holding your items until/)).toBeVisible();
 
   // Server-side validation comes back onto the fields.
-  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByText("Please check the highlighted fields.")).toBeVisible();
   await expect(page.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
 
   await fillInformation(page);
   await page.getByLabel(new RegExp(courier)).check();
-  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/step=payment/);
 
   // 90.00 + 7.00 shipping + 10% tax on goods (9.00) = 106.00
@@ -207,13 +207,13 @@ test("cart and checkout meet WCAG 2.1 AA", async ({ page }) => {
   await page.getByRole("button", { name: "Continue to checkout" }).click();
   await expect(page).toHaveURL(/\/checkout$/);
   await scan();
-  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByText("Please check the highlighted fields.")).toBeVisible();
   await scan(); // with errors
   await fillInformation(page);
   await scan();
   await page.getByLabel(new RegExp(courier)).check();
-  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/step=payment/);
   await scan();
 });
