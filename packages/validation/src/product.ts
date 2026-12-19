@@ -144,6 +144,12 @@ const productFields = {
   description_html: z.string().max(DESCRIPTION_MAX, "Description is too long"),
   product_type: productTypeSchema,
   vendor: optionalText(VENDOR_MAX),
+  /** Standard product category id ("aa-1-23-9"); null clears it. */
+  taxonomy_category: z
+    .string()
+    .regex(/^[a-z]{2}(-\d+)*$/, "Choose a category from the list")
+    .max(40)
+    .nullable(),
   status: productStatusSchema,
   handle: handleSchema,
 };
@@ -154,6 +160,7 @@ export const productCreateSchema = z
     description_html: productFields.description_html.default(""),
     product_type: productFields.product_type.default("simple"),
     vendor: productFields.vendor.optional(),
+    taxonomy_category: productFields.taxonomy_category.optional(),
     status: productFields.status.default("draft"),
     /** Omitted → generated from title (unique within the store). */
     handle: handleSchema.optional(),
@@ -175,6 +182,7 @@ export const productUpdateSchema = z
     description_html: productFields.description_html.optional(),
     product_type: productFields.product_type.optional(),
     vendor: productFields.vendor.optional(),
+    taxonomy_category: productFields.taxonomy_category.optional(),
     status: productFields.status.optional(),
     handle: handleSchema.optional(),
     ...pricingFields,

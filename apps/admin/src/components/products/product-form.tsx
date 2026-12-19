@@ -15,6 +15,8 @@ import { VariantsCard } from "./variants-card";
 import { ActivityCard } from "./activity-card";
 import { ChipPicker } from "@/components/chip-picker";
 import { TagInput } from "@/components/tag-input";
+import { CategoryField } from "./category-field";
+import type { TaxonomyCategory } from "@/lib/taxonomy";
 import { ProductLabelsField, useProductLabelsDraft } from "./product-labels";
 import { useCategories, useCollections, useDuplicateProduct } from "@/lib/catalog";
 import { useRouter } from "next/navigation";
@@ -99,6 +101,7 @@ const makeSchema = (currency: string) =>
       cost: moneyField(currency),
       taxable: z.boolean(),
       gallery: z.custom<GalleryValue>(),
+      taxonomy_category: z.custom<TaxonomyCategory | null>(),
       category_ids: z.array(z.string()),
       collection_ids: z.array(z.string()),
       tags: z.array(z.string()),
@@ -151,6 +154,7 @@ const FIELDS = [
   "barcode",
   "threshold",
   "quantity",
+  "taxonomy_category",
   "category_ids",
   "collection_ids",
   "tags",
@@ -197,6 +201,7 @@ export function toFormValues(p: ProductDetail | undefined, currency: string): Pr
     continue_selling: p?.variants[0]?.continue_selling ?? false,
     threshold: p?.variants[0]?.inventory.low_stock_threshold?.toString() ?? "",
     quantity: "",
+    taxonomy_category: p?.taxonomy_category ?? null,
     category_ids: p?.categories.map((c) => c.id) ?? [],
     collection_ids: p?.collections.map((c) => c.id) ?? [],
     tags: p?.tags ?? [],
@@ -368,6 +373,7 @@ function ProductFormInner({
           cost_minor: toMinor(v.cost),
         }),
         ...(media.length && { media, primary_media_id }),
+        ...(v.taxonomy_category && { taxonomy_category: v.taxonomy_category.id }),
         ...(v.category_ids.length && { category_ids: v.category_ids }),
         ...(v.collection_ids.length && { collection_ids: v.collection_ids }),
         ...(v.tags.length && { tags: v.tags }),
@@ -397,6 +403,7 @@ function ProductFormInner({
       if (dirtyFields.threshold)
         body.low_stock_threshold = v.threshold ? Number(v.threshold) : null;
     }
+    if (dirtyFields.taxonomy_category) body.taxonomy_category = v.taxonomy_category?.id ?? null;
     if (dirtyFields.category_ids) body.category_ids = v.category_ids;
     if (dirtyFields.collection_ids) body.collection_ids = v.collection_ids;
     if (dirtyFields.tags) body.tags = v.tags;
@@ -915,6 +922,18 @@ function ProductFormInner({
                   />
                 )}
               </Field>
+              <Controller
+                control={form.control}
+                name="taxonomy_category"
+                render={({ field }) => (
+                  <CategoryField
+                    value={field.value ?? null}
+                    onChange={(c) => field.onChange(c)}
+                    title={title}
+                    disabled={!canWrite || isSubmitting}
+                  />
+                )}
+              />
               <Controller
                 control={form.control}
                 name="category_ids"

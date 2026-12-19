@@ -311,6 +311,8 @@ model Product {
   product_type      ProductType   @default(simple)
   /// Free text in the initial release (PLAN.md §3).
   vendor            String?       @db.VarChar(120)
+  /// Shopify Standard Product Taxonomy category id (e.g. "aa-1-23-9", Abayas & Jilbabs).
+  taxonomy_category String?       @db.VarChar(40)
   status            ProductStatus @default(draft)
   taxable           Boolean       @default(true)
   requires_shipping Boolean       @default(true)

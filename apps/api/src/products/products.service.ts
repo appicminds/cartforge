@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
+import { categoryExists } from "../catalog/taxonomy";
 import { Prisma, storeScoped, type Product, type ProductVariant } from "@cartforge/database";
 import {
   CATALOG_ERROR_CODES,
@@ -51,7 +52,15 @@ const LIVE = { deleted_at: null } as const;
 const MAX_HANDLE_ATTEMPTS = 50;
 
 /** Fields recorded in audit before/after (description is noted, not copied). */
-const AUDITED_FIELDS = ["title", "handle", "product_type", "vendor", "status", "taxable"] as const;
+const AUDITED_FIELDS = [
+  "title",
+  "handle",
+  "product_type",
+  "vendor",
+  "taxonomy_category",
+  "status",
+  "taxable",
+] as const;
 const PRICE_FIELDS = ["price_minor", "compare_at_minor", "cost_minor"] as const;
 
 const MEDIA_INCLUDE = {
@@ -255,6 +264,7 @@ export class ProductsService {
             handle,
             product_type: input.product_type,
             vendor: input.vendor ?? null,
+            taxonomy_category: knownCategory(input.taxonomy_category),
             status: input.status,
             taxable: input.taxable ?? true,
             seo_title: input.seo_title ?? null,
@@ -377,6 +387,8 @@ export class ProductsService {
 
         if (input.title !== undefined) set("title", input.title);
         if (input.vendor !== undefined) set("vendor", input.vendor);
+        if (input.taxonomy_category !== undefined)
+          set("taxonomy_category", knownCategory(input.taxonomy_category));
         if (input.taxable !== undefined) set("taxable", input.taxable);
         if (input.seo_title !== undefined) set("seo_title", input.seo_title);
         if (input.seo_description !== undefined) set("seo_description", input.seo_description);
@@ -1239,4 +1251,14 @@ export class ProductsService {
     });
     return new Map(users.map((u) => [u.id, u]));
   }
+}
+
+/** A category id from the taxonomy, or a 422 on the Category field. */
+function knownCategory(id: string | null | undefined): string | null {
+  if (!id) return null;
+  if (!categoryExists(id))
+    throw AppException.validation([
+      { path: "taxonomy_category", message: "Choose a category from the list.", code: "invalid" },
+    ]);
+  return id;
 }

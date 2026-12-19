@@ -17,6 +17,7 @@ const FIELD_LABEL: Record<string, string> = {
   title: "title",
   handle: "URL handle",
   vendor: "vendor",
+  taxonomy_category: "category",
   status: "status",
   taxable: "tax setting",
   description_html: "description",
