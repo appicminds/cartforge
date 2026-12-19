@@ -677,7 +677,16 @@ export class StorefrontService {
       compare_at_min_minor: compares.length ? Math.min(...compares) : null,
       available: variants.some((v) => v.available),
       images,
-      options: p.options.map((o) => ({ name: o.name, values: o.values.map((v) => v.value) })),
+      options: p.options.map((o) => {
+        const swatches = Object.fromEntries(
+          o.values.filter((v) => v.swatch).map((v) => [v.value, v.swatch!]),
+        );
+        return {
+          name: o.name,
+          values: o.values.map((v) => v.value),
+          ...(Object.keys(swatches).length && { swatches }),
+        };
+      }),
       variants,
       tags: p.tags.map((t) => t.tag.name).sort(),
       categories: p.categories

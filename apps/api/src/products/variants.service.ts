@@ -211,6 +211,7 @@ export class VariantsService {
                 store_id: actor.store_id,
                 value,
                 position: j,
+                swatch: swatchOf(opt.swatches, value),
               })),
             },
           },
@@ -356,7 +357,9 @@ export class VariantsService {
         return o;
       }
       const std = new Map(attr.values.map((v) => [v.toLowerCase(), v]));
-      const bad = o.values.filter((v) => !std.has(v.toLowerCase()));
+      // A colour of the merchant's own (with a picked swatch) can stand next to the list's,
+      // like a new colour entry in Shopify.
+      const bad = o.values.filter((v) => !std.has(v.toLowerCase()) && !swatchOf(o.swatches, v));
       if (bad.length) {
         errors.push({
           path: `options.${i}.values`,
@@ -849,4 +852,12 @@ export class VariantsService {
       total_after: plan.ordered.length,
     };
   }
+}
+
+/** The colour picked for a value, matched without regard to case ("teal" picks "Teal"'s). */
+function swatchOf(swatches: Record<string, string> | undefined, value: string): string | null {
+  if (!swatches) return null;
+  const k = value.toLowerCase();
+  for (const [name, hex] of Object.entries(swatches)) if (name.toLowerCase() === k) return hex;
+  return null;
 }

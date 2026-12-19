@@ -71,15 +71,19 @@ export class TaxonomyController {
     @CurrentStore() store: StoreContext,
     @Query(new ZodValidationPipe(valuesQuery)) q: z.infer<typeof valuesQuery>,
     @Req() req: Request,
-  ): Promise<{ data: string[]; request_id: string }> {
-    const rows = await this.prisma.$queryRaw<{ value: string }[]>`
-      SELECT v.value
+  ): Promise<{ data: string[]; swatches: Record<string, string>; request_id: string }> {
+    // With the colour the store last picked for each value, so a custom colour is reused.
+    const rows = await this.prisma.$queryRaw<{ value: string; swatch: string | null }[]>`
+      SELECT v.value,
+             (array_agg(v.swatch ORDER BY v.created_at DESC) FILTER (WHERE v.swatch IS NOT NULL))[1] AS swatch
         FROM product_option_values v
         JOIN product_options o ON o.id = v.option_id
        WHERE o.store_id = ${store.store_id}::uuid AND lower(o.name) = lower(${q.name})
        GROUP BY v.value
        ORDER BY count(*) DESC, min(v.position), v.value
        LIMIT 100`;
-    return { data: rows.map((r) => r.value), request_id: String(req.id) };
+    const swatches: Record<string, string> = {};
+    for (const r of rows) if (r.swatch) swatches[r.value] = r.swatch;
+    return { data: rows.map((r) => r.value), swatches, request_id: String(req.id) };
   }
 }

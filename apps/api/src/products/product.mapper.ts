@@ -197,7 +197,7 @@ export function toDetail(
         linked: o.linked_attribute,
         values: [...o.values]
           .sort((a, b) => a.position - b.position)
-          .map((v) => ({ id: v.id, value: v.value, position: v.position })),
+          .map((v) => ({ id: v.id, value: v.value, position: v.position, swatch: v.swatch })),
       })),
     variants: p.variants.map((v) => toVariant(v, currency, locations)),
     created_at: p.created_at.toISOString(),

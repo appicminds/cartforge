@@ -4,9 +4,10 @@ import { useId, useRef, useState, type DragEvent, type KeyboardEvent } from "rea
 import { GripVertical, Link2, Plus, Trash2, Unlink } from "lucide-react";
 import { MAX_OPTIONS } from "@cartforge/validation";
 import { Button, cn } from "@cartforge/ui";
-import { Swatch } from "@/components/tag-input";
+import { EmptySwatch, Swatch } from "@/components/tag-input";
 import type { TaxonomyAttribute } from "@/lib/taxonomy";
 import type { DraftOption, DraftValue, VariantDraftState } from "./draft";
+import { ColorDialog } from "./color-dialog";
 import { SuggestInput, isColorOption, swatchFor, useOptionSuggestions } from "./option-suggestions";
 
 const move = <T,>(list: T[], from: number, to: number): T[] => {
@@ -241,7 +242,7 @@ function ClosedOption({
         </span>
         <span className="flex flex-wrap gap-1.5">
           {values.map((v) => {
-            const sw = color ? swatchFor(v.value) : undefined;
+            const sw = color ? swatchFor(v.value, v.swatch) : undefined;
             return (
               <span
                 key={v.key}
@@ -296,12 +297,23 @@ function OpenOption({
   /** The category attribute this option follows (when the category is known). */
   const attr = option.linked ? attributes.find((a) => a.handle === option.linked) : undefined;
   const standard = new Map(attr?.values.map((v) => [lower(v), v]) ?? []);
+  // A colour of the merchant's own (with a picked swatch) is allowed next to the list's.
   const notInList = attr
-    ? option.values.filter((v) => v.value.trim() && !standard.has(lower(v.value)))
+    ? option.values.filter((v) => v.value.trim() && !standard.has(lower(v.value)) && !v.swatch)
     : [];
   const linkedProblem = notInList.length
-    ? `${notInList.map((v) => `"${v.value.trim()}"`).join(", ")} ${notInList.length === 1 ? "isn't" : "aren't"} in the category's ${attr!.name} list. Choose from the list, or unlink the option to use your own values.`
+    ? `${notInList.map((v) => `"${v.value.trim()}"`).join(", ")} ${notInList.length === 1 ? "isn't" : "aren't"} in the category's ${attr!.name} list. Choose from the list${color ? ", add it as a color of your own" : ""}, or unlink the option to use your own values.`
     : undefined;
+  /** The value whose colour is being added or changed (key null: not added yet). */
+  const [colorFor, setColorFor] = useState<{
+    key: string;
+    name: string;
+    hex?: string | null;
+    editing: boolean;
+  } | null>(null);
+  /** A value's swatch: its own, the one the store used for that name, or its name's. */
+  const swatchOfValue = (value: string, own?: string | null) =>
+    swatchFor(value, own ?? suggestions.swatches[lower(value)]);
   const problem =
     (tried || draft.showErrors ? draft.problems[option.key] : undefined) ?? linkedProblem;
 
@@ -332,10 +344,23 @@ function OpenOption({
     });
   const valueInputs = useRef<(HTMLInputElement | null)[]>([]);
 
-  const setValue = (key: string, value: string) =>
+  const setValue = (key: string, value: string, swatch?: string) =>
     onChange((o) =>
       withTrailing(
-        { ...o, values: o.values.map((v) => (v.key === key ? { ...v, value } : v)) },
+        {
+          ...o,
+          values: o.values.map((v) =>
+            v.key === key
+              ? {
+                  ...v,
+                  value,
+                  // A colour the store already picked for this name comes along.
+                  swatch:
+                    swatch ?? (color ? suggestions.swatches[lower(value)] : undefined) ?? v.swatch,
+                }
+              : v,
+          ),
+        },
         draft.newValue,
       ),
     );
@@ -386,7 +411,7 @@ function OpenOption({
           <ul className="flex flex-col gap-1.5">
             {option.values.map((v, i) => {
               const last = i === option.values.length - 1;
-              const sw = color ? swatchFor(v.value) : undefined;
+              const sw = color && !last ? swatchOfValue(v.value, v.swatch) : undefined;
               return (
                 <li
                   key={v.key}
@@ -402,10 +427,23 @@ function OpenOption({
                     <Grip props={reorder.handle(i, v.value || `value ${i + 1}`)} />
                   )}
                   <div className="relative min-w-0 flex-1">
-                    {sw && (
-                      <span className="pointer-events-none absolute top-1/2 left-2.5 z-10 -translate-y-1/2">
-                        <Swatch color={sw} />
-                      </span>
+                    {color && !last && (
+                      <button
+                        type="button"
+                        aria-label={`${sw ? "Change" : "Pick"} the color for ${v.value || `value ${i + 1}`}`}
+                        title={sw ? "Change color" : "Pick a color"}
+                        onClick={() =>
+                          setColorFor({
+                            key: v.key,
+                            name: v.value,
+                            hex: v.swatch ?? sw,
+                            editing: true,
+                          })
+                        }
+                        className="absolute top-1/2 left-1.5 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-full hover:ring-2 hover:ring-primary/30"
+                      >
+                        {sw ? <Swatch color={sw} /> : <EmptySwatch />}
+                      </button>
                     )}
                     <SuggestInput
                       id={`${id}-v-${v.key}`}
@@ -415,6 +453,17 @@ function OpenOption({
                         (s) =>
                           !used.has(s.toLowerCase()) || s.toLowerCase() === v.value.toLowerCase(),
                       )}
+                      swatch={color ? (s) => swatchOfValue(s) : undefined}
+                      create={
+                        color
+                          ? {
+                              // A name with no colour yet: add it with one (Shopify's "Add").
+                              label: (t) =>
+                                swatchOfValue(t, v.swatch) ? null : `Add color “${t}”`,
+                              onPick: (t) => setColorFor({ key: v.key, name: t, editing: false }),
+                            }
+                          : undefined
+                      }
                       readOnly={Boolean(attr) && !last && standard.has(lower(v.value))}
                       placeholder={last ? "Add another value" : undefined}
                       aria-label={
@@ -424,7 +473,7 @@ function OpenOption({
                         dupes.has(v.key) || notInList.some((x) => x.key === v.key) || undefined
                       }
                       maxLength={80}
-                      className={sw ? "pl-7" : undefined}
+                      className={color && !last ? "pl-8" : undefined}
                       ref={(el: HTMLInputElement | null) => {
                         valueInputs.current[i] = el;
                       }}
@@ -484,6 +533,16 @@ function OpenOption({
           </Button>
         </div>
       </div>
+      <ColorDialog
+        open={!!colorFor}
+        initial={{ name: colorFor?.name ?? "", hex: colorFor?.hex }}
+        editing={colorFor?.editing}
+        onClose={() => setColorFor(null)}
+        onSave={({ name, hex }) => {
+          if (colorFor) setValue(colorFor.key, colorFor.editing ? colorFor.name : name, hex);
+          setColorFor(null);
+        }}
+      />
     </div>
   );
 }

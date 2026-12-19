@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { addToBag } from "@/lib/cart-client";
 import { discountPercent, formatMoney } from "@/lib/money";
 import { findVariant, type Selection } from "@/lib/variants";
+import { isColourOption, swatchColour } from "./product-extras";
 import { ProductLabels } from "./product-labels";
 
 /** What the quick-add panel needs from a product (kept small: it's sent to the browser). */
@@ -16,7 +17,7 @@ export interface QuickAddProduct {
   currency: string;
   image: string | null;
   labels?: StorefrontLabel[];
-  options: { name: string; values: string[] }[];
+  options: { name: string; values: string[]; swatches?: Record<string, string> }[];
   variants: Pick<
     StorefrontVariant,
     "id" | "options" | "price_minor" | "compare_at_minor" | "available"
@@ -332,10 +333,13 @@ function QuickAddSheet({
                   const state = partialState(product.variants, sel, o.name, value);
                   const checked = sel[o.name] === value;
                   const off = state !== "available";
+                  const colour = isColourOption(o.name)
+                    ? (o.swatches?.[value] ?? swatchColour(value))
+                    : null;
                   return (
                     <label
                       key={value}
-                      className={`relative inline-flex min-h-11 min-w-12 cursor-pointer items-center justify-center rounded-[min(var(--sf-radius),999px)] border px-3 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${checked ? "border-ink bg-ink text-bg" : needs ? "border-sale" : "border-line hover:border-ink"} ${off && !checked ? "text-muted line-through decoration-1" : ""}`}
+                      className={`relative inline-flex min-h-11 min-w-12 cursor-pointer items-center justify-center gap-2 rounded-[min(var(--sf-radius),999px)] border px-3 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${checked ? "border-ink bg-ink text-bg" : needs ? "border-sale" : "border-line hover:border-ink"} ${off && !checked ? "text-muted line-through decoration-1" : ""}`}
                     >
                       <input
                         type="radio"
@@ -348,6 +352,13 @@ function QuickAddSheet({
                         }}
                         className="sr-only"
                       />
+                      {colour && (
+                        <span
+                          aria-hidden
+                          className="size-4 shrink-0 rounded-full ring-1 ring-inset ring-black/15"
+                          style={{ background: colour }}
+                        />
+                      )}
                       {value}
                       {off && <span className="sr-only"> (sold out)</span>}
                     </label>

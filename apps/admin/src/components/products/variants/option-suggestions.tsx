@@ -1,7 +1,16 @@
 "use client";
 
-import { useMemo, useState, type InputHTMLAttributes, type KeyboardEvent, type Ref } from "react";
-import { Input } from "@cartforge/ui";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  type Ref,
+} from "react";
+import { Plus } from "lucide-react";
+import { Floating, Input } from "@cartforge/ui";
+import { EmptySwatch, Swatch } from "@/components/tag-input";
 import {
   COMMON_OPTIONS,
   EXTRA_VALUES,
@@ -30,6 +39,8 @@ export function SuggestInput({
   onChange,
   suggestions,
   placeholder,
+  swatch,
+  create,
   ...rest
 }: {
   id: string;
@@ -37,6 +48,13 @@ export function SuggestInput({
   onChange: (v: string) => void;
   suggestions: string[];
   placeholder?: string;
+  /** A colour dot for a suggestion (colour options). */
+  swatch?: (s: string) => string | undefined;
+  /**
+   * A last row for what was typed when it isn't in the list ("Add color “Teal”"): `label`
+   * says what picking it does; return null for no such row.
+   */
+  create?: { label: (typed: string) => string | null; onPick: (typed: string) => void };
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "id"> & {
     ref?: Ref<HTMLInputElement>;
   }) {
@@ -47,21 +65,34 @@ export function SuggestInput({
   const matches = suggestions
     .filter((s) => s.toLowerCase() !== q && (!q || s.toLowerCase().includes(q)))
     .slice(0, 8);
-  const show = open && matches.length > 0;
+  const exact = suggestions.some((s) => s.toLowerCase() === q);
+  const createLabel = create && q && !exact ? create.label(value.trim()) : null;
+  /** Rows: the matches, then the "create" row (index matches.length). */
+  const count = matches.length + (createLabel ? 1 : 0);
+  const show = open && count > 0;
+  const box = useRef<HTMLDivElement>(null);
 
   const pick = (s: string) => {
     onChange(s);
     setOpen(false);
     setActive(-1);
   };
+  const choose = (i: number) => {
+    if (i < matches.length) pick(matches[i]!);
+    else if (createLabel && create) {
+      setOpen(false);
+      setActive(-1);
+      create.onPick(value.trim());
+    }
+  };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (show && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
-      const n = matches.length;
+      const n = count;
       setActive((a) => (e.key === "ArrowDown" ? (a + 1 >= n ? 0 : a + 1) : a <= 0 ? n - 1 : a - 1));
     } else if (show && e.key === "Enter" && active >= 0) {
       e.preventDefault();
-      pick(matches[active]!);
+      choose(active);
     } else if (show && e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -70,7 +101,7 @@ export function SuggestInput({
   };
 
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <Input
         {...rest}
         id={id}
@@ -98,31 +129,46 @@ export function SuggestInput({
           if (!e.defaultPrevented) rest.onKeyDown?.(e);
         }}
       />
-      {show && (
-        <ul
-          id={listId}
-          role="listbox"
-          aria-label="Suggestions"
-          className="absolute top-full z-20 mt-1 max-h-64 w-full min-w-44 overflow-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
-        >
-          {matches.map((s, i) => (
+      <Floating anchor={box} open={show} maxHeight={256} className="min-w-44">
+        <ul id={listId} role="listbox" aria-label="Suggestions">
+          {matches.map((s, i) => {
+            const c = swatch?.(s);
+            return (
+              <li
+                key={s}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(s);
+                }}
+                onMouseEnter={() => setActive(i)}
+                className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm ${i === active ? "bg-surface-sunken" : ""}`}
+              >
+                {swatch && (c ? <Swatch color={c} /> : <EmptySwatch />)}
+                {s}
+              </li>
+            );
+          })}
+          {createLabel && (
             <li
-              key={s}
-              id={`${listId}-${i}`}
+              id={`${listId}-${matches.length}`}
               role="option"
-              aria-selected={i === active}
+              aria-selected={active === matches.length}
               onMouseDown={(e) => {
                 e.preventDefault();
-                pick(s);
+                choose(matches.length);
               }}
-              onMouseEnter={() => setActive(i)}
-              className={`cursor-pointer rounded-md px-2 py-1.5 text-sm ${i === active ? "bg-surface-sunken" : ""}`}
+              onMouseEnter={() => setActive(matches.length)}
+              className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-primary ${active === matches.length ? "bg-surface-sunken" : ""} ${matches.length ? "mt-1 border-t border-border pt-2" : ""}`}
             >
-              {s}
+              <Plus aria-hidden className="size-3.5" />
+              {createLabel}
             </li>
-          ))}
+          )}
         </ul>
-      )}
+      </Floating>
     </div>
   );
 }
@@ -135,7 +181,7 @@ export function useOptionSuggestions(
   name: string,
   attributes: TaxonomyAttribute[],
   takenNames: string[],
-): { names: string[]; values: string[] } {
+): { names: string[]; values: string[]; swatches: Record<string, string> } {
   const used = useUsedOptionValues(name);
   const takenKey = takenNames.map(canon).join("|");
 
@@ -158,12 +204,22 @@ export function useOptionSuggestions(
     if (!key) return [];
     const attr = attributes.find((a) => canon(a.name) === key);
     const out: string[] = [];
-    for (const v of [...(used.data ?? []), ...(attr?.values ?? []), ...(EXTRA_VALUES[key] ?? [])])
+    for (const v of [
+      ...(used.data?.values ?? []),
+      ...(attr?.values ?? []),
+      ...(EXTRA_VALUES[key] ?? []),
+    ])
       if (!out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
     return out;
   }, [name, attributes, used.data]);
 
-  return { names, values };
+  const swatches = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const [v, hex] of Object.entries(used.data?.swatches ?? {})) out[v.toLowerCase()] = hex;
+    return out;
+  }, [used.data]);
+
+  return { names, values, swatches };
 }
 
 export { isColorOption, swatchFor };

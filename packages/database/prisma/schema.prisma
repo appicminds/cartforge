@@ -531,6 +531,8 @@ model ProductOptionValue {
   option_id  String   @db.Uuid
   value      String   @db.VarChar(80)
   position   Int
+  /// The colour the merchant picked for this value ("#1f4fd6"); its swatch in the admin and store.
+  swatch     String?  @db.VarChar(7)
   created_at DateTime @default(now()) @db.Timestamptz(3)
 
   option   ProductOption               @relation(fields: [option_id], references: [id], onDelete: Cascade)

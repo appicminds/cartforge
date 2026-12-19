@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 
 const RUN = `vi${Date.now().toString(36)}`;
+const dusk = `Dusk ${RUN}`;
 
 async function createSimple(
   page: Page,
@@ -186,6 +187,54 @@ test.describe("Variants and inventory (Sprint 3)", () => {
     await expect(table.getByLabel("Price for Red / S")).toHaveValue("20.00");
     await expect(table.getByLabel("Available for Red / M")).toHaveValue("4");
     await expect(page.getByText("Variable — has options")).toBeVisible();
+  });
+
+  test("colour values: swatches in the list, a colour of your own, never cut off", async ({
+    page,
+  }) => {
+    await signIn(page, "admin@cartforge.test");
+    await page.goto("/admin/products/new");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill(`Scarf ${RUN}`);
+    await page.getByLabel("Price", { exact: true }).fill("30");
+    await page.getByRole("button", { name: "Add options like size or color" }).click();
+    await page.getByLabel("Option name").fill("Color");
+    await page.getByLabel("Add a value to Color").fill("Red");
+
+    // The list opens over the card's edge; its rows can be clicked (nothing covers them)
+    // and show their colour.
+    await page.getByLabel("Add a value to Color").fill("Bl");
+    const list = page.getByRole("listbox", { name: "Suggestions" });
+    await expect(list).toBeVisible();
+    await list.getByRole("option", { name: "Black" }).click();
+    await expect(page.getByLabel("Value 2")).toHaveValue("Black");
+    await expect(page.getByRole("button", { name: "Change the color for Black" })).toBeVisible();
+
+    // A name with no colour: add it with one.
+    await page.getByLabel("Add a value to Color").fill(dusk);
+    await list.getByRole("option", { name: `Add color “${dusk}”` }).click();
+    const dialog = page.getByRole("dialog", { name: "Add color" });
+    await expect(dialog.getByLabel("Name")).toHaveValue(dusk);
+    await dialog.getByRole("button", { name: "Add color" }).click();
+    await expect(dialog.getByText("Pick a color, or type one like #16807a")).toBeVisible();
+    await dialog.getByLabel("Hex code").fill("#c2876b");
+    await dialog.getByRole("button", { name: "Add color" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: `Change the color for ${dusk}` })).toBeVisible();
+
+    // Change it from its dot.
+    await page.getByRole("button", { name: `Change the color for ${dusk}` }).click();
+    const edit = page.getByRole("dialog", { name: `Color for ${dusk}` });
+    await edit.getByRole("radio", { name: "#16807a" }).click();
+    await edit.getByRole("button", { name: "Save color" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+
+    await page.getByRole("button", { name: "Save product" }).click();
+    await expect(page.getByText("Product created")).toBeVisible();
+    await page.waitForURL(/\/admin\/products\/[0-9a-f-]{36}$/);
+    await page.reload();
+    await page.getByRole("button", { name: "Edit Color" }).click();
+    const dot = page.getByRole("button", { name: `Change the color for ${dusk}` });
+    await expect(dot.locator("span")).toHaveAttribute("style", /rgb\(22, 128, 122\)/);
   });
 
   test("many variants: search, delete one, bulk editor", async ({ page }) => {

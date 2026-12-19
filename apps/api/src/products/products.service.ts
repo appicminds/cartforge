@@ -717,6 +717,7 @@ export class ProductsService {
                 store_id: ctx.store_id,
                 value: v.value,
                 position: v.position,
+                swatch: v.swatch,
               })),
             },
           },

@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
+import { Floating } from "@cartforge/ui";
 
 /** A small colour dot (a colour or a CSS gradient). */
 export function Swatch({ color }: { color: string }) {
@@ -10,6 +11,16 @@ export function Swatch({ color }: { color: string }) {
       aria-hidden
       className="inline-block size-3 shrink-0 rounded-full border border-black/15"
       style={{ background: color }}
+    />
+  );
+}
+
+/** The dot of a colour value that has no colour yet. */
+export function EmptySwatch() {
+  return (
+    <span
+      aria-hidden
+      className="inline-block size-3 shrink-0 rounded-full border border-dashed border-fg-subtle"
     />
   );
 }
@@ -41,6 +52,7 @@ export function TagInput({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const has = (v: string) => values.some((x) => x.toLowerCase() === v.toLowerCase());
 
   const q = text.trim().toLowerCase();
@@ -96,6 +108,7 @@ export function TagInput({
         {label}
       </label>
       <div
+        ref={boxRef}
         className="flex min-h-8 flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2 py-1 focus-within:border-focus focus-within:outline-2 focus-within:outline-focus/30"
         onClick={() => inputRef.current?.focus()}
       >
@@ -154,13 +167,8 @@ export function TagInput({
           className="min-w-24 flex-1 bg-transparent py-0.5 text-sm outline-none"
         />
       </div>
-      {showList && (
-        <ul
-          id={listId}
-          role="listbox"
-          aria-label="Suggestions"
-          className="absolute top-full z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
-        >
+      <Floating anchor={boxRef} open={showList} maxHeight={256}>
+        <ul id={listId} role="listbox" aria-label="Suggestions">
           {matches.map((s, i) => {
             const c = swatch?.(s);
             return (
@@ -182,7 +190,7 @@ export function TagInput({
             );
           })}
         </ul>
-      )}
+      </Floating>
     </div>
   );
 }
