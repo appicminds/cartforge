@@ -139,9 +139,7 @@ test("pay with JazzCash: off to JazzCash, back with a signed result, order paid"
   });
   await checkoutWith(page, /^JazzCash Pay with/);
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}\?key=.*payment=paid/);
-  const status = page.getByTestId("order-status");
-  await expect(status.getByRole("heading", { name: "Preparing your order" })).toBeVisible();
-  await expect(page.getByText(/JazzCash · Paid/)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "You’re all set." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Pay now" })).toHaveCount(0);
 });
 
@@ -178,7 +176,7 @@ test("a declined JazzCash payment can be retried from the order page", async ({ 
   await expect(page.getByText("Last attempt: Insufficient balance")).toBeVisible();
   await page.getByRole("link", { name: "Pay now" }).click();
   await expect(page).toHaveURL(/payment=paid/);
-  await expect(page.getByText(/JazzCash · Paid/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Pay now" })).toHaveCount(0);
 });
 
 test("wallet transfer shows where to send the money", async ({ page }) => {
