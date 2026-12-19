@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
-import { addLine } from "@/lib/cart-add";
+import { addLine, clampQty } from "@/lib/cart-add";
+import { commerce, currentCart, forgetCart, setCount } from "@/lib/commerce";
 
 const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 200) : "");
 
@@ -37,4 +38,46 @@ export async function POST(req: NextRequest) {
     status: result.ok ? 200 : 422,
     headers: { "Cache-Control": "no-store" },
   });
+}
+
+const NO_STORE = { "Cache-Control": "no-store" };
+const empty = { cart: null };
+
+/** The bag as it stands, for the cart drawer. */
+export async function GET() {
+  const found = await currentCart();
+  return NextResponse.json(found ? { cart: found.cart } : empty, { headers: NO_STORE });
+}
+
+/** Read a JSON body or refuse: a cross-site form can't send JSON without a preflight. */
+async function jsonBody(req: NextRequest): Promise<Record<string, unknown> | null> {
+  if (!req.headers.get("content-type")?.includes("application/json")) return null;
+  return (await req.json().catch(() => null)) as Record<string, unknown> | null;
+}
+
+/** Change a line's quantity (cart drawer), or remove it with `"remove": true`. */
+export async function PATCH(req: NextRequest) {
+  const body = await jsonBody(req);
+  const lineId = str(body?.line_id);
+  if (!body || !lineId)
+    return NextResponse.json({ ok: false, message: "Unsupported request." }, { status: 400 });
+  const found = await currentCart();
+  if (!found) return NextResponse.json({ ok: true, ...empty }, { headers: NO_STORE });
+  const r =
+    body.remove === true
+      ? await commerce.removeLine(found.token, lineId)
+      : await commerce.updateLine(found.token, lineId, clampQty(String(body.quantity ?? ""), 1));
+  if (!r.ok) {
+    if (r.code === "CART_NOT_FOUND") {
+      await forgetCart();
+      return NextResponse.json({ ok: true, ...empty }, { headers: NO_STORE });
+    }
+    return NextResponse.json(
+      { ok: false, message: r.message, cart: found.cart },
+      { status: 422, headers: NO_STORE },
+    );
+  }
+  await setCount(r.data.item_count);
+  revalidatePath("/cart");
+  return NextResponse.json({ ok: true, cart: r.data }, { headers: NO_STORE });
 }

@@ -255,6 +255,14 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
     name: "Cart and checkout",
     settings: [
       {
+        id: "cart_type",
+        type: "select",
+        label: "Cart type",
+        options: o(["drawer", "Drawer (slides in from the side)"], ["page", "Page"]),
+        default: "page",
+        info: "Drawer: the bag icon and Add to cart open a side cart; the cart page stays at /cart.",
+      },
+      {
         id: "checkout_trust",
         type: "text",
         label: "Reassurance line",

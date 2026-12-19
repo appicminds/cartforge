@@ -14,7 +14,8 @@ import { GroupSections } from "@/components/theme/render";
 import { CART_COUNT_COOKIE } from "@/lib/commerce";
 import { storefront } from "@/lib/api";
 import { site } from "@/lib/config";
-import { getTheme } from "@/lib/theme";
+import { checkoutTrust, getTheme } from "@/lib/theme";
+import { CartDrawer } from "@/components/cart-drawer";
 import { reviewStyleCss } from "@/lib/review-style";
 import "./globals.css";
 
@@ -158,6 +159,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {children}
         </main>
         {!checkout && <GroupSections group="footer" />}
+        {!checkout && theme.data.settings.cart_type === "drawer" && (
+          <CartDrawer locale={store.locale} trust={checkoutTrust(theme)} />
+        )}
       </body>
     </html>
   );

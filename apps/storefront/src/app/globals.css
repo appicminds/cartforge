@@ -375,6 +375,11 @@
   color: var(--sf-muted);
 }
 
+/* The cart drawer is open: the page behind it doesn't scroll. */
+html.sf-scroll-lock {
+  overflow: hidden;
+}
+
 /* The product page's sticky buy bar: keep the end of the page clear of it while it's open. */
 body:has([data-sticky-buy][data-open="true"]) {
   padding-bottom: 7.5rem;
