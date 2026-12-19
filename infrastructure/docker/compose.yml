@@ -198,19 +198,33 @@ services:
         app=ghcr.io/appicminds/shopsyard-app:$$TAG
         caddy=ghcr.io/appicminds/shopsyard-caddy:$$TAG
         ids() { docker image inspect -f '{{.Id}}' $$app $$caddy 2>/dev/null | tr '\n' ' '; }
+        now() { date -u +%FT%TZ; }
+        # An update recreates init, which stops postgres and redis (they depend on it); if
+        # the update then fails, nothing would start them again. So: start them when down.
+        heal() {
+          up=$$(docker compose -p shopsyard ps --status running --services 2>/dev/null)
+          for s in postgres redis; do
+            echo "$$up" | grep -qx $$s && continue
+            echo "$$(now) $$s was down: starting it"
+            docker compose -p shopsyard up -d --no-recreate $$s || echo "$$(now) starting $$s FAILED"
+          done
+        }
+        update() { docker compose -p shopsyard up -d init migrate api admin storefront scheduler caddy; }
         echo "checking $$app every $$EVERY minutes"
         while true; do
           sleep $$(( EVERY * 60 ))
+          heal
           before=$$(ids)
-          docker pull -q $$app >/dev/null && docker pull -q $$caddy >/dev/null || { echo "$$(date -u +%FT%TZ) pull failed"; continue; }
+          docker pull -q $$app >/dev/null && docker pull -q $$caddy >/dev/null || { echo "$$(now) pull failed"; continue; }
           [ "$$(ids)" = "$$before" ] && continue
-          echo "$$(date -u +%FT%TZ) new version: updating"
-          if docker compose -p shopsyard up -d init migrate api admin storefront scheduler caddy; then
-            echo "$$(date -u +%FT%TZ) updated"
+          echo "$$(now) new version: updating"
+          if update || { echo "$$(now) update failed: retrying"; sleep 15; heal; update; }; then
+            echo "$$(now) updated"
             docker image prune -f >/dev/null
           else
-            echo "$$(date -u +%FT%TZ) update FAILED: see docker compose logs migrate api"
+            echo "$$(now) update FAILED: see docker compose logs migrate api"
           fi
+          heal
         done
 
 volumes:

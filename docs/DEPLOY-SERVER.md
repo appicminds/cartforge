@@ -109,7 +109,10 @@ theme without publishing it. Safe to re-run.
    branches publish `branch-<name>` and their commit SHA, so work in progress never goes live.
 2. The `updater` container on the server checks for a new `live` image every 3 minutes
    (`AUTO_UPDATE_MINUTES`; `0` turns it off), then restarts the app on it. Migrations run first, as
-   on every start; if they fail, the old version keeps running. It never restarts the database.
+   on every start; if they fail, the old version keeps running. Updating stops and restarts
+   `postgres` and `redis` briefly (they wait on `init`, which every new version recreates). If an
+   update fails part-way, the updater retries it once, and on every check it starts `postgres` or
+   `redis` again if either is down, so a failed update can't leave the store without its database.
 
 From merge to live on the server takes about 10 minutes (the image build is most of it). See what
 the updater did: `docker compose logs updater` in `/opt/shopsyard`.
