@@ -23,10 +23,18 @@ describe("options", () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => `v${i}`);
     expect(
       productOptionsSchema.safeParse([
-        { name: "A", values: many(11) },
-        { name: "B", values: many(10) },
+        { name: "A", values: many(13) },
+        { name: "B", values: many(13) },
+        { name: "C", values: many(13) },
       ]).success,
-    ).toBe(false);
+    ).toBe(false); // 2,197 variants: over the 2,048 limit
+    expect(
+      productOptionsSchema.safeParse([
+        { name: "A", values: many(32) },
+        { name: "B", values: many(64) },
+      ]).success,
+    ).toBe(true); // exactly 2,048
+    expect(productOptionsSchema.safeParse([{ name: "A", values: many(251) }]).success).toBe(false); // over 250 values in one option
     expect(
       productOptionsSchema.safeParse(
         Array.from({ length: 4 }, (_, i) => ({ name: `O${i}`, values: ["x"] })),
