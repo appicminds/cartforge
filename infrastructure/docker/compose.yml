@@ -177,15 +177,23 @@ services:
           sleep 86400
         done
 
-  # Automatic deploys: every few minutes, pull the images; when main has published new ones,
-  # restart the app on them (migrations run first, as on every start). Needs the server's
-  # `docker login ghcr.io` (docs/DEPLOY-SERVER.md). It never restarts itself or the database.
+  # Automatic deploys: every few minutes, pull the app's images, by the same tags the services
+  # above use (so the two can never disagree). When a service's container isn't on the newest
+  # image, restart the app on it (migrations run first, as on every start), then check that every
+  # container really moved. Needs the server's `docker login ghcr.io` (docs/DEPLOY-SERVER.md).
+  # It never restarts itself or the database.
   updater:
     image: docker:27-cli
     restart: unless-stopped
     environment:
       EVERY: ${AUTO_UPDATE_MINUTES:-3}
-      TAG: ${SHOPSYARD_TAG:-live}
+      # Handed on so the compose commands in here read the same settings as the server's.
+      SHOPSYARD_TAG: ${SHOPSYARD_TAG:-live}
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+      PLATFORM_IP: ${PLATFORM_IP:-}
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:-}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /root/.docker:/root/.docker:ro
@@ -195,34 +203,59 @@ services:
     command:
       - |
         [ "$$EVERY" = 0 ] && { echo "automatic updates off"; exec sleep infinity; }
-        app=ghcr.io/appicminds/shopsyard-app:$$TAG
-        caddy=ghcr.io/appicminds/shopsyard-caddy:$$TAG
-        ids() { docker image inspect -f '{{.Id}}' $$app $$caddy 2>/dev/null | tr '\n' ' '; }
+        dc() { docker compose -p shopsyard "$$@"; }
+        apps="init migrate api admin storefront scheduler caddy"
+        running="api admin storefront scheduler caddy"
         now() { date -u +%FT%TZ; }
         # An update recreates init, which stops postgres and redis (they depend on it); if
         # the update then fails, nothing would start them again. So: start them when down.
         heal() {
-          up=$$(docker compose -p shopsyard ps --status running --services 2>/dev/null)
+          up=$$(dc ps --status running --services 2>/dev/null)
           for s in postgres redis; do
             echo "$$up" | grep -qx $$s && continue
             echo "$$(now) $$s was down: starting it"
-            docker compose -p shopsyard up -d --no-recreate $$s || echo "$$(now) starting $$s FAILED"
+            dc up -d --no-recreate $$s || echo "$$(now) starting $$s FAILED"
           done
         }
-        update() { docker compose -p shopsyard up -d init migrate api admin storefront scheduler caddy; }
-        echo "checking $$app every $$EVERY minutes"
+        # The services whose container doesn't run the newest pulled copy of its own image.
+        stale() {
+          for s in $$running; do
+            c=$$(dc ps -a -q $$s 2>/dev/null | head -n1)
+            [ -n "$$c" ] || continue
+            ref=$$(docker inspect -f '{{.Config.Image}}' $$c)
+            have=$$(docker inspect -f '{{.Image}}' $$c)
+            [ "$$(docker image inspect -f '{{.Id}}' $$ref 2>/dev/null)" = "$$have" ] || printf '%s ' $$s
+          done
+        }
+        # The commit an image was built from (its label), for the log.
+        commit() {
+          c=$$(dc ps -a -q api 2>/dev/null | head -n1)
+          [ -n "$$c" ] || return
+          ref=$$(docker inspect -f '{{.Config.Image}}' $$c)
+          v=$$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' $$ref 2>/dev/null)
+          [ -n "$$v" ] && [ "$$v" != "<no value>" ] && echo "$$v" | cut -c1-7
+        }
+        update() { dc up -d $$apps; }
+        echo "$$(now) checking the app's images (tag $$SHOPSYARD_TAG) every $$EVERY minutes"
+        first=1
         while true; do
-          sleep $$(( EVERY * 60 ))
+          [ "$$first" = 1 ] && first=0 || sleep $$(( EVERY * 60 ))
           heal
-          before=$$(ids)
-          docker pull -q $$app >/dev/null && docker pull -q $$caddy >/dev/null || { echo "$$(now) pull failed"; continue; }
-          [ "$$(ids)" = "$$before" ] && continue
-          echo "$$(now) new version: updating"
-          if update || { echo "$$(now) update failed: retrying"; sleep 15; heal; update; }; then
-            echo "$$(now) updated"
+          if ! out=$$(dc pull -q $$apps 2>&1); then
+            echo "$$(now) pulling the images FAILED (is the server logged in to ghcr.io?):"
+            echo "$$out" | tail -n 5
+            continue
+          fi
+          old=$$(stale)
+          [ -z "$$old" ] && continue
+          echo "$$(now) new version $$(commit) for: $$old- updating"
+          update || { echo "$$(now) update failed: retrying"; sleep 15; heal; update; }
+          left=$$(stale)
+          if [ -z "$$left" ]; then
+            echo "$$(now) updated: running $$(commit)"
             docker image prune -f >/dev/null
           else
-            echo "$$(now) update FAILED: see docker compose logs migrate api"
+            echo "$$(now) update FAILED, still on the old version: $$left- see: docker compose logs migrate api"
           fi
           heal
         done

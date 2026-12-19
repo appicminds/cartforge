@@ -13,7 +13,8 @@ describe("platform", () => {
   });
 
   it("reports liveness and readiness", async () => {
-    await request(app.getHttpServer()).get("/api/v1/health").expect(200);
+    const live = await request(app.getHttpServer()).get("/api/v1/health").expect(200);
+    expect(live.body).toHaveProperty("commit"); // null outside a built server image
     const ready = await request(app.getHttpServer()).get("/api/v1/health/ready").expect(200);
     expect(ready.body.checks.database.status).toBe("ok");
     expect(ready.body.checks.redis.status).toBe("ok");
