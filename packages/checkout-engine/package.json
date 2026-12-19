@@ -24,6 +24,10 @@
     "./sales": {
       "types": "./dist/sales.d.ts",
       "default": "./dist/sales.js"
+    },
+    "./countries": {
+      "types": "./dist/countries.d.ts",
+      "default": "./dist/countries.js"
     }
   },
   "files": [

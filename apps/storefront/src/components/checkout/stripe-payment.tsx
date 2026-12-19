@@ -18,7 +18,7 @@ export function appearance(): Appearance {
       colorBackground: cssVar("--sf-bg", "#ffffff"),
       colorText: cssVar("--sf-text", "#111111"),
       colorTextSecondary: cssVar("--sf-muted", "#6b6b6b"),
-      colorDanger: "#b42318",
+      colorDanger: "#d92d20",
       borderRadius: cssVar("--sf-box-radius", "8px"),
       fontFamily: cssVar("--sf-font-body", "system-ui, sans-serif"),
     },
@@ -26,6 +26,15 @@ export function appearance(): Appearance {
       ".Input": { borderColor: cssVar("--sf-border", "#d9d9d9"), boxShadow: "none" },
       ".Tab": { borderColor: cssVar("--sf-border", "#d9d9d9"), boxShadow: "none" },
     },
+  };
+}
+
+/** Wallet buttons: the theme's button corners (pill-shaped in pill themes). */
+export function walletAppearance(): Appearance {
+  const base = appearance();
+  return {
+    ...base,
+    variables: { ...base.variables, borderRadius: cssVar("--sf-radius", "8px") },
   };
 }
 
@@ -48,13 +57,18 @@ export function StripePayment({
   returnUrl,
   amountLabel,
   email,
+  wallets,
 }: {
   publishableKey: string;
   clientSecret: string;
   returnUrl: string;
   amountLabel: string;
   email: string | null;
+  /** Store's Apple Pay / Google Pay switches; missing means both on. */
+  wallets?: { apple_pay: boolean; google_pay: boolean };
 }) {
+  const apple = wallets?.apple_pay ?? true;
+  const google = wallets?.google_pay ?? true;
   const box = useRef<HTMLDivElement>(null);
   const stripe = useRef<Stripe | null>(null);
   const elements = useRef<StripeElements | null>(null);
@@ -72,6 +86,7 @@ export function StripePayment({
         const els = s.elements({ clientSecret, appearance: appearance(), fonts: storeFonts() });
         const el = els.create("payment", {
           layout: "tabs",
+          wallets: { applePay: apple ? "auto" : "never", googlePay: google ? "auto" : "never" },
           ...(email && { defaultValues: { billingDetails: { email } } }),
         });
         el.on("ready", () => setReady(true));
@@ -90,7 +105,7 @@ export function StripePayment({
       gone = true;
       destroy?.();
     };
-  }, [publishableKey, clientSecret, email]);
+  }, [publishableKey, clientSecret, email, apple, google]);
 
   const pay = async (e: React.FormEvent) => {
     e.preventDefault();

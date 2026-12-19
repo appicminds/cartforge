@@ -196,7 +196,7 @@ export function ReviewForm({
     name: k,
     "aria-invalid": err(k) ? true : undefined,
     "aria-describedby": err(k) ? `${id}-${k}-err` : undefined,
-    className: `sf-field w-full ${err(k) ? "border-sale" : ""}`,
+    className: `sf-field w-full ${err(k) ? "border-error" : ""}`,
   });
 
   return (
@@ -206,7 +206,7 @@ export function ReviewForm({
           ref={messageRef}
           tabIndex={-1}
           role="alert"
-          className="rounded-[var(--sf-box-radius)] border border-sale p-3 text-sm text-sale"
+          className="rounded-[var(--sf-box-radius)] border border-error p-3 text-sm text-error"
         >
           {message}
         </p>

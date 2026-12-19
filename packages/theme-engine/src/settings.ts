@@ -268,7 +268,14 @@ export const GLOBAL_SETTINGS: SettingsGroup[] = [
         label: "Reassurance line",
         default: "Secure checkout",
         max: 120,
-        info: "Under the order summary in the cart and at checkout, e.g. “Secure checkout · 7-day exchanges and returns”.",
+        info: "Under the order summary in the cart and at checkout, e.g. “Secure checkout · 7-day exchanges and returns”. Each part between “·” is a line of its own at checkout.",
+      },
+      {
+        id: "checkout_policy_link",
+        type: "link",
+        label: "Returns policy link",
+        placeholder: "/pages/returns",
+        info: "Adds “View policy →” next to the returns line at checkout.",
       },
       {
         id: "checkout_help",

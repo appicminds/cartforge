@@ -157,7 +157,7 @@ export function CartDrawer({ locale, trust }: { locale: string; trust: string })
           {error && (
             <p
               role="alert"
-              className="mt-4 rounded-[var(--sf-box-radius)] border border-sale p-3 text-sm text-sale"
+              className="mt-4 rounded-[var(--sf-box-radius)] border border-error p-3 text-sm text-error"
             >
               {error}
             </p>
@@ -294,7 +294,7 @@ export function CartDrawer({ locale, trust }: { locale: string; trust: string })
               </SubmitButton>
             </form>
             {!cart.ready && (
-              <p className="mt-2 text-sm text-sale">Remove sold-out items to check out.</p>
+              <p className="mt-2 text-sm text-error">Remove sold-out items to check out.</p>
             )}
             <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted">
               {trust ? (

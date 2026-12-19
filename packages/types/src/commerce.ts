@@ -158,7 +158,15 @@ export interface CheckoutView {
    * Stripe paid on the checkout page (card fields, Apple Pay, Google Pay), when Stripe is
    * offered and has a publishable key. `amount` is in Stripe's units for `currency`.
    */
-  stripe?: { publishable_key: string; amount: number; currency: string } | null;
+  stripe?: {
+    publishable_key: string;
+    amount: number;
+    currency: string;
+    /** Wallets the store offers (each still shows only where the shopper's device has it). */
+    wallets?: { apple_pay: boolean; google_pay: boolean };
+    /** Wallet buttons above the address form, paying in one step. */
+    express?: boolean;
+  } | null;
   custom_fields: CheckoutCustomField[];
   custom_field_values: Record<string, string | boolean>;
   terms: { required: boolean; label: string; url: string } | null;

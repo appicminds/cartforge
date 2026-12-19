@@ -44,14 +44,18 @@ export function DiscountForm({ code, note }: { code: string | null; note: string
           autoComplete="off"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "discount-code-err" : undefined}
-          className="sf-field w-0 min-w-0 flex-1 uppercase"
+          className="sf-field w-0 min-w-0 flex-1 uppercase placeholder:normal-case"
         />
-        <button type="submit" className="sf-button px-4" disabled={pending}>
+        <button
+          type="submit"
+          className="min-h-11 shrink-0 rounded-[var(--sf-radius)] border border-ink px-4 text-sm font-semibold hover:bg-ink hover:text-bg disabled:opacity-60"
+          disabled={pending}
+        >
           {pending ? "Applying…" : "Apply"}
         </button>
       </div>
       {error && (
-        <p id="discount-code-err" role="alert" className="text-sm text-sale">
+        <p id="discount-code-err" role="alert" className="text-sm text-error">
           {error}
         </p>
       )}

@@ -92,13 +92,15 @@ test("a code is checked, explained until it applies, and kept on the order", asy
 
   await page.getByRole("textbox", { name: "Email", exact: true }).fill(`eid+${RUN}@example.com`);
   await page.getByLabel("Country / region").first().selectOption("PK");
+  await page.getByLabel("First name").fill("Sana");
   await page.getByLabel("Last name").fill("Khan");
   await page.getByLabel("Address", { exact: true }).fill("12 Mall Road");
   await page.getByLabel("City").fill("Lahore");
   await page.getByLabel("State / province").selectOption("Punjab");
   await page.getByLabel("Postal code").fill("54000");
   await page.getByLabel(/Courier/).check();
-  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.waitForURL(/step=payment/);
   await expect(page.getByTestId("checkout-total")).toContainText(/7,450/); // 8,000 − 800 + 250
   await page.getByRole("radio", { name: /Cash on delivery/ }).check();
   await page.getByRole("button", { name: /Place order/ }).click();

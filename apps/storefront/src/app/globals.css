@@ -10,6 +10,8 @@
   --color-on-accent: var(--sf-accent-text);
   --color-line: var(--sf-border);
   --color-sale: var(--sf-sale);
+  /* Form errors: the standard red, whatever the theme's sale color. */
+  --color-error: #d92d20;
   --font-heading: var(--sf-font-heading);
   --font-body: var(--sf-font-body);
 }
@@ -238,7 +240,7 @@
     outline-offset: -1px;
   }
   .sf-stripe-field.StripeElement--invalid {
-    border-color: #b42318;
+    border-color: var(--color-error);
   }
   textarea.sf-field {
     border-radius: var(--sf-box-radius);
@@ -262,6 +264,26 @@
     .sf-co-card {
       padding: 1.75rem 2rem;
     }
+  }
+  .sf-required::after {
+    content: " *";
+    white-space: pre;
+    color: var(--sf-muted);
+  }
+  .sf-co-card fieldset {
+    min-width: 0;
+  }
+  /* Fields in a checkout card: the card's own color with a clear outline. */
+  .sf-co-card .sf-field {
+    background-color: var(--sf-panel, var(--sf-bg));
+    border-color: color-mix(in srgb, var(--sf-text) 22%, transparent);
+  }
+  .sf-co-card .sf-field::placeholder {
+    color: color-mix(in srgb, var(--sf-muted) 75%, transparent);
+  }
+  .sf-field[aria-invalid="true"],
+  .sf-co-card .sf-field[aria-invalid="true"] {
+    border-color: var(--color-error);
   }
   .sf-co-title {
     font-size: 2.5rem;
@@ -326,6 +348,12 @@
   }
   .sf-choices > * + * {
     border-top: 1px solid var(--sf-border);
+  }
+  /* Apple Pay / Google Pay marks: white, as the brands show them. */
+  .sf-choice-icon.sf-wallet-mark {
+    min-width: 3.25rem;
+    background: #fff;
+    border-color: #d0d0d0;
   }
   .sf-choice-icon {
     display: inline-flex;

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/theme/icons";
 import type { CheckoutView } from "@/lib/commerce-types";
 import { formatMoney } from "@/lib/money";
+import { DeliveryRow, LiveTotal } from "./delivery-total";
 import { DiscountForm } from "./discount-form";
 import { SummaryToggle } from "./summary-toggle";
 
@@ -9,11 +10,17 @@ export function OrderSummary({
   view,
   locale,
   trust,
+  policyLink,
+  step = "payment",
 }: {
   view: CheckoutView;
   locale?: string;
   /** The theme's reassurance line, shown under the totals. */
   trust?: string;
+  /** The theme's returns policy page, linked from the returns line. */
+  policyLink?: string;
+  /** At "information" the reassurance line is a list, and delivery follows the option picked. */
+  step?: "information" | "payment";
 }) {
   const money = (m: number) => formatMoney(m, view.cart.currency, locale);
   const t = view.totals;
@@ -109,19 +116,21 @@ export function OrderSummary({
             </div>
           ))}
           {view.shipping_required && (
-            <div className="flex justify-between">
-              <dt>{method?.name ?? "Delivery"}</dt>
-              <dd>
-                {t.shipping_minor === null ? (
+            <DeliveryRow
+              label={method?.name ?? "Delivery"}
+              currency={view.cart.currency}
+              locale={locale}
+              value={
+                t.shipping_minor === null ? (
                   <span className="text-muted">Chosen with your address</span>
                 ) : t.shipping_minor + t.shipping_discount_minor === 0 ? (
                   "Free"
                 ) : (
                   // Before a free-shipping discount, which is listed above.
                   money(t.shipping_minor + t.shipping_discount_minor)
-                )}
-              </dd>
-            </div>
+                )
+              }
+            />
           )}
           {(t.tax_minor > 0 || t.tax_rate_bps > 0) && !t.prices_include_tax && (
             <div className="flex justify-between">
@@ -133,29 +142,98 @@ export function OrderSummary({
             </div>
           )}
           <div className="flex items-baseline justify-between border-t border-line pt-3 text-base">
-            <dt className="text-lg font-semibold">Total</dt>
-            <dd className="text-xl font-semibold" data-testid="checkout-total">
-              {/* The code clarifies "$"-style symbols; skip it when the price already shows it. */}
-              {!money(t.total_minor).includes(view.cart.currency) && (
-                <span className="mr-1 text-xs font-normal text-muted">{view.cart.currency}</span>
+            <dt>
+              <span className="block text-lg font-semibold">Total</span>
+              {t.prices_include_tax && t.tax_minor > 0 && (
+                <span
+                  className="block text-xs text-muted"
+                  title={`Including ${money(t.tax_minor)} ${t.tax_label}${rate}`}
+                >
+                  ({t.tax_label} inclusive)
+                </span>
               )}
-              {money(t.total_minor)}
+            </dt>
+            <dd className="text-xl font-semibold" data-testid="checkout-total">
+              <LiveTotal
+                totalMinor={t.total_minor}
+                savedShippingMinor={t.shipping_minor}
+                // Exact only when no tax is added on top and no free-shipping discount applies.
+                live={
+                  step === "information" &&
+                  t.shipping_discount_minor === 0 &&
+                  !view.discounts.some((d) => d.kind === "shipping") &&
+                  (t.prices_include_tax || (t.tax_minor === 0 && t.tax_rate_bps === 0))
+                }
+                currency={view.cart.currency}
+                locale={locale}
+              />
             </dd>
           </div>
-          {t.prices_include_tax && t.tax_minor > 0 && (
-            <p className="text-muted">
-              Including {money(t.tax_minor)} {t.tax_label.toLowerCase()}
-              {rate}
-            </p>
-          )}
         </dl>
-        {trust && (
-          <p className="sf-co-rule mt-5 flex items-center gap-2 pt-4 text-xs text-muted">
-            <Icon name="shield" className="h-4 w-4 shrink-0" />
-            {trust}
-          </p>
-        )}
+        <Reassurance
+          parts={[
+            ...(step === "information" && view.shipping_required
+              ? ["Delivery options shown above"]
+              : []),
+            ...(trust ?? "")
+              .split("·")
+              .map((p) => p.trim())
+              .filter(Boolean),
+          ]}
+          list={step === "information"}
+          policyLink={policyLink}
+        />
       </section>
     </SummaryToggle>
+  );
+}
+
+const isReturns = (p: string) => /return|exchange|refund/i.test(p);
+
+/** The theme's reassurance line: a list with icons, or one line. */
+function Reassurance({
+  parts,
+  list,
+  policyLink,
+}: {
+  parts: string[];
+  list: boolean;
+  policyLink?: string;
+}) {
+  if (!parts.length) return null;
+  const policy = (p: string) =>
+    policyLink && isReturns(p) ? (
+      <>
+        {" "}
+        <Link href={policyLink} className="whitespace-nowrap font-semibold text-accent">
+          View policy <span aria-hidden>→</span>
+        </Link>
+      </>
+    ) : null;
+  if (!list)
+    return (
+      <p className="sf-co-rule mt-5 flex items-center gap-2 pt-4 text-xs text-muted">
+        <Icon name="shield" className="h-4 w-4 shrink-0" />
+        <span>
+          {parts.join(" · ")}
+          {policy(parts.find(isReturns) ?? "")}
+        </span>
+      </p>
+    );
+  return (
+    <ul className="sf-co-rule mt-5 space-y-2.5 pt-4 text-sm" data-testid="checkout-reassurance">
+      {parts.map((p) => (
+        <li key={p} className="flex items-center gap-2.5">
+          <Icon
+            name={isReturns(p) ? "return" : /deliver|ship/i.test(p) ? "truck" : "shield"}
+            className="h-4 w-4 shrink-0 text-muted"
+          />
+          <span>
+            {p}
+            {policy(p)}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

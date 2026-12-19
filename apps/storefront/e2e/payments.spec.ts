@@ -108,7 +108,7 @@ async function checkoutWith(page: Page, method: RegExp) {
   await page.getByLabel("State / province").selectOption("Punjab");
   await page.getByLabel("Postal code").fill("54000");
   await page.getByLabel(/TCS/).check();
-  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("radio", { name: method }).check();
   await page.getByRole("button", { name: /Place order/ }).click();
 }

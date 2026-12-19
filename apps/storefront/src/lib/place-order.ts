@@ -103,3 +103,106 @@ export async function rememberOrder(order: { order_id: string; access_key: strin
     maxAge: 24 * 60 * 60,
   });
 }
+
+/** What the on-page card / wallet payment gets back after placing the order. */
+export type PlaceResult =
+  | { ok: false; message?: string; errors?: Record<string, string> }
+  | { ok: true; order_url: string; next: string }
+  | { ok: true; order_url: string; client_secret: string; return_url: string };
+
+/** Same site only: a form on another site must not place orders with this cart. */
+export function sameOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+/** A placed order → how the page pays it: Stripe on the page, else the pay page. */
+export async function payOnPage(order: Placed): Promise<PlaceResult> {
+  await rememberOrder(order);
+  const target = `${order.order_id}?key=${encodeURIComponent(order.access_key)}`;
+  const order_url = `/orders/${target}`;
+  if (!order.pay_online) return { ok: true, order_url, next: order_url };
+  const pay = await commerce.startPayment(order.order_id, order.access_key);
+  const embedded = pay.ok ? pay.data.embedded : undefined;
+  // Anything else (Stripe's own page, or a hiccup): the pay page sorts it out.
+  if (!embedded) return { ok: true, order_url, next: `/checkout/pay/${target}` };
+  return {
+    ok: true,
+    order_url,
+    client_secret: embedded.client_secret,
+    return_url: embedded.return_url,
+  };
+}
+
+/** A wallet's "Ada Lovelace" → first and last name (one word: the last name). */
+function splitName(name: string | null | undefined): { first: string | null; last: string } {
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return { first: null, last: parts[0] ?? "" };
+  return { first: parts.slice(0, -1).join(" "), last: parts.at(-1)! };
+}
+
+export interface ExpressPayment {
+  email: string;
+  phone: string | null;
+  name: string;
+  address: {
+    line1: string;
+    line2: string | null;
+    city: string;
+    state: string | null;
+    postal_code: string | null;
+    country: string;
+  };
+  shipping_method_id: string;
+  expected_total_minor: number;
+  idempotency_key: string;
+  /** Shown "by paying you agree to the terms" under the wallet buttons. */
+  terms_accepted: boolean;
+}
+
+/**
+ * Express checkout: the wallet sheet's details onto the checkout (contact, delivery address,
+ * delivery option, Stripe), then the order.
+ */
+export async function submitExpress(
+  p: ExpressPayment,
+): Promise<{ ok: true; order: Placed } | { ok: false; state: FormState }> {
+  const token = await cartToken();
+  if (!token) redirect("/cart");
+  const { first, last } = splitName(p.name);
+  const err = await patch({
+    email: p.email,
+    phone: p.phone || null,
+    shipping_address: {
+      first_name: first,
+      last_name: last,
+      company: null,
+      address1: p.address.line1,
+      address2: p.address.line2 || null,
+      city: p.address.city,
+      region: p.address.state || null,
+      postal_code: p.address.postal_code || null,
+      country: p.address.country,
+      phone: p.phone || null,
+    },
+    shipping_method_id: p.shipping_method_id,
+    billing_same_as_shipping: true,
+    payment_method: "stripe",
+    ...(p.terms_accepted && { terms_accepted: true }),
+  });
+  if (err) return { ok: false, state: err };
+  const r = await commerce.complete(token, p.idempotency_key, p.expected_total_minor);
+  if (!r.ok) {
+    revalidatePath("/checkout");
+    if (r.code === "CHECKOUT_CHANGED")
+      return { ok: false, state: { message: "Your order total changed. Please try again." } };
+    return { ok: false, state: failure(r) };
+  }
+  return { ok: true, order: r.data };
+}

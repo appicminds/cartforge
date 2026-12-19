@@ -10,7 +10,7 @@ import {
 } from "@stripe/stripe-js";
 import type { PlaceResult } from "@/app/checkout/place/route";
 import type { AddressInput, CheckoutView, FormState } from "@/lib/commerce-types";
-import { appearance, cssVar, storeFonts } from "./stripe-payment";
+import { cssVar, storeFonts, walletAppearance } from "./stripe-payment";
 import { Icon } from "@/components/theme/icons";
 
 export type Wallet = "apple_pay" | "google_pay";
@@ -37,7 +37,7 @@ function cardStyle(): StripeElementStyle {
       fontSize: "16px",
       "::placeholder": { color: cssVar("--sf-muted", "#6b6b6b") },
     },
-    invalid: { color: "#b42318", iconColor: "#b42318" },
+    invalid: { color: "#d92d20", iconColor: "#d92d20" },
   };
 }
 
@@ -125,6 +125,8 @@ export function useStripeInline({
   const pk = config?.publishable_key;
   const amount = config?.amount;
   const currency = config?.currency;
+  const appleOn = config?.wallets?.apple_pay !== false;
+  const googleOn = config?.wallets?.google_pay !== false;
   useEffect(() => {
     if (!pk || amount === undefined || !currency) return;
     let gone = false;
@@ -158,12 +160,13 @@ export function useStripeInline({
         // Apple Pay / Google Pay: one button each, shown only where the device has it.
         for (const w of WALLETS) {
           const box = mounts.current[w.key];
-          if (!box) continue;
+          // Turned off in the store's Stripe settings.
+          if (!box || !(w.key === "apple_pay" ? appleOn : googleOn)) continue;
           const wEls = s.elements({
             mode: "payment",
             amount,
             currency,
-            appearance: appearance(),
+            appearance: walletAppearance(),
             fonts,
           });
           const ece = wEls.create("expressCheckout", {
@@ -177,6 +180,7 @@ export function useStripeInline({
             },
             buttonType: { applePay: "buy", googlePay: "buy" },
             buttonHeight: 48,
+            layout: { maxColumns: 1, maxRows: 1, overflow: "never" },
           });
           ece.on("ready", (e) =>
             setWallets((v) => ({ ...v, [w.key]: !!e.availablePaymentMethods?.[w.stripe] })),
@@ -219,7 +223,7 @@ export function useStripeInline({
       gone = true;
       cleanup.forEach((f) => f());
     };
-  }, [pk, amount, currency, form, place]);
+  }, [pk, amount, currency, appleOn, googleOn, form, place]);
 
   /** "Place order" with the card: check the fields, place the order, then pay (3DS pops up). */
   const payByCard = async (name: string) => {
@@ -285,9 +289,9 @@ function precheck(form: HTMLFormElement | null): FormState | null {
 
 /** Card brand marks next to "Credit / debit card". */
 const BRANDS: { name: string; className: string }[] = [
+  { name: "AMEX", className: "border-[#2e77bb] bg-[#2e77bb] text-white" },
   { name: "VISA", className: "border-line bg-white italic text-[#1a1f71]" },
   { name: "Mastercard", className: "border-line bg-white text-[#222]" },
-  { name: "AMEX", className: "border-[#2e77bb] bg-[#2e77bb] text-white" },
   { name: "UnionPay", className: "border-line bg-white text-[#222]" },
 ];
 
@@ -296,7 +300,7 @@ export function CardBrands() {
   return (
     <span
       className="flex flex-wrap items-center gap-1.5"
-      aria-label="Cards accepted: Visa, Mastercard, American Express, UnionPay"
+      aria-label="Cards accepted: American Express, Visa, Mastercard, UnionPay"
     >
       {BRANDS.map((b) => (
         <span
@@ -339,6 +343,7 @@ export function CardFields({
           id="card-name"
           name="card_name"
           autoComplete="cc-name"
+          placeholder="Name as shown on card"
           defaultValue={defaultName}
           className="sf-field w-full"
         />
@@ -350,26 +355,26 @@ export function CardFields({
           <CardBrands />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_minmax(0,1.3fr)] sm:items-end">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[8.5rem_8.5rem_minmax(0,1fr)] sm:items-end">
         <div>
           <span className="mb-1 block text-sm">Expiry date</span>
           <div ref={s.mount("expiry")} className="sf-field sf-stripe-field" />
         </div>
         <div>
-          <span className="mb-1 block text-sm">Security code (CVC)</span>
+          <span className="mb-1 block text-sm">Security code</span>
           <div ref={s.mount("cvc")} className="sf-field sf-stripe-field" />
         </div>
         <p className="col-span-2 flex items-start gap-2 text-xs text-muted sm:col-span-1 sm:pb-1">
-          <Icon name="shield" className="mt-0.5 h-5 w-5 shrink-0 text-ink" />
+          <Icon name="shield" className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
           <span>
-            <span className="block font-semibold text-ink">Secure, encrypted payment</span>
-            Your card details go straight to Stripe, never to our servers.
+            <span className="block font-semibold text-accent">Secure data encryption</span>
+            Your card details are encrypted during payment.
           </span>
         </p>
       </div>
       {!s.ready && !s.cardError && <p className="text-sm text-muted">Loading card fields…</p>}
       {s.cardError && (
-        <p className="text-sm text-[#b42318]" role="alert">
+        <p className="text-sm text-error" role="alert">
           {s.cardError}
         </p>
       )}
