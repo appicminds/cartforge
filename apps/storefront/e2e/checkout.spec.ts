@@ -143,6 +143,45 @@ test("guest checkout from product page to order confirmation", async ({ page }) 
   );
 });
 
+test("delivery options recover from a failed lookup", async ({ page }) => {
+  const p = await api.post<{ handle: string }>("/products", {
+    title: `Trail Flask ${RUN}`,
+    price_minor: 1500,
+    status: "active",
+    inventory_quantity: 5,
+  });
+  await addToCart(page, p.handle);
+  await page.goto("/checkout");
+  const status = page.getByRole("group", { name: "Delivery options" });
+  const cont = page.getByRole("button", { name: "Continue", exact: true });
+
+  // Clearing the city while a lookup waits asks for the address again, not "Finding…".
+  // With one shipping country the form shows no country picker.
+  const country = page.getByLabel("Country / region");
+  if (await country.count()) await country.selectOption("US");
+  await page.getByLabel("City").fill("Spring");
+  await page.getByLabel("City").fill("");
+  await expect(status).toContainText("Enter your address to see delivery options.");
+  await page.waitForTimeout(600); // past the lookup's delay: it must not come back
+  await expect(status).toContainText("Enter your address to see delivery options.");
+
+  // The lookup's request fails (no connection): the shopper can try again.
+  const lookups = (route: import("@playwright/test").Route) =>
+    route.request().method() === "POST" && route.request().headers()["next-action"]
+      ? route.abort()
+      : route.fallback();
+  await page.route("**/checkout*", lookups);
+  await page.getByLabel("City").fill("Springfield");
+  await expect(status).toContainText("We couldn’t load delivery options.");
+  await expect(status).not.toContainText("Finding delivery options");
+  await expect(cont).toBeDisabled();
+
+  await page.unroute("**/checkout*", lookups);
+  await status.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByLabel(new RegExp(courier))).toBeVisible();
+  await expect(cont).toBeEnabled();
+});
+
 test("cart reports price changes and sold-out items", async ({ page }) => {
   const a = await api.post<{ id: string; handle: string }>("/products", {
     title: `Repricing Mug ${RUN}`,
