@@ -246,7 +246,8 @@ export class ProductsService {
           ? await this.assertHandleFree(tx, ctx.store_id, input.handle)
           : await this.generateHandle(tx, ctx.store_id, input.title);
 
-        if (input.status === "active") {
+        const setup = input.variant_setup?.options.length ? input.variant_setup : undefined;
+        if (input.status === "active" && !setup) {
           this.assertPublishable({
             title: input.title,
             handle,
@@ -324,6 +325,30 @@ export class ProductsService {
           );
         }
         await this.syncOrganization(tx, ctx.store_id, product.id, input);
+        if (setup) {
+          // After media, so variants can pick one of the product's images.
+          await this.variants.applyIn(
+            tx,
+            product.id,
+            { ...setup, confirm_removals: true },
+            this.variantActor(ctx),
+            { creating: true },
+          );
+          if (input.status === "active") {
+            const variants = await tx.productVariant.findMany({
+              where: { product_id: product.id, ...LIVE },
+              select: { title: true, price_minor: true },
+            });
+            this.assertPublishable({
+              title: input.title,
+              handle,
+              product_type: "variable",
+              variant_count: variants.length,
+              price_minor: null,
+              unpriced_variants: variants.filter((v) => v.price_minor === null).map((v) => v.title),
+            });
+          }
+        }
         await this.outbox.emit(tx, {
           store_id: ctx.store_id,
           event_type: "product.created",
@@ -354,6 +379,7 @@ export class ProductsService {
     } catch (err) {
       if (input.handle && isHandleViolation(err)) throw handleTaken(input.handle);
       if (input.sku && isSkuViolation(err)) throw skuTaken(input.sku);
+      if (input.variant_setup && isSkuViolation(err)) throw skuTaken("(variants)", "variants");
       throw err;
     }
   }
@@ -365,6 +391,24 @@ export class ProductsService {
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM products WHERE id = ${id}::uuid AND store_id = ${ctx.store_id}::uuid AND deleted_at IS NULL FOR UPDATE`;
         if (!locked.length) throw AppException.notFound("Product");
+
+        // Options and variants first, so the rest (pricing rules, publishing) sees them.
+        // Variant images wait for the gallery below when it changes in the same save
+        // (a variant may use a picture that is only now being added).
+        const setup = input.variant_setup;
+        const deferImages = Boolean(setup && input.media !== undefined);
+        if (setup)
+          await this.variants.applyIn(
+            tx,
+            id,
+            deferImages
+              ? {
+                  ...setup,
+                  variants: setup.variants?.map(({ media_asset_id: _m, ...d }) => d),
+                }
+              : setup,
+            this.variantActor(ctx),
+          );
 
         const current = await tx.product.findUniqueOrThrow({
           where: { id },
@@ -502,6 +546,8 @@ export class ProductsService {
           const after = await this.syncMedia(tx, ctx.store_id, id, nextMedia, primary);
           if (before !== JSON.stringify(after)) changed.add("media");
         }
+        if (setup && deferImages)
+          await this.variants.applyDraftImages(tx, ctx.store_id, id, setup.variants ?? []);
 
         if (input.status !== undefined && input.status !== current.status) {
           if (!ctx.can_publish) throw this.publishForbidden();
@@ -559,6 +605,7 @@ export class ProductsService {
       });
     } catch (err) {
       if (input.handle && isHandleViolation(err)) throw handleTaken(input.handle);
+      if (input.variant_setup && isSkuViolation(err)) throw skuTaken("(variants)", "variants");
       throw err;
     }
     return this.get(ctx.store_id, id);
@@ -1173,6 +1220,15 @@ export class ProductsService {
       price_minor: num(v.price_minor),
       compare_at_minor: num(v.compare_at_minor),
       cost_minor: num(v.cost_minor),
+    };
+  }
+
+  private variantActor(ctx: ActorContext) {
+    return {
+      store_id: ctx.store_id,
+      user_id: ctx.user_id,
+      request_id: ctx.request_id,
+      can_adjust_inventory: ctx.can_adjust_inventory,
     };
   }
 

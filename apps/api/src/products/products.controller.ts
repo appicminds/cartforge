@@ -39,6 +39,7 @@ import {
   type ProductDuplicate,
   type ProductListQuery,
   type ProductOptionsApply,
+  type ProductOptionsPreview,
   type ProductUpdate,
   type VariantBulkUpdate,
 } from "@cartforge/validation";
@@ -173,11 +174,11 @@ export class ProductsController {
     @CurrentStore() store: StoreContext,
     @Param("id", productId) id: string,
     @Body(new ZodValidationPipe(productOptionsPreviewSchema))
-    body: { options: ProductOptionsApply["options"] },
+    body: ProductOptionsPreview,
     @Req() req: Request,
   ): Promise<DetailResponse<VariantPlan>> {
     return {
-      data: await this.variants.preview(store.store_id, id, body.options),
+      data: await this.variants.preview(store.store_id, id, body.options, body.renames),
       request_id: String(req.id),
     };
   }
@@ -201,6 +202,7 @@ export class ProductsController {
       store_id: store.store_id,
       user_id: auth.user_id,
       request_id: String(req.id),
+      can_adjust_inventory: store.permissions.has(PERMISSIONS.INVENTORY_ADJUST),
     });
     return { data: await this.products.get(store.store_id, id), plan, request_id: String(req.id) };
   }

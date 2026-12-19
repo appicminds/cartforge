@@ -9,14 +9,8 @@ import type {
   StockAlertView,
   StockMovementSummary,
   StockState,
-  VariantPlan,
 } from "@cartforge/types";
-import type {
-  InventoryAdjust,
-  ProductOptionsInput,
-  VariantBulkUpdate,
-  VariantUpdate,
-} from "@cartforge/validation";
+import type { InventoryAdjust } from "@cartforge/validation";
 import { apiRequest } from "./api-client";
 import { storeKey, useSession } from "./session";
 
@@ -81,60 +75,6 @@ export function useAdjustStock() {
         storeId,
       }).then((r) => r.data),
     onSuccess: () => refresh(),
-  });
-}
-
-export function usePreviewOptions(productId: string) {
-  const storeId = useStoreId();
-  return useMutation({
-    mutationFn: (options: ProductOptionsInput) =>
-      apiRequest<DetailResponse<VariantPlan>>(`/products/${productId}/options/preview`, {
-        method: "POST",
-        body: { options },
-        storeId,
-      }).then((r) => r.data),
-  });
-}
-
-export function useApplyOptions(productId: string) {
-  const storeId = useStoreId();
-  const refresh = useRefresh();
-  return useMutation({
-    mutationFn: (body: { options: ProductOptionsInput; confirm_removals?: boolean }) =>
-      apiRequest<DetailResponse<ProductDetail>>(`/products/${productId}/options`, {
-        method: "PUT",
-        body,
-        storeId,
-      }).then((r) => r.data),
-    onSuccess: (p) => refresh(p),
-  });
-}
-
-export function useUpdateVariant() {
-  const storeId = useStoreId();
-  const refresh = useRefresh();
-  return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: VariantUpdate }) =>
-      apiRequest<DetailResponse<ProductDetail>>(`/variants/${id}`, {
-        method: "PATCH",
-        body,
-        storeId,
-      }).then((r) => r.data),
-    onSuccess: (p) => refresh(p),
-  });
-}
-
-export function useBulkUpdateVariants(productId: string) {
-  const storeId = useStoreId();
-  const refresh = useRefresh();
-  return useMutation({
-    mutationFn: (body: VariantBulkUpdate) =>
-      apiRequest<DetailResponse<ProductDetail>>(`/products/${productId}/variants`, {
-        method: "PATCH",
-        body,
-        storeId,
-      }).then((r) => r.data),
-    onSuccess: (p) => refresh(p),
   });
 }
 

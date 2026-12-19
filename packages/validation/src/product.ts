@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { paginationQuerySchema, requiredText, uuidSchema } from "./common.js";
 import { moneyMinorSchema } from "./money.js";
-import { MAX_STOCK, thresholdSchema } from "./variants.js";
+import { MAX_STOCK, productOptionsApplySchema, thresholdSchema } from "./variants.js";
 
 export const PRODUCT_STATUSES = ["draft", "active", "archived"] as const;
 export const PRODUCT_TYPES = ["simple", "variable"] as const;
@@ -171,6 +171,8 @@ export const productCreateSchema = z
     inventory_quantity: z.number().int().min(0).max(MAX_STOCK).optional(),
     media: productMediaInputSchema.optional(),
     primary_media_id: uuidSchema.nullish(),
+    /** Options and variants, created with the product (variant images index `media`). */
+    variant_setup: productOptionsApplySchema.optional(),
   })
   .refine(compareAtRule, compareAtIssue);
 export type ProductCreateInput = z.input<typeof productCreateSchema>;
@@ -193,6 +195,8 @@ export const productUpdateSchema = z
     primary_media_id: uuidSchema.nullish(),
     /** Required to change the handle of a product that is (or was) published. */
     confirm_handle_change: z.boolean().optional(),
+    /** Options and variant fields, saved first in the same transaction. */
+    variant_setup: productOptionsApplySchema.optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).some((k) => k !== "confirm_handle_change"), {

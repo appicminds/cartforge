@@ -160,6 +160,27 @@ Design notes:
   permissions"); setting initial stock on create needs `inventory.adjust` too.
 - Single default location per store (backfilled by migration, created by seed; future store
   creation must create one — `InventoryService.defaultLocation` also self-heals).
+
+**Follow-up (2026-12-19): variant flow reworked to match Shopify's.**
+
+- **One Save:** options, value renames and per-variant edits (SKU, barcode, prices, cost, tracking,
+  image, threshold, stock) go in an optional `variant_setup` field on product create/update and are
+  saved in the same transaction. A new product can get variants before its first save. Any bad row
+  rolls back everything, with errors at `variants.<i>.<field>`.
+- **Renames keep the variant:** `renames.options` / `renames.values` rename in place, so ids, SKUs,
+  prices and stock stay. Reconciliation (`planVariants`, `applyRenames`) now lives in
+  `packages/validation/src/variant-plan.ts`, so the admin draft and the server work the same way.
+- **Stock in the table:** `on_hand` writes an `initial` movement for new variants and a `correction`
+  movement otherwise. It needs `inventory.adjust` (403 otherwise; prices still save).
+- **Admin:** a Shopify-style option editor (open one option at a time, a value per row, drag to
+  reorder); a table where price and available stock are typed inline; group by an option; select
+  by option value; a bulk actions menu (prices, compare-at, cost, SKU, barcode, quantity, tracking,
+  continue selling). Removing a value asks to confirm at Save and lists the stock that would go.
+  The old `/products/:id/options`, `PATCH /variants/:id` and bulk endpoints stay for API clients.
+- A single variant can't be deleted on its own: variants are the full set of option combinations,
+  so you remove a value instead.
+- Evidence: `apps/api/test/variant-setup.e2e.test.ts` (9), `variant-plan.test.ts` (11),
+  `apps/admin/e2e/variants-inventory.spec.ts` (6).
 - Reservations (`reserved`) exist in the schema; reserve/release logic arrives with checkout (Next 4).
 - Weight and package dimensions (PRD §8.4 E) are not in Sprint 3 scope; planned with shipping.
 - Shared `Dialog` now mounts its content only while open (no hidden duplicate forms in the page).

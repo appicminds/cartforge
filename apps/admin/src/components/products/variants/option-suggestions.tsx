@@ -1,9 +1,7 @@
 "use client";
 
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
-import { Trash2 } from "lucide-react";
-import { Button, Input } from "@cartforge/ui";
-import { TagInput } from "@/components/tag-input";
+import { useMemo, useState, type InputHTMLAttributes, type KeyboardEvent, type Ref } from "react";
+import { Input } from "@cartforge/ui";
 import {
   COMMON_OPTIONS,
   EXTRA_VALUES,
@@ -26,19 +24,22 @@ const NOT_VARIANTS = new Set(["age group", "target gender", "size type"]);
 const FIRST = ["size", "color", "length", "fabric", "material"];
 
 /** A text input with a list of suggestions; anything typed is kept as is. */
-function SuggestInput({
+export function SuggestInput({
   id,
   value,
   onChange,
   suggestions,
   placeholder,
+  ...rest
 }: {
   id: string;
   value: string;
   onChange: (v: string) => void;
   suggestions: string[];
   placeholder?: string;
-}) {
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "id"> & {
+    ref?: Ref<HTMLInputElement>;
+  }) {
   const listId = `${id}-list`;
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -71,9 +72,10 @@ function SuggestInput({
   return (
     <div className="relative">
       <Input
+        {...rest}
         id={id}
         value={value}
-        maxLength={60}
+        maxLength={rest.maxLength ?? 60}
         placeholder={placeholder}
         autoComplete="off"
         role="combobox"
@@ -87,8 +89,14 @@ function SuggestInput({
           setActive(-1);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={onKey}
+        onBlur={(e) => {
+          setOpen(false);
+          rest.onBlur?.(e);
+        }}
+        onKeyDown={(e) => {
+          onKey(e);
+          if (!e.defaultPrevented) rest.onKeyDown?.(e);
+        }}
       />
       {show && (
         <ul
@@ -120,35 +128,19 @@ function SuggestInput({
 }
 
 /**
- * One option in the options editor: a name with suggestions from the product's category
- * (plus common ones), and values suggested from what the store already uses and the
- * category's usual values.
+ * Suggestions for one option: names from the product's category (plus common ones) that
+ * the other options don't use, and values the store already uses or the category lists.
  */
-export function OptionRow({
-  index,
-  name,
-  values,
-  attributes,
-  takenNames,
-  onName,
-  onValues,
-  onRemove,
-}: {
-  index: number;
-  name: string;
-  values: string[];
-  attributes: TaxonomyAttribute[];
-  /** Names the other options already use. */
-  takenNames: string[];
-  onName: (v: string) => void;
-  onValues: (v: string[]) => void;
-  onRemove: () => void;
-}) {
-  const id = useId();
+export function useOptionSuggestions(
+  name: string,
+  attributes: TaxonomyAttribute[],
+  takenNames: string[],
+): { names: string[]; values: string[] } {
   const used = useUsedOptionValues(name);
-  const taken = new Set(takenNames.map(canon));
+  const takenKey = takenNames.map(canon).join("|");
 
-  const nameSuggestions = useMemo(() => {
+  const names = useMemo(() => {
+    const taken = new Set(takenKey.split("|"));
     const out: string[] = [];
     const fit = attributes.map((a) => a.name).filter((n) => !NOT_VARIANTS.has(canon(n)));
     const rank = (n: string) => {
@@ -159,49 +151,19 @@ export function OptionRow({
     for (const n of [...fit, ...COMMON_OPTIONS])
       if (!taken.has(canon(n)) && !out.some((x) => canon(x) === canon(n))) out.push(n);
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attributes, takenNames.join("|")]);
+  }, [attributes, takenKey]);
 
-  const valueSuggestions = useMemo(() => {
+  const values = useMemo(() => {
     const key = canon(name);
     if (!key) return [];
     const attr = attributes.find((a) => canon(a.name) === key);
-    return [...(used.data ?? []), ...(attr?.values ?? []), ...(EXTRA_VALUES[key] ?? [])];
+    const out: string[] = [];
+    for (const v of [...(used.data ?? []), ...(attr?.values ?? []), ...(EXTRA_VALUES[key] ?? [])])
+      if (!out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
+    return out;
   }, [name, attributes, used.data]);
 
-  const label = name || `Option ${index + 1}`;
-  return (
-    <div className="flex flex-col gap-2 rounded-lg bg-surface-sunken/60 p-3 sm:flex-row sm:items-start">
-      <div className="flex flex-col gap-1 sm:w-44">
-        <label htmlFor={id} className="text-sm text-fg">
-          Option {index + 1} name
-        </label>
-        <SuggestInput
-          id={id}
-          value={name}
-          onChange={onName}
-          suggestions={nameSuggestions}
-          placeholder={nameSuggestions[0] ?? "Option"}
-        />
-      </div>
-      <div className="min-w-0 flex-1">
-        <TagInput
-          label={`${label} values`}
-          values={values}
-          onChange={onValues}
-          suggestions={valueSuggestions}
-          swatch={isColorOption(name) ? swatchFor : undefined}
-        />
-      </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Remove option ${name || index + 1}`}
-        className="self-end sm:mt-5 sm:self-start"
-        onClick={onRemove}
-      >
-        <Trash2 aria-hidden />
-      </Button>
-    </div>
-  );
+  return { names, values };
 }
+
+export { isColorOption, swatchFor };

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { combinations, comboTitle, planVariants, type ExistingVariant } from "./variant-plan";
+import {
+  applyRenames,
+  combinations,
+  comboTitle,
+  planVariants,
+  type ExistingVariant,
+} from "./variant-plan";
 
 const v = (id: string, position: number, values: Record<string, string>): ExistingVariant => ({
   id,
@@ -89,5 +95,42 @@ describe("planVariants", () => {
     const p = planVariants([{ name: "Size", values: ["S", "M"] }], existing);
     expect(p.create).toEqual([]);
     expect(p.remove).toEqual([]);
+  });
+});
+
+describe("applyRenames", () => {
+  const existing = [
+    v("a", 0, { Colour: "Red", Size: "M" }),
+    v("b", 1, { Colour: "Blue", Size: "M" }),
+  ];
+
+  it("keeps every variant when an option and a value are renamed", () => {
+    const renamed = applyRenames(existing, {
+      options: [{ from: "colour", to: "Color" }],
+      values: [{ option: "Color", from: "red", to: "Crimson" }],
+    });
+    const plan = planVariants(
+      [
+        { name: "Color", values: ["Crimson", "Blue"] },
+        { name: "Size", values: ["M"] },
+      ],
+      renamed,
+    );
+    expect(titles(plan)).toEqual({
+      keep: ["a→Crimson / M", "b→Blue / M"],
+      create: [],
+      remove: [],
+    });
+  });
+
+  it("without renames, a renamed value replaces its variant", () => {
+    const plan = planVariants(
+      [
+        { name: "Colour", values: ["Crimson", "Blue"] },
+        { name: "Size", values: ["M"] },
+      ],
+      existing,
+    );
+    expect(titles(plan).remove).toEqual(["a"]);
   });
 });

@@ -31,16 +31,30 @@ export const productOptionsSchema = z
   });
 export type ProductOptionsInput = z.output<typeof productOptionsSchema>;
 
-export const productOptionsApplySchema = z
+/**
+ * Options and values the merchant renamed in place ("Colour" → "Color", "M" → "Medium").
+ * Existing variants follow the rename and keep their SKU, price and stock, instead of
+ * being removed and created again. `values[].option` is the option's new name.
+ */
+export const optionRenamesSchema = z
   .object({
-    options: productOptionsSchema,
-    /** Required when the change would delete existing variants (PRD §8.4 F). */
-    confirm_removals: z.boolean().optional(),
+    options: z
+      .array(z.object({ from: optionText(60, "Option name"), to: optionText(60, "Option name") }))
+      .max(MAX_OPTIONS)
+      .default([]),
+    values: z
+      .array(
+        z.object({
+          option: optionText(60, "Option name"),
+          from: optionText(80, "Value"),
+          to: optionText(80, "Value"),
+        }),
+      )
+      .max(MAX_OPTIONS * MAX_OPTION_VALUES)
+      .default([]),
   })
   .strict();
-export type ProductOptionsApply = z.output<typeof productOptionsApplySchema>;
-
-export const productOptionsPreviewSchema = z.object({ options: productOptionsSchema }).strict();
+export type OptionRenames = z.output<typeof optionRenamesSchema>;
 
 const nullableText = (max: number) =>
   z
@@ -55,6 +69,79 @@ export const thresholdSchema = z
   .int("Whole numbers only")
   .min(0, "Can't be negative")
   .max(1_000_000);
+
+/**
+ * One variant's fields as typed in the product page's variants table, found by its
+ * values (one per option, in option order), so variants that don't exist yet can be
+ * priced in the same save. Omitted fields keep their value (new variants copy the
+ * first variant). `on_hand` sets the counted stock at the main location.
+ */
+export const variantDraftSchema = z
+  .object({
+    combination: z.array(optionText(80, "Value")).max(MAX_OPTIONS),
+    sku: nullableText(100),
+    barcode: nullableText(100),
+    price_minor: moneyMinorSchema.nullable().optional(),
+    compare_at_minor: moneyMinorSchema.nullable().optional(),
+    cost_minor: moneyMinorSchema.nullable().optional(),
+    inventory_tracking: z.boolean().optional(),
+    continue_selling: z.boolean().optional(),
+    media_asset_id: uuidSchema.nullable().optional(),
+    low_stock_threshold: thresholdSchema.nullable().optional(),
+    on_hand: z
+      .number()
+      .int("Whole numbers only")
+      .min(0, "Can't be negative")
+      .max(1_000_000)
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (v) =>
+      v.compare_at_minor == null || v.price_minor == null || v.compare_at_minor > v.price_minor,
+    { message: "Compare-at price must be higher than the price", path: ["compare_at_minor"] },
+  );
+export type VariantDraft = z.output<typeof variantDraftSchema>;
+
+/**
+ * Options, renames and variant fields saved together, in one transaction: through
+ * PUT /products/:id/options, or as `variant_setup` when creating or saving a product.
+ */
+export const productOptionsApplySchema = z
+  .object({
+    options: productOptionsSchema,
+    renames: optionRenamesSchema.optional(),
+    variants: z.array(variantDraftSchema).max(MAX_VARIANTS).optional(),
+    /** Required when the change would delete existing variants (PRD §8.4 F). */
+    confirm_removals: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    const keys = new Set<string>();
+    v.variants?.forEach((d, i) => {
+      if (d.combination.length !== v.options.length)
+        ctx.addIssue({
+          code: "custom",
+          path: ["variants", i, "combination"],
+          message: "Give one value for each option",
+        });
+      const key = d.combination.map((x) => x.toLowerCase()).join("\u0000");
+      if (keys.has(key))
+        ctx.addIssue({
+          code: "custom",
+          path: ["variants", i, "combination"],
+          message: "This variant is listed twice",
+        });
+      keys.add(key);
+    });
+  });
+export type ProductOptionsApply = z.output<typeof productOptionsApplySchema>;
+export type ProductOptionsApplyInput = z.input<typeof productOptionsApplySchema>;
+
+export const productOptionsPreviewSchema = z
+  .object({ options: productOptionsSchema, renames: optionRenamesSchema.optional() })
+  .strict();
+export type ProductOptionsPreview = z.output<typeof productOptionsPreviewSchema>;
 
 /** Per-variant fields; also accepted on a simple product (applied to its default variant). */
 export const variantFieldsSchema = {

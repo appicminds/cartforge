@@ -57,63 +57,73 @@ test.describe("Variants and inventory (Sprint 3)", () => {
     await expect(activity).toContainText("Created the product");
   });
 
-  test("options → preview → apply; edit, bulk-price and remove variants", async ({ page }) => {
+  test("options on an existing product: add, type prices, rename, remove — one Save", async ({
+    page,
+  }) => {
     await signIn(page, "admin@cartforge.test");
     await createSimple(page, `Hoodie ${RUN}`, { price: "40", sku: `HOOD-${RUN}`, qty: "6" });
 
-    await page.getByRole("button", { name: "Add options" }).click();
-    await page.getByLabel("Option 1 name").fill("Size");
-    const values = page.getByLabel("Size values");
-    await values.fill("S");
-    await values.press("Enter");
-    await values.fill("M, L");
-    await expect(page.getByText("3 variants")).toBeVisible();
-    await page.getByRole("button", { name: "Review changes" }).click();
-
-    const review = page.getByRole("dialog", { name: "Review variant changes" });
-    await expect(review).toContainText("1 → 3 variants");
-    await expect(review).toContainText("Default → S");
-    await expect(review).toContainText("M");
-    await review.getByRole("button", { name: "Apply changes" }).click();
-    await expect(page.getByText("Variants updated")).toBeVisible();
-
+    await page.getByRole("button", { name: "Add options like size or color" }).click();
+    await page.getByLabel("Option name").fill("Size");
+    await page.getByLabel("Add a value to Size").fill("S");
+    await page.getByLabel("Add a value to Size").fill("M");
+    await page.getByLabel("Add a value to Size").fill("L");
+    await page.getByRole("button", { name: "Done" }).click();
+    // Folded into a line of chips; the table shows the three variants before saving.
+    await expect(page.getByRole("button", { name: "Edit Size" })).toContainText("SML");
     const table = variantsTable(page);
     await expect(table.getByRole("row")).toHaveCount(4);
+    // The simple product's SKU, price and stock stay on the first variant.
     const sRow = table.getByRole("row", { name: /\bS\b/ });
     await expect(sRow).toContainText(`HOOD-${RUN}`);
-    await expect(sRow).toContainText("$40.00");
-    await expect(sRow).toContainText("6");
-    await expect(page.getByText("Variable — has options")).toBeVisible();
+    await expect(sRow.getByLabel("Price for S")).toHaveValue("40.00");
+    await expect(sRow.getByLabel("Available for S")).toHaveValue("6");
+    await expect(table.getByLabel("Price for M")).toHaveValue("40.00");
 
-    // Edit one variant.
+    await table.getByLabel("Price for M").fill("45");
+    await table.getByLabel("Available for L").fill("3");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Product saved").last()).toBeVisible();
+    await expect(page.getByText("Variable — has options")).toBeVisible();
+    await expect(table.getByLabel("Price for M")).toHaveValue("45.00");
+    await expect(table.getByLabel("Available for L")).toHaveValue("3");
+
+    // Edit one variant in its dialog (saved with the product).
     await page.getByRole("button", { name: "Actions for M" }).click();
     await page.getByRole("menuitem", { name: "Edit variant" }).click();
-    const edit = page.getByRole("dialog", { name: "Edit M" });
-    await edit.getByLabel("Price", { exact: true }).fill("45");
+    const edit = page.getByRole("dialog", { name: "M" });
     await edit.getByLabel("SKU").fill(`HOOD-M-${RUN}`);
-    await edit.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Saved M")).toBeVisible();
-    await expect(table.getByRole("row", { name: /\bM\b/ })).toContainText("$45.00");
+    await edit.getByRole("button", { name: "Done" }).click();
 
-    // Bulk price.
+    // Bulk-edit prices for every variant.
     await page.getByLabel("Select all variants").check();
-    await page
-      .getByRole("region", { name: "Bulk actions" })
-      .getByRole("button", { name: "Edit prices" })
-      .click();
-    const bulk = page.getByRole("dialog", { name: "Edit prices for 3 variants" });
-    await bulk.getByLabel("Price", { exact: true }).fill("38");
-    await bulk.getByRole("button", { name: "Apply" }).click();
-    await expect(page.getByText("Updated 3 variants")).toBeVisible();
-    await expect(table.getByText("$38.00")).toHaveCount(3);
+    await page.getByRole("button", { name: "Bulk actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit prices" }).click();
+    const bulk = page.getByRole("dialog", { name: "Edit price" });
+    await bulk.getByLabel("Apply Price to all").fill("38");
+    await bulk.getByRole("button", { name: "Apply to all" }).click();
+    await bulk.getByRole("button", { name: "Done" }).click();
 
-    // Remove a value: preview warns, apply removes.
-    await page.getByRole("button", { name: "Edit options" }).click();
-    await page.getByRole("button", { name: "Remove L" }).click();
-    await page.getByRole("button", { name: "Review changes" }).click();
-    await expect(review).toContainText("1 variant will be removed");
-    await review.getByRole("button", { name: "Remove 1 and apply" }).click();
-    await expect(page.getByText("Variants updated")).toBeVisible();
+    // Rename a value in place: the variant (and its stock) is kept.
+    await page.getByRole("button", { name: "Edit Size" }).click();
+    await page.getByLabel("Value 3").fill("Large");
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Product saved").last()).toBeVisible();
+    await expect(table.getByLabel("Available for Large")).toHaveValue("3");
+    await expect(table.getByRole("row", { name: /\bM\b/ })).toContainText(`HOOD-M-${RUN}`);
+    for (const t of ["S", "M", "Large"])
+      await expect(table.getByLabel(`Price for ${t}`)).toHaveValue("38.00");
+
+    // Removing a value asks first, when saving.
+    await page.getByRole("button", { name: "Edit Size" }).click();
+    await page.getByRole("button", { name: "Remove Large" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "Remove 1 variant?" });
+    await expect(confirm).toContainText("Large · 3 in stock");
+    await confirm.getByRole("button", { name: "Remove and save" }).click();
+    await expect(page.getByText("Product saved").last()).toBeVisible();
     await expect(table.getByRole("row")).toHaveCount(3);
 
     // List shows the variable product with variants and stock.
@@ -121,6 +131,47 @@ test.describe("Variants and inventory (Sprint 3)", () => {
     await expect(page.getByRole("row", { name: new RegExp(`Hoodie ${RUN}`) })).toContainText(
       "6 in stock · 2 variants",
     );
+  });
+
+  test("new product: options, grouped variants and prices saved in one go", async ({ page }) => {
+    await signIn(page, "admin@cartforge.test");
+    await page.goto("/admin/products/new");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill(`Tee ${RUN}`);
+    await page.getByLabel("Price", { exact: true }).fill("20");
+
+    await page.getByRole("button", { name: "Add options like size or color" }).click();
+    await page.getByLabel("Option name").fill("Color");
+    await page.getByLabel("Add a value to Color").fill("Red");
+    await page.getByLabel("Add a value to Color").fill("Blue");
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Add another option" }).click();
+    await page.getByLabel("Option name").fill("Size");
+    await page.getByLabel("Add a value to Size").fill("S");
+    await page.getByLabel("Add a value to Size").fill("M");
+    await page.getByRole("button", { name: "Done" }).click();
+
+    // Grouped by the first option; the price typed earlier carries over.
+    const table = variantsTable(page);
+    await expect(table.getByRole("button", { name: /Red\s*2 variants/ })).toBeVisible();
+    await expect(table.getByLabel("Price for Red / S")).toHaveValue("20");
+    // A group's price sets all of its variants.
+    await table.getByLabel("Price for all Blue").fill("25");
+    await table.getByLabel("Price for all Blue").press("Enter");
+    await expect(table.getByLabel("Price for Blue / M")).toHaveValue("25");
+    await table.getByLabel("Available for Red / M").fill("4");
+
+    // Select by option value.
+    await page.getByRole("button", { name: "Select by Size" }).click();
+    await page.getByRole("menuitem", { name: "S", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Bulk actions" })).toContainText("2 selected");
+
+    await page.getByRole("button", { name: "Save product" }).click();
+    await expect(page.getByText("Product created")).toBeVisible();
+    await page.waitForURL(/\/admin\/products\/[0-9a-f-]{36}$/);
+    await expect(table.getByLabel("Price for Blue / S")).toHaveValue("25.00");
+    await expect(table.getByLabel("Price for Red / S")).toHaveValue("20.00");
+    await expect(table.getByLabel("Available for Red / M")).toHaveValue("4");
+    await expect(page.getByText("Variable — has options")).toBeVisible();
   });
 
   test("inventory page: tabs, search, adjust and history", async ({ page }) => {
