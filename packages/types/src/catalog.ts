@@ -33,6 +33,10 @@ export interface ProductListItem {
   updated_at: string;
 }
 
+/**
+ * A variant's stock. On a product, the counts are added up over the store's active
+ * locations (`location_id` is the main one, and `levels` has each location).
+ */
 export interface InventorySnapshot {
   location_id: string;
   on_hand: number;
@@ -67,12 +71,43 @@ export interface ProductVariantSummary {
   continue_selling: boolean;
   media_asset_id: string | null;
   inventory: InventorySnapshot;
+  /** Stock at each active location, main location first. */
+  levels: LocationLevel[];
+  weight: number | null;
+  weight_unit: "kg" | "g" | "lb" | "oz";
+  country_of_origin: string | null;
+  hs_code: string | null;
+}
+
+export interface LocationLevel {
+  location_id: string;
+  location_name: string;
+  on_hand: number;
+  reserved: number;
+  available: number;
+}
+
+/** A place stock is kept (Settings → Locations). */
+export interface LocationView {
+  id: string;
+  name: string;
+  is_default: boolean;
+  status: "active" | "archived";
+  address1: string | null;
+  city: string | null;
+  country_code: string | null;
+  fulfills_online_orders: boolean;
+  /** Units on hand here, over all variants. */
+  on_hand: number;
+  created_at: string;
 }
 
 export interface ProductOptionSummary {
   id: string;
   name: string;
   position: number;
+  /** Category attribute handle the option follows (its values come from that list). */
+  linked: string | null;
   values: { id: string; value: string; position: number }[];
 }
 
@@ -93,7 +128,9 @@ export interface InventoryRow {
   sku: string | null;
   thumbnail_url: string | null;
   inventory_tracking: boolean;
+  /** The location shown, or the main location when counts are added over all of them. */
   location_id: string;
+  /** "All locations" when counts are added up. */
   location_name: string;
   on_hand: number;
   reserved: number;
@@ -215,6 +252,7 @@ export const CATALOG_ERROR_CODES = {
   COLLECTION_HANDLE_TAKEN: "COLLECTION_HANDLE_TAKEN",
   INVENTORY_NOT_TRACKED: "INVENTORY_NOT_TRACKED",
   INVENTORY_NO_CHANGE: "INVENTORY_NO_CHANGE",
+  LOCATION_IN_USE: "LOCATION_IN_USE",
 } as const;
 
 // ───────────── Organization ─────────────

@@ -160,8 +160,59 @@ Design notes:
   permissions"); setting initial stock on create needs `inventory.adjust` too.
 - Single default location per store (backfilled by migration, created by seed; future store
   creation must create one — `InventoryService.defaultLocation` also self-heals).
+
+**Follow-up (2026-12-19): variant flow reworked to match Shopify's.**
+
+- **One Save:** options, value renames and per-variant edits (SKU, barcode, prices, cost, tracking,
+  image, threshold, stock) go in an optional `variant_setup` field on product create/update and are
+  saved in the same transaction. A new product can get variants before its first save. Any bad row
+  rolls back everything, with errors at `variants.<i>.<field>`.
+- **Renames keep the variant:** `renames.options` / `renames.values` rename in place, so ids, SKUs,
+  prices and stock stay. Reconciliation (`planVariants`, `applyRenames`) now lives in
+  `packages/validation/src/variant-plan.ts`, so the admin draft and the server work the same way.
+- **Stock in the table:** `on_hand` writes an `initial` movement for new variants and a `correction`
+  movement otherwise. It needs `inventory.adjust` (403 otherwise; prices still save).
+- **Admin:** a Shopify-style option editor (open one option at a time, a value per row, drag to
+  reorder); a table where price and available stock are typed inline; group by an option; select
+  by option value; a bulk actions menu (prices, compare-at, cost, SKU, barcode, quantity, tracking,
+  continue selling). Removing a value asks to confirm at Save and lists the stock that would go.
+  The old `/products/:id/options`, `PATCH /variants/:id` and bulk endpoints stay for API clients.
+- Evidence: `apps/api/test/variant-setup.e2e.test.ts` (9), `variant-plan.test.ts` (11),
+  `apps/admin/e2e/variants-inventory.spec.ts` (6).
+
+**Follow-up (2026-12-19): the remaining Shopify variant gaps.**
+
+- **Delete one variant:** `variant_setup.deleted` lists combinations to drop. Combinations that are
+  missing are only re-created when they use a new value, so a deleted one stays deleted; values no
+  variant uses any more are pruned. A product always keeps at least one variant (422).
+- **2048 variants** (`MAX_VARIANTS`), 250 values per option. Saves are batched (`createMany`, one
+  `UPDATE … FROM (VALUES …)` per 500 kept variants); 2048 variants save in about 4 s. JSON body limit
+  is 4 MB.
+- **Locations:** `/locations` (list: `inventory.read`; add/edit: `store.settings.write`), up to 50,
+  names unique per store. A location can be made the main one, set not to fulfil online orders
+  (at least one active location must) or deactivated (only when it holds no stock, never the main
+  one). Product stock is the sum over active locations, with `levels[]` per location; the storefront,
+  cart, add-ons, labels and stock alerts count only locations that fulfil online orders. Checkout
+  holds take stock from the main location first, then the others, and the sale is deducted from the
+  locations that were held. Admin: Settings → Locations; a location filter on Inventory; Adjust
+  stock asks which location when there are several.
+- **Variant page** (`/admin/products/:id/variants/:variantId`): every field of one variant, a list of
+  the product's other variants, stock per location, and shipping fields: weight + unit, country of
+  origin and HS code (new columns). Exports write "Variant Grams" from the weight.
+- **Bulk editor:** a spreadsheet dialog over the selected variants: pick columns (prices, SKU,
+  barcode, stock per location, tracking, weight, HS code, origin…), fill a column for all, move with
+  the arrow keys and Enter. Edits go into the product's unsaved changes.
+- **Search and filters** in the variants table (by name, SKU or barcode, and per option value), with
+  paging for large products.
+- **Category-linked options:** an option named after an attribute of the product's category (e.g.
+  Color) links to it; its values come from the category's list and the server checks and normalises
+  them (`ProductOption.linked_attribute`). It can be unlinked to use custom values.
+- Not done yet: CSV import doesn't read weight or per-location stock; returns go back to the main
+  location; no transfers between locations.
+- Evidence: `apps/api/test/variant-gaps.e2e.test.ts` (9), `variant-plan.test.ts` (17),
+  `apps/admin/e2e/variants-inventory.spec.ts` (8).
 - Reservations (`reserved`) exist in the schema; reserve/release logic arrives with checkout (Next 4).
-- Weight and package dimensions (PRD §8.4 E) are not in Sprint 3 scope; planned with shipping.
+- Weight is on variants now (see above); package dimensions (PRD §8.4 E) are planned with shipping.
 - Shared `Dialog` now mounts its content only while open (no hidden duplicate forms in the page).
 
 ## Sprint 4 — Organization, SEO & publishing

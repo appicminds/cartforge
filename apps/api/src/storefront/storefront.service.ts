@@ -28,6 +28,7 @@ import { MarketsService, type ResolvedMarket } from "../commerce/markets/markets
 import { AddonsService } from "../catalog/addons.service";
 import { LabelsService } from "../catalog/labels.service";
 import { SalesService } from "../commerce/sales/sales.service";
+import { SELLABLE_LEVELS, sellableFree } from "../inventory/inventory.service";
 
 const PRODUCT_INCLUDE = {
   variants: {
@@ -35,7 +36,7 @@ const PRODUCT_INCLUDE = {
     orderBy: { position: "asc" },
     include: {
       option_values: { include: { option_value: { include: { option: true } } } },
-      inventory: { where: { location: { is_default: true } } },
+      inventory: { where: SELLABLE_LEVELS },
     },
   },
   options: { orderBy: { position: "asc" }, include: { values: { orderBy: { position: "asc" } } } },
@@ -645,8 +646,7 @@ export class StorefrontService {
     const images = p.media.map((m) => storefrontMedia(m.asset, m.alt_text ?? m.asset.alt_text));
     const imageIndex = new Map(p.media.map((m, i) => [m.media_asset_id, i]));
     const variants = p.variants.map((v) => {
-      const level = v.inventory[0];
-      const available = (level?.on_hand ?? 0) - (level?.reserved ?? 0);
+      const available = sellableFree(v.inventory);
       return {
         id: v.id,
         title: v.title,

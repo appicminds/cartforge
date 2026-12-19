@@ -16,6 +16,7 @@ import { formatMinor } from "./format";
 import { PrismaService } from "../prisma/prisma.service";
 import { MarketsService, type ResolvedMarket } from "./markets/markets.service";
 import { ReservationsService } from "./reservations.service";
+import { SELLABLE_LEVELS, sellableFree } from "../inventory/inventory.service";
 
 type Client = Prisma.TransactionClient;
 
@@ -38,7 +39,7 @@ const LINE_INCLUDE = {
         },
       },
       option_values: { include: { option_value: { include: { option: true } } } },
-      inventory: { where: { location: { is_default: true } } },
+      inventory: { where: SELLABLE_LEVELS },
     },
   },
 } as const satisfies Prisma.CartLineInclude;
@@ -126,8 +127,7 @@ export function purchasable(v: LineRow["variant"]): boolean {
 /** Most a shopper can buy of this variant right now (their own holds count as theirs). null = unlimited. */
 export function maxQuantity(v: LineRow["variant"], ownHeld: number): number | null {
   if (!v.inventory_tracking || v.continue_selling) return MAX_LINE_QUANTITY;
-  const level = v.inventory[0];
-  const free = (level?.on_hand ?? 0) - (level?.reserved ?? 0) + ownHeld;
+  const free = sellableFree(v.inventory) + ownHeld;
   return Math.max(0, Math.min(MAX_LINE_QUANTITY, free));
 }
 

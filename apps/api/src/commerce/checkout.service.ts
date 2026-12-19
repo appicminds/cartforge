@@ -359,7 +359,12 @@ export class CheckoutService {
             view.billing_same_as_shipping ? view.shipping_address : view.billing_address,
           ),
           shipping_method: shipping
-            ? { id: shipping.id, name: shipping.name, price_minor: shipping.price_minor }
+            ? {
+                id: shipping.id,
+                name: shipping.name,
+                price_minor: shipping.price_minor,
+                estimate: shipping.estimate,
+              }
             : Prisma.DbNull,
           payment_method: provider.key,
           payment_method_label: provider.label,
@@ -411,25 +416,40 @@ export class CheckoutService {
         itemIds.set(line.id, item.id);
       }
 
-      // Stock: the checkout's holds become a sale.
-      await this.reservations.consumeIn(tx, checkout.id);
+      // Stock: the checkout's holds become a sale, taken from the locations that held
+      // it (anything not held, e.g. sold while out of stock, comes from the main location).
+      const holds = await this.reservations.consumeIn(tx, checkout.id);
       const tracked = await tx.productVariant.findMany({
         where: { id: { in: view.cart.lines.map((l) => l.variant_id) }, inventory_tracking: true },
         select: { id: true },
       });
       const trackedIds = new Set(tracked.map((t) => t.id));
-      for (const line of view.cart.lines) {
-        if (!trackedIds.has(line.variant_id)) continue;
-        await this.inventory.applyInTx(tx, {
-          store_id: cart.store_id,
-          variant_id: line.variant_id,
-          mode: "delta",
-          quantity: -line.quantity,
-          type: "sale",
-          reason: `Order ${number}`,
-          reference: { type: "order", id: order.id },
-          actor_id: null,
-        });
+      const sold = new Map<string, number>();
+      for (const line of view.cart.lines)
+        if (trackedIds.has(line.variant_id))
+          sold.set(line.variant_id, (sold.get(line.variant_id) ?? 0) + line.quantity);
+      for (const [variantId, quantity] of [...sold].sort((a, b) => a[0].localeCompare(b[0]))) {
+        let left = quantity;
+        const take: { location_id?: string; quantity: number }[] = [];
+        for (const h of holds.filter((x) => x.variant_id === variantId)) {
+          const q = Math.min(left, h.quantity);
+          if (q > 0) take.push({ location_id: h.location_id, quantity: q });
+          left -= q;
+        }
+        if (left > 0) take.push({ quantity: left });
+        for (const t of take) {
+          await this.inventory.applyInTx(tx, {
+            store_id: cart.store_id,
+            variant_id: variantId,
+            location_id: t.location_id,
+            mode: "delta",
+            quantity: -t.quantity,
+            type: "sale",
+            reason: `Order ${number}`,
+            reference: { type: "order", id: order.id },
+            actor_id: null,
+          });
+        }
       }
 
       const payment = await provider.initiate({

@@ -128,7 +128,7 @@ export class OrdersService {
     const fulfilled = sumBy(o.fulfillments.flatMap((f) => f.items));
     const refunded = sumBy(o.refunds.flatMap((r) => r.items));
     return {
-      ...this.confirmation(o),
+      ...(await this.confirmation(storeId, o)),
       cancel_reason: o.cancel_reason,
       store_value:
         o.store_currency &&
@@ -199,7 +199,7 @@ export class OrdersService {
       include: DETAIL_INCLUDE,
     });
     if (!o) throw notFound();
-    return this.confirmation(o);
+    return this.confirmation(storeId, o);
   }
 
   /** Customer view: the secret from the confirmation link is required; wrong keys look like missing orders. */
@@ -214,12 +214,52 @@ export class OrdersService {
       include: DETAIL_INCLUDE,
     });
     if (!o?.access_key_hash || !safeEqual(o.access_key_hash, sha256(key))) throw notFound();
-    return this.confirmation(o);
+    return this.confirmation(storeId, o);
   }
 
-  private confirmation(o: Row): OrderConfirmation {
+  /** Each variant's current thumbnail: its own picture, else the product's first. */
+  private async lineImages(
+    storeId: string,
+    variantIds: string[],
+  ): Promise<Map<string, { url: string; alt: string | null }>> {
+    const out = new Map<string, { url: string; alt: string | null }>();
+    if (!variantIds.length) return out;
+    const variants = await this.prisma.productVariant.findMany({
+      where: { id: { in: variantIds }, product: { store_id: storeId } },
+      select: {
+        id: true,
+        media_asset_id: true,
+        product: {
+          select: {
+            media: {
+              orderBy: [{ is_primary: "desc" }, { position: "asc" }],
+              include: { asset: { include: { derivatives: true } } },
+            },
+          },
+        },
+      },
+    });
+    for (const v of variants) {
+      const media =
+        v.product.media.find((m) => m.media_asset_id === v.media_asset_id) ?? v.product.media[0];
+      const asset = media?.asset;
+      if (!asset) continue;
+      const url = asset.derivatives.find((d) => d.name === "thumb")?.url ?? asset.url;
+      out.set(v.id, { url, alt: media?.alt_text ?? asset.alt_text ?? null });
+    }
+    return out;
+  }
+
+  private async confirmation(storeId: string, o: Row): Promise<OrderConfirmation> {
     const payment = o.payments[0];
-    const shipping = o.shipping_method as { name: string; price_minor: number } | null;
+    const shipping = o.shipping_method as {
+      name: string;
+      price_minor: number;
+      estimate?: { min_days: number | null; max_days: number | null } | null;
+    } | null;
+    const images = await this.lineImages(storeId, [
+      ...new Set(o.items.map((i) => i.variant_id).filter((v): v is string => !!v)),
+    ]);
     return {
       id: o.id,
       number: o.number,
@@ -233,7 +273,13 @@ export class OrdersService {
       email: o.email,
       shipping_address: addr(o.shipping_address),
       billing_address: addr(o.billing_address),
-      shipping_method: shipping ? { name: shipping.name, price_minor: shipping.price_minor } : null,
+      shipping_method: shipping
+        ? {
+            name: shipping.name,
+            price_minor: shipping.price_minor,
+            estimate: shipping.estimate ?? null,
+          }
+        : null,
       payment: o.payment_method
         ? {
             method: o.payment_method,
@@ -265,6 +311,7 @@ export class OrdersService {
         discount_minor: n(i.discount_minor),
         tax_minor: n(i.tax_minor),
         line_total_minor: n(i.unit_price_minor) * i.quantity,
+        image: (i.variant_id && images.get(i.variant_id)) || null,
       })),
       fulfillments: o.fulfillments.map((f) => ({
         id: f.id,

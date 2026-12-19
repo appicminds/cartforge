@@ -3,15 +3,17 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ArrowLeft, Copy, Eye } from "lucide-react";
 import { CATALOG_ERROR_CODES, PERMISSIONS, type ProductDetail } from "@cartforge/types";
 import { AdjustStockDialog } from "@/components/inventory/adjust-stock-dialog";
+import { useActiveLocations } from "@/lib/inventory";
 import { MovementsDialog } from "@/components/inventory/movements-dialog";
 import { MediaGallery, type GalleryValue } from "./media-gallery";
 import { VariantsCard } from "./variants-card";
+import { useVariantDraft, type Removal } from "./variants/draft";
 import { ActivityCard } from "./activity-card";
 import { ChipPicker } from "@/components/chip-picker";
 import { TagInput } from "@/components/tag-input";
@@ -279,8 +281,35 @@ function ProductFormInner({
     defaultValues: toFormValues(product, currency),
     mode: "onTouched",
   });
-  const productType = form.watch("product_type");
-  const [priceText, costText] = form.watch(["price", "cost"]);
+  const [priceText, costText, compareText, trackingOn, continueOn, gallery, categoryValue] =
+    form.watch([
+      "price",
+      "cost",
+      "compare_at",
+      "inventory_tracking",
+      "continue_selling",
+      "gallery",
+      "taxonomy_category",
+    ]);
+  // Options and variants: edited beside the form, saved with the same Save button.
+  const fallback = useMemo(
+    () => ({
+      price: priceText,
+      compare: compareText,
+      cost: costText,
+      tracking: trackingOn,
+      cont: continueOn,
+    }),
+    [priceText, compareText, costText, trackingOn, continueOn],
+  );
+  const activeLocations = useActiveLocations().data;
+  const draftLocations = useMemo(
+    () => activeLocations?.map((l) => ({ id: l.id, name: l.name })),
+    [activeLocations],
+  );
+  const variants = useVariantDraft({ product, currency, fallback, locations: draftLocations });
+  const productType = variants.variable ? "variable" : "simple";
+  const [removing, setRemoving] = useState<Removal[] | null>(null);
   const money = (v: string) => parseMoneyToMinor(v, currency);
   const toMinor = (v: string) => {
     const m = money(v);
@@ -292,7 +321,7 @@ function ProductFormInner({
   // Label picks live outside react-hook-form but save with the same Save button.
   const labels = useProductLabelsDraft(product?.id);
   const toast = useToast();
-  const unsaved = isDirty || labels.dirty;
+  const unsaved = isDirty || labels.dirty || variants.dirty;
   useUnsavedChangesGuard(unsaved && !isSubmitting);
   const canAdjust = can(PERMISSIONS.INVENTORY_ADJUST);
   const categories = useCategories();
@@ -324,6 +353,7 @@ function ProductFormInner({
   const handleResult = (res: SubmitResult) => {
     if (res.ok) {
       form.reset(toFormValues(res.product, currency));
+      variants.reset(res.product);
       return;
     }
     if (
@@ -332,16 +362,44 @@ function ProductFormInner({
     ) {
       return "confirm";
     }
-    setFormError(applyServerErrors(mapServerError(res.error), form.setError, FIELDS));
-  };
-
-  const submit = form.handleSubmit(async (v) => {
-    setFormError(null);
-    if (uploading) {
-      setFormError("Wait for image uploads to finish, then save.");
+    if (
+      res.error instanceof ApiError &&
+      res.error.code === CATALOG_ERROR_CODES.VARIANT_REMOVAL_REQUIRES_CONFIRMATION
+    ) {
+      // Someone else changed the variants since this page loaded.
+      setRemoving(res.error.fields.map((f) => ({ title: f.message, sku: null, on_hand: 0 })));
       return;
     }
-    const simple = v.product_type === "simple";
+    const rest = variants.takeServerErrors(res.error);
+    setFormError(applyServerErrors(mapServerError(rest), form.setError, FIELDS));
+  };
+
+  const submitWith = (confirmRemovals: boolean) =>
+    form.handleSubmit(async (v) => {
+      setFormError(null);
+      if (uploading) {
+        setFormError("Wait for image uploads to finish, then save.");
+        return;
+      }
+      const built = variants.build(confirmRemovals);
+      if (!built.ok) {
+        setFormError(built.message);
+        return;
+      }
+      if (built.removals.length && !confirmRemovals) {
+        setRemoving(built.removals);
+        return;
+      }
+      setRemoving(null);
+      const variant_setup = built.setup ?? undefined;
+      await save(v, variant_setup);
+    });
+
+  const save = async (
+    v: z.output<FormSchema>,
+    variant_setup: ProductCreateInput["variant_setup"],
+  ) => {
+    const simple = productType === "simple";
     const media = v.gallery.items.map((i) => ({
       media_asset_id: i.media_asset_id,
       alt_text: i.alt_text,
@@ -352,7 +410,8 @@ function ProductFormInner({
       const res = await onCreate({
         title: v.title,
         description_html: v.description_html,
-        product_type: v.product_type,
+        product_type: productType,
+        ...(variant_setup && { variant_setup }),
         vendor: v.vendor || null,
         status: v.status,
         handle: v.handle || undefined,
@@ -409,6 +468,7 @@ function ProductFormInner({
     if (dirtyFields.tags) body.tags = v.tags;
     if (dirtyFields.seo_title) body.seo_title = v.seo_title || null;
     if (dirtyFields.seo_description) body.seo_description = v.seo_description || null;
+    if (variant_setup) body.variant_setup = variant_setup;
     if (dirtyFields.gallery) {
       body.media = media;
       body.primary_media_id = primary_media_id;
@@ -431,7 +491,8 @@ function ProductFormInner({
     }
     if (!Object.keys(body).length) return form.reset(form.getValues());
     if (handleResult(await onUpdate(body)) === "confirm") setConfirmHandle(body);
-  });
+  };
+  const submit = submitWith(false);
 
   const confirmHandleChange = async () => {
     if (!confirmHandle || !onUpdate) return;
@@ -770,18 +831,23 @@ function ProductFormInner({
             </Card>
           )}
 
-          {product ? (
-            <VariantsCard product={product} formDirty={isDirty} />
-          ) : (
-            <Card>
-              <CardHeader title="Variants" />
-              <CardBody>
-                <p className="text-sm text-fg-muted">
-                  Save the product first, then add options like size or color.
-                </p>
-              </CardBody>
-            </Card>
-          )}
+          <VariantsCard
+            draft={variants}
+            currency={currency}
+            images={gallery.items.map((i) => ({
+              media_asset_id: i.media_asset_id,
+              url: i.url,
+              thumb_url: i.thumb_url,
+              alt_text: i.alt_text,
+            }))}
+            categoryId={categoryValue?.id ?? null}
+            canWrite={canWrite}
+            canAdjust={canAdjust}
+            productTitle={title || "Product"}
+            variantHref={(variantId) =>
+              product && !unsaved ? `/admin/products/${product.id}/variants/${variantId}` : null
+            }
+          />
 
           <Card>
             <CardHeader
@@ -1037,6 +1103,7 @@ function ProductFormInner({
               onClick={() => {
                 form.reset();
                 labels.reset();
+                variants.reset(product);
               }}
               disabled={isSubmitting}
               className="text-savebar-fg hover:bg-white/10 hover:text-white"
@@ -1059,6 +1126,7 @@ function ProductFormInner({
                     variant_id: product.variants[0].id,
                     label: product.title,
                     on_hand: product.variants[0].inventory.on_hand,
+                    levels: product.variants[0].levels,
                   }
                 : null
             }
@@ -1092,6 +1160,32 @@ function ProductFormInner({
         pending={isSubmitting}
         onClose={() => setConfirmHandle(null)}
         onConfirm={() => void confirmHandleChange()}
+      />
+      <ConfirmDialog
+        open={Boolean(removing)}
+        title={`Remove ${removing?.length ?? 0} variant${removing?.length === 1 ? "" : "s"}?`}
+        description={
+          <span className="flex flex-col gap-2">
+            <span>
+              Saving removes these variants. Past orders keep their copies.
+              {(removing ?? []).some((r) => r.on_hand > 0) &&
+                " Stock recorded on them is removed too."}
+            </span>
+            <span className="flex flex-wrap gap-1.5">
+              {(removing ?? []).map((r) => (
+                <Badge key={r.title} tone="danger">
+                  {r.title}
+                  {r.on_hand > 0 ? ` · ${r.on_hand} in stock` : ""}
+                </Badge>
+              ))}
+            </span>
+          </span>
+        }
+        confirmLabel="Remove and save"
+        destructive
+        pending={isSubmitting}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => void submitWith(true)()}
       />
     </form>
   );

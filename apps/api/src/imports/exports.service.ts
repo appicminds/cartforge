@@ -247,7 +247,7 @@ export class ExportsService {
           first ? bool(p.status === "active") : "",
           ...optionCells,
           v?.sku ?? "",
-          v ? "0" : "",
+          v ? grams(v.weight, v.weight_unit) : "",
           v ? (v.inventory_tracking ? "shopify" : "") : "",
           v ? (v.inventory[0]?.on_hand ?? 0) : "",
           v ? (v.continue_selling ? "continue" : "deny") : "",
@@ -264,7 +264,7 @@ export class ExportsService {
           first ? (p.seo_title ?? "") : "",
           first ? (p.seo_description ?? "") : "",
           variantImage,
-          v ? "kg" : "",
+          v ? v.weight_unit : "",
           v ? money(v.cost_minor) : "",
           first ? p.status : "",
           first ? p.collections.map((c) => c.collection.title).join(", ") : "",
@@ -489,4 +489,11 @@ export class ExportsService {
     });
     return toCsv(INVENTORY_COLUMNS, rows);
   }
+}
+
+const GRAMS_PER = { kg: 1000, g: 1, lb: 453.59237, oz: 28.349523125 } as const;
+
+/** Shopify's "Variant Grams": the weight in whole grams. */
+function grams(weight: { toNumber(): number } | null, unit: keyof typeof GRAMS_PER): string {
+  return weight === null ? "0" : String(Math.round(weight.toNumber() * GRAMS_PER[unit]));
 }

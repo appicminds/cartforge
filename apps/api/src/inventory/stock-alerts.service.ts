@@ -85,11 +85,12 @@ export class StockAlertsService {
         SELECT DISTINCT a.variant_id FROM stock_alerts a
         JOIN product_variants v ON v.id = a.variant_id AND v.deleted_at IS NULL
         JOIN products p ON p.id = v.product_id AND p.status = 'active' AND p.deleted_at IS NULL
-        LEFT JOIN inventory_locations loc ON loc.store_id = v.store_id AND loc.is_default
-        LEFT JOIN inventory_levels l ON l.variant_id = v.id AND l.location_id = loc.id
         WHERE a.store_id = ${storeId}::uuid AND a.notified_at IS NULL
           AND (NOT v.inventory_tracking OR v.continue_selling
-               OR COALESCE(l.on_hand, 0) - COALESCE(l.reserved, 0) > 0)`;
+               OR (SELECT COALESCE(SUM(l.on_hand - l.reserved), 0) FROM inventory_levels l
+                     JOIN inventory_locations loc ON loc.id = l.location_id
+                      AND loc.status = 'active' AND loc.fulfills_online_orders
+                    WHERE l.variant_id = v.id) > 0)`;
       let sent = 0;
       for (const { variant_id } of ready) sent += await this.notify(storeId, variant_id);
       return sent;
