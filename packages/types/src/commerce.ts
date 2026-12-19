@@ -230,6 +230,8 @@ export interface OrderLineView {
   discount_minor: number;
   tax_minor: number;
   line_total_minor: number;
+  /** The product's current picture (the variant's own, else its first); null when none. */
+  image: { url: string; alt: string | null } | null;
 }
 
 /** A shipment, as the customer sees it. */
@@ -257,7 +259,12 @@ export interface OrderConfirmation {
   email: string | null;
   shipping_address: CommerceAddress | null;
   billing_address: CommerceAddress | null;
-  shipping_method: { name: string; price_minor: number } | null;
+  shipping_method: {
+    name: string;
+    price_minor: number;
+    /** Delivery estimate in days, as quoted at checkout; null on older orders or when unset. */
+    estimate: { min_days: number | null; max_days: number | null } | null;
+  } | null;
   payment: {
     method: string;
     label: string;

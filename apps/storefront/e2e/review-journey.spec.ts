@@ -99,7 +99,7 @@ test.describe("review journey", () => {
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await page.getByLabel("Cash on delivery").check();
       await page.getByRole("button", { name: /Place order/ }).click();
-      await expect(page.getByRole("heading", { level: 1, name: "Thank you, Maya!" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "You’re all set." })).toBeVisible();
       orderId = /\/orders\/([0-9a-f-]{36})/.exec(page.url())![1]!;
     });
 

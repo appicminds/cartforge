@@ -275,7 +275,8 @@ updated order. Statuses are re-derived from the records each time:
 Order detail adds `fulfillments`, `refunds`, `line_progress` (shipped/refunded per line),
 `canceled_at`, `cancel_reason`, `refunded_minor`; timeline events carry `actor`. The customer's
 order page (`GET /storefront/orders/:id`) gets `fulfillments` (with tracking), `canceled_at` and
-`refunded_minor`.
+`refunded_minor`. Each line has `image` (the product's current thumbnail, or null), and
+`shipping_method.estimate` holds the delivery days quoted at checkout (null on older orders).
 
 Refunds are recorded, not sent: until the Payment Hub (Next 5), the merchant returns the money the
 way it was received. `refunds` rows are append-only and the database refuses a refunded total above

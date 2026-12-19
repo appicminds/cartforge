@@ -23,5 +23,8 @@ export const COMING_SOON_HEADER = "x-cf-coming-soon";
 export const ACCESS_COOKIE = "cf_access";
 /** `?access=<pass>`: a staff link from the admin; kept in ACCESS_COOKIE. */
 export const ACCESS_PARAM = "access";
-/** Set on the checkout page: the layout shows a slim checkout header and no footer. */
+/**
+ * Set on the checkout page ("1") and the order confirmation page ("order"): the layout shows
+ * a slim checkout header and no footer.
+ */
 export const CHECKOUT_HEADER = "x-cf-checkout";

@@ -95,7 +95,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const cartCount = Math.max(0, Number.parseInt(jar.get(CART_COUNT_COOKIE)?.value ?? "0", 10) || 0);
   const h = await headers();
   const comingSoon = h.get(COMING_SOON_HEADER);
-  const checkout = h.get(CHECKOUT_HEADER) === "1";
+  const checkoutHeader = h.get(CHECKOUT_HEADER);
+  const checkout = checkoutHeader === "1" || checkoutHeader === "order";
   const themeHead = (
     <head>
       {/* Validated, enum/hex-only values (see @cartforge/theme-engine). */}
@@ -154,7 +155,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         )}
         {theme.preview && <EditorBridge />}
-        {checkout ? <CheckoutHeader /> : <GroupSections group="header" cartCount={cartCount} />}
+        {checkout ? (
+          <CheckoutHeader variant={checkoutHeader === "order" ? "order" : "checkout"} />
+        ) : (
+          <GroupSections group="header" cartCount={cartCount} />
+        )}
         <main id="main" className="flex-1">
           {children}
         </main>

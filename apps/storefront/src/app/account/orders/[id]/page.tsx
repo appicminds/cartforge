@@ -21,7 +21,7 @@ export default async function AccountOrderPage({ params }: { params: Promise<{ i
           ← Your account
         </Link>
       </div>
-      <OrderView o={r.data} store={store} payKey={null} />
+      <OrderView o={r.data} store={store} payKey={null} variant="account" />
     </div>
   );
 }

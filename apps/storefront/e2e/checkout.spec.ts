@@ -113,8 +113,8 @@ test("guest checkout from product page to order confirmation", async ({ page }) 
 
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}\?key=/);
   const orderUrl = page.url();
-  await expect(page.getByRole("heading", { level: 1, name: "Thank you, Ada!" })).toBeVisible();
-  await expect(page.getByTestId("order-status")).toContainText("Confirmed");
+  await expect(page.getByRole("heading", { level: 1, name: "You’re all set." })).toBeVisible();
+  await expect(page.getByTestId("order-status")).toContainText("Delivery");
   await expect(page.getByText(/Cash on delivery · Awaiting payment/)).toBeVisible();
   await expect(page.getByTestId("payment-instructions")).toHaveText("Pay the courier in cash.");
   await expect(page.getByText("$106.00").first()).toBeVisible();
