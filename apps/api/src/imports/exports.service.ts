@@ -5,11 +5,33 @@ import { minorToDecimalString, type OrderListQuery, type WeightUnit } from "@car
 import { GRAMS_PER } from "./mapping";
 import { API_ENV, type ApiEnv } from "../config/env";
 import { PrismaService } from "../prisma/prisma.service";
-import { toCsv } from "./csv";
+import { csvLines, toCsv } from "./csv";
 
 /** Exports are capped so one download can't exhaust the server. */
 const MAX_PRODUCTS = 20_000;
 const MAX_ORDERS = 50_000;
+/**
+ * Exports read in batches: Prisma loads an include with one `IN (...)` list of parent ids,
+ * and PostgreSQL takes at most 32,767 bind parameters, so a whole large catalog (tens of
+ * thousands of variants) can't be read in one query. A batch of 200 products or 2,000
+ * variants keeps every list well under that.
+ */
+const PRODUCT_BATCH = 200;
+const VARIANT_BATCH = 2_000;
+
+function* chunks<T>(items: T[], size: number): Generator<T[]> {
+  for (let i = 0; i < items.length; i += size) yield items.slice(i, i + size);
+}
+
+/** `items` in the order of `ids` (an `id IN (...)` query comes back in any order). */
+function inOrder<T extends { id: string }>(ids: string[], items: T[]): T[] {
+  const byId = new Map(items.map((x) => [x.id, x]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+const variantOptionValues = {
+  option_values: { include: { option_value: { include: { option: true } } } },
+} as const;
 
 export const PRODUCT_COLUMNS = [
   "Handle",
@@ -191,28 +213,63 @@ export class ExportsService {
     });
     const money = (v: bigint | null) =>
       v === null ? "" : minorToDecimalString(Number(v), store.currency);
-    const products = await this.prisma.product.findMany({
-      where: { store_id: storeId, deleted_at: null },
-      orderBy: { created_at: "asc" },
-      take: MAX_PRODUCTS,
-      include: {
-        options: { orderBy: { position: "asc" } },
-        variants: {
-          where: { deleted_at: null },
-          orderBy: { position: "asc" },
-          include: {
-            option_values: { include: { option_value: { include: { option: true } } } },
-            inventory: { where: { location: { is_default: true } } },
+    // Ids first (one cheap query, no includes), then details a batch at a time.
+    const productIds = (
+      await this.prisma.product.findMany({
+        where: { store_id: storeId, deleted_at: null },
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+        take: MAX_PRODUCTS,
+        select: { id: true },
+      })
+    ).map((p) => p.id);
+    let csv = toCsv(PRODUCT_COLUMNS, []);
+    for (const batch of chunks(productIds, PRODUCT_BATCH)) {
+      csv += csvLines(await this.productRows(batch, money));
+    }
+    return csv;
+  }
+
+  /** CSV rows for some products (given in export order), all their variants included. */
+  private async productRows(
+    productIds: string[],
+    money: (v: bigint | null) => string,
+  ): Promise<unknown[][]> {
+    const products = inOrder(
+      productIds,
+      await this.prisma.product.findMany({
+        where: { id: { in: productIds } },
+        include: {
+          options: { orderBy: { position: "asc" } },
+          media: {
+            orderBy: [{ is_primary: "desc" }, { position: "asc" }],
+            include: { asset: true },
           },
+          categories: { include: { category: true } },
+          collections: { include: { collection: true } },
+          tags: { include: { tag: true } },
         },
-        media: { orderBy: [{ is_primary: "desc" }, { position: "asc" }], include: { asset: true } },
-        categories: { include: { category: true } },
-        collections: { include: { collection: true } },
-        tags: { include: { tag: true } },
-      },
+      }),
+    );
+    // Variants on their own: 200 products can have up to 409,600 of them.
+    const variantIds = await this.prisma.productVariant.findMany({
+      where: { product_id: { in: productIds }, deleted_at: null },
+      orderBy: [{ product_id: "asc" }, { position: "asc" }, { id: "asc" }],
+      select: { id: true },
     });
+    const variantsOf = new Map<string, Awaited<ReturnType<typeof this.exportVariants>>>();
+    for (const batch of chunks(
+      variantIds.map((v) => v.id),
+      VARIANT_BATCH,
+    )) {
+      for (const v of await this.exportVariants(batch)) {
+        const list = variantsOf.get(v.product_id);
+        if (list) list.push(v);
+        else variantsOf.set(v.product_id, [v]);
+      }
+    }
     const rows: unknown[][] = [];
-    for (const p of products) {
+    for (const product of products) {
+      const p = { ...product, variants: variantsOf.get(product.id) ?? [] };
       const images = p.media.map((m) => ({
         id: m.media_asset_id,
         src: this.absolute(m.asset.url),
@@ -272,7 +329,21 @@ export class ExportsService {
         ]);
       }
     }
-    return toCsv(PRODUCT_COLUMNS, rows);
+    return rows;
+  }
+
+  /** Variants by id (kept in the given order), with what the product export shows. */
+  private async exportVariants(ids: string[]) {
+    return inOrder(
+      ids,
+      await this.prisma.productVariant.findMany({
+        where: { id: { in: ids } },
+        include: {
+          ...variantOptionValues,
+          inventory: { where: { location: { is_default: true } } },
+        },
+      }),
+    );
   }
 
   async customers(storeId: string): Promise<string> {
@@ -452,17 +523,44 @@ export class ExportsService {
       orderBy: [{ is_default: "desc" }, { created_at: "asc" }],
       select: { id: true, name: true },
     });
-    const variants = await this.prisma.productVariant.findMany({
-      where: { store_id: storeId, deleted_at: null, product: { deleted_at: null } },
-      orderBy: [{ product: { title: "asc" } }, { position: "asc" }],
-      take: MAX_PRODUCTS * 5,
+    // Ids in export order first, then details in batches (see VARIANT_BATCH).
+    const variantIds = (
+      await this.prisma.productVariant.findMany({
+        where: { store_id: storeId, deleted_at: null, product: { deleted_at: null } },
+        orderBy: [{ product: { title: "asc" } }, { position: "asc" }, { id: "asc" }],
+        take: MAX_PRODUCTS * 5,
+        select: { id: true },
+      })
+    ).map((v) => v.id);
+    let csv = toCsv(INVENTORY_COLUMNS, []);
+    for (const batch of chunks(variantIds, VARIANT_BATCH)) {
+      const variants = inOrder(
+        batch,
+        await this.prisma.productVariant.findMany({
+          where: { id: { in: batch } },
+          include: {
+            product: { select: { handle: true, title: true, product_type: true } },
+            ...variantOptionValues,
+            inventory: { where: { location: { status: "active" } } },
+          },
+        }),
+      );
+      csv += csvLines(this.inventoryRows(variants, locations));
+    }
+    return csv;
+  }
+
+  private inventoryRows(
+    variants: Prisma.ProductVariantGetPayload<{
       include: {
-        product: { select: { handle: true, title: true, product_type: true } },
-        option_values: { include: { option_value: { include: { option: true } } } },
-        inventory: { where: { location: { status: "active" } } },
-      },
-    });
-    const rows = variants.flatMap((v) => {
+        product: { select: { handle: true; title: true } };
+        option_values: { include: { option_value: { include: { option: true } } } };
+        inventory: true;
+      };
+    }>[],
+    locations: { id: string; name: string }[],
+  ): unknown[][] {
+    return variants.flatMap((v) => {
       const ovs = [...v.option_values].sort(
         (a, b) => a.option_value.option.position - b.option_value.option.position,
       );
@@ -492,7 +590,6 @@ export class ExportsService {
         ];
       });
     });
-    return toCsv(INVENTORY_COLUMNS, rows);
   }
 }
 
