@@ -102,6 +102,12 @@ function cellOut(v: unknown): string {
 
 /** Rows → CSV text with a UTF-8 BOM (so Excel shows Urdu, Arabic and accents correctly). */
 export function toCsv(headers: string[], rows: unknown[][]): string {
-  const lines = [headers, ...rows].map((r) => r.map(cellOut).join(","));
-  return `${String.fromCharCode(0xfeff)}${lines.join("\r\n")}\r\n`;
+  return `${String.fromCharCode(0xfeff)}${csvLines([headers])}${csvLines(rows)}`;
+}
+
+/** Rows as CSV lines, each ending in CRLF (no BOM or header): for files built in parts. */
+export function csvLines(rows: unknown[][]): string {
+  let out = "";
+  for (const r of rows) out += `${r.map(cellOut).join(",")}\r\n`;
+  return out;
 }

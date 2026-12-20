@@ -1,6 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { createPrismaClient } from "@cartforge/database";
 import { SEED_STORES } from "@cartforge/database/seed";
 import { api, createTestApp, login, RUN } from "./app";
@@ -175,6 +175,10 @@ describe("variants: the remaining Shopify gaps", () => {
       })
       .expect(201);
     const p = res.body.data as Product;
+    // Removed afterwards so repeated runs don't pile thousands of variants into the test store.
+    onTestFinished(async () => {
+      await prisma.product.delete({ where: { id: p.id } });
+    });
     expect(p.variants).toHaveLength(2048);
     expect(p.variants[2047]).toMatchObject({ title: "S32 / C64", price_minor: 1031 });
     expect(Date.now() - started).toBeLessThan(60_000);
