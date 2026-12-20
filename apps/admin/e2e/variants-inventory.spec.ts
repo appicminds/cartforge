@@ -2,6 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 
 const RUN = `vi${Date.now().toString(36)}`;
+const dusk = `Dusk ${RUN}`;
+
+/** Types a value into an option's add field and presses Enter. */
+async function addValue(page: Page, option: string, value: string) {
+  const field = page.getByLabel(`Add a value to ${option}`);
+  await field.fill(value);
+  await field.press("Enter");
+}
 
 async function createSimple(
   page: Page,
@@ -65,9 +73,9 @@ test.describe("Variants and inventory (Sprint 3)", () => {
 
     await page.getByRole("button", { name: "Add options like size or color" }).click();
     await page.getByLabel("Option name").fill("Size");
-    await page.getByLabel("Add a value to Size").fill("S");
-    await page.getByLabel("Add a value to Size").fill("M");
-    await page.getByLabel("Add a value to Size").fill("L");
+    await addValue(page, "Size", "S");
+    await addValue(page, "Size", "M");
+    await addValue(page, "Size", "L");
     await page.getByRole("button", { name: "Done" }).click();
     // Folded into a line of chips; the table shows the three variants before saving.
     await expect(page.getByRole("button", { name: "Edit Size" })).toContainText("SML");
@@ -155,13 +163,13 @@ test.describe("Variants and inventory (Sprint 3)", () => {
 
     await page.getByRole("button", { name: "Add options like size or color" }).click();
     await page.getByLabel("Option name").fill("Color");
-    await page.getByLabel("Add a value to Color").fill("Red");
-    await page.getByLabel("Add a value to Color").fill("Blue");
+    await addValue(page, "Color", "Red");
+    await addValue(page, "Color", "Blue");
     await page.getByRole("button", { name: "Done" }).click();
     await page.getByRole("button", { name: "Add another option" }).click();
     await page.getByLabel("Option name").fill("Size");
-    await page.getByLabel("Add a value to Size").fill("S");
-    await page.getByLabel("Add a value to Size").fill("M");
+    await addValue(page, "Size", "S");
+    await addValue(page, "Size", "M");
     await page.getByRole("button", { name: "Done" }).click();
 
     // Grouped by the first option; the price typed earlier carries over.
@@ -188,6 +196,129 @@ test.describe("Variants and inventory (Sprint 3)", () => {
     await expect(page.getByText("Variable — has options")).toBeVisible();
   });
 
+  test("colour values: swatches in the list, a colour of your own, never cut off", async ({
+    page,
+  }) => {
+    await signIn(page, "admin@cartforge.test");
+    await page.goto("/admin/products/new");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill(`Scarf ${RUN}`);
+    await page.getByLabel("Price", { exact: true }).fill("30");
+    await page.getByRole("button", { name: "Add options like size or color" }).click();
+    await page.getByLabel("Option name").fill("Color");
+    await addValue(page, "Color", "Red");
+
+    // The add field opens a checklist over the card's edge: tick several, it stays open.
+    const add = page.getByLabel("Add a value to Color");
+    await add.click();
+    const list = page.getByRole("listbox", { name: "Color values" });
+    await expect(list.getByRole("group", { name: "Standard colors" })).toBeVisible();
+    await expect(list.getByRole("option", { name: "Red" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await list.getByRole("option", { name: "Black" }).click();
+    await list.getByRole("option", { name: "Navy" }).click();
+    await expect(page.getByLabel("Value 2")).toHaveValue("Black");
+    await expect(page.getByLabel("Value 3")).toHaveValue("Navy");
+    await expect(page.getByRole("button", { name: "Change the color for Black" })).toBeVisible();
+    // Unticking removes it.
+    await list.getByRole("option", { name: "Navy" }).click();
+    await expect(page.getByLabel("Value 3")).toHaveCount(0);
+    // Typing narrows the list; ticking from a search doesn't add the search text.
+    await add.fill("Blu");
+    await expect(list.getByRole("option", { name: "Black" })).toHaveCount(0);
+    await list.getByRole("option", { name: "Blue", exact: true }).click();
+    await page.getByLabel("Option name").click();
+    await expect(page.getByLabel("Value 3")).toHaveValue("Blue");
+    await expect(page.getByLabel("Value 4")).toHaveCount(0);
+
+    // "Add new color" is always under the list.
+    await add.click();
+    await list.getByRole("option", { name: "Add new color" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add color" });
+    await dialog.getByLabel("Name").fill(dusk);
+    await dialog.getByRole("button", { name: "Add color" }).click();
+    await expect(dialog.getByText("Pick a color, or type one like #16807a")).toBeVisible();
+    await dialog.getByLabel("Hex code").fill("#c2876b");
+    // Base colours follow the swatch until picked by hand; more than one is fine.
+    await expect(dialog.getByRole("button", { name: "Brown" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await dialog.getByRole("button", { name: "Orange" }).click();
+    await dialog.getByRole("button", { name: "Add color" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: `Change the color for ${dusk}` })).toBeVisible();
+    // It's one of the store's colours now.
+    await add.click();
+    await expect(
+      list.getByRole("group", { name: "Your colors" }).getByRole("option", { name: dusk }),
+    ).toHaveAttribute("aria-selected", "true");
+    await add.press("Escape");
+
+    // Change it from its dot.
+    await page.getByRole("button", { name: `Change the color for ${dusk}` }).click();
+    const edit = page.getByRole("dialog", { name: `Color for ${dusk}` });
+    await edit.getByRole("radio", { name: "#16807a" }).click();
+    await edit.getByRole("button", { name: "Save color" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+
+    await page.getByRole("button", { name: "Save product" }).click();
+    await expect(page.getByText("Product created")).toBeVisible();
+    await page.waitForURL(/\/admin\/products\/[0-9a-f-]{36}$/);
+    await page.reload();
+    await page.getByRole("button", { name: "Edit Color" }).click();
+    const dot = page.getByRole("button", { name: `Change the color for ${dusk}` });
+    await expect(dot.locator("span")).toHaveAttribute("style", /rgb\(22, 128, 122\)/);
+  });
+
+  test("Settings → Colors: add, rename and delete a store color", async ({ page }) => {
+    const plum = `Plum ${RUN}`;
+    const aubergine = `Aubergine ${RUN}`;
+    await signIn(page, "admin@cartforge.test");
+    await page.goto("/admin/settings/colors");
+    await expect(page.getByRole("heading", { name: "Colors", level: 1 })).toBeVisible();
+
+    await page.getByRole("button", { name: "Add color" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add color" });
+    await dialog.getByLabel("Name").fill(plum);
+    await dialog.getByLabel("Hex code").fill("#6b2d5c");
+    // "Plum" says purple.
+    await expect(dialog.getByRole("button", { name: "Purple" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await dialog.getByRole("button", { name: "Add color" }).click();
+    await expect(page.getByText("Color added")).toBeVisible();
+    const row = page.getByRole("listitem", { name: plum });
+    await expect(row).toContainText("Purple");
+    await expect(row).toContainText("Not used yet");
+
+    // The same name twice is refused, whatever the case.
+    await page.getByRole("button", { name: "Add color" }).click();
+    await dialog.getByLabel("Name").fill(plum.toUpperCase());
+    await dialog.getByLabel("Hex code").fill("#000000");
+    await dialog.getByRole("button", { name: "Add color" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("already a color called");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    await page.getByRole("button", { name: `Actions for ${plum}` }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const edit = page.getByRole("dialog", { name: "Edit color" });
+    await edit.getByLabel("Name").fill(aubergine);
+    await edit.getByRole("button", { name: "Save color" }).click();
+    await expect(page.getByText("Color saved")).toBeVisible();
+    await expect(page.getByRole("listitem", { name: aubergine })).toBeVisible();
+
+    await page.getByRole("button", { name: `Actions for ${aubergine}` }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page
+      .getByRole("dialog", { name: `Delete ${aubergine}?` })
+      .getByRole("button", { name: "Delete color" })
+      .click();
+    await expect(page.getByRole("listitem", { name: aubergine })).toHaveCount(0);
+  });
+
   test("many variants: search, delete one, bulk editor", async ({ page }) => {
     await signIn(page, "admin@cartforge.test");
     await page.goto("/admin/products/new");
@@ -195,11 +326,11 @@ test.describe("Variants and inventory (Sprint 3)", () => {
     await page.getByLabel("Price", { exact: true }).fill("10");
     await page.getByRole("button", { name: "Add options like size or color" }).click();
     await page.getByLabel("Option name").fill("Color");
-    for (const v of ["Red", "Blue", "Green"]) await page.getByLabel("Add a value to Color").fill(v);
+    for (const v of ["Red", "Blue", "Green"]) await addValue(page, "Color", v);
     await page.getByRole("button", { name: "Done" }).click();
     await page.getByRole("button", { name: "Add another option" }).click();
     await page.getByLabel("Option name").fill("Size");
-    for (const v of ["S", "M", "L"]) await page.getByLabel("Add a value to Size").fill(v);
+    for (const v of ["S", "M", "L"]) await addValue(page, "Size", v);
     await page.getByRole("button", { name: "Done" }).click();
     await page.getByRole("button", { name: "Save product" }).click();
     await expect(page.getByText("Product created")).toBeVisible();

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { Prisma, storeScoped, type ProductVariant } from "@cartforge/database";
 import {
+  isColorOption,
   CATALOG_ERROR_CODES,
   ERROR_CODES,
   type FieldError,
@@ -18,6 +19,7 @@ import {
   type WeightUnit,
 } from "@cartforge/validation";
 import { AuditService } from "../audit/audit.service";
+import { addToColorLibrary } from "../catalog/colors.service";
 import { attribute } from "../catalog/taxonomy";
 import { AppException } from "../common/app-exception";
 import { InventoryService } from "../inventory/inventory.service";
@@ -197,6 +199,20 @@ export class VariantsService {
     const options = usedOptions(linkedOptions, plan.ordered);
     await tx.productOption.deleteMany({ where: { product_id: productId } });
     const valueIds: Map<string, string>[] = [];
+    // Colour values without their own swatch take the library's (import, API clients).
+    const library = options.some((o) => isColorOption(o.name))
+      ? new Map(
+          (
+            await tx.storeColor.findMany({
+              where: { store_id: actor.store_id },
+              select: { name_key: true, hex: true },
+            })
+          ).map((c) => [c.name_key, c.hex]),
+        )
+      : new Map<string, string>();
+    const swatchFor = (opt: (typeof options)[number], value: string) =>
+      swatchOf(opt.swatches, value) ??
+      (isColorOption(opt.name) ? (library.get(value.toLowerCase()) ?? null) : null);
     for (const [i, opt] of options.entries()) {
       const created = await tx.productOption.create({
         data: {
@@ -211,6 +227,7 @@ export class VariantsService {
                 store_id: actor.store_id,
                 value,
                 position: j,
+                swatch: swatchFor(opt, value),
               })),
             },
           },
@@ -218,6 +235,13 @@ export class VariantsService {
         include: { values: true },
       });
       valueIds.push(new Map(created.values.map((v) => [v.value.toLowerCase(), v.id])));
+      // New colours of the merchant's own join the store's library.
+      if (isColorOption(opt.name))
+        await addToColorLibrary(
+          tx,
+          actor.store_id,
+          created.values.flatMap((v) => (v.swatch ? [{ name: v.value, hex: v.swatch }] : [])),
+        );
     }
     const idsFor = (combo: string[]) =>
       combo.map((value, i) => valueIds[i]!.get(value.toLowerCase())!);
@@ -356,7 +380,9 @@ export class VariantsService {
         return o;
       }
       const std = new Map(attr.values.map((v) => [v.toLowerCase(), v]));
-      const bad = o.values.filter((v) => !std.has(v.toLowerCase()));
+      // A colour of the merchant's own (with a picked swatch) can stand next to the list's,
+      // like a new colour entry in Shopify.
+      const bad = o.values.filter((v) => !std.has(v.toLowerCase()) && !swatchOf(o.swatches, v));
       if (bad.length) {
         errors.push({
           path: `options.${i}.values`,
@@ -849,4 +875,12 @@ export class VariantsService {
       total_after: plan.ordered.length,
     };
   }
+}
+
+/** The colour picked for a value, matched without regard to case ("teal" picks "Teal"'s). */
+function swatchOf(swatches: Record<string, string> | undefined, value: string): string | null {
+  if (!swatches) return null;
+  const k = value.toLowerCase();
+  for (const [name, hex] of Object.entries(swatches)) if (name.toLowerCase() === k) return hex;
+  return null;
 }

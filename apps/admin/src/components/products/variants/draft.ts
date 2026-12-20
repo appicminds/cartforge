@@ -33,6 +33,8 @@ export interface DraftValue {
   value: string;
   /** The saved value this one was renamed from; null when added in this edit. */
   original: string | null;
+  /** The colour picked for it ("#16807a"); none = its name's colour, if it has one. */
+  swatch?: string | null;
 }
 export interface DraftOption {
   key: string;
@@ -118,8 +120,21 @@ function fromProduct(p: ProductDetail | undefined): DraftOption[] {
     name: o.name,
     original: o.name,
     linked: o.linked,
-    values: o.values.map((v) => ({ key: v.id, value: v.value, original: v.value })),
+    values: o.values.map((v) => ({
+      key: v.id,
+      value: v.value,
+      original: v.value,
+      swatch: v.swatch,
+    })),
   }));
+}
+
+/** `{ swatches }` for the values that have a picked colour, or nothing when none do. */
+function swatchesOf(values: { value: string; swatch?: string | null }[]) {
+  const picked = values.filter((v) => v.swatch);
+  return picked.length
+    ? { swatches: Object.fromEntries(picked.map((v) => [v.value, v.swatch!])) }
+    : {};
 }
 
 /** Options as they would be saved: named, with their distinct non-empty values. */
@@ -261,6 +276,7 @@ export function useVariantDraft({
         name: o.name,
         ...(o.option.linked && { linked: o.option.linked }),
         values: o.values.map((v) => v.value.trim()),
+        ...swatchesOf(o.values.map((v) => ({ value: v.value.trim(), swatch: v.swatch }))),
       })),
     [clean],
   );
@@ -381,6 +397,7 @@ export function useVariantDraft({
       name: o.name,
       ...(o.linked && { linked: o.linked }),
       values: o.values.map((v) => v.value),
+      ...swatchesOf(o.values),
     }));
     return JSON.stringify(saved) !== JSON.stringify(input) || options.length !== clean.length;
   }, [product, input, options.length, clean.length]);

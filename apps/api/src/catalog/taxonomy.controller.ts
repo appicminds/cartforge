@@ -72,6 +72,7 @@ export class TaxonomyController {
     @Query(new ZodValidationPipe(valuesQuery)) q: z.infer<typeof valuesQuery>,
     @Req() req: Request,
   ): Promise<{ data: string[]; request_id: string }> {
+    // Colours picked for values live in the store's colour library (/colors).
     const rows = await this.prisma.$queryRaw<{ value: string }[]>`
       SELECT v.value
         FROM product_option_values v

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { COUNTRY_CODES } from "@cartforge/checkout-engine";
+import { HEX_COLOR } from "@cartforge/types";
 import { paginationQuerySchema, uuidSchema } from "./common.js";
 import { moneyMinorSchema } from "./money.js";
 
@@ -28,6 +29,16 @@ export const productOptionInputSchema = z.object({
     .refine((v) => new Set(v.map((x) => x.toLowerCase())).size === v.length, {
       message: "Values must be unique",
     }),
+  /** Colours the merchant picked for values ("Teal" → "#16807a"), shown as their swatches. */
+  swatches: z
+    .record(
+      z.string().trim().min(1).max(80),
+      z
+        .string()
+        .regex(HEX_COLOR, "Use a colour like #1f4fd6")
+        .transform((h) => h.toLowerCase()),
+    )
+    .optional(),
 });
 
 export const productOptionsSchema = z

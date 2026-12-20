@@ -24,7 +24,11 @@ type Variant = {
 };
 type Product = {
   id: string;
-  options: { name: string; linked: string | null; values: { value: string }[] }[];
+  options: {
+    name: string;
+    linked: string | null;
+    values: { value: string; swatch?: string | null }[];
+  }[];
   variants: Variant[];
 };
 const titles = (p: Product) => p.variants.map((v) => v.title);
@@ -212,6 +216,22 @@ describe("variants: the remaining Shopify gaps", () => {
       expect(bad.body.error.fields[0]).toMatchObject({ path: "options.0.values" });
       expect(bad.body.error.fields[0].message).toMatch(/Midnight sparkle/);
 
+      // A colour of its own (with a swatch) can join the list's, and the link stays.
+      const own = (
+        await save(p, {
+          options: [
+            {
+              name: "Color",
+              linked: "color",
+              values: ["Black", "Navy", "Midnight sparkle"],
+              swatches: { "Midnight sparkle": "#1b1f3b" },
+            },
+          ],
+        }).expect(200)
+      ).body.data as Product;
+      expect(own.options[0]!.linked).toBe("color");
+      expect(own.options[0]!.values.map((v) => v.value)).toContain("Midnight sparkle");
+
       await save(p, {
         options: [{ name: "Color", linked: "no-such-thing", values: ["Black"] }],
       }).expect(422);
@@ -224,6 +244,142 @@ describe("variants: the remaining Shopify gaps", () => {
         }).expect(200)
       ).body.data as Product;
       expect(free.options[0]!.linked).toBeNull();
+    });
+  });
+
+  describe("colour swatches", () => {
+    it("saves a picked colour per value, keeps it on later saves and shows it in the store", async () => {
+      const options = [
+        { name: "Color", values: ["Teal Dream", "Navy"], swatches: { "teal dream": "#16807A" } },
+        { name: "Size", values: ["S", "M"] },
+      ];
+      const created = await admin
+        .post("/products", {
+          title: `Swatches ${RUN}`,
+          product_type: "variable",
+          variant_setup: {
+            options,
+            variants: [{ combination: ["Teal Dream", "S"], price_minor: 2000 }],
+          },
+        })
+        .expect(201);
+      const p = created.body.data as Product & { handle: string };
+      // Matched without regard to case, stored lower-case; values without one stay null.
+      expect(p.options[0]!.values.map((v) => [v.value, v.swatch])).toEqual([
+        ["Teal Dream", "#16807a"],
+        ["Navy", null],
+      ]);
+
+      // It joins the store's colour library, to be offered again.
+      const lib = await admin.get("/colors").expect(200);
+      expect(lib.body.data.find((c: { name: string }) => c.name === "Teal Dream")).toBeTruthy();
+
+      // The storefront gets it next to the values.
+      for (const v of p.variants)
+        await admin.patch(`/variants/${v.id}`, { price_minor: 2000 }).expect(200);
+      await admin.patch(`/products/${p.id}`, { status: "active" }).expect(200);
+      const page = await request(app.getHttpServer())
+        .get(`/api/v1/storefront/products/${p.handle}`)
+        .set("X-Store-Id", MAIN)
+        .expect(200);
+      expect(page.body.data.options[0]).toMatchObject({
+        name: "Color",
+        swatches: { "Teal Dream": "#16807a" },
+      });
+      expect(page.body.data.options[1].swatches).toBeUndefined();
+
+      // A changed colour is saved; a bad one is refused.
+      const changed = (
+        await save(p, {
+          options: [{ ...options[0], swatches: { "Teal Dream": "#0e5c57" } }, options[1]],
+        }).expect(200)
+      ).body.data as typeof p;
+      expect(changed.options[0]!.values[0]!.swatch).toBe("#0e5c57");
+      await save(p, {
+        options: [{ ...options[0], swatches: { "Teal Dream": "teal" } }, options[1]],
+      }).expect(422);
+    });
+  });
+
+  describe("colour library", () => {
+    type Color = { id: string; name: string; hex: string; base_colors: string[]; products: number };
+    const find = async (name: string) =>
+      ((await admin.get("/colors").expect(200)).body.data as Color[]).find((c) => c.name === name);
+
+    it("adds, recolours and renames a colour on every product; base colours are guessed", async () => {
+      const crimson = `Crimson ${RUN}`;
+      const made = await admin.post("/colors", { name: crimson, hex: "#B0102A" }).expect(201);
+      const color = made.body.data as Color;
+      expect(color).toMatchObject({ hex: "#b0102a", base_colors: ["Red"], products: 0 });
+      await admin.post("/colors", { name: crimson.toUpperCase(), hex: "#000000" }).expect(409);
+      await admin.post("/colors", { name: "X", hex: "#000000", base_colors: ["Teal"] }).expect(422);
+
+      // A product that names the colour without a swatch takes the library's.
+      const options = [
+        { name: "Colour", values: [crimson, "Black"] },
+        { name: "Size", values: ["S", "M"] },
+      ];
+      const p = (
+        await admin
+          .post("/products", {
+            title: `Library ${RUN}`,
+            product_type: "variable",
+            variant_setup: {
+              options,
+              variants: [{ combination: [crimson, "S"], price_minor: 2000 }],
+            },
+          })
+          .expect(201)
+      ).body.data as Product;
+      expect(p.options[0]!.values[0]!.swatch).toBe("#b0102a");
+      expect((await find(crimson))!.products).toBe(1);
+
+      // Recolour and rename: the product's value and its variants' titles follow.
+      const renamed = `Ruby ${RUN}`;
+      const upd = await admin
+        .patch(`/colors/${color.id}`, {
+          name: renamed,
+          hex: "#9b111e",
+          base_colors: ["Red", "Pink"],
+        })
+        .expect(200);
+      expect(upd.body.data).toMatchObject({
+        name: renamed,
+        base_colors: ["Red", "Pink"],
+        products: 1,
+      });
+      const after = (await admin.get(`/products/${p.id}`).expect(200)).body.data as Product;
+      expect(after.options[0]!.values[0]).toMatchObject({ value: renamed, swatch: "#9b111e" });
+      expect(titles(after)).toContain(`${renamed} / S`);
+      expect(titles(after)).not.toContain(`${crimson} / S`);
+
+      // Shoppers find it by a base colour its name doesn't mention.
+      for (const v of after.variants)
+        await admin.patch(`/variants/${v.id}`, { price_minor: 2000 }).expect(200);
+      await admin.patch(`/products/${p.id}`, { status: "active" }).expect(200);
+      const found = await request(app.getHttpServer())
+        .get(`/api/v1/storefront/products?q=${encodeURIComponent(`pink ${RUN}`)}`)
+        .set("X-Store-Id", MAIN)
+        .expect(200);
+      expect(found.body.data.map((x: { id: string }) => x.id)).toContain(p.id);
+
+      // Renaming to a value the product already has would make it appear twice.
+      const black = (
+        await admin.post("/colors", { name: `Jet ${RUN}`, hex: "#0a0a0a" }).expect(201)
+      ).body.data as Color;
+      await save(after, {
+        options: [{ name: "Colour", values: [renamed, "Black", `Jet ${RUN}`] }, options[1]],
+      }).expect(200);
+      await admin.patch(`/colors/${black.id}`, { name: renamed.toLowerCase() }).expect(409);
+
+      // Deleting leaves products as they are.
+      await admin.delete(`/colors/${color.id}`).expect(200);
+      expect(await find(renamed)).toBeUndefined();
+      const kept = (await admin.get(`/products/${p.id}`).expect(200)).body.data as Product;
+      expect(kept.options[0]!.values[0]).toMatchObject({ value: renamed, swatch: "#9b111e" });
+
+      // Another store can't see or change it.
+      await other.patch(`/colors/${black.id}`, { hex: "#ffffff" }).expect(404);
     });
   });
 

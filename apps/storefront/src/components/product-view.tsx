@@ -373,11 +373,13 @@ export function ProductView({
   const modernPicker = (b: InfoBlock) => b.settings.swatches === true;
   /** The size guide sits beside the Size option (else the first option). */
   const guideOption = options.find((o) => isSizeOption(o.name))?.name ?? options[0]?.name;
-  const swatchesFor = (b: InfoBlock, opt: { name: string }) =>
-    b.settings.swatches === true && isColourOption(opt.name);
-  /** A colour from the name, else the photo of a variant with that colour. */
+  /** Colour options show swatches when the theme says so, or when the merchant picked colours. */
+  const swatchesFor = (b: InfoBlock, opt: { name: string; swatches?: Record<string, string> }) =>
+    isColourOption(opt.name) &&
+    (b.settings.swatches === true || Object.keys(opt.swatches ?? {}).length > 0);
+  /** The colour picked in the admin, else one from the name, else a variant's photo. */
   const swatchFor = (option: string, value: string) => {
-    const colour = swatchColour(value);
+    const colour = options.find((o) => o.name === option)?.swatches?.[value] ?? swatchColour(value);
     if (colour) return { colour, image: null };
     const v = variants.find(
       (x) =>

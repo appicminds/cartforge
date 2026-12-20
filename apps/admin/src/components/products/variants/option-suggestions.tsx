@@ -1,7 +1,16 @@
 "use client";
 
-import { useMemo, useState, type InputHTMLAttributes, type KeyboardEvent, type Ref } from "react";
-import { Input } from "@cartforge/ui";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  type Ref,
+} from "react";
+import { Check, Plus } from "lucide-react";
+import { Floating, Input } from "@cartforge/ui";
+import { EmptySwatch, Swatch } from "@/components/tag-input";
 import {
   COMMON_OPTIONS,
   EXTRA_VALUES,
@@ -23,20 +32,49 @@ const NOT_VARIANTS = new Set(["age group", "target gender", "size type"]);
 /** Shown first when the category has them. */
 const FIRST = ["size", "color", "length", "fabric", "material"];
 
-/** A text input with a list of suggestions; anything typed is kept as is. */
+/** A titled part of the list ("Your colors", "Standard colors"). */
+export interface SuggestionGroup {
+  label?: string;
+  items: string[];
+}
+
+/**
+ * A text input with a list of suggestions; anything typed is kept as is.
+ *
+ * With `multi`, the list is a checklist (Shopify's value picker): picking ticks or unticks
+ * a suggestion and the list stays open, and what's typed narrows the list. `create` adds a
+ * row pinned under the list ("Add new color").
+ */
 export function SuggestInput({
   id,
   value,
   onChange,
   suggestions,
+  groups: groupsProp,
   placeholder,
+  swatch,
+  create,
+  multi,
+  listLabel = "Suggestions",
   ...rest
 }: {
   id: string;
   value: string;
   onChange: (v: string) => void;
-  suggestions: string[];
+  suggestions?: string[];
+  /** Suggestions in titled parts, in place of `suggestions`. */
+  groups?: SuggestionGroup[];
   placeholder?: string;
+  /** A colour dot for a suggestion (colour options). */
+  swatch?: (s: string) => string | undefined;
+  /**
+   * A row pinned under the list ("Add color “Teal”", "Add new color"): `label` gets what
+   * was typed and says what picking it does; return null for no such row.
+   */
+  create?: { label: (typed: string) => string | null; onPick: (typed: string) => void };
+  /** Tick several: which are ticked, and what picking one does. */
+  multi?: { checked: (s: string) => boolean; toggle: (s: string) => void };
+  listLabel?: string;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "id"> & {
     ref?: Ref<HTMLInputElement>;
   }) {
@@ -44,24 +82,60 @@ export function SuggestInput({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const q = value.trim().toLowerCase();
-  const matches = suggestions
-    .filter((s) => s.toLowerCase() !== q && (!q || s.toLowerCase().includes(q)))
-    .slice(0, 8);
-  const show = open && matches.length > 0;
+  const all = groupsProp ?? [{ items: suggestions ?? [] }];
+  // A checklist shows everything that matches (ticked ones too); a plain list hides what's
+  // typed already and keeps to a few rows.
+  let left = multi ? Infinity : 8;
+  const groups = all
+    .map((g) => {
+      const items = g.items
+        .filter((s) =>
+          multi
+            ? !q || s.toLowerCase().includes(q)
+            : s.toLowerCase() !== q && (!q || s.toLowerCase().includes(q)),
+        )
+        .slice(0, Math.max(0, left));
+      left -= items.length;
+      return { ...g, items };
+    })
+    .filter((g) => g.items.length);
+  const matches = groups.flatMap((g) => g.items);
+  const createLabel = create ? create.label(value.trim()) : null;
+  /** Rows: the matches, then the "create" row (index matches.length). */
+  const count = matches.length + (createLabel ? 1 : 0);
+  const show = open && count > 0;
+  const box = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const pick = (s: string) => {
+    if (multi) return multi.toggle(s);
     onChange(s);
     setOpen(false);
     setActive(-1);
   };
+  const choose = (i: number) => {
+    if (i < matches.length) pick(matches[i]!);
+    else if (createLabel && create) {
+      setOpen(false);
+      setActive(-1);
+      create.onPick(value.trim());
+    }
+  };
+  const moveTo = (i: number) => {
+    setActive(i);
+    listRef.current
+      ?.querySelector(`#${CSS.escape(`${listId}-${i}`)}`)
+      ?.scrollIntoView({ block: "nearest" });
+  };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (show && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
-      const n = matches.length;
-      setActive((a) => (e.key === "ArrowDown" ? (a + 1 >= n ? 0 : a + 1) : a <= 0 ? n - 1 : a - 1));
+      const n = count;
+      const a = active;
+      moveTo(e.key === "ArrowDown" ? (a + 1 >= n ? 0 : a + 1) : a <= 0 ? n - 1 : a - 1);
     } else if (show && e.key === "Enter" && active >= 0) {
       e.preventDefault();
-      pick(matches[active]!);
+      choose(active);
     } else if (show && e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -69,8 +143,39 @@ export function SuggestInput({
     }
   };
 
+  const row = (s: string, i: number) => {
+    const c = swatch?.(s);
+    const on = multi?.checked(s) ?? i === active;
+    return (
+      <div
+        key={s}
+        id={`${listId}-${i}`}
+        role="option"
+        aria-selected={on}
+        onMouseDown={(e) => {
+          e.preventDefault();
+          pick(s);
+        }}
+        onMouseEnter={() => setActive(i)}
+        className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm ${i === active ? "bg-surface-sunken" : ""}`}
+      >
+        {multi && (
+          <span
+            aria-hidden
+            className={`flex size-4 shrink-0 items-center justify-center rounded border ${on ? "border-primary bg-primary text-primary-fg" : "border-border-strong bg-surface"}`}
+          >
+            {on && <Check className="size-3" />}
+          </span>
+        )}
+        {swatch && (c ? <Swatch color={c} /> : <EmptySwatch />)}
+        {s}
+      </div>
+    );
+  };
+
+  let n = 0;
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <Input
         {...rest}
         id={id}
@@ -89,6 +194,7 @@ export function SuggestInput({
           setActive(-1);
         }}
         onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         onBlur={(e) => {
           setOpen(false);
           rest.onBlur?.(e);
@@ -98,31 +204,60 @@ export function SuggestInput({
           if (!e.defaultPrevented) rest.onKeyDown?.(e);
         }}
       />
-      {show && (
-        <ul
+      <Floating
+        anchor={box}
+        open={show}
+        maxHeight={multi ? 340 : 256}
+        className="flex min-w-52 flex-col overflow-hidden p-0"
+      >
+        <div
           id={listId}
           role="listbox"
-          aria-label="Suggestions"
-          className="absolute top-full z-20 mt-1 max-h-64 w-full min-w-44 overflow-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
+          aria-label={listLabel}
+          aria-multiselectable={multi ? true : undefined}
+          className="flex min-h-0 flex-1 flex-col"
         >
-          {matches.map((s, i) => (
-            <li
-              key={s}
-              id={`${listId}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pick(s);
-              }}
-              onMouseEnter={() => setActive(i)}
-              className={`cursor-pointer rounded-md px-2 py-1.5 text-sm ${i === active ? "bg-surface-sunken" : ""}`}
-            >
-              {s}
-            </li>
-          ))}
-        </ul>
-      )}
+          {matches.length > 0 && (
+            <div ref={listRef} className="min-h-0 flex-1 overflow-auto p-1">
+              {groups.map((g, gi) => {
+                const head = g.label ? `${listId}-g${gi}` : undefined;
+                return (
+                  <div key={g.label ?? gi} role="group" aria-labelledby={head}>
+                    {g.label && (
+                      <div
+                        id={head}
+                        role="presentation"
+                        className={`px-2 pb-1 text-xs font-medium text-fg-muted ${gi ? "pt-2" : "pt-1"}`}
+                      >
+                        {g.label}
+                      </div>
+                    )}
+                    {g.items.map((s) => row(s, n++))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {createLabel && (
+            <div className={`shrink-0 p-1 ${matches.length ? "border-t border-border" : ""}`}>
+              <div
+                id={`${listId}-${matches.length}`}
+                role="option"
+                aria-selected={active === matches.length}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  choose(matches.length);
+                }}
+                onMouseEnter={() => setActive(matches.length)}
+                className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-primary ${active === matches.length ? "bg-surface-sunken" : ""}`}
+              >
+                <Plus aria-hidden className="size-3.5" />
+                {createLabel}
+              </div>
+            </div>
+          )}
+        </div>
+      </Floating>
     </div>
   );
 }

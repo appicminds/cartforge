@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { ImagePlus, Upload, X } from "lucide-react";
 import {
   EMBED_PROVIDERS,
@@ -14,7 +14,7 @@ import {
   type Field,
 } from "@cartforge/theme-engine";
 import type { ThemeImage } from "@cartforge/types";
-import { Button, Dialog, Input, Select, Spinner, Textarea } from "@cartforge/ui";
+import { Button, Dialog, Floating, Input, Select, Spinner, Textarea } from "@cartforge/ui";
 import { ChipPicker } from "@/components/chip-picker";
 import { useCategories, useCollections } from "@/lib/catalog";
 import { ACCEPTED_TYPES, uploadMedia, useMediaLibrary } from "@/lib/media";
@@ -47,10 +47,12 @@ function DynamicMenu({
   label: string;
 }) {
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   if (!sources.length) return null;
   return (
     <div className="relative">
       <button
+        ref={button}
         type="button"
         aria-label={`Insert dynamic value into ${label}`}
         title="Insert dynamic value"
@@ -60,8 +62,8 @@ function DynamicMenu({
       >
         {"{ }"}
       </button>
-      {open && (
-        <ul className="absolute right-0 top-full z-20 mt-1 w-56 rounded-md border border-border bg-surface p-1 shadow-lg">
+      <Floating anchor={button} open={open} align="end" matchWidth={false} className="w-56">
+        <ul>
           <li className="px-2 py-1 text-xs text-fg-muted">Filled in for each page</li>
           {sources.map((d) => (
             <li key={d.key}>
@@ -76,7 +78,7 @@ function DynamicMenu({
             </li>
           ))}
         </ul>
-      )}
+      </Floating>
     </div>
   );
 }

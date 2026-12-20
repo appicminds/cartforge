@@ -108,7 +108,8 @@ export interface ProductOptionSummary {
   position: number;
   /** Category attribute handle the option follows (its values come from that list). */
   linked: string | null;
-  values: { id: string; value: string; position: number }[];
+  /** `swatch`: the colour the merchant picked for the value ("#1f4fd6"), if any. */
+  values: { id: string; value: string; position: number; swatch: string | null }[];
 }
 
 /** Result of reconciling options against existing variants (PRD §8.4 F). */
@@ -386,7 +387,8 @@ export interface StorefrontProduct {
   compare_at_min_minor: number | null;
   available: boolean;
   images: StorefrontImage[];
-  options: { name: string; values: string[] }[];
+  /** `swatches`: value → the colour the merchant picked for it ("#1f4fd6"), where there is one. */
+  options: { name: string; values: string[]; swatches?: Record<string, string> }[];
   variants: StorefrontVariant[];
   tags: string[];
   /** Active categories the product is in (for breadcrumbs), deepest first. */
