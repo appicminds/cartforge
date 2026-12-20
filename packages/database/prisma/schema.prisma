@@ -179,6 +179,7 @@ model Store {
   saved_sections      SavedSection[]
   addon_groups        AddonGroup[]
   labels              Label[]
+  colors              StoreColor[]
   import_jobs         ImportJob[]
   stock_alerts        StockAlert[]
   apps                StoreApp[]
@@ -2079,4 +2080,25 @@ model ReviewUnsubscribe {
 
   @@unique([store_id, email])
   @@map("review_unsubscribes")
+}
+
+/// The store's colour library (like Shopify's colour entries): one entry per colour name,
+/// reused by every product's colour option. Changing an entry changes it on every product.
+model StoreColor {
+  id          String   @id @default(uuid()) @db.Uuid
+  store_id    String   @db.Uuid
+  name        String   @db.VarChar(80)
+  /// lower(name): one entry per name in a store, matched to option values without case.
+  name_key    String   @db.VarChar(80)
+  /// "#1f4fd6"
+  hex         String   @db.VarChar(7)
+  /// Standard colours it counts as ("Navy stripe" → Blue, White), for search and filters.
+  base_colors String[] @default([]) @db.VarChar(20)
+  created_at  DateTime @default(now()) @db.Timestamptz(3)
+  updated_at  DateTime @updatedAt @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, name_key])
+  @@map("store_colors")
 }

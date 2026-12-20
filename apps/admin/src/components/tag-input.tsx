@@ -2,14 +2,14 @@
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
-import { Floating } from "@cartforge/ui";
+import { Floating, cn } from "@cartforge/ui";
 
 /** A small colour dot (a colour or a CSS gradient). */
-export function Swatch({ color }: { color: string }) {
+export function Swatch({ color, className }: { color: string; className?: string }) {
   return (
     <span
       aria-hidden
-      className="inline-block size-3 shrink-0 rounded-full border border-black/15"
+      className={cn("inline-block size-3 shrink-0 rounded-full border border-black/15", className)}
       style={{ background: color }}
     />
   );

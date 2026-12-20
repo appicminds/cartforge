@@ -240,8 +240,8 @@ export class StorefrontService {
     }
     if (q.q) {
       // Every word must match somewhere: the name, vendor, a tag ("printed"), an option
-      // value (a colour), a category or a collection ("Satin"), so "black satin" finds
-      // black satin abayas.
+      // value (a colour) or its base colour ("red" finds Crimson), a category or a
+      // collection ("Satin"), so "black satin" finds black satin abayas.
       const words = q.q.trim().split(/\s+/).filter(Boolean).slice(0, 8);
       for (const word of words) {
         const like = `%${word.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -251,6 +251,10 @@ export class StorefrontService {
                      WHERE ta.product_id = p.id AND t.name ILIKE ${like})
           OR EXISTS (SELECT 1 FROM product_options po JOIN product_option_values pv ON pv.option_id = po.id
                      WHERE po.product_id = p.id AND pv.value ILIKE ${like})
+          OR EXISTS (SELECT 1 FROM product_options po JOIN product_option_values pv ON pv.option_id = po.id
+                     JOIN store_colors sc ON sc.store_id = po.store_id AND sc.name_key = lower(pv.value)
+                     WHERE po.product_id = p.id
+                       AND lower(${word}) IN (SELECT lower(b) FROM unnest(sc.base_colors) b))
           OR EXISTS (SELECT 1 FROM product_categories pc2 JOIN categories c2 ON c2.id = pc2.category_id
                      WHERE pc2.product_id = p.id AND c2.name ILIKE ${like})
           OR EXISTS (SELECT 1 FROM collection_products cp2 JOIN collections co ON co.id = cp2.collection_id

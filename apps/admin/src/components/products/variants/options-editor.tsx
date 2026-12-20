@@ -1,14 +1,22 @@
 "use client";
 
-import { useId, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { GripVertical, Link2, Plus, Trash2, Unlink } from "lucide-react";
 import { MAX_OPTIONS } from "@cartforge/validation";
 import { Button, cn } from "@cartforge/ui";
 import { EmptySwatch, Swatch } from "@/components/tag-input";
+import { ApiError } from "@/lib/api-client";
+import { useSaveStoreColor, useStoreColors } from "@/lib/colors";
 import type { TaxonomyAttribute } from "@/lib/taxonomy";
 import type { DraftOption, DraftValue, VariantDraftState } from "./draft";
 import { ColorDialog } from "./color-dialog";
-import { SuggestInput, isColorOption, swatchFor, useOptionSuggestions } from "./option-suggestions";
+import {
+  SuggestInput,
+  isColorOption,
+  swatchFor,
+  useOptionSuggestions,
+  type SuggestionGroup,
+} from "./option-suggestions";
 
 const move = <T,>(list: T[], from: number, to: number): T[] => {
   if (to < 0 || to >= list.length || from === to) return list;
@@ -306,14 +314,40 @@ function OpenOption({
     : undefined;
   /** The value whose colour is being added or changed (key null: not added yet). */
   const [colorFor, setColorFor] = useState<{
-    key: string;
+    key: string | null;
     name: string;
     hex?: string | null;
     editing: boolean;
   } | null>(null);
-  /** A value's swatch: its own, the one the store used for that name, or its name's. */
+  const library = useStoreColors();
+  const saveColor = useSaveStoreColor();
+  /** The store's colour library by lower-case name. */
+  const colors = useMemo(
+    () => new Map((library.data ?? []).map((c) => [lower(c.name), c])),
+    [library.data],
+  );
+  /** A value's swatch: its own, the store's colour by that name, or its name's. */
   const swatchOfValue = (value: string, own?: string | null) =>
-    swatchFor(value, own ?? suggestions.swatches[lower(value)]);
+    swatchFor(value, own ?? colors.get(lower(value))?.hex);
+  const libraryHex = (value: string) => (color ? colors.get(lower(value))?.hex : undefined);
+
+  /** The list: the store's colours first, then the standard ones (Shopify's "Default entries"). */
+  const listed = attr ? attr.values : suggestions.values;
+  const groups: SuggestionGroup[] = useMemo(() => {
+    if (!color) return [{ items: listed }];
+    const mine = [...colors.values()].map((c) => c.name);
+    const own = new Set(mine.map(lower));
+    return [
+      { label: "Your colors", items: mine },
+      {
+        label: attr ? `${attr.name} values` : "Standard colors",
+        items: listed.filter((s) => !own.has(lower(s))),
+      },
+    ];
+  }, [color, colors, listed, attr]);
+  const inList = (t: string) => groups.some((g) => g.items.some((s) => lower(s) === lower(t)));
+  const spelled = (t: string) =>
+    groups.flatMap((g) => g.items).find((s) => lower(s) === lower(t)) ?? t;
   const problem =
     (tried || draft.showErrors ? draft.problems[option.key] : undefined) ?? linkedProblem;
 
@@ -355,8 +389,7 @@ function OpenOption({
                   ...v,
                   value,
                   // A colour the store already picked for this name comes along.
-                  swatch:
-                    swatch ?? (color ? suggestions.swatches[lower(value)] : undefined) ?? v.swatch,
+                  swatch: swatch ?? libraryHex(value) ?? v.swatch,
                 }
               : v,
           ),
@@ -364,6 +397,48 @@ function OpenOption({
         draft.newValue,
       ),
     );
+
+  /** Adds values before the empty last row, skipping ones the option has. */
+  const addValues = (names: string[], hex?: string) =>
+    onChange((o) => {
+      const last = o.values[o.values.length - 1];
+      const blank = last && !last.value.trim();
+      const rest = blank ? o.values.slice(0, -1) : o.values;
+      const have = new Set(rest.map((v) => lower(v.value)));
+      const add: DraftValue[] = [];
+      for (const raw of names) {
+        const n = raw.trim();
+        if (!n || have.has(lower(n))) continue;
+        have.add(lower(n));
+        add.push({ ...draft.newValue(), value: n, swatch: hex ?? libraryHex(n) });
+      }
+      if (!add.length) return o;
+      return { ...o, values: [...rest, ...add, blank ? last : draft.newValue()] };
+    });
+  const removeValue = (name: string) =>
+    onChange((o) => ({
+      ...o,
+      values: o.values.filter(
+        (v, i) => i === o.values.length - 1 || lower(v.value) !== lower(name),
+      ),
+    }));
+
+  /** The add field: what's typed searches the list, and becomes a value on Enter or on leaving. */
+  const [addText, setAddText] = useState("");
+  /** Something was ticked since the last keystroke: the text was a search, not a value. */
+  const searched = useRef(false);
+  const commitTyped = () => {
+    const t = addText.trim();
+    setAddText("");
+    if (t && !searched.current) addValues([spelled(t)]);
+    searched.current = false;
+  };
+
+  /** The values, without the empty last row (the add field stands in for it). */
+  const rows =
+    option.values.length && !option.values[option.values.length - 1]!.value.trim()
+      ? option.values.slice(0, -1)
+      : option.values;
 
   const dupes = new Set<string>();
   {
@@ -409,9 +484,8 @@ function OpenOption({
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-sm text-fg">Option values</legend>
           <ul className="flex flex-col gap-1.5">
-            {option.values.map((v, i) => {
-              const last = i === option.values.length - 1;
-              const sw = color && !last ? swatchOfValue(v.value, v.swatch) : undefined;
+            {rows.map((v, i) => {
+              const sw = color ? swatchOfValue(v.value, v.swatch) : undefined;
               return (
                 <li
                   key={v.key}
@@ -421,13 +495,9 @@ function OpenOption({
                     reorder.over === i && "bg-primary/5",
                   )}
                 >
-                  {last ? (
-                    <span className="w-5" aria-hidden />
-                  ) : (
-                    <Grip props={reorder.handle(i, v.value || `value ${i + 1}`)} />
-                  )}
+                  <Grip props={reorder.handle(i, v.value || `value ${i + 1}`)} />
                   <div className="relative min-w-0 flex-1">
-                    {color && !last && (
+                    {color && (
                       <button
                         type="button"
                         aria-label={`${sw ? "Change" : "Pick"} the color for ${v.value || `value ${i + 1}`}`}
@@ -449,31 +519,30 @@ function OpenOption({
                       id={`${id}-v-${v.key}`}
                       value={v.value}
                       onChange={(value) => setValue(v.key, value)}
-                      suggestions={(attr ? attr.values : suggestions.values).filter(
-                        (s) =>
-                          !used.has(s.toLowerCase()) || s.toLowerCase() === v.value.toLowerCase(),
-                      )}
+                      groups={groups.map((g) => ({
+                        ...g,
+                        items: g.items.filter(
+                          (s) => !used.has(lower(s)) || lower(s) === lower(v.value),
+                        ),
+                      }))}
                       swatch={color ? (s) => swatchOfValue(s) : undefined}
                       create={
                         color
                           ? {
-                              // A name with no colour yet: add it with one (Shopify's "Add").
+                              // A name with no colour yet: add it with one.
                               label: (t) =>
-                                swatchOfValue(t, v.swatch) ? null : `Add color “${t}”`,
+                                t && !swatchOfValue(t, v.swatch) ? `Add color “${t}”` : null,
                               onPick: (t) => setColorFor({ key: v.key, name: t, editing: false }),
                             }
                           : undefined
                       }
-                      readOnly={Boolean(attr) && !last && standard.has(lower(v.value))}
-                      placeholder={last ? "Add another value" : undefined}
-                      aria-label={
-                        last ? `Add a value to ${option.name || "option"}` : `Value ${i + 1}`
-                      }
+                      readOnly={Boolean(attr) && standard.has(lower(v.value))}
+                      aria-label={`Value ${i + 1}`}
                       aria-invalid={
                         dupes.has(v.key) || notInList.some((x) => x.key === v.key) || undefined
                       }
                       maxLength={80}
-                      className={color && !last ? "pl-8" : undefined}
+                      className={color ? "pl-8" : undefined}
                       ref={(el: HTMLInputElement | null) => {
                         valueInputs.current[i] = el;
                       }}
@@ -486,23 +555,78 @@ function OpenOption({
                       }}
                     />
                   </div>
-                  {last ? (
-                    <span className="w-8" aria-hidden />
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Remove ${v.value || `value ${i + 1}`}`}
-                      onClick={() =>
-                        onChange((o) => ({ ...o, values: o.values.filter((x) => x.key !== v.key) }))
-                      }
-                    >
-                      <Trash2 aria-hidden />
-                    </Button>
-                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Remove ${v.value || `value ${i + 1}`}`}
+                    onClick={() =>
+                      onChange((o) => ({ ...o, values: o.values.filter((x) => x.key !== v.key) }))
+                    }
+                  >
+                    <Trash2 aria-hidden />
+                  </Button>
                 </li>
               );
             })}
+            <li className="flex items-center gap-1.5">
+              <span className="w-5" aria-hidden />
+              <div className="relative min-w-0 flex-1">
+                <SuggestInput
+                  id={`${id}-add`}
+                  value={addText}
+                  onChange={(t) => {
+                    searched.current = false;
+                    setAddText(t);
+                  }}
+                  groups={groups}
+                  listLabel={`${option.name || "Option"} values`}
+                  multi={{
+                    checked: (s) => used.has(lower(s)),
+                    toggle: (s) => {
+                      if (addText.trim()) searched.current = true;
+                      if (used.has(lower(s))) removeValue(s);
+                      else addValues([s]);
+                    },
+                  }}
+                  swatch={color ? (s) => swatchOfValue(s) : undefined}
+                  create={
+                    color
+                      ? {
+                          // Always there, like Shopify's "Add new Color".
+                          label: (t) =>
+                            !t ? "Add new color" : inList(t) ? null : `Add color “${t}”`,
+                          onPick: (t) => {
+                            setAddText("");
+                            setColorFor({ key: null, name: t, editing: false });
+                          },
+                        }
+                      : {
+                          label: (t) =>
+                            t && !inList(t) && !used.has(lower(t)) ? `Add “${t}”` : null,
+                          onPick: (t) => {
+                            setAddText("");
+                            addValues([t]);
+                          },
+                        }
+                  }
+                  readOnly={false}
+                  placeholder={color ? "Search or add colors" : "Add another value"}
+                  aria-label={`Add a value to ${option.name || "option"}`}
+                  maxLength={80}
+                  ref={(el: HTMLInputElement | null) => {
+                    valueInputs.current[rows.length] = el;
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      commitTyped();
+                    }
+                  }}
+                  onBlur={commitTyped}
+                />
+              </div>
+              <span className="w-8" aria-hidden />
+            </li>
           </ul>
         </fieldset>
 
@@ -535,11 +659,35 @@ function OpenOption({
       </div>
       <ColorDialog
         open={!!colorFor}
-        initial={{ name: colorFor?.name ?? "", hex: colorFor?.hex }}
+        initial={{
+          name: colorFor?.name ?? "",
+          hex: colorFor?.hex ?? colors.get(lower(colorFor?.name ?? ""))?.hex,
+          base_colors: colors.get(lower(colorFor?.name ?? ""))?.base_colors,
+        }}
         editing={colorFor?.editing}
         onClose={() => setColorFor(null)}
-        onSave={({ name, hex }) => {
-          if (colorFor) setValue(colorFor.key, colorFor.editing ? colorFor.name : name, hex);
+        onSave={async (entry) => {
+          if (!colorFor) return;
+          const name = colorFor.editing ? colorFor.name : entry.name;
+          // Saved to the store's colours straight away, so other products get it too.
+          const existing = colors.get(lower(name));
+          try {
+            if (existing)
+              await saveColor.mutateAsync({
+                kind: "update",
+                id: existing.id,
+                body: { hex: entry.hex, base_colors: entry.base_colors },
+              });
+            else
+              await saveColor.mutateAsync({
+                kind: "create",
+                body: { name, hex: entry.hex, base_colors: entry.base_colors },
+              });
+          } catch (e) {
+            return e instanceof ApiError ? e.message : "Couldn't save the color. Try again.";
+          }
+          if (colorFor.key) setValue(colorFor.key, name, entry.hex);
+          else addValues([name], entry.hex);
           setColorFor(null);
         }}
       />

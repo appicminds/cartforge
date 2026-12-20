@@ -62,17 +62,16 @@ export function useCategoryAttributes(id: string | null | undefined) {
   });
 }
 
-/** Values this store already uses for an option name, most used first, with their picked colours. */
+/** Values this store already uses for an option name, most used first. */
 export function useUsedOptionValues(name: string) {
   const storeId = useSession().store?.store_id;
   const n = name.trim();
   return useQuery({
     queryKey: storeKey(storeId, "taxonomy", "values", n.toLowerCase()),
     queryFn: () =>
-      apiRequest<{ data: string[]; swatches?: Record<string, string> }>(
-        `/taxonomy/option-values?name=${encodeURIComponent(n)}`,
-        { storeId },
-      ).then((r) => ({ values: r.data, swatches: r.swatches ?? {} })),
+      apiRequest<{ data: string[] }>(`/taxonomy/option-values?name=${encodeURIComponent(n)}`, {
+        storeId,
+      }).then((r) => r.data),
     enabled: !!storeId && n.length > 0,
     staleTime: 60_000,
   });

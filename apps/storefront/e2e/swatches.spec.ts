@@ -37,5 +37,4 @@ test("product page shows the colours picked in the admin as swatches", async ({ 
   // Picking one names it beside the option.
   await colour.locator("label", { hasText: "Black" }).click();
   await expect(colour).toContainText("Color: Black");
-  await page.screenshot({ path: "/home/user/cartforge/storefront-swatches.png", fullPage: false });
 });

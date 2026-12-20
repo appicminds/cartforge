@@ -2,7 +2,13 @@
 
 import { useState } from "react";
 import { Check } from "lucide-react";
-import { HEX_COLOR, colorSwatch } from "@cartforge/types";
+import {
+  BASE_COLORS,
+  HEX_COLOR,
+  colorSwatch,
+  guessBaseColors,
+  type BaseColor,
+} from "@cartforge/types";
 import { Button, Dialog, Input, cn } from "@cartforge/ui";
 
 /** Quick picks, light to dark per hue (the colours most products come in). */
@@ -34,33 +40,54 @@ const PALETTE = [
   "#d6338f",
 ];
 
+export interface ColorEntry {
+  name: string;
+  hex: string;
+  base_colors: BaseColor[];
+}
+type Initial = { name: string; hex?: string | null; base_colors?: BaseColor[] };
+
 /**
- * A colour for an option value, like Shopify's colour entries: a name and a swatch picked
- * from the palette, with the colour picker or as a hex code.
+ * A colour in the store's library, like Shopify's colour entries: a name, a swatch picked
+ * from the palette, with the colour picker or as a hex code, and the standard colours it
+ * counts as. `onSave` resolves to an error message when saving failed.
  */
 export function ColorDialog({
   open,
   initial,
   editing,
+  renaming,
   onClose,
   onSave,
 }: {
   open: boolean;
-  initial: { name: string; hex?: string | null };
-  /** Changing an existing value's colour (the name is kept) rather than adding one. */
+  initial: Initial;
+  /** Changing an existing colour rather than adding one. */
   editing?: boolean;
+  /** The name can be changed too (Settings → Colors); on a product it stays. */
+  renaming?: boolean;
   onClose: () => void;
-  onSave: (color: { name: string; hex: string }) => void;
+  onSave: (color: ColorEntry) => Promise<string | void>;
 }) {
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={editing ? `Color for ${initial.name}` : "Add color"}
-      description="Shoppers see this color as the swatch for the value."
+      title={editing ? (renaming ? "Edit color" : `Color for ${initial.name}`) : "Add color"}
+      description={
+        editing
+          ? "Changes reach every product that uses this color."
+          : "Shoppers see this color as the swatch. It's added to your store's colors."
+      }
     >
       {/* Mounted per opening (the dialog's content mounts only while open), so it starts fresh. */}
-      <ColorForm initial={initial} editing={editing} onClose={onClose} onSave={onSave} />
+      <ColorForm
+        initial={initial}
+        editing={editing}
+        renaming={renaming}
+        onClose={onClose}
+        onSave={onSave}
+      />
     </Dialog>
   );
 }
@@ -68,28 +95,43 @@ export function ColorDialog({
 function ColorForm({
   initial,
   editing,
+  renaming,
   onClose,
   onSave,
 }: {
-  initial: { name: string; hex?: string | null };
+  initial: Initial;
   editing?: boolean;
+  renaming?: boolean;
   onClose: () => void;
-  onSave: (color: { name: string; hex: string }) => void;
+  onSave: (color: ColorEntry) => Promise<string | void>;
 }) {
   const start = initial.hex ?? colorSwatch(initial.name);
   const [name, setName] = useState(initial.name);
   const [hex, setHex] = useState(start && HEX_COLOR.test(start) ? start : "");
   const [tried, setTried] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const typed = hex.startsWith("#") ? hex : `#${hex}`;
   const valid = HEX_COLOR.test(typed);
+  /** Picked by hand; until then they follow the name and swatch. */
+  const [picked, setPicked] = useState<BaseColor[] | null>(initial.base_colors ?? null);
+  const base = picked ?? guessBaseColors(name, valid ? typed : null);
   const nameError = !name.trim() ? "Give the color a name" : undefined;
   const hexError = !valid ? "Pick a color, or type one like #16807a" : undefined;
+  const baseError = !base.length ? "Choose at least one base color" : undefined;
+  const showName = !editing || renaming;
 
-  const save = () => {
+  const save = async () => {
     setTried(true);
-    if (nameError || hexError) return;
-    onSave({ name: name.trim(), hex: typed.toLowerCase() });
+    if (nameError || hexError || baseError || saving) return;
+    setSaving(true);
+    setFailed(undefined);
+    const err = await onSave({ name: name.trim(), hex: typed.toLowerCase(), base_colors: base });
+    setSaving(false);
+    if (err) setFailed(err);
   };
+  const toggleBase = (b: BaseColor) =>
+    setPicked(base.includes(b) ? base.filter((x) => x !== b) : [...base, b].slice(-5));
 
   return (
     <div
@@ -97,11 +139,11 @@ function ColorForm({
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
           e.preventDefault();
-          save();
+          void save();
         }
       }}
     >
-      {!editing && (
+      {showName && (
         <div className="flex flex-col gap-1">
           <label htmlFor="color-name" className="text-sm">
             Name
@@ -110,7 +152,7 @@ function ColorForm({
             id="color-name"
             value={name}
             maxLength={80}
-            autoFocus
+            autoFocus={!editing}
             onChange={(e) => setName(e.target.value)}
             aria-invalid={(tried && !!nameError) || undefined}
           />
@@ -188,11 +230,59 @@ function ColorForm({
         {tried && hexError && <p className="text-xs text-danger">{hexError}</p>}
       </div>
 
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm">Base colors</legend>
+        <p className="-mt-1 text-xs text-fg-muted">
+          The standard colors this counts as, so shoppers searching for them find it. Choose more
+          than one for a mix, like a navy and white stripe.
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {BASE_COLORS.map((b) => {
+            const on = base.includes(b);
+            const sw = colorSwatch(b === "Rose gold" ? "rose" : b);
+            return (
+              <button
+                key={b}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleBase(b)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
+                  on
+                    ? "border-primary bg-primary/10 font-medium text-fg"
+                    : "border-border text-fg-muted hover:bg-surface-sunken",
+                )}
+              >
+                {on ? (
+                  <Check aria-hidden className="size-3" />
+                ) : (
+                  <span
+                    aria-hidden
+                    className="size-3 rounded-full border border-black/15"
+                    style={{ background: sw }}
+                  />
+                )}
+                {b}
+              </button>
+            );
+          })}
+        </div>
+        {tried && baseError && <p className="text-xs text-danger">{baseError}</p>}
+      </fieldset>
+
+      {failed && (
+        <p role="alert" className="text-sm text-danger">
+          {failed}
+        </p>
+      )}
+
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <Button onClick={save}>{editing ? "Save color" : "Add color"}</Button>
+        <Button onClick={() => void save()} disabled={saving}>
+          {editing ? "Save color" : "Add color"}
+        </Button>
       </div>
     </div>
   );

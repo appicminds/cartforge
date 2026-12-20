@@ -1,4 +1,5 @@
 import {
+  Palette,
   MapPin,
   Boxes,
   Building2,
@@ -217,6 +218,12 @@ export const SETTINGS_NAV: NavItem[] = [
     href: "/admin/settings/locations",
     icon: MapPin,
     permission: PERMISSIONS.INVENTORY_READ,
+  },
+  {
+    label: "Colors",
+    href: "/admin/settings/colors",
+    icon: Palette,
+    permission: PERMISSIONS.PRODUCTS_READ,
   },
   {
     label: "Coming soon",

@@ -81,3 +81,186 @@ export const isColorOption = (name: string) => /^(colou?r|shade)s?$/i.test(name.
 /** A value's swatch: its own (stored) colour, else the colour its name stands for. */
 export const colorSwatch = (value: string, own?: string | null): string | undefined =>
   (own && HEX_COLOR.test(own) ? own : undefined) ?? NAMED[value.trim().toLowerCase()];
+
+/**
+ * Standard colours a store colour can count as (Shopify's base colours), so "Crimson"
+ * is found when a shopper looks for red. A colour can count as several ("Navy stripe").
+ */
+export const BASE_COLORS = [
+  "Beige",
+  "Black",
+  "Blue",
+  "Bronze",
+  "Brown",
+  "Clear",
+  "Gold",
+  "Gray",
+  "Green",
+  "Multicolor",
+  "Navy",
+  "Orange",
+  "Pink",
+  "Purple",
+  "Red",
+  "Rose gold",
+  "Silver",
+  "White",
+  "Yellow",
+] as const;
+export type BaseColor = (typeof BASE_COLORS)[number];
+
+/** Words in a colour's name that say which base colour it is. */
+const WORDS: Record<string, BaseColor> = {
+  beige: "Beige",
+  sand: "Beige",
+  cream: "Beige",
+  ivory: "Beige",
+  nude: "Beige",
+  khaki: "Beige",
+  camel: "Beige",
+  taupe: "Beige",
+  champagne: "Beige",
+  tan: "Beige",
+  black: "Black",
+  jet: "Black",
+  onyx: "Black",
+  ebony: "Black",
+  blue: "Blue",
+  denim: "Blue",
+  sky: "Blue",
+  cobalt: "Blue",
+  azure: "Blue",
+  turquoise: "Blue",
+  cyan: "Blue",
+  aqua: "Blue",
+  petrol: "Blue",
+  teal: "Blue",
+  bronze: "Bronze",
+  copper: "Bronze",
+  brown: "Brown",
+  chocolate: "Brown",
+  coffee: "Brown",
+  mocha: "Brown",
+  rust: "Brown",
+  clear: "Clear",
+  transparent: "Clear",
+  gold: "Gold",
+  golden: "Gold",
+  mustard: "Yellow",
+  gray: "Gray",
+  grey: "Gray",
+  charcoal: "Gray",
+  ash: "Gray",
+  slate: "Gray",
+  graphite: "Gray",
+  green: "Green",
+  olive: "Green",
+  mint: "Green",
+  emerald: "Green",
+  lime: "Green",
+  sage: "Green",
+  forest: "Green",
+  jade: "Green",
+  bottle: "Green",
+  multicolor: "Multicolor",
+  multicolour: "Multicolor",
+  multi: "Multicolor",
+  rainbow: "Multicolor",
+  navy: "Navy",
+  midnight: "Navy",
+  orange: "Orange",
+  peach: "Orange",
+  coral: "Orange",
+  apricot: "Orange",
+  tangerine: "Orange",
+  pink: "Pink",
+  rose: "Pink",
+  blush: "Pink",
+  fuchsia: "Pink",
+  magenta: "Pink",
+  salmon: "Pink",
+  purple: "Purple",
+  lilac: "Purple",
+  lavender: "Purple",
+  violet: "Purple",
+  mauve: "Purple",
+  plum: "Purple",
+  grape: "Purple",
+  red: "Red",
+  crimson: "Red",
+  maroon: "Red",
+  burgundy: "Red",
+  wine: "Red",
+  scarlet: "Red",
+  cherry: "Red",
+  ruby: "Red",
+  silver: "Silver",
+  white: "White",
+  snow: "White",
+  pearl: "White",
+  yellow: "Yellow",
+  lemon: "Yellow",
+};
+
+/** The base colour a swatch looks like, from its hue, lightness and saturation. */
+function baseOfHex(hex: string): BaseColor {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [
+    number,
+    number,
+    number,
+  ];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (l < 0.12) return "Black";
+  if (l > 0.93 && s < 0.5) return "White";
+  if (s < 0.15) return l > 0.85 ? "White" : "Gray";
+  let h =
+    d === 0 ? 0 : max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  if (h < 15 || h >= 345) return l > 0.75 ? "Pink" : "Red";
+  if (h < 45) {
+    if (l > 0.78 && s < 0.7) return "Beige";
+    return l < 0.5 || s < 0.45 ? "Brown" : "Orange";
+  }
+  if (h < 65) {
+    if (l > 0.78 && s < 0.7) return "Beige";
+    return l < 0.45 ? "Brown" : s < 0.8 ? "Gold" : "Yellow";
+  }
+  if (h < 180) return "Green";
+  if (h < 250) return h >= 210 && l < 0.3 ? "Navy" : "Blue";
+  if (h < 290) return "Purple";
+  return l < 0.4 ? "Purple" : "Pink";
+}
+
+/**
+ * The base colours a store colour probably counts as: from the words in its name
+ * ("Navy stripe" → Navy, "Rose gold" → Rose gold), else the closest to its swatch.
+ */
+export function guessBaseColors(name: string, hex?: string | null): BaseColor[] {
+  const n = name.trim().toLowerCase();
+  if (/\brose[\s-]?gold\b/.test(n)) return ["Rose gold"];
+  const out: BaseColor[] = [];
+  for (const w of n.split(/[^a-z]+/)) {
+    const b = WORDS[w];
+    if (b && !out.includes(b)) out.push(b);
+  }
+  // "Light blue and navy" keeps both; "Navy blue" is just navy.
+  if (out.includes("Navy") && /\bnavy[\s-]+blue\b/.test(n)) out.splice(out.indexOf("Blue"), 1);
+  if (out.length || !hex || !HEX_COLOR.test(hex)) return out;
+  return [baseOfHex(hex)];
+}
+
+/** An entry in the store's colour library. */
+export interface StoreColorView {
+  id: string;
+  name: string;
+  hex: string;
+  base_colors: BaseColor[];
+  /** Products whose colour option has this value. */
+  products: number;
+  created_at: string;
+  updated_at: string;
+}
