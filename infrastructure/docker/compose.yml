@@ -217,11 +217,13 @@ services:
             dc up -d --no-recreate $$s || echo "$$(now) starting $$s FAILED"
           done
         }
-        # The services whose container doesn't run the newest pulled copy of its own image.
+        # The services whose container isn't running, or doesn't run the newest pulled copy of
+        # its own image. (A container that was replaced but never started counts: it's down.)
         stale() {
           for s in $$running; do
             c=$$(dc ps -a -q $$s 2>/dev/null | head -n1)
             [ -n "$$c" ] || continue
+            [ "$$(docker inspect -f '{{.State.Running}}' $$c)" = true ] || { printf '%s ' $$s; continue; }
             ref=$$(docker inspect -f '{{.Config.Image}}' $$c)
             have=$$(docker inspect -f '{{.Image}}' $$c)
             [ "$$(docker image inspect -f '{{.Id}}' $$ref 2>/dev/null)" = "$$have" ] || printf '%s ' $$s
@@ -235,7 +237,12 @@ services:
           v=$$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' $$ref 2>/dev/null)
           [ -n "$$v" ] && [ "$$v" != "<no value>" ] && echo "$$v" | cut -c1-7
         }
+        # Database changes first, with the new image, while the site keeps running on the old
+        # one: if they fail, nothing has been stopped and the site stays up.
+        migrate() { dc run --rm -T --no-deps migrate; }
         update() { dc up -d $$apps; }
+        app_image() { docker image inspect -f '{{.Id}}' ghcr.io/appicminds/shopsyard-app:$$SHOPSYARD_TAG 2>/dev/null; }
+        bad=""
         echo "$$(now) checking the app's images (tag $$SHOPSYARD_TAG) every $$EVERY minutes"
         first=1
         while true; do
@@ -248,14 +255,24 @@ services:
           fi
           old=$$(stale)
           [ -z "$$old" ] && continue
+          img=$$(app_image)
+          # Said once per version; it's tried again when a newer one is published.
+          [ -n "$$img" ] && [ "$$img" = "$$bad" ] && continue
           echo "$$(now) new version $$(commit) for: $$old- updating"
+          if ! out=$$(migrate 2>&1); then
+            bad=$$img
+            echo "$$(now) database update FAILED: the site keeps running the old version. Details:"
+            echo "$$out" | grep -v -e '^warn ' -e 'prisma-config' -e '^$$' | tail -n 15
+            continue
+          fi
+          bad=""
           update || { echo "$$(now) update failed: retrying"; sleep 15; heal; update; }
           left=$$(stale)
           if [ -z "$$left" ]; then
             echo "$$(now) updated: running $$(commit)"
             docker image prune -f >/dev/null
           else
-            echo "$$(now) update FAILED, still on the old version: $$left- see: docker compose logs migrate api"
+            echo "$$(now) update FAILED, not running the new version: $$left- see: docker compose logs migrate api"
           fi
           heal
         done
