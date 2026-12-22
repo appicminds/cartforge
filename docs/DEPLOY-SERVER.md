@@ -104,7 +104,8 @@ theme without publishing it. Safe to re-run.
 
 **Merge into the live branch and the server updates itself:**
 
-1. GitHub Actions ("Server images") builds the new images and tags them `live`. Only the live
+1. GitHub Actions ("Server images") builds the new images and, once CI has passed on that commit,
+   tags them `live` (the release gate: `docs/RELEASE-CHECKS.md`). Only the live
    branch does (`production`, the repository's default branch; `main` too); other branches publish
    `branch-<name>` and their commit SHA, so work in progress never goes live. Vercel never deploys
    it: every `apps/*/vercel.json` has `"git": { "deploymentEnabled": false }`, so the VPS is the
@@ -115,8 +116,11 @@ theme without publishing it. Safe to re-run.
    `live`), so the two can't disagree. When a container isn't on the newest image it restarts the
    app on it, then checks that every container really moved and is running: the log says
    `updated: running <commit>`, or `update FAILED, not running the new version: …` if one
-   didn't. Database migrations run first, on their own with the new image, while the old version
-   keeps serving; if they fail, nothing is stopped, the log says `database update FAILED: the
+   didn't. Database migrations are first rehearsed on a copy of the live database
+   (`shopsyard_check`, removed afterwards; `REHEARSAL_MAX_MB`, default 4096, caps a full copy,
+   above it only the structure is copied): if they fail there, the log says `database rehearsal
+   FAILED on a copy` and nothing is touched. Then they run on the live database, on their own
+   with the new image, while the old version keeps serving; if they fail, nothing is stopped, the log says `database update FAILED: the
 site keeps running the old version` with the error (once per version), and the next version
    is tried when it's published. Updating stops and restarts
    `postgres` and `redis` briefly (they wait on `init`, which every new version recreates). If an

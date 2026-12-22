@@ -187,6 +187,7 @@ services:
     restart: unless-stopped
     environment:
       EVERY: ${AUTO_UPDATE_MINUTES:-3}
+      REHEARSAL_MAX_MB: ${REHEARSAL_MAX_MB:-4096}
       # Handed on so the compose commands in here read the same settings as the server's.
       SHOPSYARD_TAG: ${SHOPSYARD_TAG:-live}
       DOMAIN: ${DOMAIN}
@@ -240,6 +241,26 @@ services:
         # Database changes first, with the new image, while the site keeps running on the old
         # one: if they fail, nothing has been stopped and the site stays up.
         migrate() { dc run --rm -T --no-deps migrate; }
+        # Before touching the real database, the new migrations are rehearsed on a copy of it
+        # (shopsyard_check): a full copy up to REHEARSAL_MAX_MB, else its structure and migration
+        # history. A migration that fails there never reaches the live database.
+        pg() { dc exec -T postgres "$$@"; }
+        drop_check() { pg psql -qX -U shopsyard -d postgres -c "drop database if exists shopsyard_check" >/dev/null 2>&1; }
+        rehearse() {
+          pg sh -ec '
+            psql -qX -U shopsyard -d postgres -c "drop database if exists shopsyard_check" -c "create database shopsyard_check"
+            mb=$$(psql -qXAt -U shopsyard -d shopsyard -c "select pg_database_size(current_database()) / 1048576")
+            if [ "$$mb" -le "$$1" ]; then
+              pg_dump -U shopsyard shopsyard | psql -qX -v ON_ERROR_STOP=1 -U shopsyard -d shopsyard_check >/dev/null
+            else
+              echo "database is $${mb} MB: rehearsing on its structure only"
+              pg_dump -U shopsyard -s shopsyard | psql -qX -v ON_ERROR_STOP=1 -U shopsyard -d shopsyard_check >/dev/null
+              pg_dump -U shopsyard -a -t _prisma_migrations shopsyard | psql -qX -v ON_ERROR_STOP=1 -U shopsyard -d shopsyard_check >/dev/null
+            fi' sh "$$REHEARSAL_MAX_MB" || { echo "could not make the copy of the database"; drop_check; return 1; }
+          r=0; dc run --rm -T --no-deps -e MIGRATE_DB=shopsyard_check migrate || r=1
+          drop_check
+          return $$r
+        }
         update() { dc up -d $$apps; }
         app_image() { docker image inspect -f '{{.Id}}' ghcr.io/appicminds/shopsyard-app:$$SHOPSYARD_TAG 2>/dev/null; }
         bad=""
@@ -259,6 +280,12 @@ services:
           # Said once per version; it's tried again when a newer one is published.
           [ -n "$$img" ] && [ "$$img" = "$$bad" ] && continue
           echo "$$(now) new version $$(commit) for: $$old- updating"
+          if ! out=$$(rehearse 2>&1); then
+            bad=$$img
+            echo "$$(now) database rehearsal FAILED on a copy: the live database and site were not touched. Details:"
+            echo "$$out" | grep -v -e '^warn ' -e 'prisma-config' -e '^$$' | tail -n 15
+            continue
+          fi
           if ! out=$$(migrate 2>&1); then
             bad=$$img
             echo "$$(now) database update FAILED: the site keeps running the old version. Details:"

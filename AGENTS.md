@@ -1,0 +1,37 @@
+# Instructions for AI coding agents
+
+Read this first. It applies to every agent working in this repository (Claude Code, ChatGPT and
+Codex, Copilot, Cursor, Gemini and others) and to people too.
+
+ShopsYard (repository `cartforge`) is a live, multi-store commerce platform. Real merchants'
+stores run on what the `production` branch builds. A mistake that reaches it takes every store
+down. See `README.md` for the layout and `docs/PLAN.md` for decisions.
+
+## Going live: the non-negotiable rules
+
+The full list and the reasons are in **[docs/RELEASE-CHECKS.md](docs/RELEASE-CHECKS.md)**. Read it
+before changing anything that goes live. In short:
+
+1. **Nothing goes live until every release check is green.** Never skip, disable, weaken or
+   work around a check (no skipped tests, no `--no-verify`, no hand-moved `live` image tag) to
+   get a release out. If a check is wrong, fix the check in its own PR and say why.
+2. **Migrations are only ever added.** Never delete, rename or revert a migration in
+   `packages/database/prisma/migrations/`, not even by reverting the commit that added it. To
+   undo one, add a new migration that reverses it. (Reverting one took every store down in Dec
+   2026.)
+3. **Write migrations for the live database, not a fresh one.** Use `IF NOT EXISTS` /
+   `IF EXISTS`; give new `NOT NULL` columns a default; add unique indexes only where existing
+   rows can't break them; drop or rename columns and tables in two releases.
+4. **Fill in the release checklist** in the PR template (`.github/pull_request_template.md`)
+   for every PR into `production`.
+5. **Run the checks before you push**: `pnpm format:check`, `pnpm build`, `pnpm lint`,
+   `pnpm typecheck`, `pnpm test`, and `scripts/check-migrations.sh origin/production` when you
+   touched migrations.
+6. **Changes to `infrastructure/docker/compose.yml`** must be called out in the PR: the server
+   keeps its own copy and needs it copied over (`docs/DEPLOY-SERVER.md`).
+
+## Branches
+
+- `production` is the live branch (the repository's default branch; until it is renamed, that
+  is `claude/wonderful-cray-usln7h`). Merging into it deploys to the server, once CI has passed.
+- Work on your own branch and open a PR into `production`. Don't push to `production` directly.
