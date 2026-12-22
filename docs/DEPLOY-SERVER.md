@@ -105,8 +105,11 @@ theme without publishing it. Safe to re-run.
 **Merge into the live branch and the server updates itself:**
 
 1. GitHub Actions ("Server images") builds the new images and tags them `live`. Only the live
-   branch does (the repository's default branch, `claude/wonderful-cray-usln7h`, or `main`); other
-   branches publish `branch-<name>` and their commit SHA, so work in progress never goes live.
+   branch does (`production`, the repository's default branch; `main` too); other branches publish
+   `branch-<name>` and their commit SHA, so work in progress never goes live. Vercel never deploys
+   it: every `apps/*/vercel.json` has `"git": { "deploymentEnabled": false }`, so the VPS is the
+   only place `production` goes. (To use Vercel as a dev server later, change that to
+   `{ "production": false }`: every branch but `production` then gets a Vercel preview.)
 2. The `updater` container on the server checks every 3 minutes (`AUTO_UPDATE_MINUTES`; `0` turns
    it off). It pulls the app's images by the same tags the services run (`SHOPSYARD_TAG`, default
    `live`), so the two can't disagree. When a container isn't on the newest image it restarts the
