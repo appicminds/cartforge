@@ -38,6 +38,12 @@ jobs:
       APP_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Release check: migrations are only ever added, never deleted or renamed
+      # (docs/RELEASE-CHECKS.md). Compares with the PR's base, or the previous push.
+      - name: Migration history
+        run: scripts/check-migrations.sh "${{ github.event.pull_request.base.sha || github.event.before }}"
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
