@@ -2,7 +2,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { publicUrl } from "./lib/public-url";
 import {
   ACCESS_COOKIE,
-  CHECKOUT_HEADER,
   ACCESS_PARAM,
   COMING_SOON_HEADER,
   NO_STORE_HEADER,
@@ -173,10 +172,6 @@ export async function middleware(req: NextRequest) {
     });
   }
   headers.set(STORE_HEADER, storeId);
-  headers.delete(CHECKOUT_HEADER);
-  if (req.nextUrl.pathname === "/checkout") headers.set(CHECKOUT_HEADER, "1");
-  // The order confirmation (thank-you) page gets the same slim header, leading back to the store.
-  else if (req.nextUrl.pathname.startsWith("/orders/")) headers.set(CHECKOUT_HEADER, "order");
   headers.set(SITE_HEADER, siteUrl);
   if (preview) headers.set(PREVIEW_HEADER, "1");
   // Theme editor / preview link: the API checks the token; a bad one shows the live theme.

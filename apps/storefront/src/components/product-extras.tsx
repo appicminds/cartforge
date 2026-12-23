@@ -1,6 +1,10 @@
 "use client";
 
-import type { StorefrontOffer, StorefrontProductExtras } from "@cartforge/types";
+import {
+  isColorOption,
+  type StorefrontOffer,
+  type StorefrontProductExtras,
+} from "@cartforge/types";
 import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import { notifyWhenBack } from "@/app/actions/cart";
@@ -84,7 +88,8 @@ export function swatchColour(name: string): string | null {
   return null;
 }
 
-export const isColourOption = (name: string) => /^colou?rs?$/i.test(name.trim());
+/** Colour, Color, Colours, Shade: the same names the admin treats as colour. */
+export const isColourOption = (name: string) => isColorOption(name);
 export const isSizeOption = (name: string) => /^sizes?$/i.test(name.trim());
 
 // ───────────── Highlights ─────────────

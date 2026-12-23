@@ -25,9 +25,17 @@ export function initialVariant(
 
 export type ValueState = "available" | "sold_out" | "unavailable";
 
+/** Variants that agree with every option chosen so far (options not chosen yet match any value). */
+export const matching = (variants: StorefrontVariant[], sel: Selection): StorefrontVariant[] =>
+  variants.filter((v) =>
+    Object.entries(sel).every(([name, val]) =>
+      v.options.some((o) => o.option === name && o.value === val),
+    ),
+  );
+
 /**
- * State of `value` for `option` given the other current selections: whether
- * picking it lands on a purchasable variant, a sold-out one, or no variant.
+ * State of `value` for `option` given the other choices so far (some may not be made yet):
+ * whether picking it can still land on a purchasable variant, only sold-out ones, or none.
  */
 export function valueState(
   variants: StorefrontVariant[],
@@ -35,9 +43,30 @@ export function valueState(
   option: string,
   value: string,
 ): ValueState {
-  const v = findVariant(variants, { ...sel, [option]: value });
-  if (!v) return "unavailable";
-  return v.available ? "available" : "sold_out";
+  const vs = matching(variants, { ...sel, [option]: value });
+  if (!vs.length) return "unavailable";
+  return vs.some((v) => v.available) ? "available" : "sold_out";
+}
+
+/**
+ * Choosing `value` for `option`: kept with the other choices when some variant has them all,
+ * else the other choices are dropped (the shopper picks them again).
+ */
+export function pickValue(
+  variants: StorefrontVariant[],
+  sel: Selection,
+  option: string,
+  value: string,
+): Selection {
+  const next = { ...sel, [option]: value };
+  return matching(variants, next).length ? next : { [option]: value };
+}
+
+/** Options with a single value: chosen from the start (nothing to pick). */
+export function fixedChoices(options: { name: string; values: string[] }[]): Selection {
+  return Object.fromEntries(
+    options.filter((o) => o.values.length === 1).map((o) => [o.name, o.values[0]!]),
+  );
 }
 
 /** Picking a value that doesn't combine with the rest jumps to the closest real variant. */

@@ -1,6 +1,13 @@
 import type { StorefrontVariant } from "@cartforge/types";
 import { describe, expect, it } from "vitest";
-import { choose, findVariant, initialVariant, valueState } from "./variants";
+import {
+  choose,
+  findVariant,
+  fixedChoices,
+  initialVariant,
+  pickValue,
+  valueState,
+} from "./variants";
 
 const v = (id: string, size: string, color: string, available = true): StorefrontVariant => ({
   id,
@@ -37,5 +44,27 @@ describe("variant selection", () => {
     expect(choose(variants, { Size: "S", Color: "Blue" }, "Size", "L")?.id).toBe("lr");
     expect(choose(variants, { Size: "L", Color: "Red" }, "Size", "S")?.id).toBe("sr");
     expect(findVariant(variants, { Size: "L", Color: "Blue" })).toBeUndefined();
+  });
+});
+
+describe("choosing step by step (nothing chosen at first)", () => {
+  it("values stay available while some variant can still be bought with them", () => {
+    expect(valueState(variants, {}, "Size", "S")).toBe("available");
+    expect(valueState(variants, { Color: "Blue" }, "Size", "L")).toBe("unavailable");
+  });
+  it("keeps other choices that fit, else starts again from the new one", () => {
+    expect(pickValue(variants, { Size: "S" }, "Color", "Blue")).toEqual({
+      Size: "S",
+      Color: "Blue",
+    });
+    expect(pickValue(variants, { Color: "Blue" }, "Size", "L")).toEqual({ Size: "L" });
+  });
+  it("options with one value are chosen from the start", () => {
+    expect(
+      fixedChoices([
+        { name: "Fit", values: ["Regular"] },
+        { name: "Size", values: ["S", "L"] },
+      ]),
+    ).toEqual({ Fit: "Regular" });
   });
 });

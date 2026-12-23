@@ -690,17 +690,6 @@ export const PRESETS: Preset[] = [
                     "<p>Made-to-measure pieces are ready in 10–12 working days. Ready-to-wear pieces ship in 1–2 working days and can be exchanged within 7 days if unworn.</p>",
                 },
               ],
-              [
-                "complementary",
-                {
-                  heading: "Complete your look",
-                  products: [
-                    "c-2510-139-pistachio-dust-lace-abaya",
-                    "c-2555-02-dark-orange-stripe-printed-abaya",
-                    "c-2595-black-embroidered-flowers-abaya",
-                  ],
-                },
-              ],
             ]),
             sec("testimonials", "reviews", { heading: "Loved by our customers", columns: 3 }, [
               [

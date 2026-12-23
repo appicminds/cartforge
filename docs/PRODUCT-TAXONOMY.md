@@ -32,6 +32,10 @@ them, so "red" finds a product in Crimson.
   straight away. Colours a product saves with a swatch join the library if it lacks them,
   and colour values saved without a swatch take the library's (imports, API clients).
 - Deleting an entry only stops it being offered; products keep their values and swatches.
+- Storefront product pages show colour options as swatches on every theme. The store API
+  sends each colour value's swatch: the hex picked for it, else the standard colour its name
+  stands for (Black, Navy…), as the admin shows it. Options named Color, Colour or Shade, or
+  linked to the taxonomy's color attribute, count as colour.
 
 ## Data
 

@@ -132,6 +132,7 @@ export class StockAlertsService {
         subject: `Back in stock: ${variant.product.title}`,
         replyTo: store.contact_email ?? undefined,
         fromName: store.name,
+        storeId,
         ...renderEmail({
           brand,
           preheader: `${name} is available again.`,

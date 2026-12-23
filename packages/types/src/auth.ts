@@ -102,3 +102,37 @@ export interface MfaSetup {
   /** otpauth:// URL, shown as a QR code. */
   otpauth_url: string;
 }
+
+/** A DNS record to add so the email provider can verify a store's sending domain. */
+export interface EmailDomainRecord {
+  type: string;
+  /** Host name as the DNS provider wants it ("resend._domainkey", "send"). */
+  name: string;
+  value: string;
+  priority?: number | null;
+  /** not_started | pending | verified | failed */
+  status: string;
+}
+
+/**
+ * Settings → Email: sending store emails from the store's own address. Possible once the
+ * domain of the store email is verified with DNS records; until then emails come from the
+ * platform's address with the store's name, and replies go to the store email.
+ */
+export interface EmailDomainView {
+  /** The store email (Settings → General), or null when none is saved. */
+  contact_email: string | null;
+  /** Its domain ("fajrfashion.com"). */
+  domain: string | null;
+  /**
+   * none: nothing started · not_started / pending: records added, waiting · verified ·
+   * failed: the provider couldn't find the records · unavailable: see `reason`.
+   */
+  status: "none" | "not_started" | "pending" | "verified" | "failed" | "unavailable";
+  /** Why it can't be used: free mailbox (gmail.com…), no store email, email not set up. */
+  reason: string | null;
+  records: EmailDomainRecord[];
+  /** What customers see as the sender right now: "Fajr Fashion <orders@fajrfashion.com>". */
+  sending_from: string | null;
+  checked_at: string | null;
+}

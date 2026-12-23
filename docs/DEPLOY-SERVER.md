@@ -182,6 +182,12 @@ docker run --rm -it -v shopsyard_secrets:/s alpine sh -c 'read -s -p "Resend API
 Then restart the project. The sender's domain must be verified in Resend. Customer emails show the
 store's name as the sender ("Silsila Studio <no-reply@…>") and replies go to the store's contact email.
 
+Stores can send from their own address instead (**Settings → General → Email sender**): the admin
+adds the store email's domain to your Resend account and shows the DNS records to add; once Resend
+finds them, that store's emails come from its store email. For this the Resend key needs **full
+access** (a sending-only key can't add domains), and your Resend plan limits how many domains it
+can hold.
+
 ## Backups
 
 - The `backup` container dumps the database every 24 hours into the `backups` volume and keeps 14

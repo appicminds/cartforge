@@ -248,6 +248,21 @@ New passwords: at least 12 characters, mixing letters with numbers or symbols.
 | `GET /storefront/resolve?host=` or `?handle=` | public                    | Hostname (or, for previews, a store handle) → `{ store_id, name, url }`; `www.` and ports are ignored; `404` for unknown or suspended stores                                                                                                                                              |
 | `GET /platform/domains/tls-check?domain=`     | public                    | `200` if a certificate may be issued for the host (reverse proxy on-demand TLS), else `404`                                                                                                                                                                                               |
 
+### Email sender (Settings → General)
+
+Store emails (order confirmation, payment received, review requests, stock alerts, account
+emails) come from the store email once its domain is verified with the email provider, else
+from `EMAIL_FROM` in the store's name, with replies to the store email. Free mailboxes
+(gmail.com, outlook.com…) can't be verified. A domain another store or the platform already
+has is refused.
+
+| Method & path                    | Auth / permission    | Purpose                                                                                                |
+| -------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET /store/email-domain`        | store.read           | `{ contact_email, domain, status, reason, records, sending_from, checked_at }`                         |
+| `POST /store/email-domain`       | store.settings.write | Adds the store email's domain at Resend and returns the DNS records. `409` with the reason if it can't |
+| `POST /store/email-domain/check` | store.settings.write | Asks Resend to look up the records now; `status: "verified"` once found                                |
+| `DELETE /store/email-domain`     | store.settings.write | Back to the platform address                                                                           |
+
 `GET /auth/me` now includes `is_platform_admin`, `can_create_stores`, and for each store
 `store_handle`, `store_status` (`active`/`suspended`), `store_url` (its own domain) and
 `store_preview_url` (`<STOREFRONT_URL>/?store=<handle>`). Draft preview links use the store's

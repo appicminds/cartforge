@@ -387,7 +387,10 @@ export interface StorefrontProduct {
   compare_at_min_minor: number | null;
   available: boolean;
   images: StorefrontImage[];
-  /** `swatches`: value → the colour the merchant picked for it ("#1f4fd6"), where there is one. */
+  /**
+   * `swatches`: value → its colour, for colour options: the one the merchant picked
+   * ("#1f4fd6"), else the standard colour its name stands for. Values without one are left out.
+   */
   options: { name: string; values: string[]; swatches?: Record<string, string> }[];
   variants: StorefrontVariant[];
   tags: string[];

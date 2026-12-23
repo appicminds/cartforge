@@ -333,9 +333,8 @@ function QuickAddSheet({
                   const state = partialState(product.variants, sel, o.name, value);
                   const checked = sel[o.name] === value;
                   const off = state !== "available";
-                  const colour = isColourOption(o.name)
-                    ? (o.swatches?.[value] ?? swatchColour(value))
-                    : null;
+                  const colour =
+                    o.swatches?.[value] ?? (isColourOption(o.name) ? swatchColour(value) : null);
                   return (
                     <label
                       key={value}
