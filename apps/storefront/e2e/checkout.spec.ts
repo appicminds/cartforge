@@ -269,11 +269,19 @@ test("checkout goes back step by step, and the logo brings back the store header
     status: "active",
     inventory_quantity: 5,
   });
+  await page.setViewportSize({ width: 390, height: 844 }); // a phone: the form is long
   await addToCart(page, p.handle);
   await page.goto("/checkout");
   await fillInformation(page);
   await page.getByLabel(new RegExp(courier)).check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page).toHaveURL(/step=payment/);
+  // The payment step opens at the top, not where the shopper had scrolled to.
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  // The browser's back goes to Information too; forward returns to Payment.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/checkout$/);
+  await page.goForward();
   await expect(page).toHaveURL(/step=payment/);
 
   const back = page.getByTestId("checkout-back");
