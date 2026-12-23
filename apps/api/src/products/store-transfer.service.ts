@@ -253,6 +253,9 @@ export class StoreTransferService {
           .map((o) => ({
             name: o.name,
             values: [...o.values].sort((a, b) => a.position - b.position).map((v) => v.value),
+            swatches: Object.fromEntries(
+              o.values.filter((v) => v.swatch).map((v) => [v.value, v.swatch!]),
+            ),
           }));
         await this.variants.apply(created.id, productOptionsApplySchema.parse({ options }), ctx);
         const target = await this.products.get(ctx.store_id, created.id);

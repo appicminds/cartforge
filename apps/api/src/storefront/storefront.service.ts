@@ -28,6 +28,7 @@ import { MarketsService, type ResolvedMarket } from "../commerce/markets/markets
 import { AddonsService } from "../catalog/addons.service";
 import { LabelsService } from "../catalog/labels.service";
 import { SalesService } from "../commerce/sales/sales.service";
+import { SELLABLE_LEVELS, sellableFree } from "../inventory/inventory.service";
 
 const PRODUCT_INCLUDE = {
   variants: {
@@ -35,7 +36,7 @@ const PRODUCT_INCLUDE = {
     orderBy: { position: "asc" },
     include: {
       option_values: { include: { option_value: { include: { option: true } } } },
-      inventory: { where: { location: { is_default: true } } },
+      inventory: { where: SELLABLE_LEVELS },
     },
   },
   options: { orderBy: { position: "asc" }, include: { values: { orderBy: { position: "asc" } } } },
@@ -239,8 +240,8 @@ export class StorefrontService {
     }
     if (q.q) {
       // Every word must match somewhere: the name, vendor, a tag ("printed"), an option
-      // value (a colour), a category or a collection ("Satin"), so "black satin" finds
-      // black satin abayas.
+      // value (a colour) or its base colour ("red" finds Crimson), a category or a
+      // collection ("Satin"), so "black satin" finds black satin abayas.
       const words = q.q.trim().split(/\s+/).filter(Boolean).slice(0, 8);
       for (const word of words) {
         const like = `%${word.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -250,6 +251,10 @@ export class StorefrontService {
                      WHERE ta.product_id = p.id AND t.name ILIKE ${like})
           OR EXISTS (SELECT 1 FROM product_options po JOIN product_option_values pv ON pv.option_id = po.id
                      WHERE po.product_id = p.id AND pv.value ILIKE ${like})
+          OR EXISTS (SELECT 1 FROM product_options po JOIN product_option_values pv ON pv.option_id = po.id
+                     JOIN store_colors sc ON sc.store_id = po.store_id AND sc.name_key = lower(pv.value)
+                     WHERE po.product_id = p.id
+                       AND lower(${word}) IN (SELECT lower(b) FROM unnest(sc.base_colors) b))
           OR EXISTS (SELECT 1 FROM product_categories pc2 JOIN categories c2 ON c2.id = pc2.category_id
                      WHERE pc2.product_id = p.id AND c2.name ILIKE ${like})
           OR EXISTS (SELECT 1 FROM collection_products cp2 JOIN collections co ON co.id = cp2.collection_id
@@ -645,8 +650,7 @@ export class StorefrontService {
     const images = p.media.map((m) => storefrontMedia(m.asset, m.alt_text ?? m.asset.alt_text));
     const imageIndex = new Map(p.media.map((m, i) => [m.media_asset_id, i]));
     const variants = p.variants.map((v) => {
-      const level = v.inventory[0];
-      const available = (level?.on_hand ?? 0) - (level?.reserved ?? 0);
+      const available = sellableFree(v.inventory);
       return {
         id: v.id,
         title: v.title,
@@ -677,7 +681,16 @@ export class StorefrontService {
       compare_at_min_minor: compares.length ? Math.min(...compares) : null,
       available: variants.some((v) => v.available),
       images,
-      options: p.options.map((o) => ({ name: o.name, values: o.values.map((v) => v.value) })),
+      options: p.options.map((o) => {
+        const swatches = Object.fromEntries(
+          o.values.filter((v) => v.swatch).map((v) => [v.value, v.swatch!]),
+        );
+        return {
+          name: o.name,
+          values: o.values.map((v) => v.value),
+          ...(Object.keys(swatches).length && { swatches }),
+        };
+      }),
       variants,
       tags: p.tags.map((t) => t.tag.name).sort(),
       categories: p.categories

@@ -62,6 +62,7 @@ import {
   Button,
   ConfirmDialog,
   Dialog,
+  Floating,
   Input,
   Select,
   useToast,
@@ -1590,6 +1591,7 @@ function AddBlockMenu({
   onAdd: (type: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const apps = useInstalledAppKeys();
   const full = section.blocks.length >= (def.max_blocks ?? 50);
   const available = (def.blocks ?? []).filter(
@@ -1611,6 +1613,7 @@ function AddBlockMenu({
   return (
     <div className="relative">
       <button
+        ref={button}
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((x) => !x)}
@@ -1618,8 +1621,8 @@ function AddBlockMenu({
       >
         <Plus className="size-3.5" aria-hidden /> Add block
       </button>
-      {open && (
-        <ul className="absolute left-0 top-full z-10 mt-1 w-52 rounded-md border border-border bg-surface p-1 shadow-lg">
+      <Floating anchor={button} open={open} matchWidth={false} className="w-52">
+        <ul aria-label="Blocks to add">
           {available.map((b) => (
             <li key={b.type}>
               <button
@@ -1632,7 +1635,7 @@ function AddBlockMenu({
             </li>
           ))}
         </ul>
-      )}
+      </Floating>
     </div>
   );
 }

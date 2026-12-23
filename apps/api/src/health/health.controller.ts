@@ -32,7 +32,13 @@ export class HealthController {
   @Get()
   @ApiOperation({ summary: "Liveness: the API process is up." })
   live() {
-    return { status: "ok", service: "api", version: process.env.npm_package_version ?? "0.0.0" };
+    return {
+      status: "ok",
+      service: "api",
+      version: process.env.npm_package_version ?? "0.0.0",
+      // The commit the running server image was built from (set when the image is built).
+      commit: process.env.SHOPSYARD_COMMIT || null,
+    };
   }
 
   @Public()

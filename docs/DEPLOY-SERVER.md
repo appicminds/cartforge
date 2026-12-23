@@ -104,25 +104,68 @@ theme without publishing it. Safe to re-run.
 
 **Merge into the live branch and the server updates itself:**
 
-1. GitHub Actions ("Server images") builds the new images and tags them `live`. Only the live
-   branch does (the repository's default branch, `claude/wonderful-cray-usln7h`, or `main`); other
-   branches publish `branch-<name>` and their commit SHA, so work in progress never goes live.
-2. The `updater` container on the server checks for a new `live` image every 3 minutes
-   (`AUTO_UPDATE_MINUTES`; `0` turns it off), then restarts the app on it. Migrations run first, as
-   on every start; if they fail, the old version keeps running. Updating stops and restarts
+1. GitHub Actions ("Server images") builds the new images and, once CI has passed on that commit,
+   tags them `live` (the release gate: `docs/RELEASE-CHECKS.md`). Only the live
+   branch does (`production`, the repository's default branch; `main` too); other branches publish
+   `branch-<name>` and their commit SHA, so work in progress never goes live. Vercel never deploys
+   it: every `apps/*/vercel.json` has `"git": { "deploymentEnabled": false }`, so the VPS is the
+   only place `production` goes. (To use Vercel as a dev server later, change that to
+   `{ "production": false }`: every branch but `production` then gets a Vercel preview.)
+2. The `updater` container on the server checks every 3 minutes (`AUTO_UPDATE_MINUTES`; `0` turns
+   it off). It pulls the app's images by the same tags the services run (`SHOPSYARD_TAG`, default
+   `live`), so the two can't disagree. When a container isn't on the newest image it restarts the
+   app on it, then checks that every container really moved and is running: the log says
+   `updated: running <commit>`, or `update FAILED, not running the new version: …` if one
+   didn't. Database migrations are first rehearsed on a copy of the live database
+   (`shopsyard_check`, removed afterwards; `REHEARSAL_MAX_MB`, default 4096, caps a full copy,
+   above it only the structure is copied): if they fail there, the log says `database rehearsal
+   FAILED on a copy` and nothing is touched. Then they run on the live database, on their own
+   with the new image, while the old version keeps serving; if they fail, nothing is stopped, the log says `database update FAILED: the
+site keeps running the old version` with the error (once per version), and the next version
+   is tried when it's published. Updating stops and restarts
    `postgres` and `redis` briefly (they wait on `init`, which every new version recreates). If an
    update fails part-way, the updater retries it once, and on every check it starts `postgres` or
    `redis` again if either is down, so a failed update can't leave the store without its database.
+3. GitHub Actions then waits for the server to report the new commit at
+   `https://DOMAIN/api/v1/health` (`"commit"`). If the server hasn't switched within 20 minutes, the
+   "Server images" run goes red ("server" job), so a deploy that didn't happen doesn't go unnoticed.
+   It checks `SITE_URL`; set the repository variable `SERVER_URL` if the server is elsewhere, or
+   `SERVER_CHECK=off` to skip it.
 
 From merge to live on the server takes about 10 minutes (the image build is most of it). See what
-the updater did: `docker compose logs updater` in `/opt/shopsyard`.
+the updater did: `docker compose logs updater` in `/opt/shopsyard`. See what's live: open
+`https://DOMAIN/api/v1/health` and compare `commit` with the live branch's latest commit.
 
-**One-time setup on an existing server:** update the project's compose file from
+**One-time setup on an existing server** (and again whenever `compose.yml` changes, as the server
+keeps its own copy): update the project's compose file from
 `infrastructure/docker/compose.yml` (Hostinger Docker Manager: the project → edit the YAML → paste →
 Deploy; or replace `/opt/shopsyard/compose.yml` and run `docker compose up -d`). The updater uses the
-registry login made with `docker login ghcr.io` (step 3 above), so keep that in place.
+registry login made with `docker login ghcr.io` (set up earlier in this guide), so keep that in place.
 
 **By hand** (e.g. right after a merge, without waiting): `docker compose pull && docker compose up -d`.
+
+**A migration failed** (`database update FAILED` in the updater's log, or `Error: P3009 … migration
+… failed` from `docker compose logs migrate`): Prisma won't apply anything after a failed migration
+until it's cleared. See why it failed:
+
+```bash
+docker compose exec postgres psql -U shopsyard -d shopsyard -c "select migration_name, logs from _prisma_migrations where finished_at is null and rolled_back_at is null;"
+```
+
+Fix the cause, then mark the failed migration as rolled back so the next start runs it again
+(what `prisma migrate resolve --rolled-back` does), and restart the updater, which remembers a
+failed version until it restarts:
+
+```bash
+docker compose exec postgres psql -U shopsyard -d shopsyard -c "update _prisma_migrations set rolled_back_at = now() where migration_name = '<migration_name>' and finished_at is null;"
+```
+
+```bash
+docker compose restart updater
+```
+
+Only do this when the failed migration changed nothing (its error says so, or its change isn't in
+the database). If it did apply, set `finished_at = now()` instead of `rolled_back_at`.
 **Pin a version:** set `SHOPSYARD_TAG` to a commit's short SHA; the updater then stays on it.
 **Roll back:** set `SHOPSYARD_TAG` to the previous commit's short SHA and redeploy, or revert the
 merge on the live branch.

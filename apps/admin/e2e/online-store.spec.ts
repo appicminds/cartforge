@@ -321,7 +321,10 @@ test("custom section, embed and saved sections", async ({ page }) => {
   await expect(preview.locator('[data-cf-type="custom_section"]')).toBeVisible({ timeout: 10_000 });
   const tree = page.getByRole("list", { name: "Custom section blocks" });
   await tree.getByRole("button", { name: "Add block" }).click();
-  await tree.getByRole("button", { name: "Countdown timer" }).click();
+  await page
+    .getByRole("list", { name: "Blocks to add" })
+    .getByRole("button", { name: "Countdown timer" })
+    .click();
   await page.getByLabel("Ends at").fill("2030-01-01T12:00");
   await page.getByLabel("Column", { exact: true }).selectOption("2");
   await expect(page.getByTestId("save-status")).toHaveText("All changes saved", {

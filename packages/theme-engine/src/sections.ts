@@ -1889,7 +1889,7 @@ export const SECTION_DEFS: SectionDef[] = [
             type: "checkbox",
             label: "Show colours as swatches",
             default: false,
-            info: "For an option named Colour or Color. Common colour names are recognised.",
+            info: "For an option named Colour or Color. Common colour names are recognised; colours picked for values in the admin always show as swatches.",
           },
           {
             id: "size_note",

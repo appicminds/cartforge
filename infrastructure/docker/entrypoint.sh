@@ -37,7 +37,8 @@ load_env() {
       [[ "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] && export "$key=$val"
     done <"$EXTRA"
   fi
-  export DATABASE_URL="postgresql://shopsyard:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:5432/shopsyard"
+  # MIGRATE_DB: the updater's rehearsal runs the migrations on a copy (shopsyard_check).
+  export DATABASE_URL="postgresql://shopsyard:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:5432/${MIGRATE_DB:-shopsyard}"
 }
 
 case "$role" in
@@ -77,7 +78,7 @@ case "$role" in
       sleep 5
     done
     # No seed: each store gets its roles when it is created (sign-up).
-    if [[ -n "${PLATFORM_ADMIN_EMAIL:-}" ]]; then
+    if [[ -n "${PLATFORM_ADMIN_EMAIL:-}" && -z "${MIGRATE_DB:-}" ]]; then
       node -e '
         const { PrismaClient } = require("@prisma/client");
         const prisma = new PrismaClient();

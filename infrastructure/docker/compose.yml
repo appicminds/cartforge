@@ -177,15 +177,24 @@ services:
           sleep 86400
         done
 
-  # Automatic deploys: every few minutes, pull the images; when main has published new ones,
-  # restart the app on them (migrations run first, as on every start). Needs the server's
-  # `docker login ghcr.io` (docs/DEPLOY-SERVER.md). It never restarts itself or the database.
+  # Automatic deploys: every few minutes, pull the app's images, by the same tags the services
+  # above use (so the two can never disagree). When a service's container isn't on the newest
+  # image, restart the app on it (migrations run first, as on every start), then check that every
+  # container really moved. Needs the server's `docker login ghcr.io` (docs/DEPLOY-SERVER.md).
+  # It never restarts itself or the database.
   updater:
     image: docker:27-cli
     restart: unless-stopped
     environment:
       EVERY: ${AUTO_UPDATE_MINUTES:-3}
-      TAG: ${SHOPSYARD_TAG:-live}
+      REHEARSAL_MAX_MB: ${REHEARSAL_MAX_MB:-4096}
+      # Handed on so the compose commands in here read the same settings as the server's.
+      SHOPSYARD_TAG: ${SHOPSYARD_TAG:-live}
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+      PLATFORM_IP: ${PLATFORM_IP:-}
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:-}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /root/.docker:/root/.docker:ro
@@ -195,34 +204,102 @@ services:
     command:
       - |
         [ "$$EVERY" = 0 ] && { echo "automatic updates off"; exec sleep infinity; }
-        app=ghcr.io/appicminds/shopsyard-app:$$TAG
-        caddy=ghcr.io/appicminds/shopsyard-caddy:$$TAG
-        ids() { docker image inspect -f '{{.Id}}' $$app $$caddy 2>/dev/null | tr '\n' ' '; }
+        dc() { docker compose -p shopsyard "$$@"; }
+        apps="init migrate api admin storefront scheduler caddy"
+        running="api admin storefront scheduler caddy"
         now() { date -u +%FT%TZ; }
         # An update recreates init, which stops postgres and redis (they depend on it); if
         # the update then fails, nothing would start them again. So: start them when down.
         heal() {
-          up=$$(docker compose -p shopsyard ps --status running --services 2>/dev/null)
+          up=$$(dc ps --status running --services 2>/dev/null)
           for s in postgres redis; do
             echo "$$up" | grep -qx $$s && continue
             echo "$$(now) $$s was down: starting it"
-            docker compose -p shopsyard up -d --no-recreate $$s || echo "$$(now) starting $$s FAILED"
+            dc up -d --no-recreate $$s || echo "$$(now) starting $$s FAILED"
           done
         }
-        update() { docker compose -p shopsyard up -d init migrate api admin storefront scheduler caddy; }
-        echo "checking $$app every $$EVERY minutes"
+        # The services whose container isn't running, or doesn't run the newest pulled copy of
+        # its own image. (A container that was replaced but never started counts: it's down.)
+        stale() {
+          for s in $$running; do
+            c=$$(dc ps -a -q $$s 2>/dev/null | head -n1)
+            [ -n "$$c" ] || continue
+            [ "$$(docker inspect -f '{{.State.Running}}' $$c)" = true ] || { printf '%s ' $$s; continue; }
+            ref=$$(docker inspect -f '{{.Config.Image}}' $$c)
+            have=$$(docker inspect -f '{{.Image}}' $$c)
+            [ "$$(docker image inspect -f '{{.Id}}' $$ref 2>/dev/null)" = "$$have" ] || printf '%s ' $$s
+          done
+        }
+        # The commit an image was built from (its label), for the log.
+        commit() {
+          c=$$(dc ps -a -q api 2>/dev/null | head -n1)
+          [ -n "$$c" ] || return
+          ref=$$(docker inspect -f '{{.Config.Image}}' $$c)
+          v=$$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' $$ref 2>/dev/null)
+          [ -n "$$v" ] && [ "$$v" != "<no value>" ] && echo "$$v" | cut -c1-7
+        }
+        # Database changes first, with the new image, while the site keeps running on the old
+        # one: if they fail, nothing has been stopped and the site stays up.
+        migrate() { dc run --rm -T --no-deps migrate; }
+        # Before touching the real database, the new migrations are rehearsed on a copy of it
+        # (shopsyard_check): a full copy up to REHEARSAL_MAX_MB, else its structure and migration
+        # history. A migration that fails there never reaches the live database.
+        pg() { dc exec -T postgres "$$@"; }
+        drop_check() { pg psql -qX -U shopsyard -d postgres -c "drop database if exists shopsyard_check" >/dev/null 2>&1; }
+        rehearse() {
+          pg sh -ec '
+            psql -qX -U shopsyard -d postgres -c "drop database if exists shopsyard_check" -c "create database shopsyard_check"
+            mb=$$(psql -qXAt -U shopsyard -d shopsyard -c "select pg_database_size(current_database()) / 1048576")
+            if [ "$$mb" -le "$$1" ]; then
+              pg_dump -U shopsyard shopsyard | psql -qX -v ON_ERROR_STOP=1 -U shopsyard -d shopsyard_check >/dev/null
+            else
+              echo "database is $${mb} MB: rehearsing on its structure only"
+              pg_dump -U shopsyard -s shopsyard | psql -qX -v ON_ERROR_STOP=1 -U shopsyard -d shopsyard_check >/dev/null
+              pg_dump -U shopsyard -a -t _prisma_migrations shopsyard | psql -qX -v ON_ERROR_STOP=1 -U shopsyard -d shopsyard_check >/dev/null
+            fi' sh "$$REHEARSAL_MAX_MB" || { echo "could not make the copy of the database"; drop_check; return 1; }
+          r=0; dc run --rm -T --no-deps -e MIGRATE_DB=shopsyard_check migrate || r=1
+          drop_check
+          return $$r
+        }
+        update() { dc up -d $$apps; }
+        app_image() { docker image inspect -f '{{.Id}}' ghcr.io/appicminds/shopsyard-app:$$SHOPSYARD_TAG 2>/dev/null; }
+        bad=""
+        echo "$$(now) checking the app's images (tag $$SHOPSYARD_TAG) every $$EVERY minutes"
+        first=1
         while true; do
-          sleep $$(( EVERY * 60 ))
+          [ "$$first" = 1 ] && first=0 || sleep $$(( EVERY * 60 ))
           heal
-          before=$$(ids)
-          docker pull -q $$app >/dev/null && docker pull -q $$caddy >/dev/null || { echo "$$(now) pull failed"; continue; }
-          [ "$$(ids)" = "$$before" ] && continue
-          echo "$$(now) new version: updating"
-          if update || { echo "$$(now) update failed: retrying"; sleep 15; heal; update; }; then
-            echo "$$(now) updated"
+          if ! out=$$(dc pull -q $$apps 2>&1); then
+            echo "$$(now) pulling the images FAILED (is the server logged in to ghcr.io?):"
+            echo "$$out" | tail -n 5
+            continue
+          fi
+          old=$$(stale)
+          [ -z "$$old" ] && continue
+          img=$$(app_image)
+          # Said once per version; it's tried again when a newer one is published.
+          [ -n "$$img" ] && [ "$$img" = "$$bad" ] && continue
+          echo "$$(now) new version $$(commit) for: $$old- updating"
+          if ! out=$$(rehearse 2>&1); then
+            bad=$$img
+            echo "$$(now) database rehearsal FAILED on a copy: the live database and site were not touched. Details:"
+            echo "$$out" | grep -v -e '^warn ' -e 'prisma-config' -e '^$$' | tail -n 15
+            continue
+          fi
+          if ! out=$$(migrate 2>&1); then
+            bad=$$img
+            echo "$$(now) database update FAILED: the site keeps running the old version. Details:"
+            echo "$$out" | grep -v -e '^warn ' -e 'prisma-config' -e '^$$' | tail -n 15
+            continue
+          fi
+          bad=""
+          update || { echo "$$(now) update failed: retrying"; sleep 15; heal; update; }
+          left=$$(stale)
+          if [ -z "$$left" ]; then
+            echo "$$(now) updated: running $$(commit)"
             docker image prune -f >/dev/null
           else
-            echo "$$(now) update FAILED: see docker compose logs migrate api"
+            echo "$$(now) update FAILED, not running the new version: $$left- see: docker compose logs migrate api"
           fi
           heal
         done

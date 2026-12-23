@@ -1,4 +1,5 @@
 import type { INestApplication } from "@nestjs/common";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
@@ -15,6 +16,8 @@ export function configureApp(app: INestApplication): INestApplication {
   app.setGlobalPrefix(API_PREFIX);
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cookieParser());
+  // Saving a product with many variants (up to 2,048) can exceed the 100 KB default.
+  (app as NestExpressApplication).useBodyParser("json", { limit: "4mb" });
   app.enableCors({ origin: env.ADMIN_ORIGIN, credentials: true });
   app.enableShutdownHooks();
 

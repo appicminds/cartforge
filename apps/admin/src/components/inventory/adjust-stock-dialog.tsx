@@ -14,12 +14,17 @@ import {
   useToast,
 } from "@cartforge/ui";
 import { ApiError } from "@/lib/api-client";
-import { REASON_LABEL, useAdjustStock } from "@/lib/inventory";
+import { REASON_LABEL, useActiveLocations, useAdjustStock } from "@/lib/inventory";
 
 export interface AdjustTarget {
   variant_id: string;
   label: string;
+  /** On hand at `location_id`, or over all active locations when it is left out. */
   on_hand: number;
+  /** The location being adjusted; left out, the dialog lets you pick one. */
+  location_id?: string;
+  /** On hand at each location, when the caller knows it. */
+  levels?: { location_id: string; on_hand: number }[];
 }
 
 type Mode = "delta" | "set";
@@ -43,9 +48,14 @@ export function AdjustStockDialog({
   const [reason, setReason] = useState<(typeof ADJUSTMENT_REASONS)[number]>("received");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const locations = useActiveLocations().data ?? [];
+  const pickable = Boolean(target && !target.location_id && locations.length > 1);
+  const [loc, setLoc] = useState<string | undefined>(undefined);
+  const locationId = target?.location_id ?? loc ?? locations[0]?.id;
 
   useEffect(() => {
     if (!target) return;
+    setLoc(undefined);
     setMode("delta");
     setQty("");
     setReason("received");
@@ -55,7 +65,15 @@ export function AdjustStockDialog({
 
   const n = qty.trim() === "" ? null : Number(qty);
   const valid = n !== null && Number.isInteger(n) && (mode === "set" ? n >= 0 : n !== 0);
-  const after = target && valid ? (mode === "set" ? n! : target.on_hand + n!) : null;
+  // The count at the chosen location, when it's known.
+  const current = !target
+    ? null
+    : target.location_id || locations.length <= 1
+      ? target.on_hand
+      : (target.levels?.find((l) => l.location_id === locationId)?.on_hand ?? null);
+  const after =
+    target && valid ? (mode === "set" ? n! : current === null ? null : current + n!) : null;
+  const locationName = locations.find((l) => l.id === locationId)?.name;
 
   const submit = async () => {
     if (!target || !valid) {
@@ -70,12 +88,17 @@ export function AdjustStockDialog({
     try {
       await adjust.mutateAsync({
         variant_id: target.variant_id,
+        ...(locationId && { location_id: locationId }),
         mode,
         quantity: n!,
         reason,
         ...(note.trim() && { note: note.trim() }),
       });
-      toast.success(`Stock updated: ${target.label} now ${after}`);
+      toast.success(
+        after === null
+          ? `Stock updated: ${target.label}`
+          : `Stock updated: ${target.label} now ${after}${pickable && locationName ? ` at ${locationName}` : ""}`,
+      );
       onClose();
     } catch (err) {
       setError(
@@ -91,7 +114,11 @@ export function AdjustStockDialog({
       open={Boolean(target)}
       onClose={() => !adjust.isPending && onClose()}
       title="Adjust stock"
-      description={target ? `${target.label} · ${target.on_hand} on hand` : undefined}
+      description={
+        target
+          ? `${target.label} · ${target.on_hand} on hand${pickable ? " across all locations" : ""}`
+          : undefined
+      }
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={adjust.isPending}>
@@ -123,6 +150,24 @@ export function AdjustStockDialog({
           ]}
         />
         {error && <Alert tone="danger" title={error} />}
+        {pickable && (
+          <Field label="Location" hint={current === null ? undefined : `${current} on hand here.`}>
+            {({ id, describedBy }) => (
+              <Select
+                id={id}
+                aria-describedby={describedBy}
+                value={locationId}
+                onChange={(e) => setLoc(e.target.value)}
+              >
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Field
             label={mode === "set" ? "Counted quantity" : "Change by"}
