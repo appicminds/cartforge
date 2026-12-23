@@ -57,6 +57,8 @@ test("Foundry product page: highlights, savings, swatches, low stock, notify me,
 
     // Colours are swatches (named radios); sizes are buttons with sold-out ones marked.
     await expect(page.getByRole("radio", { name: "Navy" })).toBeAttached();
+    // Nothing is chosen at first: the shopper picks a colour and a size.
+    await page.locator("label[title='Ivory']").click();
     await page.getByText("S", { exact: true }).first().click();
     const stock = page.getByTestId("stock-notice");
     await expect(stock).toContainText("Only 3 left in size S");

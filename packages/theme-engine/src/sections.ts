@@ -1857,7 +1857,7 @@ export const SECTION_DEFS: SectionDef[] = [
             type: "checkbox",
             label: "Open the size guide in a panel on the page",
             default: false,
-            info: "Shows the chart and text below; the link above becomes “Read the full size guide”.",
+            info: "Shows the chart and text below in a panel, in place of the link above.",
           },
           {
             id: "size_guide_heading",

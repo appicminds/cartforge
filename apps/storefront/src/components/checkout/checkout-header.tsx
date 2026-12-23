@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { CheckoutBack } from "./checkout-back";
 import { Icon } from "@/components/theme/icons";
 import { storefront } from "@/lib/api";
 import { getTheme } from "@/lib/theme";
 
 /**
- * The slim header on the checkout page: back to the cart, the store's logo, and a way to
+ * The slim header on the checkout page: back one step (to the cart from Information), the store's logo, and a way to
  * ask for help. The store's own header and footer are left out so nothing pulls the
  * shopper away mid-checkout. On the order confirmation page ("order") it leads back to
  * the store instead, and the help link reads simply "WhatsApp".
@@ -27,29 +29,29 @@ export async function CheckoutHeader({ variant = "checkout" }: { variant?: "chec
   return (
     <header className="border-b border-line bg-bg" data-testid="checkout-header">
       <div className="sf-container grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-3 md:h-[4.75rem]">
-        <Link
-          href={order ? "/" : "/cart"}
-          className="inline-flex items-center gap-1.5 justify-self-start text-sm font-medium"
-        >
-          <svg
-            aria-hidden
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
+        {order ? (
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 justify-self-start text-sm font-medium"
           >
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-          {order ? (
-            "Back to store"
-          ) : (
-            <>
-              Back<span className="sr-only"> to cart</span>
-            </>
-          )}
-        </Link>
+            <svg
+              aria-hidden
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            Back to store
+          </Link>
+        ) : (
+          <Suspense fallback={<span />}>
+            <CheckoutBack />
+          </Suspense>
+        )}
         <Link href="/" className="justify-self-center font-heading text-xl tracking-tight">
           {logo ? (
             <img

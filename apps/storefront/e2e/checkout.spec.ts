@@ -255,3 +255,40 @@ test("cart and checkout meet WCAG 2.1 AA", async ({ page }) => {
   await expect(page).toHaveURL(/step=payment/);
   await scan();
 });
+
+/**
+ * Checkout's "Back" goes one step back at a time (Payment → Information → Cart), and leaving
+ * checkout by the logo brings back the store's own header and footer.
+ */
+test("checkout goes back step by step, and the logo brings back the store header", async ({
+  page,
+}) => {
+  const p = await api.post<{ handle: string }>("/products", {
+    title: `Back Step Lamp ${RUN}`,
+    price_minor: 2000,
+    status: "active",
+    inventory_quantity: 5,
+  });
+  await addToCart(page, p.handle);
+  await page.goto("/checkout");
+  await fillInformation(page);
+  await page.getByLabel(new RegExp(courier)).check();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page).toHaveURL(/step=payment/);
+
+  const back = page.getByTestId("checkout-back");
+  await back.click();
+  await expect(page).toHaveURL(/step=information/);
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await back.click();
+  await expect(page).toHaveURL(/\/cart$/);
+  await expect(page.getByTestId("checkout-header")).toHaveCount(0);
+
+  // From checkout, the logo leads home with the store header back.
+  await page.goto("/checkout");
+  await expect(page.getByTestId("checkout-header")).toBeVisible();
+  await page.getByTestId("checkout-header").getByRole("link").nth(1).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("checkout-header")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Cart/ })).toBeVisible();
+});

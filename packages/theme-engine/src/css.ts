@@ -46,6 +46,18 @@ export function themeCss(t: ThemeData): string {
     .filter((c) => SCHEME_ID.test(c.id))
     .map((c) => `.sf-scheme-${c.id}{${schemeVars(c)};background:var(--sf-bg);color:var(--sf-text)}`)
     .join("");
+  // Two sections on the same background in a row: the second drops its top spacing, so the
+  // gap between them is one section's spacing, not two (sections without a scheme use the first).
+  const same = (sel: string) => `${sel}+${sel}>.sf-section,${sel}+${sel}.sf-section`;
+  const plain = `:is([data-cf-section]:not([class*="sf-scheme-"]),.sf-scheme-${SCHEME_ID.test(first.id) ? first.id : "_"})`;
+  const flush = [
+    same(plain),
+    ...t.color_schemes
+      .slice(1)
+      .filter((c) => SCHEME_ID.test(c.id))
+      .map((c) => same(`.sf-scheme-${c.id}`)),
+  ].join(",");
+  const collapse = `${flush}{padding-top:0}`;
   const outline =
     s.button_style === "outline"
       ? ".sf-button:not([data-variant]){background:transparent;color:var(--sf-accent)}"
@@ -56,7 +68,7 @@ export function themeCss(t: ThemeData): string {
       : "";
   // Theme-wide custom CSS (checked and unscoped); sections add their own when rendered.
   const custom = typeof s.custom_css === "string" ? scopeCss(s.custom_css, null) : "";
-  return `:root{${vars}}${schemes}${outline}${soft}${custom}`;
+  return `:root{${vars}}${schemes}${collapse}${outline}${soft}${custom}`;
 }
 
 /** The Google Fonts stylesheet the theme needs (null: system fonts only). */
