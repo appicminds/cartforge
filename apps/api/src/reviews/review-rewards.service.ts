@@ -138,6 +138,7 @@ export class ReviewRewardsService {
     await this.mailer.send({
       to: r.author_email,
       fromName: store.name,
+      storeId,
       replyTo: store.contact_email ?? undefined,
       subject: `A thank-you from ${store.name}: ${s.thank_you_percent}% off your next order`,
       ...renderEmail({

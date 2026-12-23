@@ -401,6 +401,7 @@ export class ReviewRequestsService {
       const sent = await this.mailer.send({
         to: r.email,
         fromName: store.name,
+        storeId: r.store_id,
         replyTo: store.contact_email ?? undefined,
         subject:
           kind === "request"

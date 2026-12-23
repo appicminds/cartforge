@@ -83,6 +83,8 @@ export class OrderMailer {
         subject: msg.subject,
         replyTo: msg.replyTo,
         fromName: msg.fromName,
+        // Shopper emails (those in the store's name) come from the store's own address.
+        ...(msg.fromName && { storeId }),
         ...renderEmail(msg.content),
       });
       await this.prisma.orderEvent.create({

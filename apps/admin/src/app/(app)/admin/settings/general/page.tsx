@@ -21,6 +21,7 @@ import { ApiError } from "@/lib/api-client";
 import { useSaveStoreSettings, useStoreSettings } from "@/lib/store";
 import { useSession } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-guard";
+import { EmailSenderCard } from "./email-sender";
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 const currencyNames = new Intl.DisplayNames(["en"], { type: "currency" });
@@ -232,8 +233,8 @@ function GeneralForm({ store }: { store: StoreSummary }) {
             </div>
             {text("contact_email", "Store email", {
               type: "email",
-              placeholder: "hello@yourstore.com",
-              hint: "Customers' replies to order emails go here.",
+              placeholder: "orders@yourstore.com",
+              hint: "Order emails come from this address once its domain is verified (Email sender, below); replies come here.",
             })}
             {text("phone", "Phone", { type: "tel", placeholder: "+92 300 1234567" })}
             {text("whatsapp", "WhatsApp", {
@@ -243,6 +244,8 @@ function GeneralForm({ store }: { store: StoreSummary }) {
             })}
           </CardBody>
         </Card>
+
+        <EmailSenderCard canEdit={canEdit} />
 
         <Card>
           <CardHeader

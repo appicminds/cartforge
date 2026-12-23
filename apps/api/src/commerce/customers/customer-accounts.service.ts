@@ -218,6 +218,7 @@ export class CustomerAccountsService {
       to: email,
       replyTo: store.contact_email ?? undefined,
       fromName: store.name,
+      storeId,
       subject:
         kind === "set" ? `Create your ${store.name} account` : `Reset your ${store.name} password`,
       ...renderEmail({
