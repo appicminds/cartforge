@@ -3,6 +3,8 @@ import { Prisma } from "@cartforge/database";
 import {
   ERROR_CODES,
   LOW_STOCK_MAX,
+  colorSwatch,
+  isColorOption,
   type ListResponse,
   type StorefrontCategory,
   type StorefrontCategoryDetail,
@@ -682,8 +684,14 @@ export class StorefrontService {
       available: variants.some((v) => v.available),
       images,
       options: p.options.map((o) => {
+        // A colour option's values carry the colour the admin shows: the one picked for the
+        // value, else the standard colour its name stands for ("Black", "Navy").
+        const colour = isColorOption(o.name) || o.linked_attribute === "color";
         const swatches = Object.fromEntries(
-          o.values.filter((v) => v.swatch).map((v) => [v.value, v.swatch!]),
+          o.values.flatMap((v) => {
+            const swatch = colour ? colorSwatch(v.value, v.swatch) : v.swatch;
+            return swatch ? [[v.value, swatch]] : [];
+          }),
         );
         return {
           name: o.name,
