@@ -65,7 +65,10 @@ const GROUPS: { id: DnsRecord["group"]; title: string; text: string; optional?: 
 ];
 
 /** p=MIGfMA0…IDAQAB: long values (DKIM keys) shortened on screen; copying gives all of it. */
-const shorten = (v: string) => (v.length > 56 ? `${v.slice(0, 28)}…${v.slice(-16)}` : v);
+const shorten = (v: string, max = 56) =>
+  v.length > max
+    ? `${v.slice(0, Math.ceil(max / 2) - 4)}…${v.slice(-(Math.floor(max / 2) - 4))}`
+    : v;
 
 function CopyText({ text, label, show }: { text: string; label: string; show?: string }) {
   const toast = useToast();
@@ -134,6 +137,7 @@ function RecordGroup({
             <div className="flex items-center gap-2">
               <span className="font-mono font-medium">{r.type}</span>
               {r.priority != null && <span className="text-fg-muted">Priority {r.priority}</span>}
+              <span className="text-fg-muted">TTL Auto</span>
               <span className="ml-auto">
                 <StatusBadge status={r.status} />
               </span>
@@ -144,7 +148,7 @@ function RecordGroup({
             </div>
             <div className="flex min-w-0 gap-2">
               <span className="w-12 shrink-0 text-fg-muted">Value</span>
-              <CopyText text={r.value} show={shorten(r.value)} label={`${r.type} value`} />
+              <CopyText text={r.value} show={shorten(r.value, 30)} label={`${r.type} value`} />
             </div>
           </li>
         ))}
@@ -156,6 +160,7 @@ function RecordGroup({
             <col className="w-20" />
             <col className="w-48" />
             <col />
+            <col className="w-16" />
             {priority && <col className="w-20" />}
             <col className="w-24" />
           </colgroup>
@@ -164,6 +169,9 @@ function RecordGroup({
               <th className="px-3 py-2 font-medium">Type</th>
               <th className="px-3 py-2 font-medium">Name</th>
               <th className="px-3 py-2 font-medium">Value</th>
+              <th className="px-3 py-2 font-medium">
+                <abbr title="Time to live: leave your provider's default">TTL</abbr>
+              </th>
               {priority && <th className="px-3 py-2 font-medium">Priority</th>}
               <th className="px-3 py-2 font-medium">Status</th>
             </tr>
@@ -178,6 +186,7 @@ function RecordGroup({
                 <td className="px-3 py-2.5">
                   <CopyText text={r.value} show={shorten(r.value)} label={`${r.type} value`} />
                 </td>
+                <td className="px-3 py-2.5 text-fg-muted">Auto</td>
                 {priority && <td className="px-3 py-2.5 font-mono">{r.priority ?? ""}</td>}
                 <td className="px-3 py-2.5">
                   <StatusBadge status={r.status} />
@@ -253,9 +262,9 @@ function DomainSetup({ d }: { d: StoreDomainView }) {
         </li>
         <li>
           <strong className="text-fg">2.</strong> Add each record below, with the name exactly as
-          shown: your provider adds <span className="font-mono">.{zone}</span> itself. Remove any
-          other A or CNAME record with the same name. Keep your MX records: your inbox stays as it
-          is.
+          shown: your provider adds <span className="font-mono">.{zone}</span> itself. Leave TTL at
+          your provider&apos;s default (Auto). Remove any other A or CNAME record with the same
+          name. Keep your MX records: your inbox stays as it is.
         </li>
         <li>
           <strong className="text-fg">3.</strong> Choose{" "}
