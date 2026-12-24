@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Copy, ExternalLink, Globe, Mail, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Copy, ExternalLink, Globe, Mail, Trash2 } from "lucide-react";
 import { PERMISSIONS, type StoreDomainView } from "@cartforge/types";
 import {
   Alert,
@@ -71,7 +71,12 @@ const shorten = (v: string, max = 56) =>
     : v;
 
 function CopyText({ text, label, show }: { text: string; label: string; show?: string }) {
-  const toast = useToast();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
       <span className="truncate font-mono" title={text}>
@@ -80,14 +85,21 @@ function CopyText({ text, label, show }: { text: string; label: string; show?: s
       <button
         type="button"
         className="shrink-0 rounded p-0.5 text-fg-muted hover:bg-surface-sunken hover:text-fg"
-        aria-label={`Copy ${label}`}
+        aria-label={copied ? `${label} copied` : `Copy ${label}`}
         onClick={() => {
           void navigator.clipboard?.writeText(text);
-          toast.success("Copied");
+          setCopied(true);
         }}
       >
-        <Copy aria-hidden className="size-3.5" />
+        {copied ? (
+          <Check aria-hidden className="size-3.5 text-success" />
+        ) : (
+          <Copy aria-hidden className="size-3.5" />
+        )}
       </button>
+      <span className="sr-only" aria-live="polite">
+        {copied ? "Copied" : ""}
+      </span>
     </span>
   );
 }
