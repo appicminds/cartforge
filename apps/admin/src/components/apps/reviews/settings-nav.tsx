@@ -25,7 +25,7 @@ export function SettingsNav() {
           href={p.href}
           aria-current={path === p.href ? "page" : undefined}
           className={cn(
-            "flex-1 rounded-md px-4 py-1.5 text-center text-sm font-medium sm:flex-none",
+            "flex-1 rounded-md px-2 py-1.5 text-center text-sm font-medium sm:flex-none sm:px-4",
             path === p.href ? "bg-surface text-fg shadow-card" : "text-fg-muted hover:text-fg",
           )}
         >

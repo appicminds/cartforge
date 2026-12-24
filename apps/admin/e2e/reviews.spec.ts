@@ -973,7 +973,16 @@ test.describe("reviews", () => {
         "/admin/apps/reviews/reviews",
         (p) => p.getByRole("tablist", { name: "Review status" }),
       ],
-      ["Questions", "/admin/apps/reviews/questions", (p) => p.getByRole("tablist").first()],
+      [
+        "Questions",
+        "/admin/apps/reviews/questions",
+        // The list, or its empty state when no earlier test has added a question.
+        (p) =>
+          p
+            .getByRole("tablist", { name: "Question status" })
+            .or(p.getByText("No questions yet"))
+            .first(),
+      ],
       ["Collecting", "/admin/apps/reviews/settings", text("Review requests")],
       ["Look", "/admin/apps/reviews/settings/look", text("Rating icon")],
       ["Emails", "/admin/apps/reviews/settings/emails", text("Review request")],
