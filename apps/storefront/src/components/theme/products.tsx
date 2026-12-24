@@ -2,7 +2,9 @@ import type { SectionInstance } from "@cartforge/theme-engine";
 import type { StorefrontProduct } from "@cartforge/types";
 import Link from "next/link";
 import { storefront } from "@/lib/api";
-import { ProductGrid } from "../product-card";
+import { ProductCards, ProductGrid, productGridClass } from "../product-card";
+import { CategoryTrack } from "./category-track";
+import { LoadMoreGrid } from "./load-more-grid";
 import { RecommendationTabs } from "./recommendation-tabs";
 import { bool, LG_COLS, MD_COLS, num, SectionHeading, Shell, str, type SectionCtx } from "./shared";
 
@@ -90,16 +92,37 @@ export async function FeaturedProducts({
 
 export async function NewArrivals({ section, ctx }: { section: SectionInstance; ctx: SectionCtx }) {
   const s = section.settings;
-  const res = await storefront.products({ sort: "newest", page_size: num(s, "limit", 8) });
+  const limit = num(s, "limit", 8);
+  const res = await storefront.products({ sort: "newest", page_size: limit });
   if (!res.data.length) return null;
+  const title = str(s, "heading");
+  if (!bool(s, "load_on_scroll"))
+    return (
+      <Grid
+        section={section}
+        ctx={ctx}
+        title={title}
+        href="/products?sort=newest"
+        products={res.data}
+      />
+    );
+  // "Load more products as shoppers scroll": the first page here, the rest as the shopper nears the end.
   return (
-    <Grid
-      section={section}
-      ctx={ctx}
-      title={str(s, "heading")}
-      href="/products?sort=newest"
-      products={res.data}
-    />
+    <Shell section={section} as="section" label={title || undefined}>
+      <div className="sf-section sf-container">
+        {title && <SectionHeading title={title} href="/products?sort=newest" />}
+        <LoadMoreGrid
+          className={productGridClass(num(s, "columns", 4))}
+          shown={res.data.length}
+          pageSize={limit}
+          max={num(s, "scroll_max", 48)}
+          hasMore={res.meta.total_pages > 1}
+          locale={ctx.store.locale}
+        >
+          <ProductCards products={res.data} locale={ctx.store.locale} eager={ctx.first ? 4 : 0} />
+        </LoadMoreGrid>
+      </div>
+    </Shell>
   );
 }
 
@@ -257,23 +280,115 @@ export async function CollectionList({ section }: { section: SectionInstance; ct
 
 export async function CategoryList({ section }: { section: SectionInstance; ctx: SectionCtx }) {
   const s = section.settings;
-  const top = (await storefront.categories())
-    .filter((c) => c.depth === 0 && c.product_count > 0)
-    .slice(0, num(s, "limit", 6));
-  if (!top.length) return null;
+  const all = await storefront.categories();
+  const chosen = (Array.isArray(s.categories) ? s.categories : []) as string[];
+  const useChosen = str(s, "source") === "chosen" && chosen.length > 0;
+  const top = all.filter((c) => c.depth === 0 && c.product_count > 0);
+  const limit = num(s, "limit", 6);
+  const list = useChosen
+    ? chosen
+        .map((h) => all.find((c) => c.handle === h))
+        .filter((c): c is (typeof all)[number] => !!c)
+    : top.slice(0, limit);
+  if (!list.length) return null;
+
+  const title = str(s, "heading");
+  const circle = str(s, "style") === "circle";
+  const showCount = s.show_count !== false;
+  const outline = s.circle_border !== false;
+  const ratio = RATIO[str(s, "image_ratio")] ?? RATIO.landscape;
+  const layout =
+    (["grid", "slider", "mobile_slider"] as const).find((l) => l === str(s, "layout")) ?? "slider";
+  const cols = Math.min(8, Math.max(2, num(s, "columns", 3)));
+  // Automatic on mobile: 2 cards or 3 circles; a sliding row shows part of the next tile.
+  const slidesOnMobile = layout !== "grid";
+  const chosenMobile = Number(str(s, "mobile_columns"));
+  const mobile =
+    chosenMobile >= 1 && chosenMobile <= 4
+      ? chosenMobile + (slidesOnMobile ? 0.3 : 0)
+      : circle
+        ? slidesOnMobile
+          ? 3.5
+          : 3
+        : slidesOnMobile
+          ? 1.6
+          : 2;
+  const tabletMax = layout === "slider" ? (circle ? 4.5 : 2.5) : circle ? 5 : 3;
+  const perRow = { m: mobile, t: Math.min(cols, tabletMax), d: cols };
+  const viewAll =
+    !useChosen && s.show_view_all === true && top.length > limit
+      ? { href: str(s, "view_all_link") || "/products", label: str(s, "view_all_label") }
+      : null;
+
+  const items = list.map((c) => {
+    const img = c.image ? (
+      <img
+        src={c.image.medium_url ?? c.image.url}
+        alt=""
+        loading="lazy"
+        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
+      />
+    ) : (
+      <span
+        aria-hidden
+        className="flex h-full w-full items-center justify-center font-heading text-3xl opacity-50"
+      >
+        {c.name.slice(0, 1).toUpperCase()}
+      </span>
+    );
+    const count = `${c.product_count} ${c.product_count === 1 ? "product" : "products"}`;
+    return {
+      key: c.id,
+      node: circle ? (
+        <div className="group relative flex flex-col items-center gap-3 text-center">
+          <div
+            className={`aspect-square w-full overflow-hidden rounded-full bg-surface transition-shadow ${outline ? "ring-1 ring-black/5" : ""} group-hover:ring-2 group-hover:ring-[var(--sf-accent)]`}
+          >
+            {img}
+          </div>
+          <h3 className="font-body text-sm font-medium leading-tight md:text-base">
+            <Link href={`/categories/${c.handle}`} className="after:absolute after:inset-0">
+              {c.name}
+            </Link>
+          </h3>
+        </div>
+      ) : (
+        <div className="group relative overflow-hidden rounded-[var(--sf-card-radius)] bg-surface">
+          <div className={ratio}>{img}</div>
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pt-12">
+            <h3 className="font-body text-lg font-semibold text-white">
+              <Link href={`/categories/${c.handle}`} className="after:absolute after:inset-0">
+                {c.name}
+              </Link>
+            </h3>
+            {showCount && <p className="text-sm text-white/90">{count}</p>}
+          </div>
+        </div>
+      ),
+    };
+  });
+
   return (
-    <Tiles
-      section={section}
-      title={str(s, "heading")}
-      ratio="landscape"
-      tiles={top.map((c) => ({
-        key: c.id,
-        href: `/categories/${c.handle}`,
-        name: c.name,
-        count: c.product_count,
-        // Chosen image, else a product photo from the category (picked by the API).
-        image: c.image ?? undefined,
-      }))}
-    />
+    <Shell section={section} as="section" label={title || undefined}>
+      <div className="sf-section sf-container">
+        {(title || viewAll) && (
+          <SectionHeading
+            title={title}
+            size={str(s, "heading_size")}
+            href={viewAll?.href}
+            linkLabel={viewAll?.label || undefined}
+          />
+        )}
+        <CategoryTrack
+          items={items}
+          layout={layout}
+          perRow={perRow}
+          autoplay={s.autoplay !== false}
+          seconds={num(s, "autoplay_seconds", 3)}
+          arrows={s.show_arrows !== false}
+          label={title || "Categories"}
+        />
+      </div>
+    </Shell>
   );
 }

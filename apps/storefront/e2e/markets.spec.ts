@@ -98,7 +98,7 @@ test("a shopper switches to the Gulf: AED prices, hidden products, AED checkout"
   await expect(page.getByText(/Added to your cart/)).toBeVisible();
   await page.goto("/cart");
   await expect(page.getByText(/AED\s?63\.99/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Check out" }).click();
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
   await expect(page).toHaveURL(/\/checkout/);
   await expect(page.locator('select[name="shipping_address.country"]')).toBeVisible();
   const countries = await page

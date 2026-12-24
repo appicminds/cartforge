@@ -3,6 +3,8 @@
 Self-hosted commerce platform — _Build commerce. Own everything._
 
 - Product requirements: ShopsYard Master PRD v1.0
+- **Before changing anything that goes live:** [`AGENTS.md`](AGENTS.md) and
+  [`docs/RELEASE-CHECKS.md`](docs/RELEASE-CHECKS.md)
 - Engineering plan & decisions: [`docs/PLAN.md`](docs/PLAN.md)
 - Task breakdown & status: [`docs/TASKS.md`](docs/TASKS.md)
 - Hosted demo on Vercel: [`docs/DEPLOY-VERCEL.md`](docs/DEPLOY-VERCEL.md)

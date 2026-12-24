@@ -47,7 +47,12 @@ import { AppException } from "../common/app-exception";
 import type { AuthContext, StoreContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { LocalStorageDriver } from "../storage/local.driver";
-import { IMMUTABLE_CACHE, STORAGE_DRIVER, type StorageDriver } from "../storage/storage.driver";
+import {
+  IMMUTABLE_CACHE,
+  PRIVATE_PREFIX,
+  STORAGE_DRIVER,
+  type StorageDriver,
+} from "../storage/storage.driver";
 import { MediaService, type MediaActor } from "./media.service";
 import { MediaUploadInterceptor, VideoCompleteInterceptor } from "./upload.interceptor";
 import type { DirectUpload } from "../storage/storage.driver";
@@ -238,6 +243,9 @@ export class MediaController {
   serve(@Param("path") parts: string[] | string, @Res() res: Response): void {
     if (!(this.storage instanceof LocalStorageDriver)) throw AppException.notFound("File");
     const key = Array.isArray(parts) ? parts.join("/") : parts;
+    // Payment screenshots and other private files are never served here.
+    if (key.startsWith(PRIVATE_PREFIX) || key.includes(`/${PRIVATE_PREFIX}`))
+      throw AppException.notFound("File");
     let full: string;
     try {
       full = this.storage.resolve(key);

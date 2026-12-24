@@ -1,3 +1,4 @@
+import { category } from "../catalog/taxonomy";
 import type {
   Category,
   Collection,
@@ -81,12 +82,38 @@ export function toMediaItem(m: MediaRow): ProductMediaItem {
   };
 }
 
+/** The store's active locations, main location first. */
+export interface LocationRef {
+  id: string;
+  name: string;
+}
+
 export function toVariant(
   v: VariantRow,
   currency: string,
-  locationId: string,
+  locations: LocationRef[],
 ): ProductVariantSummary {
-  const level = v.inventory.find((l) => l.location_id === locationId);
+  const main = locations[0]!;
+  const levels = locations.map((loc) => {
+    const l = v.inventory.find((x) => x.location_id === loc.id);
+    const on_hand = l?.on_hand ?? 0;
+    const reserved = l?.reserved ?? 0;
+    return {
+      location_id: loc.id,
+      location_name: loc.name,
+      on_hand,
+      reserved,
+      available: on_hand - reserved,
+    };
+  });
+  const mainLevel = v.inventory.find((l) => l.location_id === main.id);
+  const total = {
+    location_id: main.id,
+    on_hand: levels.reduce((n, l) => n + l.on_hand, 0),
+    reserved: levels.reduce((n, l) => n + l.reserved, 0),
+    // The low-stock threshold is kept on the main location's row.
+    low_stock_threshold: mainLevel?.low_stock_threshold ?? null,
+  };
   return {
     id: v.id,
     title: v.title,
@@ -103,7 +130,12 @@ export function toVariant(
     inventory_tracking: v.inventory_tracking,
     continue_selling: v.continue_selling,
     media_asset_id: v.media_asset_id,
-    inventory: snapshot(v.inventory_tracking, level, locationId),
+    inventory: snapshot(v.inventory_tracking, total, main.id),
+    levels,
+    weight: v.weight === null ? null : Number(v.weight),
+    weight_unit: v.weight_unit,
+    country_of_origin: v.country_of_origin,
+    hs_code: v.hs_code,
   };
 }
 
@@ -120,7 +152,7 @@ export function toDetail(
     options: OptionRow[];
   } & OrganizationRows,
   currency: string,
-  locationId: string,
+  locations: LocationRef[],
   actors: Map<string, ActorSummary>,
   categoryPaths: Map<string, string>,
 ): ProductDetail {
@@ -133,6 +165,7 @@ export function toDetail(
     description_html: p.description_html,
     product_type: p.product_type,
     vendor: p.vendor,
+    taxonomy_category: taxonomyView(p.taxonomy_category),
     status: p.status,
     published_at: p.published_at?.toISOString() ?? null,
     taxable: p.taxable,
@@ -161,14 +194,21 @@ export function toDetail(
         id: o.id,
         name: o.name,
         position: o.position,
+        linked: o.linked_attribute,
         values: [...o.values]
           .sort((a, b) => a.position - b.position)
-          .map((v) => ({ id: v.id, value: v.value, position: v.position })),
+          .map((v) => ({ id: v.id, value: v.value, position: v.position, swatch: v.swatch })),
       })),
-    variants: p.variants.map((v) => toVariant(v, currency, locationId)),
+    variants: p.variants.map((v) => toVariant(v, currency, locations)),
     created_at: p.created_at.toISOString(),
     updated_at: p.updated_at.toISOString(),
     created_by: (p.created_by && actors.get(p.created_by)) || null,
     updated_by: (p.updated_by && actors.get(p.updated_by)) || null,
   };
+}
+
+/** The stored category id with its names, or null (also for an id a newer taxonomy dropped). */
+function taxonomyView(id: string | null) {
+  const c = id ? category(id) : null;
+  return c ? { id: c.id, name: c.name, full_name: c.full_name } : null;
 }

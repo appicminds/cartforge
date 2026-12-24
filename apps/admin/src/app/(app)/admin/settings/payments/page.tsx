@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Copy, ExternalLink } from "lucide-react";
-import { PERMISSIONS, type PaymentAccountView, type ProviderInfo } from "@cartforge/types";
+import {
+  PERMISSIONS,
+  toggleOn,
+  type PaymentAccountView,
+  type ProviderInfo,
+} from "@cartforge/types";
 import {
   Alert,
   Badge,
@@ -127,7 +132,16 @@ function ConnectDialog({
         onSubmit={(e) => {
           e.preventDefault();
           const credentials = Object.fromEntries(
-            info.fields.map((f) => [f.key, values[f.key] ?? ""]).filter(([, v]) => v !== ""),
+            info.fields
+              .map((f) => [
+                f.key,
+                f.type === "toggle"
+                  ? toggleOn(f, values[f.key])
+                    ? "on"
+                    : "off"
+                  : (values[f.key] ?? ""),
+              ])
+              .filter(([, v]) => v !== ""),
           );
           action.mutate(
             { kind: "save", provider: info.key, body: { mode, enabled, credentials } },
@@ -175,31 +189,58 @@ function ConnectDialog({
             </label>
           ))}
         </fieldset>
-        {info.fields.map((f) => {
-          const saved = account?.set_fields.includes(f.key);
-          return (
-            <Field
-              key={f.key}
-              label={f.label}
-              required={f.required && !saved}
-              error={fieldError(f.key)}
-              hint={f.secret && saved ? "Saved. Leave empty to keep it." : f.hint}
-            >
-              {({ id, describedBy, invalid }) => (
-                <Input
-                  id={id}
-                  type={f.secret ? "password" : "text"}
-                  autoComplete="off"
-                  aria-describedby={describedBy}
-                  invalid={invalid}
-                  placeholder={f.secret && saved ? "••••••••" : undefined}
-                  value={values[f.key] ?? ""}
-                  onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-                />
-              )}
-            </Field>
-          );
-        })}
+        {info.fields
+          .filter((f) => f.type !== "toggle")
+          .map((f) => {
+            const saved = account?.set_fields.includes(f.key);
+            return (
+              <Field
+                key={f.key}
+                label={f.label}
+                required={f.required && !saved}
+                error={fieldError(f.key)}
+                hint={f.secret && saved ? "Saved. Leave empty to keep it." : f.hint}
+              >
+                {({ id, describedBy, invalid }) => (
+                  <Input
+                    id={id}
+                    type={f.secret ? "password" : "text"}
+                    autoComplete="off"
+                    aria-describedby={describedBy}
+                    invalid={invalid}
+                    placeholder={f.secret && saved ? "••••••••" : undefined}
+                    value={values[f.key] ?? ""}
+                    onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                  />
+                )}
+              </Field>
+            );
+          })}
+        {info.fields.some((f) => f.type === "toggle") && (
+          <div className="border-t border-border pt-4">
+            <fieldset className="flex flex-col gap-3">
+              <legend className="mb-1 text-sm font-medium">Wallets and express checkout</legend>
+              {info.fields
+                .filter((f) => f.type === "toggle")
+                .map((f) => (
+                  <label key={f.key} className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 shrink-0 accent-primary"
+                      checked={toggleOn(f, values[f.key])}
+                      onChange={(e) =>
+                        setValues({ ...values, [f.key]: e.target.checked ? "on" : "off" })
+                      }
+                    />
+                    <span>
+                      <span className="font-medium">{f.label}</span>
+                      {f.hint && <span className="block text-fg-muted">{f.hint}</span>}
+                    </span>
+                  </label>
+                ))}
+            </fieldset>
+          </div>
+        )}
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

@@ -55,6 +55,7 @@ export class VariantsController {
       store_id: store.store_id,
       user_id: auth.user_id,
       request_id: String(req.id),
+      can_adjust_inventory: store.permissions.has(PERMISSIONS.INVENTORY_ADJUST),
     });
     return { data: await this.products.get(store.store_id, productId), request_id: String(req.id) };
   }

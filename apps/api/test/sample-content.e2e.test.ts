@@ -59,7 +59,7 @@ describe("theme sample content", () => {
       product_type: "variable",
       title: "C 3007 Black Dantel Abaya",
     });
-    expect(dantel.variants).toHaveLength(30);
+    expect(dantel.variants).toHaveLength(5); // Sizes 52" to 60", in inches only.
     // AED 550 in rupees.
     expect(dantel.variants.every((v) => v.price_minor === 41_800n && !v.inventory_tracking)).toBe(
       true,
@@ -95,6 +95,11 @@ describe("theme sample content", () => {
       .set("X-Store-Id", storeId)
       .expect(200);
     expect(JSON.stringify(listed.body)).toContain("C 2895 Black Sequins Tweed Abaya");
+    // Sample labels: best sellers are "Most desired", and everything is new.
+    const card = listed.body.data.find(
+      (p: { title: string }) => p.title === "C 2895 Black Sequins Tweed Abaya",
+    );
+    expect(card.labels.map((l: { key: string }) => l.key)).toEqual(["new", "most_desired"]);
     const berry = await http()
       .get("/api/v1/storefront/products/c-2812-royal-berry-tweed-abaya")
       .set("X-Store-Id", storeId)

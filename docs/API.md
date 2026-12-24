@@ -248,6 +248,29 @@ New passwords: at least 12 characters, mixing letters with numbers or symbols.
 | `GET /storefront/resolve?host=` or `?handle=` | public                    | Hostname (or, for previews, a store handle) → `{ store_id, name, url }`; `www.` and ports are ignored; `404` for unknown or suspended stores                                                                                                                                              |
 | `GET /platform/domains/tls-check?domain=`     | public                    | `200` if a certificate may be issued for the host (reverse proxy on-demand TLS), else `404`                                                                                                                                                                                               |
 
+### Email sender (Settings → General)
+
+Store emails (order confirmation, payment received, review requests, stock alerts, account
+emails) come from the store email once its domain is verified with the email provider, else
+from `EMAIL_FROM` in the store's name, with replies to the store email. Free mailboxes
+(gmail.com, outlook.com…) can't be verified. A domain another store has verified, or the
+platform's, is refused; an unverified claim by another store gives way to the store that asks.
+
+Settings → Domains does the same in one step: when the store email is on a connected custom
+domain (`www.` aside), adding the domain also adds it at Resend, and the domain's `dns` lists the
+email records after the website's (with `status`, plus an optional `_dmarc` row). `email` on each
+custom domain gives `{ status, sending_from, note }` (`other_email` when the store email is on
+another domain). `POST /domains/:id/verify` checks the email records too; removing the last
+hostname of the domain goes back to the platform's address. Resend's receiving MX record on the
+domain itself is never shown: it would take the merchant's own inbox away.
+
+| Method & path                    | Auth / permission    | Purpose                                                                                                |
+| -------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET /store/email-domain`        | store.read           | `{ contact_email, domain, status, reason, records, sending_from, checked_at }`                         |
+| `POST /store/email-domain`       | store.settings.write | Adds the store email's domain at Resend and returns the DNS records. `409` with the reason if it can't |
+| `POST /store/email-domain/check` | store.settings.write | Asks Resend to look up the records now; `status: "verified"` once found                                |
+| `DELETE /store/email-domain`     | store.settings.write | Back to the platform address                                                                           |
+
 `GET /auth/me` now includes `is_platform_admin`, `can_create_stores`, and for each store
 `store_handle`, `store_status` (`active`/`suspended`), `store_url` (its own domain) and
 `store_preview_url` (`<STOREFRONT_URL>/?store=<handle>`). Draft preview links use the store's
@@ -275,7 +298,8 @@ updated order. Statuses are re-derived from the records each time:
 Order detail adds `fulfillments`, `refunds`, `line_progress` (shipped/refunded per line),
 `canceled_at`, `cancel_reason`, `refunded_minor`; timeline events carry `actor`. The customer's
 order page (`GET /storefront/orders/:id`) gets `fulfillments` (with tracking), `canceled_at` and
-`refunded_minor`.
+`refunded_minor`. Each line has `image` (the product's current thumbnail, or null), and
+`shipping_method.estimate` holds the delivery days quoted at checkout (null on older orders).
 
 Refunds are recorded, not sent: until the Payment Hub (Next 5), the merchant returns the money the
 way it was received. `refunds` rows are append-only and the database refuses a refunded total above

@@ -101,11 +101,12 @@ test("a merchant connects a custom domain", async ({ page }) => {
   await page.getByRole("button", { name: "Add domain" }).click();
   await expect(page.getByText(host, { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Waiting for DNS")).toBeVisible();
-  const table = page.getByRole("table", { name: `DNS records for ${host}` });
-  await expect(table).toContainText(`_shopsyard-verify.${host}`);
+  // Names as DNS providers ask for them: without the zone (example.com).
+  const table = page.getByRole("table", { name: `Website records for ${host}` });
+  await expect(table).toContainText(`_shopsyard-verify.${host.replace(/\.example\.com$/, "")}`);
   await scan(page, "domains");
   // No DNS record exists, so verification explains what's missing.
-  await page.getByRole("button", { name: "Verify" }).click();
+  await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(page.getByText(/couldn't find the TXT record/).first()).toBeVisible();
 });
 

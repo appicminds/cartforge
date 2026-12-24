@@ -1,854 +1,955 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   History,
   ImageIcon,
   MoreHorizontal,
-  PackagePlus,
   Pencil,
-  Plus,
+  Search,
+  Sheet,
   Trash2,
+  X,
 } from "lucide-react";
-import {
-  PERMISSIONS,
-  type ProductDetail,
-  type ProductVariantSummary,
-  type VariantPlan,
-} from "@cartforge/types";
-import {
-  MAX_OPTIONS,
-  MAX_VARIANTS,
-  formatMoney,
-  minorToDecimalString,
-  parseMoneyToMinor,
-  productOptionsSchema,
-  type ProductOptionsInput,
-} from "@cartforge/validation";
+import { MAX_VARIANTS, parseMoneyToMinor, formatMoney } from "@cartforge/validation";
 import {
   Alert,
-  Badge,
   Button,
   Card,
   CardBody,
   CardHeader,
-  Dialog,
-  Field,
+  ConfirmDialog,
   Input,
   Menu,
-  TBody,
-  THead,
-  Table,
-  Td,
-  Th,
-  Tr,
+  Select,
   cn,
   useToast,
   type MenuItem,
 } from "@cartforge/ui";
-import { AdjustStockDialog, type AdjustTarget } from "@/components/inventory/adjust-stock-dialog";
-import { TagInput } from "@/components/tag-input";
 import { MovementsDialog } from "@/components/inventory/movements-dialog";
-import { ApiError } from "@/lib/api-client";
-import {
-  STOCK_LABEL,
-  STOCK_TONE,
-  useApplyOptions,
-  useBulkUpdateVariants,
-  usePreviewOptions,
-  useUpdateVariant,
-} from "@/lib/inventory";
-import { useSession } from "@/lib/session";
+import { useCategoryAttributes } from "@/lib/taxonomy";
+import { BulkEditDialog, type BulkField } from "./variants/bulk-edit-dialog";
+import { BulkEditor } from "./variants/bulk-editor";
+import { CellError, MoneyInput } from "./variants/cells";
+import type { RowFields, VariantDraftState, VariantRow } from "./variants/draft";
+import { OptionsEditor } from "./variants/options-editor";
+import { VariantDialog, type GalleryImage } from "./variants/variant-dialog";
 
-type DraftOption = { key: string; name: string; values: string[] };
-
-const toDraft = (p: ProductDetail): DraftOption[] =>
-  p.options.map((o) => ({ key: o.id, name: o.name, values: o.values.map((v) => v.value) }));
-const normalize = (d: DraftOption[]): ProductOptionsInput =>
-  d.map((o) => ({ name: o.name.trim(), values: o.values.map((v) => v.trim()).filter(Boolean) }));
-
-/** Options + variants for an existing product (PRD §8.4 F). Changes apply immediately. */
+/**
+ * Options and variants (PRD §8.4 F), laid out like Shopify's product page: options at
+ * the top, then every variant with its price and stock typed straight into the table,
+ * grouped by an option when there are two or more. Everything here is part of the
+ * product's unsaved changes and saves with its Save button.
+ */
 export function VariantsCard({
-  product,
-  formDirty,
+  draft,
+  currency,
+  images,
+  categoryId,
+  canWrite,
+  canAdjust,
+  productTitle,
+  variantHref,
 }: {
-  product: ProductDetail;
-  formDirty: boolean;
+  draft: VariantDraftState;
+  currency: string;
+  /** The product's images as currently in the form (variants pick one of them). */
+  images: GalleryImage[];
+  categoryId: string | null;
+  canWrite: boolean;
+  canAdjust: boolean;
+  productTitle: string;
+  /**
+   * The variant's own page, or null to edit in a dialog instead (a product not saved
+   * yet, or one with unsaved changes the page would lose).
+   */
+  variantHref?: (variantId: string) => string | null;
 }) {
-  const { can } = useSession();
-  const canWrite = can(PERMISSIONS.PRODUCTS_WRITE);
-  const canAdjust = can(PERMISSIONS.INVENTORY_ADJUST);
-  const [editing, setEditing] = useState(false);
-  const [adjust, setAdjust] = useState<AdjustTarget | null>(null);
-  const [history, setHistory] = useState<{ variant_id: string; label: string } | null>(null);
-  const [editVariant, setEditVariant] = useState<ProductVariantSummary | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkOpen, setBulkOpen] = useState(false);
-
-  const variable = product.product_type === "variable";
-  useEffect(() => setSelected(new Set()), [product.id, product.variants.length]);
-
-  const rowMenu = (v: ProductVariantSummary): MenuItem[] => [
-    ...(canWrite
-      ? [{ label: "Edit variant", icon: <Pencil />, onSelect: () => setEditVariant(v) }]
-      : []),
-    ...(canAdjust && v.inventory_tracking
-      ? [
-          {
-            label: "Adjust stock",
-            icon: <PackagePlus />,
-            onSelect: () =>
-              setAdjust({
-                variant_id: v.id,
-                label: `${product.title} — ${v.title}`,
-                on_hand: v.inventory.on_hand,
-              }),
-          },
-        ]
-      : []),
-    {
-      label: "Stock history",
-      icon: <History />,
-      onSelect: () => setHistory({ variant_id: v.id, label: `${product.title} — ${v.title}` }),
-    },
-  ];
+  const attributes = useCategoryAttributes(categoryId);
+  const { rows, count } = draft;
+  const optionNames = draft.options.map((o) => o.name.trim()).filter(Boolean);
 
   return (
     <Card>
-      <CardHeader
-        title="Variants"
-        description={
-          variable
-            ? `${product.variants.length} variants from ${product.options.map((o) => o.name).join(", ")}`
-            : "Options like size or color, each with its own price, SKU and stock."
-        }
-        actions={
-          canWrite && !editing ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setEditing(true)}
-              disabled={formDirty}
-              title={formDirty ? "Save or discard your other changes first" : undefined}
-            >
-              {variable ? (
-                "Edit options"
-              ) : (
-                <>
-                  <Plus aria-hidden /> Add options
-                </>
-              )}
-            </Button>
-          ) : undefined
-        }
-      />
+      <CardHeader title="Variants" />
       <CardBody className="flex flex-col gap-4">
-        {formDirty && editing && (
+        <OptionsEditor
+          draft={draft}
+          attributes={attributes.data ?? []}
+          readOnly={!canWrite}
+          categoryChosen={Boolean(categoryId)}
+        />
+        {count > MAX_VARIANTS && (
           <Alert
-            tone="warning"
-            title="Save or discard your other changes before changing options."
+            tone="danger"
+            title={`These options make ${count} variants. The most a product can have is ${MAX_VARIANTS}.`}
           />
         )}
-        {editing && <OptionsEditor product={product} onDone={() => setEditing(false)} />}
-
-        {variable && (
-          <>
-            {selected.size > 0 && canWrite && (
-              <div
-                className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-sm"
-                role="region"
-                aria-label="Bulk actions"
-              >
-                <span className="font-medium">{selected.size} selected</span>
-                <Button size="sm" variant="secondary" onClick={() => setBulkOpen(true)}>
-                  Edit prices
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-                  Clear
-                </Button>
-              </div>
-            )}
-            <div className="-mx-4">
-              <Table>
-                <caption className="sr-only">Variants</caption>
-                <THead>
-                  <tr>
-                    {canWrite && (
-                      <Th className="w-10">
-                        <input
-                          type="checkbox"
-                          aria-label="Select all variants"
-                          className="size-4 accent-primary"
-                          checked={selected.size === product.variants.length}
-                          ref={(el) => {
-                            if (el)
-                              el.indeterminate =
-                                selected.size > 0 && selected.size < product.variants.length;
-                          }}
-                          onChange={(e) =>
-                            setSelected(
-                              e.target.checked
-                                ? new Set(product.variants.map((v) => v.id))
-                                : new Set(),
-                            )
-                          }
-                        />
-                      </Th>
-                    )}
-                    <Th>Variant</Th>
-                    <Th className="text-right">Price</Th>
-                    <Th>Available</Th>
-                    <Th>SKU</Th>
-                    <Th className="w-12">
-                      <span className="sr-only">Actions</span>
-                    </Th>
-                  </tr>
-                </THead>
-                <TBody>
-                  {product.variants.map((v) => {
-                    const img = product.media.find((m) => m.media_asset_id === v.media_asset_id);
-                    return (
-                      <Tr key={v.id}>
-                        {canWrite && (
-                          <Td>
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${v.title}`}
-                              className="size-4 accent-primary"
-                              checked={selected.has(v.id)}
-                              onChange={(e) =>
-                                setSelected((s) => {
-                                  const next = new Set(s);
-                                  if (e.target.checked) next.add(v.id);
-                                  else next.delete(v.id);
-                                  return next;
-                                })
-                              }
-                            />
-                          </Td>
-                        )}
-                        <Td>
-                          <div className="flex items-center gap-2">
-                            {img ? (
-                              <img
-                                src={img.thumb_url ?? img.url}
-                                alt=""
-                                className="size-8 rounded-md border border-border object-cover"
-                              />
-                            ) : (
-                              <div className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-sunken text-fg-subtle">
-                                <ImageIcon aria-hidden className="size-3.5" />
-                              </div>
-                            )}
-                            <span className="font-medium">{v.title}</span>
-                          </div>
-                        </Td>
-                        <Td className="whitespace-nowrap text-right tabular-nums">
-                          {v.price_minor === null ? (
-                            <span className="text-danger">No price</span>
-                          ) : (
-                            formatMoney(v.price_minor, v.currency)
-                          )}
-                        </Td>
-                        <Td>
-                          {v.inventory_tracking ? (
-                            <span className="flex items-center gap-2 tabular-nums">
-                              {v.inventory.available}
-                              {v.inventory.state !== "in_stock" && (
-                                <Badge tone={STOCK_TONE[v.inventory.state]}>
-                                  {STOCK_LABEL[v.inventory.state]}
-                                </Badge>
-                              )}
-                            </span>
-                          ) : (
-                            <span className="text-fg-subtle">Not tracked</span>
-                          )}
-                        </Td>
-                        <Td className="text-fg-muted">{v.sku ?? "—"}</Td>
-                        <Td>
-                          <Menu
-                            label={`Actions for ${v.title}`}
-                            trigger={<MoreHorizontal />}
-                            items={rowMenu(v)}
-                          />
-                        </Td>
-                      </Tr>
-                    );
-                  })}
-                </TBody>
-              </Table>
-            </div>
-          </>
-        )}
-
-        {!variable && !editing && (
-          <p className="text-sm text-fg-muted">
-            This product has no options. Pricing and stock are set above.
-          </p>
+        {rows.length > 0 && (
+          <VariantsTable
+            rows={rows}
+            draft={draft}
+            currency={currency}
+            images={images}
+            optionNames={optionNames}
+            canWrite={canWrite}
+            canAdjust={canAdjust}
+            productTitle={productTitle}
+            variantHref={variantHref}
+          />
         )}
       </CardBody>
-
-      <AdjustStockDialog target={adjust} onClose={() => setAdjust(null)} />
-      <MovementsDialog target={history} onClose={() => setHistory(null)} />
-      <VariantDialog product={product} variant={editVariant} onClose={() => setEditVariant(null)} />
-      <BulkPriceDialog
-        product={product}
-        ids={bulkOpen ? [...selected] : null}
-        onClose={() => setBulkOpen(false)}
-        onDone={() => setSelected(new Set())}
-      />
     </Card>
   );
 }
 
-// ───────────────────────────── Options editor ─────────────────────────────
+function priceRange(rows: VariantRow[], currency: string): string {
+  const prices = rows
+    .map((r) => parseMoneyToMinor(r.fields.price, currency))
+    .filter((p): p is number => p !== null && !Number.isNaN(p));
+  if (!prices.length) return "";
+  const lo = Math.min(...prices);
+  const hi = Math.max(...prices);
+  return lo === hi
+    ? formatMoney(lo, currency)
+    : `${formatMoney(lo, currency)} – ${formatMoney(hi, currency)}`;
+}
 
-function OptionsEditor({ product, onDone }: { product: ProductDetail; onDone: () => void }) {
-  const [draft, setDraft] = useState<DraftOption[]>(() =>
-    product.options.length
-      ? toDraft(product)
-      : [{ key: crypto.randomUUID(), name: "", values: [] }],
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [plan, setPlan] = useState<VariantPlan | null>(null);
-  const preview = usePreviewOptions(product.id);
+function VariantsTable({
+  rows,
+  draft,
+  currency,
+  images,
+  optionNames,
+  canWrite,
+  canAdjust,
+  productTitle,
+  variantHref,
+}: {
+  rows: VariantRow[];
+  draft: VariantDraftState;
+  currency: string;
+  images: GalleryImage[];
+  optionNames: string[];
+  canWrite: boolean;
+  canAdjust: boolean;
+  productTitle: string;
+  variantHref?: (variantId: string) => string | null;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState("");
+  /** Option index → values shown (none = all). */
+  const [filters, setFilters] = useState<Record<number, string[]>>({});
+  const [page, setPage] = useState(0);
+  const [deleting, setDeleting] = useState<VariantRow[] | null>(null);
+  const [sheet, setSheet] = useState<VariantRow[] | null>(null);
+  const locations = draft.locations;
+  const mainId = locations[0]?.id ?? "";
+  /** Location whose stock the table shows ("all" adds them up, read-only). */
+  const [loc, setLoc] = useState<string>(mainId);
+  useEffect(() => {
+    if (loc !== "all" && !locations.some((l) => l.id === loc)) setLoc(mainId);
+  }, [locations, loc, mainId]);
+  const [groupBy, setGroupBy] = useState(0);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<VariantRow | null>(null);
+  const [bulk, setBulk] = useState<BulkField | null>(null);
+  const [history, setHistory] = useState<{ variant_id: string; label: string } | null>(null);
 
-  const input = normalize(draft);
-  const count = input.length ? input.reduce((n, o) => n * Math.max(o.values.length, 1), 1) : 1;
-  const unchanged = JSON.stringify(input) === JSON.stringify(normalize(toDraft(product)));
+  // Rows that no longer exist (an option value removed) drop out of the selection.
+  const keys = rows.map((r) => r.key).join(",");
+  useEffect(() => {
+    const live = new Set(keys.split(","));
+    setSelected((s) => new Set([...s].filter((k) => live.has(k))));
+  }, [keys]);
+  const grouping = optionNames.length >= 2;
+  const by = Math.min(groupBy, optionNames.length - 1);
+  useEffect(() => {
+    if (groupBy >= optionNames.length) setGroupBy(0);
+  }, [groupBy, optionNames.length]);
 
-  const review = async () => {
-    const parsed = productOptionsSchema.safeParse(input);
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Check your options.");
-      return;
+  /** Rows matching the search (title, SKU or barcode) and the value filters. */
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return rows.filter(
+      (r) =>
+        (!q ||
+          r.title.toLowerCase().includes(q) ||
+          r.fields.sku.toLowerCase().includes(q) ||
+          r.fields.barcode.toLowerCase().includes(q)) &&
+        Object.entries(filters).every(
+          ([i, vals]) => !vals.length || vals.includes(r.combination[Number(i)]!),
+        ),
+    );
+  }, [rows, query, filters]);
+  const filtering = Boolean(query.trim()) || Object.values(filters).some((v) => v.length);
+
+  const allGroups = useMemo(() => {
+    if (!grouping) return [{ value: "", rows: visible }];
+    const map = new Map<string, VariantRow[]>();
+    for (const r of visible) {
+      const v = r.combination[by]!;
+      map.set(v, [...(map.get(v) ?? []), r]);
     }
-    if (input.some((o) => !o.name || !o.values.length)) {
-      setError("Every option needs a name and at least one value.");
-      return;
-    }
-    setError(null);
-    try {
-      setPlan(await preview.mutateAsync(parsed.data));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't preview changes.");
-    }
+    return [...map].map(([value, list]) => ({ value, rows: list }));
+  }, [visible, grouping, by]);
+
+  // Long lists come in pages: 50 variants, or 25 groups, at a time.
+  const perPage = grouping ? 25 : 50;
+  const units = grouping ? allGroups.length : visible.length;
+  const pages = Math.max(1, Math.ceil(units / perPage));
+  const current = Math.min(page, pages - 1);
+  useEffect(() => setPage(0), [query, filters, by]);
+  const groups = grouping
+    ? allGroups.slice(current * perPage, (current + 1) * perPage)
+    : [{ value: "", rows: visible.slice(current * perPage, (current + 1) * perPage) }];
+
+  const stockOf = (r: VariantRow, at: string): number => {
+    if (at === "all")
+      return (
+        (Number(r.fields.available) || 0) + r.levels.reduce((n, l) => n + (Number(l.value) || 0), 0)
+      );
+    if (at === mainId) return Number(r.fields.available) || 0;
+    return Number(r.levels.find((l) => l.location_id === at)?.value) || 0;
+  };
+  const stockText = (r: VariantRow, at: string): string =>
+    at === mainId ? r.fields.available : (r.levels.find((l) => l.location_id === at)?.value ?? "0");
+  const setStock = (keys: string[], at: string, value: string) => {
+    if (at === mainId) draft.editRow(keys, { available: value });
+    else draft.editStock(keys, at, value);
   };
 
+  const openVariant = (r: VariantRow) => {
+    const href = r.variant ? variantHref?.(r.variant.id) : null;
+    if (href) router.push(href);
+    else setEditing(r);
+  };
+
+  const selectedRows = rows.filter((r) => selected.has(r.key));
+  const toggle = (ks: string[], on: boolean) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      for (const k of ks) {
+        if (on) next.add(k);
+        else next.delete(k);
+      }
+      return next;
+    });
+  const errorsShown = (r: VariantRow, f: keyof RowFields) =>
+    draft.showErrors || r.fields[f] !== r.base[f] ? draft.rowErrors[r.key]?.[f] : undefined;
+
+  const totalAvailable = rows
+    .filter((r) => r.fields.tracking)
+    .reduce((n, r) => n + stockOf(r, loc), 0);
+  const locName =
+    loc === "all" ? "all locations" : (locations.find((l) => l.id === loc)?.name ?? "");
+
+  const bulkItems: MenuItem[] = [
+    {
+      label: "Open bulk editor",
+      icon: <Sheet />,
+      onSelect: () => setSheet(selectedRows),
+    },
+    ...(
+      [
+        ["price", "Edit prices"],
+        ["compare", "Edit compare-at prices"],
+        ["cost", "Edit costs"],
+        ["sku", "Edit SKUs"],
+        ["barcode", "Edit barcodes"],
+      ] as const
+    ).map(([f, label]) => ({ label, onSelect: () => setBulk(f) })),
+    ...(canAdjust
+      ? [{ label: "Edit quantities", onSelect: () => setBulk("available" as const) }]
+      : []),
+    {
+      label: "Track quantity",
+      onSelect: () => draft.editRow([...selected], { tracking: true }),
+    },
+    {
+      label: "Don't track quantity",
+      onSelect: () => draft.editRow([...selected], { tracking: false }),
+    },
+    {
+      label: "Continue selling when out of stock",
+      onSelect: () => draft.editRow([...selected], { cont: true }),
+    },
+    {
+      label: "Stop selling when out of stock",
+      onSelect: () => draft.editRow([...selected], { cont: false }),
+    },
+    {
+      label: "Delete variants",
+      icon: <Trash2 />,
+      destructive: true,
+      onSelect: () => setDeleting(selectedRows),
+    },
+  ];
+
+  const confirmDelete = () => {
+    if (!deleting) return;
+    const keys = deleting.map((r) => r.key);
+    if (!draft.deleteRows(keys)) {
+      toast.error("A product needs at least one variant.");
+    } else {
+      setSelected((s) => new Set([...s].filter((k) => !keys.includes(k))));
+      toast.success(
+        `${keys.length === 1 ? deleting[0]!.title : `${keys.length} variants`} will be deleted when you save.`,
+      );
+    }
+    setDeleting(null);
+  };
+
+  const selectBy = (option: number, value: string) =>
+    setSelected(new Set(rows.filter((r) => r.combination[option] === value).map((r) => r.key)));
+
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
-      {draft.map((opt, i) => (
-        <div
-          key={opt.key}
-          className="flex flex-col gap-2 rounded-lg bg-surface-sunken/60 p-3 sm:flex-row sm:items-start"
-        >
-          <div className="sm:w-44">
-            <Field label={`Option ${i + 1} name`}>
-              {({ id }) => (
-                <Input
-                  id={id}
-                  value={opt.name}
-                  maxLength={60}
-                  placeholder={["Size", "Color", "Material"][i] ?? "Option"}
-                  onChange={(e) =>
-                    setDraft((d) =>
-                      d.map((o) => (o.key === opt.key ? { ...o, name: e.target.value } : o)),
-                    )
-                  }
-                />
-              )}
-            </Field>
-          </div>
-          <div className="min-w-0 flex-1">
-            <TagInput
-              label={`${opt.name || `Option ${i + 1}`} values`}
-              values={opt.values}
-              onChange={(values) =>
-                setDraft((d) => d.map((o) => (o.key === opt.key ? { ...o, values } : o)))
-              }
+    <div className="flex flex-col gap-2">
+      {(rows.length > 8 || filtering) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-48 flex-1">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-subtle"
+            />
+            <Input
+              type="search"
+              aria-label="Search variants"
+              placeholder="Search variants by name, SKU or barcode"
+              className="h-8 pl-8"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Remove option ${opt.name || i + 1}`}
-            className="self-end sm:mt-5 sm:self-start"
-            onClick={() => setDraft((d) => d.filter((o) => o.key !== opt.key))}
-          >
-            <Trash2 aria-hidden />
-          </Button>
+          {draft.options
+            .filter((o) => o.name.trim() && o.values.some((v) => v.value.trim()))
+            .map((o, i) => {
+              const on = filters[i] ?? [];
+              return (
+                <Menu
+                  key={o.key}
+                  label={`Filter by ${o.name}`}
+                  align="start"
+                  triggerClassName={cn(
+                    "size-auto h-8 whitespace-nowrap rounded-md border px-2.5 text-sm",
+                    on.length
+                      ? "border-primary bg-primary/5 text-primary"
+                      : "border-border-strong bg-surface text-fg",
+                  )}
+                  trigger={
+                    <span className="inline-flex items-center gap-1">
+                      {o.name}
+                      {on.length > 0 && `: ${on.length === 1 ? on[0] : on.length}`}
+                      <ChevronDown aria-hidden className="size-3.5" />
+                    </span>
+                  }
+                  items={[
+                    ...o.values
+                      .filter((v) => v.value.trim())
+                      .map((v) => {
+                        const val = v.value.trim();
+                        const checked = on.includes(val);
+                        return {
+                          label: `${checked ? "✓ " : ""}${val}`,
+                          onSelect: () =>
+                            setFilters((f) => ({
+                              ...f,
+                              [i]: checked ? on.filter((x) => x !== val) : [...on, val],
+                            })),
+                        };
+                      }),
+                    ...(on.length
+                      ? [
+                          {
+                            label: "Show all",
+                            onSelect: () => setFilters((f) => ({ ...f, [i]: [] })),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              );
+            })}
+          {filtering && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setQuery("");
+                setFilters({});
+              }}
+            >
+              <X aria-hidden /> Clear
+            </Button>
+          )}
         </div>
-      ))}
-
-      {error && <Alert tone="danger" title={error} />}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {draft.length < MAX_OPTIONS && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              setDraft((d) => [...d, { key: crypto.randomUUID(), name: "", values: [] }])
-            }
-          >
-            <Plus aria-hidden /> Add another option
-          </Button>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        {canWrite && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1" aria-label="Select variants">
+            <span className="text-fg-muted">Select</span>
+            <button
+              type="button"
+              className="text-primary hover:underline"
+              onClick={() => setSelected(new Set(visible.map((r) => r.key)))}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              className="text-primary hover:underline"
+              onClick={() => setSelected(new Set())}
+            >
+              None
+            </button>
+            {draft.options
+              .filter((o) => o.name.trim() && o.values.some((v) => v.value.trim()))
+              .map((o, i) => (
+                <Menu
+                  key={o.key}
+                  label={`Select by ${o.name}`}
+                  triggerClassName="size-auto h-auto whitespace-nowrap text-primary hover:bg-transparent hover:text-primary hover:underline inline-flex items-center gap-0.5"
+                  trigger={
+                    <>
+                      {o.name} <ChevronDown aria-hidden className="size-3.5" />
+                    </>
+                  }
+                  items={o.values
+                    .filter((v) => v.value.trim())
+                    .map((v) => ({ label: v.value, onSelect: () => selectBy(i, v.value.trim()) }))}
+                />
+              ))}
+          </div>
         )}
-        <span className={cn("text-xs", count > MAX_VARIANTS ? "text-danger" : "text-fg-subtle")}>
-          {draft.length
-            ? `${count} variant${count === 1 ? "" : "s"}`
-            : "No options: the product becomes simple"}{" "}
-          · max {MAX_VARIANTS}
-        </span>
-        <div className="ml-auto flex gap-2">
-          <Button variant="secondary" size="sm" onClick={onDone}>
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => void review()}
-            loading={preview.isPending}
-            disabled={unchanged}
+        {locations.length > 1 && (
+          <label className="ml-auto flex items-center gap-2 text-fg-muted">
+            Stock at
+            <Select
+              aria-label="Show stock at"
+              value={loc}
+              onChange={(e) => setLoc(e.target.value)}
+              className="h-8 w-auto"
+            >
+              <option value="all">All locations</option>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
+        {grouping && (
+          <label
+            className={cn(
+              "flex items-center gap-2 text-fg-muted",
+              locations.length <= 1 && "ml-auto",
+            )}
           >
-            Review changes
-          </Button>
-        </div>
+            Group by
+            <Select
+              aria-label="Group variants by"
+              value={String(by)}
+              onChange={(e) => setGroupBy(Number(e.target.value))}
+              className="h-8 w-auto"
+            >
+              {optionNames.map((n, i) => (
+                <option key={n} value={i}>
+                  {n}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
       </div>
 
-      <PlanDialog
-        product={product}
-        plan={plan}
-        options={input}
-        onClose={() => setPlan(null)}
-        onApplied={onDone}
+      {selected.size > 0 && canWrite && (
+        <div
+          className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-sm"
+          role="region"
+          aria-label="Bulk actions"
+        >
+          <span className="font-medium">{selected.size} selected</span>
+          <Menu
+            label="Bulk actions"
+            align="start"
+            trigger={
+              <span className="inline-flex items-center gap-1">
+                Bulk actions <ChevronDown aria-hidden className="size-3.5" />
+              </span>
+            }
+            triggerClassName="size-auto h-8 whitespace-nowrap rounded-md border border-border-strong bg-surface px-2.5 text-sm text-fg"
+            items={bulkItems}
+          />
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+            Clear
+          </Button>
+        </div>
+      )}
+
+      <div className="-mx-4 overflow-x-auto">
+        <table className="w-full min-w-[34rem] text-sm">
+          <caption className="sr-only">Variants</caption>
+          <thead>
+            <tr className="border-y border-border bg-surface-sunken/60 text-left text-xs font-medium text-fg-muted">
+              {canWrite && (
+                <th className="w-10 py-2 pl-4">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all variants"
+                    className="size-4 accent-primary"
+                    checked={visible.length > 0 && visible.every((r) => selected.has(r.key))}
+                    ref={(el) => {
+                      if (el)
+                        el.indeterminate =
+                          visible.some((r) => selected.has(r.key)) &&
+                          !visible.every((r) => selected.has(r.key));
+                    }}
+                    onChange={(e) =>
+                      toggle(
+                        visible.map((r) => r.key),
+                        e.target.checked,
+                      )
+                    }
+                  />
+                </th>
+              )}
+              <th className={cn("py-2", !canWrite && "pl-4")}>Variant</th>
+              <th className="w-36 py-2">Price</th>
+              <th className="w-28 py-2">
+                Available
+                {locations.length > 1 && (
+                  <span className="block font-normal text-fg-subtle">
+                    {loc === "all" ? "All locations" : locations.find((l) => l.id === loc)?.name}
+                  </span>
+                )}
+              </th>
+              <th className="w-12 py-2 pr-4">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-4 py-6 text-center text-sm text-fg-muted">
+                  No variants match.
+                </td>
+              </tr>
+            )}
+            {groups.map((g) => {
+              const open = !grouping || !collapsed.has(g.value);
+              const gKeys = g.rows.map((r) => r.key);
+              const gSel = gKeys.filter((k) => selected.has(k)).length;
+              return (
+                <Fragment key={g.value || "all"}>
+                  {grouping && (
+                    <GroupRow
+                      value={g.value}
+                      rows={g.rows}
+                      open={open}
+                      selectedCount={gSel}
+                      canWrite={canWrite}
+                      currency={currency}
+                      images={images}
+                      onToggleOpen={() =>
+                        setCollapsed((c) => {
+                          const next = new Set(c);
+                          if (next.has(g.value)) next.delete(g.value);
+                          else next.add(g.value);
+                          return next;
+                        })
+                      }
+                      onSelect={(on) => toggle(gKeys, on)}
+                      onPrice={(price) => draft.editRow(gKeys, { price })}
+                      available={g.rows
+                        .filter((r) => r.fields.tracking)
+                        .reduce((n, r) => n + stockOf(r, loc), 0)}
+                    />
+                  )}
+                  {open &&
+                    g.rows.map((r) => (
+                      <VariantLine
+                        key={r.key}
+                        row={r}
+                        nested={grouping}
+                        label={
+                          grouping ? r.combination.filter((_, i) => i !== by).join(" / ") : r.title
+                        }
+                        selected={selected.has(r.key)}
+                        canWrite={canWrite}
+                        canAdjust={canAdjust}
+                        currency={currency}
+                        images={images}
+                        errorOf={(f) => errorsShown(r, f)}
+                        onSelect={(on) => toggle([r.key], on)}
+                        onEdit={(patch) => draft.editRow([r.key], patch)}
+                        stock={{
+                          editable: loc !== "all",
+                          text: loc === "all" ? String(stockOf(r, "all")) : stockText(r, loc),
+                          onChange: (v) => setStock([r.key], loc, v),
+                        }}
+                        menu={[
+                          ...(canWrite
+                            ? [
+                                {
+                                  label: "Edit variant",
+                                  icon: <Pencil />,
+                                  onSelect: () => openVariant(r),
+                                },
+                              ]
+                            : []),
+                          ...(r.variant
+                            ? [
+                                {
+                                  label: "Stock history",
+                                  icon: <History />,
+                                  onSelect: () =>
+                                    setHistory({
+                                      variant_id: r.variant!.id,
+                                      label: `${productTitle} — ${r.title}`,
+                                    }),
+                                },
+                              ]
+                            : []),
+                          ...(canWrite
+                            ? [
+                                {
+                                  label: "Delete variant",
+                                  icon: <Trash2 />,
+                                  destructive: true,
+                                  onSelect: () => setDeleting([r]),
+                                },
+                              ]
+                            : []),
+                        ]}
+                        onOpen={() => openVariant(r)}
+                      />
+                    ))}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
+        <p>
+          Total inventory at {locations.length > 1 ? locName : "your main location"}:{" "}
+          {totalAvailable} available
+          {draft.deletedCount > 0 &&
+            ` · ${draft.deletedCount} variant${draft.deletedCount === 1 ? "" : "s"} to delete on save`}
+        </p>
+        {pages > 1 && (
+          <nav aria-label="Variant pages" className="flex items-center gap-2">
+            <span>
+              {grouping ? "Groups" : "Variants"} {current * perPage + 1}–
+              {Math.min(units, (current + 1) * perPage)} of {units}
+            </span>
+            <Button
+              size="icon"
+              variant="secondary"
+              aria-label="Previous page of variants"
+              disabled={current === 0}
+              onClick={() => setPage(current - 1)}
+            >
+              <ChevronLeft aria-hidden />
+            </Button>
+            <Button
+              size="icon"
+              variant="secondary"
+              aria-label="Next page of variants"
+              disabled={current >= pages - 1}
+              onClick={() => setPage(current + 1)}
+            >
+              <ChevronRight aria-hidden />
+            </Button>
+          </nav>
+        )}
+      </div>
+
+      <VariantDialog
+        row={editing}
+        draft={draft}
+        currency={currency}
+        images={images}
+        canAdjust={canAdjust}
+        onClose={() => setEditing(null)}
+      />
+      <BulkEditDialog
+        field={bulk}
+        rows={selectedRows}
+        draft={draft}
+        currency={currency}
+        onClose={() => setBulk(null)}
+      />
+      <MovementsDialog target={history} onClose={() => setHistory(null)} />
+      <BulkEditor
+        rows={sheet}
+        draft={draft}
+        currency={currency}
+        canAdjust={canAdjust}
+        onClose={() => setSheet(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title={
+          deleting?.length === 1
+            ? `Delete ${deleting[0]!.title}?`
+            : `Delete ${deleting?.length ?? 0} variants?`
+        }
+        description={
+          <>
+            {deleting?.length === 1 ? "This variant is" : "These variants are"} deleted when you
+            save the product.
+            {deleting?.some((r) => r.variant && r.variant.inventory.on_hand > 0) &&
+              " The stock recorded on them goes with them."}{" "}
+            Past orders keep their copies.
+          </>
+        }
+        confirmLabel="Delete"
+        destructive
+        onClose={() => setDeleting(null)}
+        onConfirm={confirmDelete}
       />
     </div>
   );
 }
 
-function PlanDialog({
-  product,
-  plan,
-  options,
-  onClose,
-  onApplied,
-}: {
-  product: ProductDetail;
-  plan: VariantPlan | null;
-  options: ProductOptionsInput;
-  onClose: () => void;
-  onApplied: () => void;
-}) {
-  const toast = useToast();
-  const apply = useApplyOptions(product.id);
-  const stockLost = plan?.remove.reduce((n, r) => n + r.on_hand, 0) ?? 0;
+function Thumb({ row, images }: { row: VariantRow; images: GalleryImage[] }) {
+  const img = images.find((m) => m.media_asset_id === row.fields.media);
+  return img ? (
+    <img
+      src={img.thumb_url ?? img.url}
+      alt=""
+      className="size-9 shrink-0 rounded-md border border-border object-cover"
+    />
+  ) : (
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed border-border text-fg-subtle">
+      <ImageIcon aria-hidden className="size-4" />
+    </span>
+  );
+}
 
+function GroupRow({
+  value,
+  rows,
+  open,
+  selectedCount,
+  canWrite,
+  currency,
+  images,
+  onToggleOpen,
+  onSelect,
+  onPrice,
+  available,
+}: {
+  value: string;
+  rows: VariantRow[];
+  open: boolean;
+  selectedCount: number;
+  canWrite: boolean;
+  currency: string;
+  images: GalleryImage[];
+  onToggleOpen: () => void;
+  onSelect: (on: boolean) => void;
+  onPrice: (price: string) => void;
+  /** Available over the group's tracked variants, at the location shown. */
+  available: number;
+}) {
+  const prices = new Set(rows.map((r) => r.fields.price));
+  const same = prices.size === 1 ? [...prices][0]! : null;
+  const [price, setPrice] = useState(same ?? "");
+  useEffect(() => setPrice(same ?? ""), [same]);
+  const tracked = rows.some((r) => r.fields.tracking);
   return (
-    <Dialog
-      open={Boolean(plan)}
-      onClose={() => !apply.isPending && onClose()}
-      title="Review variant changes"
-      description={
-        plan
-          ? `${product.variants.length} → ${plan.total_after} variant${plan.total_after === 1 ? "" : "s"}`
-          : undefined
-      }
-      className="w-[min(34rem,calc(100vw-2rem))]"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={apply.isPending}>
-            Back
-          </Button>
-          <Button
-            variant={plan?.remove.length ? "destructive" : "primary"}
-            loading={apply.isPending}
-            onClick={async () => {
-              try {
-                await apply.mutateAsync({
-                  options,
-                  confirm_removals: Boolean(plan?.remove.length),
-                });
-                toast.success("Variants updated");
-                onClose();
-                onApplied();
-              } catch (err) {
-                toast.error(err instanceof ApiError ? err.message : "Couldn't update variants.");
+    <tr className="border-b border-border bg-surface">
+      {canWrite && (
+        <td className="py-2 pl-4 align-middle">
+          <input
+            type="checkbox"
+            aria-label={`Select all ${value} variants`}
+            className="size-4 accent-primary"
+            checked={selectedCount === rows.length}
+            ref={(el) => {
+              if (el) el.indeterminate = selectedCount > 0 && selectedCount < rows.length;
+            }}
+            onChange={(e) => onSelect(e.target.checked)}
+          />
+        </td>
+      )}
+      <td className={cn("py-2", !canWrite && "pl-4")}>
+        <button
+          type="button"
+          onClick={onToggleOpen}
+          aria-expanded={open}
+          className="flex items-center gap-2 text-left"
+        >
+          <Thumb row={rows[0]!} images={images} />
+          <span className="flex flex-col">
+            <span className="font-semibold text-fg">{value}</span>
+            <span className="flex items-center gap-0.5 text-xs text-fg-muted">
+              {rows.length} variant{rows.length === 1 ? "" : "s"}
+              {open ? (
+                <ChevronDown aria-hidden className="size-3.5" />
+              ) : (
+                <ChevronRight aria-hidden className="size-3.5" />
+              )}
+            </span>
+          </span>
+        </button>
+      </td>
+      <td className="py-2 pr-2">
+        {canWrite ? (
+          <MoneyInput
+            aria-label={`Price for all ${value}`}
+            currency={currency}
+            value={price}
+            placeholder={same === null ? priceRange(rows, currency) : undefined}
+            onValue={setPrice}
+            onBlur={() => {
+              if (price.trim() && price !== same) onPrice(price);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (price.trim() && price !== same) onPrice(price);
               }
             }}
-          >
-            {plan?.remove.length ? `Remove ${plan.remove.length} and apply` : "Apply changes"}
-          </Button>
-        </>
-      }
-    >
-      {plan && (
-        <div className="flex max-h-[50vh] flex-col gap-4 overflow-y-auto text-sm">
-          {plan.remove.length > 0 && (
-            <Alert
-              tone="danger"
-              title={`${plan.remove.length} variant${plan.remove.length === 1 ? "" : "s"} will be removed`}
-            >
-              {stockLost > 0 ? `${stockLost} units of stock are recorded on them. ` : ""}Past orders
-              keep their copies.
-            </Alert>
-          )}
-          <PlanList
-            title="Keep (SKU, price and stock preserved)"
-            items={plan.keep.map((k) =>
-              k.from_title !== k.title ? `${k.from_title} → ${k.title}` : k.title,
-            )}
           />
-          <PlanList title="Create" items={plan.create.map((c) => c.title)} tone="success" />
-          <PlanList
-            title="Remove"
-            items={plan.remove.map(
-              (r) =>
-                `${r.title}${r.sku ? ` (${r.sku})` : ""}${r.on_hand ? ` — ${r.on_hand} in stock` : ""}`,
-            )}
-            tone="danger"
-          />
-        </div>
-      )}
-    </Dialog>
-  );
-}
-
-function PlanList({
-  title,
-  items,
-  tone,
-}: {
-  title: string;
-  items: string[];
-  tone?: "success" | "danger";
-}) {
-  if (!items.length) return null;
-  return (
-    <section>
-      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">
-        {title} ({items.length})
-      </h3>
-      <ul className="flex flex-wrap gap-1.5">
-        {items.map((t) => (
-          <li key={t}>
-            <Badge tone={tone ?? "neutral"}>{t}</Badge>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-// ───────────────────────────── Variant edit ─────────────────────────────
-
-function useMoney(currency: string) {
-  return useMemo(
-    () => ({
-      parse: (v: string) => parseMoneyToMinor(v, currency),
-      show: (m: number | null) => minorToDecimalString(m, currency),
-    }),
-    [currency],
-  );
-}
-
-function VariantDialog({
-  product,
-  variant,
-  onClose,
-}: {
-  product: ProductDetail;
-  variant: ProductVariantSummary | null;
-  onClose: () => void;
-}) {
-  const toast = useToast();
-  const update = useUpdateVariant();
-  const money = useMoney(product.currency);
-  const [f, setF] = useState({
-    sku: "",
-    barcode: "",
-    price: "",
-    compare: "",
-    cost: "",
-    threshold: "",
-    tracking: true,
-    cont: false,
-    media: "",
-  });
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!variant) return;
-    setError(null);
-    setF({
-      sku: variant.sku ?? "",
-      barcode: variant.barcode ?? "",
-      price: money.show(variant.price_minor),
-      compare: money.show(variant.compare_at_minor),
-      cost: money.show(variant.cost_minor),
-      threshold: variant.inventory.low_stock_threshold?.toString() ?? "",
-      tracking: variant.inventory_tracking,
-      cont: variant.continue_selling,
-      media: variant.media_asset_id ?? "",
-    });
-  }, [variant, money]);
-
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
-    setF((s) => ({ ...s, [k]: e.target.value }));
-
-  const save = async () => {
-    if (!variant) return;
-    const price = money.parse(f.price);
-    const compare = money.parse(f.compare);
-    const cost = money.parse(f.cost);
-    if ([price, compare, cost].some((x) => Number.isNaN(x)))
-      return setError("Enter amounts like 19.99.");
-    const threshold = f.threshold.trim() === "" ? null : Number(f.threshold);
-    if (threshold !== null && (!Number.isInteger(threshold) || threshold < 0))
-      return setError("Low-stock alert must be a whole number.");
-    setError(null);
-    try {
-      await update.mutateAsync({
-        id: variant.id,
-        body: {
-          sku: f.sku.trim() || null,
-          barcode: f.barcode.trim() || null,
-          price_minor: price,
-          compare_at_minor: compare,
-          cost_minor: cost,
-          inventory_tracking: f.tracking,
-          continue_selling: f.cont,
-          low_stock_threshold: threshold,
-          media_asset_id: f.media || null,
-        },
-      });
-      toast.success(`Saved ${variant.title}`);
-      onClose();
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? (err.fields[0]?.message ?? err.message)
-          : "Couldn't save the variant.",
-      );
-    }
-  };
-
-  return (
-    <Dialog
-      open={Boolean(variant)}
-      onClose={() => !update.isPending && onClose()}
-      title={variant ? `Edit ${variant.title}` : "Edit variant"}
-      className="w-[min(36rem,calc(100vw-2rem))]"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={update.isPending}>
-            Cancel
-          </Button>
-          <Button onClick={() => void save()} loading={update.isPending}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto">
-        {error && <Alert tone="danger" title={error} />}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Price">
-            {({ id }) => (
-              <Input id={id} inputMode="decimal" value={f.price} onChange={set("price")} />
-            )}
-          </Field>
-          <Field label="Compare-at price">
-            {({ id }) => (
-              <Input id={id} inputMode="decimal" value={f.compare} onChange={set("compare")} />
-            )}
-          </Field>
-          <Field label="Cost per item">
-            {({ id }) => (
-              <Input id={id} inputMode="decimal" value={f.cost} onChange={set("cost")} />
-            )}
-          </Field>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="SKU">
-            {({ id }) => <Input id={id} value={f.sku} maxLength={100} onChange={set("sku")} />}
-          </Field>
-          <Field label="Barcode">
-            {({ id }) => (
-              <Input id={id} value={f.barcode} maxLength={100} onChange={set("barcode")} />
-            )}
-          </Field>
-        </div>
-        <div className="flex flex-col gap-2 text-sm">
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
-              checked={f.tracking}
-              onChange={(e) => setF((s) => ({ ...s, tracking: e.target.checked }))}
-            />
-            Track quantity
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
-              checked={f.cont}
-              onChange={(e) => setF((s) => ({ ...s, cont: e.target.checked }))}
-            />
-            Continue selling when out of stock
-          </label>
-        </div>
-        <div className="sm:w-48">
-          <Field label="Low-stock alert at" hint="Leave blank for no alert.">
-            {({ id, describedBy }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                inputMode="numeric"
-                value={f.threshold}
-                onChange={set("threshold")}
-              />
-            )}
-          </Field>
-        </div>
-        {product.media.length > 0 && (
-          <fieldset>
-            <legend className="mb-1 text-sm">Variant image</legend>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                aria-pressed={!f.media}
-                onClick={() => setF((s) => ({ ...s, media: "" }))}
-                className={cn(
-                  "flex size-14 items-center justify-center rounded-lg border-2 text-xs text-fg-muted",
-                  !f.media ? "border-primary" : "border-border",
-                )}
-              >
-                None
-              </button>
-              {product.media.map((m, i) => (
-                <button
-                  key={m.media_asset_id}
-                  type="button"
-                  aria-pressed={f.media === m.media_asset_id}
-                  aria-label={m.alt_text || `Product image ${i + 1}`}
-                  onClick={() => setF((s) => ({ ...s, media: m.media_asset_id }))}
-                  className={cn(
-                    "size-14 overflow-hidden rounded-lg border-2",
-                    f.media === m.media_asset_id ? "border-primary" : "border-transparent",
-                  )}
-                >
-                  <img src={m.thumb_url ?? m.url} alt="" className="size-full object-cover" />
-                </button>
-              ))}
-            </div>
-          </fieldset>
+        ) : (
+          <span className="tabular-nums">{priceRange(rows, currency)}</span>
         )}
-      </div>
-    </Dialog>
+      </td>
+      <td className="py-2 pr-2 tabular-nums text-fg-muted">{tracked ? available : "—"}</td>
+      <td className="pr-4" />
+    </tr>
   );
 }
 
-function BulkPriceDialog({
-  product,
-  ids,
-  onClose,
-  onDone,
+function VariantLine({
+  row,
+  nested,
+  label,
+  selected,
+  canWrite,
+  canAdjust,
+  currency,
+  images,
+  errorOf,
+  onSelect,
+  onEdit,
+  stock,
+  menu,
+  onOpen,
 }: {
-  product: ProductDetail;
-  ids: string[] | null;
-  onClose: () => void;
-  onDone: () => void;
+  stock: { editable: boolean; text: string; onChange: (v: string) => void };
+  row: VariantRow;
+  nested: boolean;
+  label: string;
+  selected: boolean;
+  canWrite: boolean;
+  canAdjust: boolean;
+  currency: string;
+  images: GalleryImage[];
+  errorOf: (f: keyof RowFields) => string | undefined;
+  onSelect: (on: boolean) => void;
+  onEdit: (patch: Partial<RowFields>) => void;
+  menu: MenuItem[];
+  onOpen: () => void;
 }) {
-  const toast = useToast();
-  const bulk = useBulkUpdateVariants(product.id);
-  const money = useMoney(product.currency);
-  const [f, setF] = useState({ price: "", compare: "", cost: "" });
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (ids) {
-      setF({ price: "", compare: "", cost: "" });
-      setError(null);
-    }
-  }, [ids]);
-
-  const save = async () => {
-    if (!ids) return;
-    const set: { price_minor?: number; compare_at_minor?: number | null; cost_minor?: number } = {};
-    const p = money.parse(f.price);
-    const c = money.parse(f.compare);
-    const k = money.parse(f.cost);
-    if ([p, c, k].some((x) => Number.isNaN(x))) return setError("Enter amounts like 19.99.");
-    if (p !== null) set.price_minor = p;
-    if (c !== null) set.compare_at_minor = c;
-    if (k !== null) set.cost_minor = k;
-    if (!Object.keys(set).length) return setError("Enter at least one amount.");
-    try {
-      await bulk.mutateAsync({ variant_ids: ids, set });
-      toast.success(`Updated ${ids.length} variant${ids.length === 1 ? "" : "s"}`);
-      onDone();
-      onClose();
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? (err.fields[0]?.message ?? err.message)
-          : "Couldn't update prices.",
-      );
-    }
-  };
-
+  const f = row.fields;
+  const priceErr = errorOf("price") ?? errorOf("compare") ?? errorOf("cost");
+  const availErr = errorOf("available");
+  const otherErr = errorOf("sku") ?? errorOf("barcode") ?? errorOf("media") ?? errorOf("threshold");
+  const idBase = `variant-${row.key.replace(/[^a-z0-9]/gi, "")}`;
   return (
-    <Dialog
-      open={Boolean(ids)}
-      onClose={() => !bulk.isPending && onClose()}
-      title={`Edit prices for ${ids?.length ?? 0} variants`}
-      description="Only the amounts you fill in are changed."
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={bulk.isPending}>
-            Cancel
-          </Button>
-          <Button onClick={() => void save()} loading={bulk.isPending}>
-            Apply
-          </Button>
-        </>
-      }
+    <tr
+      className={cn(
+        "border-b border-border",
+        selected && "bg-primary/5",
+        nested && "bg-surface-sunken/30",
+      )}
     >
-      <div className="flex flex-col gap-3">
-        {error && <Alert tone="danger" title={error} />}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Price">
-            {({ id }) => (
-              <Input
-                id={id}
-                inputMode="decimal"
-                value={f.price}
-                onChange={(e) => setF((s) => ({ ...s, price: e.target.value }))}
-              />
+      {canWrite && (
+        <td className="py-2 pl-4 align-top">
+          <input
+            type="checkbox"
+            aria-label={`Select ${row.title}`}
+            className="mt-2.5 size-4 accent-primary"
+            checked={selected}
+            onChange={(e) => onSelect(e.target.checked)}
+          />
+        </td>
+      )}
+      <td className={cn("py-2 align-top", !canWrite && "pl-4")}>
+        <button
+          type="button"
+          onClick={onOpen}
+          disabled={!canWrite}
+          className={cn("flex items-center gap-2 text-left", nested && "pl-6")}
+        >
+          <Thumb row={row} images={images} />
+          <span className="flex flex-col">
+            <span className="font-medium text-fg">{label}</span>
+            {(f.sku || !row.variant) && (
+              <span className="text-xs text-fg-muted">
+                {[f.sku, !row.variant && "New"].filter(Boolean).join(" · ")}
+              </span>
             )}
-          </Field>
-          <Field label="Compare-at price">
-            {({ id }) => (
-              <Input
-                id={id}
-                inputMode="decimal"
-                value={f.compare}
-                onChange={(e) => setF((s) => ({ ...s, compare: e.target.value }))}
-              />
-            )}
-          </Field>
-          <Field label="Cost per item">
-            {({ id }) => (
-              <Input
-                id={id}
-                inputMode="decimal"
-                value={f.cost}
-                onChange={(e) => setF((s) => ({ ...s, cost: e.target.value }))}
-              />
-            )}
-          </Field>
-        </div>
-      </div>
-    </Dialog>
+          </span>
+        </button>
+        <CellError id={`${idBase}-other`} message={otherErr} />
+      </td>
+      <td className="py-2 pr-2 align-top">
+        {canWrite ? (
+          <>
+            <MoneyInput
+              aria-label={`Price for ${row.title}`}
+              aria-describedby={priceErr ? `${idBase}-price` : undefined}
+              currency={currency}
+              value={f.price}
+              invalid={Boolean(priceErr)}
+              onValue={(price) => onEdit({ price })}
+            />
+            <CellError id={`${idBase}-price`} message={priceErr} />
+          </>
+        ) : (
+          <span className="tabular-nums">
+            {f.price ? priceRange([row], currency) : <span className="text-danger">No price</span>}
+          </span>
+        )}
+      </td>
+      <td className="py-2 pr-2 align-top">
+        {!f.tracking ? (
+          <span className="inline-block pt-1.5 text-xs text-fg-subtle">Not tracked</span>
+        ) : canWrite && canAdjust && stock.editable ? (
+          <>
+            <Input
+              aria-label={`Available for ${row.title}`}
+              aria-describedby={availErr ? `${idBase}-avail` : undefined}
+              inputMode="numeric"
+              className="tabular-nums"
+              value={stock.text}
+              invalid={Boolean(availErr)}
+              onChange={(e) => stock.onChange(e.target.value)}
+            />
+            <CellError id={`${idBase}-avail`} message={availErr} />
+          </>
+        ) : (
+          <span className="inline-block pt-1.5 tabular-nums">{stock.text}</span>
+        )}
+      </td>
+      <td className="py-2 pr-4 align-top">
+        {menu.length > 0 && (
+          <Menu label={`Actions for ${row.title}`} trigger={<MoreHorizontal />} items={menu} />
+        )}
+      </td>
+    </tr>
   );
 }

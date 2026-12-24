@@ -1,4 +1,6 @@
 import {
+  Palette,
+  MapPin,
   Boxes,
   Building2,
   Clock,
@@ -12,6 +14,7 @@ import {
   LayoutGrid,
   Layers,
   SquarePlus,
+  Tags,
   Menu,
   Newspaper,
   Paintbrush,
@@ -77,6 +80,12 @@ export const NAV: NavSection[] = [
             label: "Add-ons",
             href: "/admin/addons",
             icon: SquarePlus,
+            permission: PERMISSIONS.PRODUCTS_READ,
+          },
+          {
+            label: "Labels",
+            href: "/admin/labels",
+            icon: Tags,
             permission: PERMISSIONS.PRODUCTS_READ,
           },
           {
@@ -203,6 +212,18 @@ export const SETTINGS_NAV: NavItem[] = [
     href: "/admin/settings/markets",
     icon: Earth,
     permission: PERMISSIONS.STORE_READ,
+  },
+  {
+    label: "Locations",
+    href: "/admin/settings/locations",
+    icon: MapPin,
+    permission: PERMISSIONS.INVENTORY_READ,
+  },
+  {
+    label: "Colors",
+    href: "/admin/settings/colors",
+    icon: Palette,
+    permission: PERMISSIONS.PRODUCTS_READ,
   },
   {
     label: "Coming soon",

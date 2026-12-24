@@ -33,6 +33,10 @@ export interface ProductListItem {
   updated_at: string;
 }
 
+/**
+ * A variant's stock. On a product, the counts are added up over the store's active
+ * locations (`location_id` is the main one, and `levels` has each location).
+ */
 export interface InventorySnapshot {
   location_id: string;
   on_hand: number;
@@ -67,13 +71,45 @@ export interface ProductVariantSummary {
   continue_selling: boolean;
   media_asset_id: string | null;
   inventory: InventorySnapshot;
+  /** Stock at each active location, main location first. */
+  levels: LocationLevel[];
+  weight: number | null;
+  weight_unit: "kg" | "g" | "lb" | "oz";
+  country_of_origin: string | null;
+  hs_code: string | null;
+}
+
+export interface LocationLevel {
+  location_id: string;
+  location_name: string;
+  on_hand: number;
+  reserved: number;
+  available: number;
+}
+
+/** A place stock is kept (Settings → Locations). */
+export interface LocationView {
+  id: string;
+  name: string;
+  is_default: boolean;
+  status: "active" | "archived";
+  address1: string | null;
+  city: string | null;
+  country_code: string | null;
+  fulfills_online_orders: boolean;
+  /** Units on hand here, over all variants. */
+  on_hand: number;
+  created_at: string;
 }
 
 export interface ProductOptionSummary {
   id: string;
   name: string;
   position: number;
-  values: { id: string; value: string; position: number }[];
+  /** Category attribute handle the option follows (its values come from that list). */
+  linked: string | null;
+  /** `swatch`: the colour the merchant picked for the value ("#1f4fd6"), if any. */
+  values: { id: string; value: string; position: number; swatch: string | null }[];
 }
 
 /** Result of reconciling options against existing variants (PRD §8.4 F). */
@@ -93,7 +129,9 @@ export interface InventoryRow {
   sku: string | null;
   thumbnail_url: string | null;
   inventory_tracking: boolean;
+  /** The location shown, or the main location when counts are added over all of them. */
   location_id: string;
+  /** "All locations" when counts are added up. */
   location_name: string;
   on_hand: number;
   reserved: number;
@@ -167,6 +205,8 @@ export interface ProductDetail {
   description_html: string;
   product_type: ProductType;
   vendor: string | null;
+  /** Standard product category (Shopify's taxonomy), e.g. Abayas & Jilbabs. */
+  taxonomy_category: { id: string; name: string; full_name: string } | null;
   status: ProductStatus;
   published_at: string | null;
   taxable: boolean;
@@ -213,6 +253,7 @@ export const CATALOG_ERROR_CODES = {
   COLLECTION_HANDLE_TAKEN: "COLLECTION_HANDLE_TAKEN",
   INVENTORY_NOT_TRACKED: "INVENTORY_NOT_TRACKED",
   INVENTORY_NO_CHANGE: "INVENTORY_NO_CHANGE",
+  LOCATION_IN_USE: "LOCATION_IN_USE",
 } as const;
 
 // ───────────── Organization ─────────────
@@ -346,7 +387,11 @@ export interface StorefrontProduct {
   compare_at_min_minor: number | null;
   available: boolean;
   images: StorefrontImage[];
-  options: { name: string; values: string[] }[];
+  /**
+   * `swatches`: value → its colour, for colour options: the one the merchant picked
+   * ("#1f4fd6"), else the standard colour its name stands for. Values without one are left out.
+   */
+  options: { name: string; values: string[]; swatches?: Record<string, string> }[];
   variants: StorefrontVariant[];
   tags: string[];
   /** Active categories the product is in (for breadcrumbs), deepest first. */
@@ -359,6 +404,8 @@ export interface StorefrontProduct {
   template_suffix?: string | null;
   /** Add-on groups offered with this product (product page only). */
   addons?: StorefrontAddonGroup[];
+  /** Merchandising labels to show ("Exclusive", "New to sale"), strongest first, at most two. */
+  labels?: StorefrontLabel[];
   /** Stars from published reviews; null without reviews or when the Reviews app isn't installed. */
   rating?: { average: number; count: number } | null;
 }
@@ -553,4 +600,64 @@ export interface ProductAddonView {
   enabled: boolean;
   /** Why: "all", "collections" or "products". */
   via: "all" | "collections" | "products" | null;
+}
+
+// ───────────── Product labels (docs/LABELS.md) ─────────────
+
+export const LABEL_STYLES = ["neutral", "tint", "dark", "custom"] as const;
+export type LabelStyle = (typeof LABEL_STYLES)[number];
+/** Automatic labels the platform works out; each store has one row per key. */
+export const AUTO_LABEL_KEYS = [
+  "new",
+  "new_to_sale",
+  "further_reduction",
+  "back_in_stock",
+  "low_stock",
+] as const;
+export type AutoLabelKey = (typeof AUTO_LABEL_KEYS)[number];
+/** Labels shown per product. */
+export const MAX_PRODUCT_LABELS = 2;
+
+export interface StorefrontLabel {
+  key: string;
+  text: string;
+  style: LabelStyle;
+  /** Custom style only: background and text colours (#rrggbb). */
+  bg?: string;
+  fg?: string;
+}
+
+export interface LabelView {
+  id: string;
+  key: string;
+  name: string;
+  style: LabelStyle;
+  /** Custom style: background and text colours (#rrggbb); null for the theme styles. */
+  bg_color: string | null;
+  text_color: string | null;
+  position: number;
+  kind: "manual" | "auto";
+  /** Automatic labels: how many days the label lasts (New, New to sale, Back in stock). */
+  days: number | null;
+  enabled: boolean;
+  /** "Show on products in these collections." */
+  collection_ids: string[];
+  /** Products that picked this label themselves. */
+  product_count: number;
+  translations: Record<string, string>;
+  updated_at: string;
+}
+
+/** The collection page's Labels box: labels shown on every product in it. */
+export interface CollectionLabelsView {
+  label_ids: string[];
+}
+
+/** The product form's Labels box. */
+export interface ProductLabelsView {
+  /** Picked on the product, in order (at most two). */
+  label_ids: string[];
+  hide_auto_labels: boolean;
+  /** What shoppers see right now, after rules and automatic labels. */
+  showing: StorefrontLabel[];
 }

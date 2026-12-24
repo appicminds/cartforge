@@ -1,65 +1,69 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import {
-  cartToken,
-  commerce,
-  forgetCart,
-  type ApiFailure,
-  LAST_ORDER_COOKIE,
-} from "@/lib/commerce";
-import type { AddressInput, CheckoutUpdateInput, FormState } from "@/lib/commerce-types";
+import { cartToken, commerce } from "@/lib/commerce";
+import { address, patch, rememberOrder, str, submitOrder } from "@/lib/place-order";
+import type { CheckoutUpdateInput, FormState, ShippingOption } from "@/lib/commerce-types";
+import { joinPhone } from "@/lib/dial-codes";
+import { ADDRESS2_REQUIRED } from "@/lib/address-formats";
 
-const str = (fd: FormData, k: string) => {
-  const v = fd.get(k);
-  return typeof v === "string" ? v.trim() : "";
-};
-
-function address(fd: FormData, prefix: string): AddressInput {
-  const f = (k: string) => str(fd, `${prefix}.${k}`) || null;
-  return {
-    first_name: f("first_name"),
-    last_name: str(fd, `${prefix}.last_name`),
-    company: f("company"),
-    address1: str(fd, `${prefix}.address1`),
-    address2: f("address2"),
-    city: str(fd, `${prefix}.city`),
-    region: f("region"),
-    postal_code: f("postal_code"),
-    country: str(fd, `${prefix}.country`),
-    phone: f("phone"),
-  };
-}
-
-function failure(r: ApiFailure): FormState {
-  if (r.code === "CART_NOT_FOUND" || r.code === "CHECKOUT_COMPLETED") redirect("/cart");
-  const errors: Record<string, string> = {};
-  for (const f of r.fields) errors[f.path] ??= f.message;
-  return { message: r.fields.length ? "Please check the highlighted fields." : r.message, errors };
-}
-
-async function patch(body: CheckoutUpdateInput): Promise<FormState | null> {
-  const token = await cartToken();
-  if (!token) redirect("/cart");
-  const r = await commerce.updateCheckout(token, body);
-  return r.ok ? null : failure(r);
-}
-
-/** Step 1: contact + shipping address (or billing address for orders that don't ship). */
+/**
+ * Step 1: contact, shipping address and shipping method together (or the billing address for
+ * orders that don't ship), then on to payment.
+ */
 export async function saveInformation(_prev: FormState, fd: FormData): Promise<FormState> {
   const ships = fd.get("ships") === "1";
   const body: CheckoutUpdateInput = { email: str(fd, "email") };
-  if (fd.has("phone")) body.phone = str(fd, "phone") || null;
-  if (ships) body.shipping_address = address(fd, "shipping_address");
-  else {
+  if (fd.has("phone")) body.phone = joinPhone(str(fd, "phone_code"), str(fd, "phone")) || null;
+  const prefix = ships ? "shipping_address" : "billing_address";
+  const addr = address(fd, prefix);
+  if (ships) {
+    body.shipping_address = addr;
+    const method = str(fd, "shipping_method_id");
+    if (method) body.shipping_method_id = method;
+  } else {
     body.billing_same_as_shipping = false;
-    body.billing_address = address(fd, "billing_address");
+    body.billing_address = addr;
   }
+  // Checkout asks for more than an address book does: a first name, and in some countries
+  // the apartment or villa.
+  const missing: Record<string, string> = {};
+  if (!addr.first_name) missing[`${prefix}.first_name`] = "Enter a first name";
+  if (ADDRESS2_REQUIRED.has(addr.country) && !addr.address2)
+    missing[`${prefix}.address2`] = "Enter an apartment, hotel room or villa";
   const err = await patch(body);
-  if (err) return err;
-  redirect(ships ? "/checkout?step=shipping" : "/checkout?step=payment");
+  if (err || Object.keys(missing).length) return { ...err, errors: { ...missing, ...err?.errors } };
+  // No method picked (no JavaScript, so none were listed): choose one on its own page.
+  redirect(
+    ships && !body.shipping_method_id ? "/checkout?step=shipping" : "/checkout?step=payment",
+  );
+}
+
+/** Shipping methods for the address being typed (nothing saved); null when unknown. */
+export async function quoteShipping(addr: {
+  country: string;
+  region: string | null;
+  city: string | null;
+}): Promise<ShippingOption[] | null> {
+  const token = await cartToken();
+  if (!token || !/^[A-Z]{2}$/.test(addr.country)) return null;
+  const r = await commerce.shippingQuotes(token, addr);
+  return r.ok ? r.data : null;
+}
+
+/** Express checkout: delivery options for the wallet's address, each with its order total. */
+export async function expressQuote(addr: {
+  country: string;
+  region: string | null;
+  city: string | null;
+}): Promise<
+  (ShippingOption & { total_minor: number; amount: number; shipping_amount: number })[] | null
+> {
+  const token = await cartToken();
+  if (!token || !/^[A-Z]{2}$/.test(addr.country)) return null;
+  const r = await commerce.expressQuotes(token, addr);
+  return r.ok ? r.data : null;
 }
 
 /** Step 2: shipping method. */
@@ -89,48 +93,9 @@ export async function applyDiscount(_prev: FormState, fd: FormData): Promise<For
 
 /** Step 3: payment, billing, custom fields, terms — then place the order. */
 export async function placeOrder(_prev: FormState, fd: FormData): Promise<FormState> {
-  const token = await cartToken();
-  if (!token) redirect("/cart");
-  const body: CheckoutUpdateInput = {
-    payment_method: str(fd, "payment_method") || null,
-    terms_accepted: fd.get("terms") === "on",
-  };
-  if (fd.get("ships") === "1") {
-    const same = fd.get("billing") !== "different";
-    body.billing_same_as_shipping = same;
-    if (!same) body.billing_address = address(fd, "billing_address");
-  }
-  const custom: Record<string, string | boolean> = {};
-  for (const [k, v] of fd.entries()) {
-    if (k.startsWith("custom.") && typeof v === "string") custom[k.slice(7)] = v;
-  }
-  for (const k of String(fd.get("custom_checkboxes") ?? "")
-    .split(",")
-    .filter(Boolean))
-    custom[k] = fd.get(`custom.${k}`) === "on";
-  if (Object.keys(custom).length || fd.has("custom_checkboxes")) body.custom_fields = custom;
-
-  const err = await patch(body);
-  if (err) return err;
-
-  const key = str(fd, "idempotency_key");
-  const expected = Number.parseInt(str(fd, "expected_total"), 10);
-  const r = await commerce.complete(token, key, Number.isFinite(expected) ? expected : 0);
-  if (!r.ok) {
-    revalidatePath("/checkout"); // show the current totals
-    if (r.code === "CHECKOUT_CHANGED")
-      return { message: "Your order total changed. Please review it and place your order again." };
-    return failure(r);
-  }
-  await forgetCart();
-  const target = `${r.data.order_id}?key=${encodeURIComponent(r.data.access_key)}`;
-  // Online payment: keep the key in this browser for the return trip, then go pay.
-  (await cookies()).set(LAST_ORDER_COOKIE, `${r.data.order_id}.${r.data.access_key}`, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 24 * 60 * 60,
-  });
-  redirect(r.data.pay_online ? `/checkout/pay/${target}` : `/orders/${target}`);
+  const r = await submitOrder(fd);
+  if (!r.ok) return r.state;
+  await rememberOrder(r.order);
+  const target = `${r.order.order_id}?key=${encodeURIComponent(r.order.access_key)}`;
+  redirect(r.order.pay_online ? `/checkout/pay/${target}` : `/orders/${target}`);
 }

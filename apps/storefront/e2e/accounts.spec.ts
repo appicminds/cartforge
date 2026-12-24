@@ -149,18 +149,17 @@ test("sign up, save an address, check out with it, see the order in the account"
   await page.getByRole("button", { name: "Add to cart" }).click();
   await expect(page.getByText(/Added to your cart/)).toBeVisible();
   await page.goto("/cart");
-  await page.getByRole("button", { name: "Check out" }).click();
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
   await expect(page.getByRole("textbox", { name: "Email", exact: true })).toHaveValue(EMAIL);
   await expect(page.getByLabel("Address", { exact: true })).toHaveValue("7 Saffron Lane");
   await expect(page.getByText("Have an account?")).toHaveCount(0);
   await expect(page.getByLabel("State / province")).toHaveValue("Sindh");
-  await page.getByRole("button", { name: "Continue to shipping" }).click();
   // Only methods for Karachi, Sindh; with the delivery estimate.
   await expect(page.getByLabel(/Karachi rider/)).toBeVisible();
   await expect(page.getByLabel(/Lahore rider/)).toHaveCount(0);
   await expect(page.getByText("2 to 4 business days")).toBeVisible();
   await page.getByLabel(/Leopards/).check();
-  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("radio", { name: /Cash on delivery/ }).check();
   await page.getByRole("button", { name: /Place order/ }).click();
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}\?key=/);
@@ -203,7 +202,7 @@ test("a store that can't ship yet says so at checkout", async ({ page }) => {
   await page.getByRole("button", { name: "Add to cart" }).click();
   await expect(page.getByText(/Added to your cart/)).toBeVisible();
   await page.goto("/cart");
-  await page.getByRole("button", { name: "Check out" }).click();
+  await page.getByRole("button", { name: "Continue to checkout" }).click();
   await expect(page.getByTestId("checkout-closed")).toContainText(
     "This store isn’t shipping orders yet.",
   );

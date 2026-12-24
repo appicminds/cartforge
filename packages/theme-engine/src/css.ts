@@ -23,10 +23,13 @@ export function themeCss(t: ThemeData): string {
   const vars = [
     schemeVars(first),
     `--sf-sale:${s.sale_color}`,
+    // Cart and checkout cards: white on a light page, else the surface color.
+    `--sf-panel:${luminance(first.background) > 0.5 ? "#fff" : first.surface}`,
     `--sf-font-heading:${fontByKey(String(s.heading_font)).stack}`,
     `--sf-font-body:${fontByKey(String(s.body_font)).stack}`,
     `--sf-base-size:${Number(s.base_size)}px`,
     `--sf-heading-weight:${Number(s.heading_weight)}`,
+    `--sf-body-weight:${s.body_weight === "300" ? 300 : 400}`,
     `--sf-heading-case:${s.heading_case === "uppercase" ? "uppercase" : "none"}`,
     `--sf-max-width:${Number(s.max_width)}px`,
     `--sf-radius:${radius >= 40 ? 999 : radius}px`,
@@ -35,6 +38,7 @@ export function themeCss(t: ThemeData): string {
     // Cards and images round gently even when buttons are pills.
     `--sf-card-radius:${Math.min(Math.round(radius / 2), 12)}px`,
     `--sf-card-ratio:${RATIOS[s.card_image_ratio as keyof typeof RATIOS] ?? RATIOS.portrait}`,
+    `--sf-label-radius:${s.label_shape === "square" ? "0px" : "999px"}`,
     `--sf-card-fit:${s.card_image_fit === "contain" ? "contain" : "cover"}`,
     `--sf-section-space:${SECTION_SPACE[s.section_spacing as keyof typeof SECTION_SPACE] ?? SECTION_SPACE.comfortable}`,
   ].join(";");
@@ -42,13 +46,29 @@ export function themeCss(t: ThemeData): string {
     .filter((c) => SCHEME_ID.test(c.id))
     .map((c) => `.sf-scheme-${c.id}{${schemeVars(c)};background:var(--sf-bg);color:var(--sf-text)}`)
     .join("");
+  // Two sections on the same background in a row: the second drops its top spacing, so the
+  // gap between them is one section's spacing, not two (sections without a scheme use the first).
+  const same = (sel: string) => `${sel}+${sel}>.sf-section,${sel}+${sel}.sf-section`;
+  const plain = `:is([data-cf-section]:not([class*="sf-scheme-"]),.sf-scheme-${SCHEME_ID.test(first.id) ? first.id : "_"})`;
+  const flush = [
+    same(plain),
+    ...t.color_schemes
+      .slice(1)
+      .filter((c) => SCHEME_ID.test(c.id))
+      .map((c) => same(`.sf-scheme-${c.id}`)),
+  ].join(",");
+  const collapse = `${flush}{padding-top:0}`;
   const outline =
     s.button_style === "outline"
       ? ".sf-button:not([data-variant]){background:transparent;color:var(--sf-accent)}"
       : "";
+  const soft =
+    s.sale_badge_tone === "soft"
+      ? ".sf-sale-badge{background:color-mix(in srgb,var(--sf-sale) 12%,var(--sf-bg));color:var(--sf-sale)}"
+      : "";
   // Theme-wide custom CSS (checked and unscoped); sections add their own when rendered.
   const custom = typeof s.custom_css === "string" ? scopeCss(s.custom_css, null) : "";
-  return `:root{${vars}}${schemes}${outline}${custom}`;
+  return `:root{${vars}}${schemes}${collapse}${outline}${soft}${custom}`;
 }
 
 /** The Google Fonts stylesheet the theme needs (null: system fonts only). */

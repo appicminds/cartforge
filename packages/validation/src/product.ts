@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { paginationQuerySchema, requiredText, uuidSchema } from "./common.js";
 import { moneyMinorSchema } from "./money.js";
-import { MAX_STOCK, thresholdSchema } from "./variants.js";
+import { MAX_STOCK, productOptionsApplySchema, thresholdSchema } from "./variants.js";
 
 export const PRODUCT_STATUSES = ["draft", "active", "archived"] as const;
 export const PRODUCT_TYPES = ["simple", "variable"] as const;
@@ -144,6 +144,12 @@ const productFields = {
   description_html: z.string().max(DESCRIPTION_MAX, "Description is too long"),
   product_type: productTypeSchema,
   vendor: optionalText(VENDOR_MAX),
+  /** Standard product category id ("aa-1-23-9"); null clears it. */
+  taxonomy_category: z
+    .string()
+    .regex(/^[a-z]{2}(-\d+)*$/, "Choose a category from the list")
+    .max(40)
+    .nullable(),
   status: productStatusSchema,
   handle: handleSchema,
 };
@@ -154,6 +160,7 @@ export const productCreateSchema = z
     description_html: productFields.description_html.default(""),
     product_type: productFields.product_type.default("simple"),
     vendor: productFields.vendor.optional(),
+    taxonomy_category: productFields.taxonomy_category.optional(),
     status: productFields.status.default("draft"),
     /** Omitted → generated from title (unique within the store). */
     handle: handleSchema.optional(),
@@ -164,6 +171,8 @@ export const productCreateSchema = z
     inventory_quantity: z.number().int().min(0).max(MAX_STOCK).optional(),
     media: productMediaInputSchema.optional(),
     primary_media_id: uuidSchema.nullish(),
+    /** Options and variants, created with the product (variant images index `media`). */
+    variant_setup: productOptionsApplySchema.optional(),
   })
   .refine(compareAtRule, compareAtIssue);
 export type ProductCreateInput = z.input<typeof productCreateSchema>;
@@ -175,6 +184,7 @@ export const productUpdateSchema = z
     description_html: productFields.description_html.optional(),
     product_type: productFields.product_type.optional(),
     vendor: productFields.vendor.optional(),
+    taxonomy_category: productFields.taxonomy_category.optional(),
     status: productFields.status.optional(),
     handle: handleSchema.optional(),
     ...pricingFields,
@@ -185,6 +195,8 @@ export const productUpdateSchema = z
     primary_media_id: uuidSchema.nullish(),
     /** Required to change the handle of a product that is (or was) published. */
     confirm_handle_change: z.boolean().optional(),
+    /** Options and variant fields, saved first in the same transaction. */
+    variant_setup: productOptionsApplySchema.optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).some((k) => k !== "confirm_handle_change"), {

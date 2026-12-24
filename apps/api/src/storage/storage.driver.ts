@@ -29,9 +29,17 @@ export interface StorageDriver {
   stat(key: string): Promise<StoredFileInfo | null>;
   /** The first `bytes` bytes of a stored file (to check what it really is). */
   readStart(key: string, bytes: number): Promise<Buffer>;
+  /** The whole file (private files the API serves itself, e.g. payment screenshots). */
+  read(key: string): Promise<Buffer | null>;
   /** Best effort: missing objects are not an error. */
   delete(objects: StoredObject[]): Promise<void>;
 }
 
 export const STORAGE_DRIVER = Symbol("STORAGE_DRIVER");
+/**
+ * Keys under this prefix hold private files (payment screenshots). The local file route
+ * refuses them; only authenticated API endpoints read them, through `read`.
+ */
+export const PRIVATE_PREFIX = "private/";
+
 export const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";

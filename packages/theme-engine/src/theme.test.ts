@@ -3,6 +3,8 @@ import {
   PRESETS,
   presetByKey,
   SECTION_DEFS,
+  isFieldVisible,
+  isValueField,
   TEMPLATE_KEYS,
   canAddTo,
   contrastProblems,
@@ -112,7 +114,7 @@ describe("theme engine", () => {
     expect(css).toContain('--sf-font-heading:"Montserrat"');
     expect(css).toContain("--sf-radius:0px");
     expect(googleFontsUrl(["montserrat", "jost", "sans"])).toBe(
-      "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Jost:wght@400;500;600;700&display=swap",
+      "https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&family=Jost:wght@400;500;600;700&display=swap",
     );
     expect(googleFontsUrl(["sans", "serif"])).toBeNull();
     expect(themeCss(presetByKey("minimal")!.build())).toContain("--sf-radius:999px");
@@ -217,5 +219,28 @@ describe("alternate templates", () => {
     expect(validateTheme(bad).errors.map((e) => e.path)).toEqual(
       expect.arrayContaining(["alternates.product.Not OK", "alternates.product.bridal.2.type"]),
     );
+  });
+});
+
+describe("visible_if", () => {
+  it("only points at settings of the same section or block", () => {
+    for (const def of SECTION_DEFS) {
+      for (const list of [def.settings, ...(def.blocks ?? []).map((b) => b.settings)]) {
+        const ids = new Set(list.filter(isValueField).map((f) => f.id));
+        for (const f of list)
+          for (const rule of f.visible_if ?? [])
+            expect(ids, `${def.type}: ${rule.id}`).toContain(rule.id);
+      }
+    }
+  });
+
+  it("shows the category picker only for chosen categories", () => {
+    const def = SECTION_DEFS.find((d) => d.type === "category_list")!;
+    const picker = def.settings.find((f) => f.id === "categories")!;
+    const limit = def.settings.find((f) => f.id === "limit")!;
+    expect(isFieldVisible(picker, def.settings, {})).toBe(false);
+    expect(isFieldVisible(limit, def.settings, {})).toBe(true);
+    expect(isFieldVisible(picker, def.settings, { source: "chosen" })).toBe(true);
+    expect(isFieldVisible(limit, def.settings, { source: "chosen" })).toBe(false);
   });
 });

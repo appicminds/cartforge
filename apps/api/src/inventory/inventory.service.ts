@@ -27,6 +27,19 @@ interface LockedLevel {
   low_stock_threshold: number | null;
 }
 
+/**
+ * The stock levels online orders can sell from (a Prisma `where` on a variant's
+ * `inventory`): active locations that fulfil online orders.
+ */
+export const SELLABLE_LEVELS = {
+  location: { status: "active", fulfills_online_orders: true },
+} as const satisfies Prisma.InventoryLevelWhereInput;
+
+/** Units free to sell over those levels (on hand − reserved, added up). */
+export function sellableFree(levels: { on_hand: number; reserved: number }[]): number {
+  return levels.reduce((n, l) => n + l.on_hand - l.reserved, 0);
+}
+
 export function stockState(
   tracked: boolean,
   available: number,
@@ -88,7 +101,23 @@ export class InventoryService {
     }
   }
 
-  /** Creates the level row if missing, then locks it for the rest of the transaction. */
+  /** Active locations, main location first, then by creation. */
+  async activeLocations(
+    client: Pick<Tx, "inventoryLocation">,
+    storeId: string,
+  ): Promise<{ id: string; name: string; fulfills_online_orders: boolean }[]> {
+    const main = await this.defaultLocation(client, storeId);
+    const rest = await client.inventoryLocation.findMany({
+      where: { store_id: storeId, status: "active", NOT: { id: main.id } },
+      orderBy: [{ created_at: "asc" }, { id: "asc" }],
+      select: { id: true, name: true, fulfills_online_orders: true },
+    });
+    return [
+      { id: main.id, name: main.name, fulfills_online_orders: main.fulfills_online_orders },
+      ...rest,
+    ];
+  }
+
   /** Row-locks (creating if needed) the level; used by adjustments and checkout reservations. */
   async lockLevel(
     tx: Tx,
@@ -239,8 +268,8 @@ export class InventoryService {
         Prisma.sql`v.inventory_tracking AND (COALESCE(l.on_hand,0) - COALESCE(l.reserved,0)) <= 0`,
       );
     if (q.stock === "low") {
-      filters.push(Prisma.sql`v.inventory_tracking AND l.low_stock_threshold IS NOT NULL
-        AND (l.on_hand - l.reserved) > 0 AND (l.on_hand - l.reserved) <= l.low_stock_threshold`);
+      filters.push(Prisma.sql`v.inventory_tracking AND t.low_stock_threshold IS NOT NULL
+        AND (l.on_hand - l.reserved) > 0 AND (l.on_hand - l.reserved) <= t.low_stock_threshold`);
     }
     const order =
       q.sort === "available"
@@ -249,8 +278,9 @@ export class InventoryService {
           ? Prisma.sql`COALESCE(l.updated_at, v.updated_at)`
           : Prisma.sql`p.title`;
     const dir = q.order === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
-    const total = await this.count(storeId, filters);
+    const total = await this.count(storeId, filters, q.location_id);
     const rows = await this.rows(storeId, {
+      locationId: q.location_id,
       filters,
       order: Prisma.sql`${order} ${dir}, p.title ASC, v.position ASC, v.id ASC`,
       limit: q.page_size,
@@ -321,20 +351,42 @@ export class InventoryService {
 
   // ───────────── Queries (raw SQL: available = on_hand − reserved needs column arithmetic) ─────────────
 
-  private baseFrom(storeId: string) {
+  /**
+   * Variants with their stock at one location, or added up over the active locations
+   * (`l`), and the low-stock threshold kept on the main location's row (`t`).
+   */
+  private baseFrom(storeId: string, locationId?: string) {
+    const level = locationId
+      ? Prisma.sql`
+      JOIN inventory_locations loc ON loc.id = ${locationId}::uuid AND loc.store_id = v.store_id
+      LEFT JOIN inventory_levels l ON l.variant_id = v.id AND l.location_id = loc.id`
+      : Prisma.sql`
+      JOIN inventory_locations loc ON loc.store_id = v.store_id AND loc.is_default
+      LEFT JOIN LATERAL (
+        SELECT SUM(il.on_hand)::int AS on_hand, SUM(il.reserved)::int AS reserved,
+               MAX(il.updated_at) AS updated_at
+          FROM inventory_levels il
+          JOIN inventory_locations lo ON lo.id = il.location_id AND lo.status = 'active'
+         WHERE il.variant_id = v.id
+      ) l ON true`;
     return Prisma.sql`
       FROM product_variants v
       JOIN products p ON p.id = v.product_id AND p.deleted_at IS NULL
-      JOIN inventory_locations loc ON loc.store_id = v.store_id AND loc.is_default
-      LEFT JOIN inventory_levels l ON l.variant_id = v.id AND l.location_id = loc.id
+      ${level}
+      LEFT JOIN inventory_locations m ON m.store_id = v.store_id AND m.is_default
+      LEFT JOIN inventory_levels t ON t.variant_id = v.id AND t.location_id = m.id
       WHERE v.store_id = ${storeId}::uuid AND v.deleted_at IS NULL`;
   }
 
-  private async count(storeId: string, filters: Prisma.Sql[]): Promise<number> {
+  private async count(
+    storeId: string,
+    filters: Prisma.Sql[],
+    locationId?: string,
+  ): Promise<number> {
     const where = filters.length ? Prisma.sql` AND ${Prisma.join(filters, " AND ")}` : Prisma.empty;
     const [r] = await this.prisma.$queryRaw<
       { n: bigint }[]
-    >`SELECT count(*)::bigint AS n ${this.baseFrom(storeId)} ${where}`;
+    >`SELECT count(*)::bigint AS n ${this.baseFrom(storeId, locationId)} ${where}`;
     return Number(r?.n ?? 0);
   }
 
@@ -342,6 +394,7 @@ export class InventoryService {
     storeId: string,
     opts: {
       variantId?: string;
+      locationId?: string;
       filters?: Prisma.Sql[];
       order?: Prisma.Sql;
       limit?: number;
@@ -371,15 +424,22 @@ export class InventoryService {
     >`
       SELECT v.id AS variant_id, p.id AS product_id, p.title AS product_title, v.title AS variant_title,
              p.product_type::text AS product_type, v.sku, v.inventory_tracking,
-             loc.id AS location_id, loc.name AS location_name,
-             COALESCE(l.on_hand, 0) AS on_hand, COALESCE(l.reserved, 0) AS reserved, l.low_stock_threshold,
+             loc.id AS location_id,
+             ${
+               opts.locationId
+                 ? Prisma.sql`loc.name`
+                 : Prisma.sql`CASE WHEN (SELECT count(*) FROM inventory_locations a
+                     WHERE a.store_id = v.store_id AND a.status = 'active') > 1
+                   THEN 'All locations' ELSE loc.name END`
+             } AS location_name,
+             COALESCE(l.on_hand, 0) AS on_hand, COALESCE(l.reserved, 0) AS reserved, t.low_stock_threshold,
              COALESCE(l.updated_at, v.updated_at) AS updated_at,
              (SELECT COALESCE(d.url, a.url) FROM media_assets a
                 LEFT JOIN media_derivatives d ON d.media_asset_id = a.id AND d.name = 'thumb'
                 WHERE a.id = COALESCE(v.media_asset_id,
                   (SELECT pm.media_asset_id FROM product_media pm WHERE pm.product_id = p.id AND pm.is_primary LIMIT 1))
              ) AS thumbnail_url
-      ${this.baseFrom(storeId)} ${where}
+      ${this.baseFrom(storeId, opts.locationId)} ${where}
       ORDER BY ${opts.order ?? Prisma.sql`p.title ASC, v.position ASC`}
       ${opts.limit ? Prisma.sql`LIMIT ${opts.limit} OFFSET ${opts.offset ?? 0}` : Prisma.empty}`;
     return raw.map((r) => {

@@ -65,7 +65,8 @@ export async function ProductPage({
     { name: product.title, href: `/products/${product.handle}` },
   ];
   return (
-    <div className="sf-container py-8 md:py-12">
+    <div className="sf-container pb-8 pt-4 md:py-12">
+      {/* pt-4: on phones, as much space above the gallery as at its sides. */}
       {structuredData && (
         <>
           <script

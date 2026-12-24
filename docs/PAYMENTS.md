@@ -30,7 +30,17 @@ products.
    immediately for stores that sell in PKR (it's switched off for other currencies): enter any of
    your JazzCash number, Easypaisa number, Raast ID or IBAN, plus the account title. Customers see
    exactly where to send the money, with the order number as reference. When it arrives, open the
-   order and click **Mark as paid** (add the transaction ID as the reference).
+   order and click **Mark as paid** (add the transaction ID as the reference). The customer gets a
+   "Payment received" email unless you untick **Email the customer** in that dialog.
+   Customers can also **upload a payment screenshot** (and a transaction ID) on their order page,
+   for bank transfer and wallet/Raast transfer orders that are still unpaid: up to 3 per order,
+   JPEG/PNG/WebP up to 8 MB. The store's contact email gets a "Payment screenshot" email, the
+   screenshot shows on the order (**Payment screenshots**) and in the timeline, and staff click
+   **Mark as paid** once the money is in. Screenshots are re-encoded (no EXIF/GPS) and stored under
+   `private/` in storage: the public file route refuses them and only signed-in staff with order
+   access can view them (`GET /orders/:id/payment-proofs/:proofId`). On S3 or Vercel Blob, keep
+   the bucket private or rely on the random file name: those drivers still create the object at a
+   URL that is never shown to anyone.
 2. **Settings → Payments → Connect** a gateway:
    - Choose **Test (sandbox)** first and enter the sandbox credentials from the provider.
    - Copy the **notification (webhook / IPN) URL** and **return URL** shown in the dialog into the
@@ -38,12 +48,28 @@ products.
    - Tick **Offer … at checkout** and place a test order on your storefront.
    - When it works, switch the mode to **Live** and enter the live credentials.
 
-| Provider  | Credentials                                                                      | Register in their portal                                         |
-| --------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Safepay   | API key, secret key                                                              | Return URL                                                       |
-| JazzCash  | Merchant ID, password, integrity salt                                            | Return URL; IPN URL (notification URL)                           |
-| Easypaisa | Store ID, 16-character hash key; optional account number + API username/password | Post-back URL (return URL)                                       |
-| Stripe    | Secret key (`sk_test_…` / `sk_live_…`), webhook signing secret (`whsec_…`)       | Webhook endpoint (notification URL), events `checkout.session.*` |
+| Provider  | Credentials                                                                                                    | Register in their portal                                                                                                                                    |
+| --------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Safepay   | API key, secret key                                                                                            | Return URL                                                                                                                                                  |
+| JazzCash  | Merchant ID, password, integrity salt                                                                          | Return URL; IPN URL (notification URL)                                                                                                                      |
+| Easypaisa | Store ID, 16-character hash key; optional account number + API username/password                               | Post-back URL (return URL)                                                                                                                                  |
+| Stripe    | Secret key (`sk_test_…` / `sk_live_…`), webhook signing secret (`whsec_…`), publishable key (`pk_…`, optional) | Webhook endpoint (notification URL), events `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled` and `checkout.session.*` |
+
+**Stripe on your own page:** with the publishable key saved, Stripe shows up in the checkout's
+Payment step as separate choices:
+
+- **Credit / debit card**: name on card, card number, expiry and security code right in the
+  step, drawn by Stripe in the theme's colors and font. "Pay now" places the order and pays it on
+  the same page; a 3D Secure check opens as a pop-up. A declined card can be retried on the same
+  order (no second order), or paid later from the order page.
+- **Apple Pay** and **Google Pay**: listed only on devices that have them. Their own button
+  replaces "Place order". Apple Pay needs your shop's domain added in the Stripe Dashboard
+  (Settings → Payment method domains).
+
+Card details go straight from the browser to Stripe and never reach ShopsYard. "Pay now" from the
+order page uses `/checkout/pay/…`, with Stripe's Payment Element. Without the publishable key,
+customers are sent to Stripe's hosted checkout page as before. Either way the webhook endpoint
+needs the events listed above.
 
 Without the Easypaisa API login, ShopsYard can't confirm Easypaisa payments by itself (Easypay's
 final redirect isn't signed): the order shows "Confirm this payment in the Easypay merchant portal"

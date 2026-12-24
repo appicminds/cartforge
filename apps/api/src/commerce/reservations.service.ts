@@ -62,31 +62,45 @@ export class ReservationsService {
   ): Promise<Shortfall[]> {
     await this.sweepIn(tx, args.store_id);
     await this.releaseIn(tx, args.checkout_id);
-    const location = await this.inventory.defaultLocation(tx, args.store_id);
+    // Main location first, then the others that fulfil online orders.
+    const locations = (await this.inventory.activeLocations(tx, args.store_id)).filter(
+      (l) => l.fulfills_online_orders,
+    );
     const expires = new Date(Date.now() + args.minutes * 60_000);
     const shortfalls: Shortfall[] = [];
-    // Lock in a stable order so two checkouts never wait on each other in a cycle.
+    // Lock in a stable order (variant, then location) so two checkouts never wait on each other in a cycle.
     for (const need of [...args.needs].sort((a, b) => a.variant_id.localeCompare(b.variant_id))) {
-      const level = await this.inventory.lockLevel(tx, args.store_id, need.variant_id, location.id);
-      const available = level.on_hand - level.reserved;
+      const levels = [];
+      for (const loc of locations) {
+        const level = await this.inventory.lockLevel(tx, args.store_id, need.variant_id, loc.id);
+        levels.push({ ...level, location_id: loc.id });
+      }
+      const available = levels.reduce((n, l) => n + Math.max(0, l.on_hand - l.reserved), 0);
       if (available < need.quantity) {
-        shortfalls.push({ variant_id: need.variant_id, available: Math.max(0, available) });
+        shortfalls.push({ variant_id: need.variant_id, available });
         continue;
       }
-      await tx.inventoryLevel.update({
-        where: { id: level.id },
-        data: { reserved: { increment: need.quantity } },
-      });
-      await tx.inventoryReservation.create({
-        data: {
-          store_id: args.store_id,
-          variant_id: need.variant_id,
-          location_id: location.id,
-          checkout_id: args.checkout_id,
-          quantity: need.quantity,
-          expires_at: expires,
-        },
-      });
+      let left = need.quantity;
+      for (const level of levels) {
+        const take = Math.min(left, Math.max(0, level.on_hand - level.reserved));
+        if (take <= 0) continue;
+        left -= take;
+        await tx.inventoryLevel.update({
+          where: { id: level.id },
+          data: { reserved: { increment: take } },
+        });
+        await tx.inventoryReservation.create({
+          data: {
+            store_id: args.store_id,
+            variant_id: need.variant_id,
+            location_id: level.location_id,
+            checkout_id: args.checkout_id,
+            quantity: take,
+            expires_at: expires,
+          },
+        });
+        if (left === 0) break;
+      }
     }
     return shortfalls;
   }
@@ -101,8 +115,14 @@ export class ReservationsService {
     await this.decrement(tx, released);
   }
 
-  /** Converts a checkout's holds into a sale: reserved −= q (on_hand is reduced by the caller's sale movement). */
-  async consumeIn(tx: Tx, checkoutId: string): Promise<Map<string, number>> {
+  /**
+   * Converts a checkout's holds into a sale: reserved −= q (on_hand is reduced by the
+   * caller's sale movements, at the same locations). Returns the holds used.
+   */
+  async consumeIn(
+    tx: Tx,
+    checkoutId: string,
+  ): Promise<{ variant_id: string; location_id: string; quantity: number }[]> {
     const used = await tx.$queryRaw<
       { variant_id: string; location_id: string; quantity: number }[]
     >`
@@ -110,9 +130,7 @@ export class ReservationsService {
       WHERE checkout_id = ${checkoutId}::uuid AND status = 'active'
       RETURNING variant_id, location_id, quantity`;
     await this.decrement(tx, used);
-    const held = new Map<string, number>();
-    for (const r of used) held.set(r.variant_id, (held.get(r.variant_id) ?? 0) + r.quantity);
-    return held;
+    return used;
   }
 
   /** Active holds of one checkout by variant (to count them as the shopper's own stock). */

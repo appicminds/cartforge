@@ -1,87 +1,49 @@
 import Link from "next/link";
-import { ArrowRight, Check, Cloud, Server } from "lucide-react";
-import { BETA, LICENSE, PLANS } from "@/lib/site/plans";
-import { EDITIONS, SIGNUP_URL } from "@/lib/site/site";
+import { LICENSE } from "@/lib/site/plans";
+import { PricingPlans } from "../pricing-plans";
+import { Eyebrow } from "../ui";
 
-const money = (n: number) => `$${n.toLocaleString("en-US")}`;
-
-/** Cloud (subscription) and Self-hosted (one-time license), side by side. */
+/** "Section — Plans": the Cloud pricing tables from /pricing, plus a pointer to the self-hosted license. */
 export function Editions() {
-  const cloud = EDITIONS.cloud;
-  const own = EDITIONS.selfHosted;
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <article className="reveal flex flex-col gap-8 rounded-3xl bg-paper p-8 shadow-[0_30px_80px_-40px_rgb(0_0_0/0.35)] sm:p-10">
-        <div className="flex items-center gap-3">
-          <span className="flex size-12 items-center justify-center rounded-2xl bg-ember-soft text-ember">
-            <Cloud aria-hidden className="size-6" />
-          </span>
-          <div>
-            <h3 className="text-2xl font-semibold">{cloud.name}</h3>
-            <p className="text-sm font-semibold uppercase tracking-wider text-ember">
-              {cloud.model}
-            </p>
-          </div>
-        </div>
-        <p className="font-display text-3xl font-semibold leading-tight">{cloud.tagline}</p>
-        <ul className="flex flex-col gap-3">
-          {cloud.points.map((p) => (
-            <li key={p} className="flex gap-3 text-lg">
-              <Check aria-hidden className="mt-1 size-5 shrink-0 text-ember" /> {p}
-            </li>
-          ))}
-        </ul>
-        <div className="mt-auto flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-6">
-          <p>
-            <span className="font-display text-2xl font-semibold">
-              From {money(PLANS[0]!.monthly)}
-            </span>
-            <span className="text-fg-muted"> / month</span>
-            {BETA && (
-              <span className="block text-sm font-semibold text-ember">Free during beta</span>
-            )}
+    <section
+      id="editions"
+      aria-labelledby="editions-title"
+      className="band-rise overflow-hidden bg-espresso text-fg-inverse"
+    >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(800px 625px at 0% 44%, rgb(194 65 12 / 0.22), transparent 60%)",
+        }}
+      />
+      <div className="container-x relative flex flex-col items-center gap-14 py-20 sm:py-28">
+        <div className="flex max-w-[780px] flex-col items-center gap-4 text-center">
+          <Eyebrow>Simple, transparent plans</Eyebrow>
+          <h2 id="editions-title" className="display-section">
+            Start free today.
+            <br />
+            Scale when you&apos;re ready.
+          </h2>
+          <p className="max-w-[720px] text-lg leading-[1.5] text-fg-inverse-muted sm:text-xl">
+            Choose the plan that fits your brand today, and upgrade seamlessly as your store
+            grows—hosting, security, and backups included.
           </p>
-          <a
-            href={SIGNUP_URL}
-            className="ml-auto inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 font-semibold text-white hover:bg-ink-3"
-          >
-            Start for free <ArrowRight aria-hidden className="size-4" />
-          </a>
         </div>
-      </article>
-      <article className="reveal flex flex-col gap-8 rounded-3xl bg-ink p-8 text-fg-inverse shadow-[0_30px_80px_-40px_rgb(0_0_0/0.6)] sm:p-10">
-        <div className="flex items-center gap-3">
-          <span className="flex size-12 items-center justify-center rounded-2xl bg-white/10 text-ember-bright">
-            <Server aria-hidden className="size-6" />
-          </span>
-          <div>
-            <h3 className="text-2xl font-semibold">{own.name}</h3>
-            <p className="text-sm font-semibold uppercase tracking-wider text-ember-bright">
-              {own.model}
-            </p>
-          </div>
-        </div>
-        <p className="font-display text-3xl font-semibold leading-tight">{own.tagline}</p>
-        <ul className="flex flex-col gap-3">
-          {own.points.map((p) => (
-            <li key={p} className="flex gap-3 text-lg">
-              <Check aria-hidden className="mt-1 size-5 shrink-0 text-ember-bright" /> {p}
-            </li>
-          ))}
-        </ul>
-        <div className="mt-auto flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-white/10 pt-6">
-          <p>
-            <span className="font-display text-2xl font-semibold">{money(LICENSE.price)}</span>
-            <span className="text-fg-inverse-muted"> one time</span>
-          </p>
+        <PricingPlans compareHref="/pricing#compare" />
+        <p className="text-center text-base leading-[25px] text-fg-inverse-muted">
+          Prefer to run it on your own server? The self-hosted license is ${LICENSE.price} one-time,
+          with no monthly platform fee.{" "}
           <Link
             href="/self-hosted"
-            className="ml-auto inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 font-semibold text-ink hover:bg-paper-2"
+            className="font-medium text-fg-inverse underline underline-offset-4 hover:text-white"
           >
-            Explore self-hosted <ArrowRight aria-hidden className="size-4" />
+            Explore self-hosted
           </Link>
-        </div>
-      </article>
-    </div>
+        </p>
+      </div>
+    </section>
   );
 }

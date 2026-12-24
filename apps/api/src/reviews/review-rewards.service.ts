@@ -148,6 +148,7 @@ export class ReviewRewardsService {
     await this.mailer.send({
       to: r.author_email,
       fromName: store.name,
+      storeId,
       replyTo: store.contact_email ?? undefined,
       subject: mail.subject,
       html: mail.html,

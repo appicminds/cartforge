@@ -12,6 +12,8 @@ test("Settings: own menu, General page saves and shows the order ID format", asy
     "Checkout",
     "Payments",
     "Markets",
+    "Locations",
+    "Colors",
     "Coming soon",
     "Domains",
     "Team",

@@ -73,6 +73,16 @@ const standardPages = (scheme = "scheme-1"): Partial<Record<TemplateKey, Section
   not_found: [sec("main_404", "main", { color_scheme: scheme })],
 });
 
+/** Noor's abayas are sized by length in inches (shoulder to floor). */
+const NOOR_SIZE_CHART = [
+  "Size | Your height | Shoulder to floor",
+  '52" | 4\'10" – 5\'0" | 52 in · 132 cm',
+  '54" | 5\'0" – 5\'2" | 54 in · 137 cm',
+  '56" | 5\'2" – 5\'4" | 56 in · 142 cm',
+  '58" | 5\'4" – 5\'6" | 58 in · 147 cm',
+  '60" | 5\'6" – 5\'8" | 60 in · 152 cm',
+].join("\n");
+
 /** Foundry's product page: photos with labels, offer, delivery date, cash on delivery first. */
 const foundryProduct = (): SectionInstance[] => [
   sec(
@@ -229,16 +239,25 @@ export const PRESETS: Preset[] = [
           primary_color: "#0b0b0b",
           // Its own warm stone, sand and black palette.
           auto_schemes: false,
-          sale_color: "#9b2c2c",
-          heading_font: "montserrat",
+          // Sale prices and labels in a quiet copper, never a loud red.
+          sale_color: "#8c5539",
+          sale_badge_tone: "soft",
+          card_sale_badge_position: "inline",
+          card_label_position: "bottom",
+          label_shape: "square",
+          // Brand typography: Cormorant Garamond headlines, Montserrat Light for text.
+          heading_font: "cormorant",
           body_font: "montserrat",
-          heading_weight: "500",
+          heading_weight: "400",
+          body_weight: "300",
           heading_case: "normal",
           button_radius: 40,
           card_image_ratio: "tall",
           card_text_align: "center",
           card_second_image: true,
           max_width: 1440,
+          checkout_trust: "Secure checkout · 7-day exchanges and returns",
+          cart_type: "drawer",
         },
         [
           {
@@ -284,7 +303,19 @@ export const PRESETS: Preset[] = [
             ],
             ["announcement", { text: "Every abaya comes with a matching sheila" }],
           ]),
-          sec("header", "header", { layout: "center" }),
+          sec("header", "header", {
+            layout: "center",
+            search_popular_heading: "Popular searches",
+            search_popular: [
+              "black-abayas",
+              "premium-abayas",
+              "dantel-abayas",
+              "printed-abayas",
+              "oud-and-coffee",
+            ],
+            search_new_heading: "New in",
+            search_new_collection: "new-in",
+          }),
         ],
         [
           sec("footer", "footer", { color_scheme: "scheme-3" }, [
@@ -381,7 +412,7 @@ export const PRESETS: Preset[] = [
               [
                 "text",
                 {
-                  text: "<p>Choose your size from XS to 2XL and your length from 52 to 60 inches. Pockets, side zips and nursing-friendly buttons can be added on request.</p>",
+                  text: "<p>Every abaya is sized in inches, from 52 to 60, measured from shoulder to floor. Pockets, side zips and nursing-friendly buttons can be added on request.</p>",
                 },
               ],
               ["buttons", { label: "Shop all abayas", link: "/products" }],
@@ -543,9 +574,9 @@ export const PRESETS: Preset[] = [
               [
                 "row",
                 {
-                  question: "How do I choose my length?",
+                  question: "How do I choose my size?",
                   answer:
-                    "<p>Measure from the top of your shoulder to the floor, without shoes. Most customers choose between 54 and 58 inches.</p>",
+                    "<p>Our sizes are in inches: measure from the top of your shoulder to the floor, without shoes, and choose the closest size. Most customers choose between 54 and 58 inches. The size guide on every product has the full chart.</p>",
                 },
               ],
               [
@@ -609,11 +640,27 @@ export const PRESETS: Preset[] = [
           product: [
             sec("main_product", "main", { show_breadcrumbs: false }, [
               ["title", { style: "spaced", split_code: true }],
-              ["price", { note: "Loved by our customers" }],
+              [
+                "price",
+                {
+                  price_match: true,
+                  price_match_label: "We offer price match",
+                  price_match_text:
+                    "<p>Seen this abaya for less at another authorised UAE retailer? We'll match the price.</p><ul><li>Send us a link or a photo of the lower price, before or within 7 days of your order.</li><li>The item must be the same style, fabric and size, in stock and sold in the UAE.</li><li>Excludes marketplace sellers, clearance, bundle and member-only prices.</li></ul><p>Speak to a stylist and we'll take care of it.</p>",
+                },
+              ],
               ["icon_text", { icon: "gift", text: "Paired with its sheila" }],
               [
                 "variant_picker",
-                { size_guide_label: "Size guide", size_guide_link: "/pages/size-guide" },
+                {
+                  size_guide_label: "Size guide",
+                  size_guide_link: "/pages/size-guide",
+                  size_guide_popup: true,
+                  size_guide_heading: "Size guide",
+                  size_guide_chart: NOOR_SIZE_CHART,
+                  size_guide_text:
+                    "<p><strong>How to measure:</strong> stand straight without shoes and measure from the top of your shoulder, beside the neck, down to the floor. Choose the size closest to that length.</p><p>Wearing heels? Add 1 to 2 inches. Between sizes? Choose the longer one: we can take it up for you.</p>",
+                },
               ],
               ["addons", {}],
               ["buy_buttons", { show_quantity: false, show_stock: false, show_buy_now: true }],
@@ -624,7 +671,7 @@ export const PRESETS: Preset[] = [
                 {
                   heading: "Size & fit",
                   content:
-                    "<p>Relaxed fit with an open front. Choose your usual size and your length from shoulder to floor without shoes. Not sure? Speak to us and we'll help you choose.</p>",
+                    "<p>Relaxed fit with an open front. Sizes are in inches: the length from your shoulder to the floor, without shoes. See the size guide, or speak to us and we'll help you choose.</p>",
                 },
               ],
               [
@@ -641,17 +688,6 @@ export const PRESETS: Preset[] = [
                   heading: "Delivery & returns",
                   content:
                     "<p>Made-to-measure pieces are ready in 10–12 working days. Ready-to-wear pieces ship in 1–2 working days and can be exchanged within 7 days if unworn.</p>",
-                },
-              ],
-              [
-                "complementary",
-                {
-                  heading: "Complete your look",
-                  products: [
-                    "c-2510-139-pistachio-dust-lace-abaya",
-                    "c-2555-02-dark-orange-stripe-printed-abaya",
-                    "c-2595-black-embroidered-flowers-abaya",
-                  ],
                 },
               ],
             ]),
@@ -740,9 +776,9 @@ export const PRESETS: Preset[] = [
               [
                 "row",
                 {
-                  question: "How do I choose my length?",
+                  question: "How do I choose my size?",
                   answer:
-                    "<p>Measure from the top of your shoulder to the floor, without shoes. Most customers choose between 54 and 58 inches.</p>",
+                    "<p>Our sizes are in inches: measure from the top of your shoulder to the floor, without shoes, and choose the closest size. Most customers choose between 54 and 58 inches. The size guide on every product has the full chart.</p>",
                 },
               ],
               [

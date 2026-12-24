@@ -77,12 +77,19 @@ export function Shell({
   );
 }
 
+const SECTION_HEADING_SIZE: Record<string, string> = {
+  small: "text-xl md:text-2xl",
+  medium: "text-2xl md:text-3xl",
+  large: "text-3xl md:text-4xl",
+};
+
 export function SectionHeading({
   title,
   href,
   linkLabel,
   id,
   centered = false,
+  size = "medium",
 }: {
   title: string;
   href?: string;
@@ -90,11 +97,14 @@ export function SectionHeading({
   id?: string;
   /** Centered with a short rule underneath. */
   centered?: boolean;
+  /** small | medium (default) | large. */
+  size?: string;
 }) {
+  const cls = SECTION_HEADING_SIZE[size] ?? SECTION_HEADING_SIZE.medium;
   if (centered)
     return (
       <div className="mb-8 flex flex-col items-center gap-3 text-center">
-        <h2 id={id} className="text-2xl md:text-3xl">
+        <h2 id={id} className={cls}>
           {title}
         </h2>
         <span aria-hidden className="h-px w-16 bg-current opacity-60" />
@@ -107,7 +117,7 @@ export function SectionHeading({
     );
   return (
     <div className="mb-8 flex items-end justify-between gap-4">
-      <h2 id={id} className="text-2xl md:text-3xl">
+      <h2 id={id} className={cls}>
         {title}
       </h2>
       {href && (

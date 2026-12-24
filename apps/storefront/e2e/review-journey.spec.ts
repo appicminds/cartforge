@@ -86,7 +86,7 @@ test.describe("review journey", () => {
       await page.getByRole("button", { name: "Add to cart" }).click();
       await expect(page.getByText(/Added to your cart/)).toBeVisible();
       await page.goto("/cart");
-      await page.getByRole("button", { name: "Check out" }).click();
+      await page.getByRole("button", { name: "Continue to checkout" }).click();
       await page.getByLabel("Email").fill(email);
       await page.getByLabel("Country / region").selectOption("US");
       await page.getByLabel("First name").fill("Maya");
@@ -95,12 +95,11 @@ test.describe("review journey", () => {
       await page.getByLabel("City").fill("Springfield");
       await page.getByLabel("State / province").selectOption("Illinois");
       await page.getByLabel("Postal code").fill("62701");
-      await page.getByRole("button", { name: "Continue to shipping" }).click();
       await page.getByLabel(new RegExp(courier)).check();
-      await page.getByRole("button", { name: "Continue to payment" }).click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
       await page.getByLabel("Cash on delivery").check();
       await page.getByRole("button", { name: /Place order/ }).click();
-      await expect(page.getByRole("heading", { level: 1, name: "Thank you, Maya!" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "You’re all set." })).toBeVisible();
       orderId = /\/orders\/([0-9a-f-]{36})/.exec(page.url())![1]!;
     });
 

@@ -186,16 +186,21 @@ test.describe("variant selection", () => {
     await page.goto(`/products/${handle}`);
     // The product's own section (related products may show other prices).
     const info = page.locator('[data-cf-type="main_product"]');
-    await expect(info.getByText("From $20.00")).toHaveCount(0); // detail shows the selected variant
-    await expect(info.getByText("Color: Linen")).toBeVisible();
+    await expect(info.getByText("From $20.00")).toHaveCount(0); // detail shows one price
     await expect(info.getByText("$20.00", { exact: true })).toBeVisible();
+    // Nothing is chosen at first: Add to cart asks for the options.
+    await expect(info.getByRole("radio", { checked: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Add to cart" }).click();
+    await expect(info.getByText("Please choose a color and size first.")).toBeVisible();
+    await expect(info.getByText("Please choose a size.")).toBeVisible();
 
     const option = (name: string) => info.locator("label", { hasText: new RegExp(`^${name}`) });
     await option("Ink").click();
     await expect(info.getByText("Color: Ink")).toBeVisible();
+    await expect(page.getByRole("radio", { name: /Small \(sold out\)/ })).toBeAttached();
+    await option("Small").click();
     await expect(info.getByRole("paragraph").filter({ hasText: /^Sold out$/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sold out" })).toBeDisabled();
-    await expect(page.getByRole("radio", { name: /Small \(sold out\)/ })).toBeChecked();
 
     await option("Large").click();
     await expect(info.getByText("In stock")).toBeVisible();

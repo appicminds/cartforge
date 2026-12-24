@@ -35,7 +35,7 @@ export function UnsubscribeReviews({
             usual.
           </p>
           {failed && (
-            <p role="alert" className="mt-4 text-sm text-sale">
+            <p role="alert" className="mt-4 text-sm text-error">
               That didn&apos;t work. Please try again.
             </p>
           )}

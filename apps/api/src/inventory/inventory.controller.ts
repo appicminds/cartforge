@@ -40,7 +40,7 @@ export class InventoryController {
   @RequirePermissions(PERMISSIONS.INVENTORY_READ)
   @ApiOperation({
     summary:
-      "Stock by variant (default location). Filters: q, stock=all|low|out; sort=product|available|updated_at",
+      "Stock by variant, added up over active locations (or one, with location_id). Filters: q, stock=all|low|out; sort=product|available|updated_at",
   })
   async list(
     @CurrentStore() store: StoreContext,

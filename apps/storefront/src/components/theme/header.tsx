@@ -2,43 +2,14 @@ import type { SectionInstance } from "@cartforge/theme-engine";
 import type { StorefrontMenuItem } from "@cartforge/types";
 import Link from "next/link";
 import { AnnouncementRotator } from "./announcement";
-import { DesktopSearch, MenuSearch, MobileSearchButton } from "./live-search";
+import { CartLink } from "./cart-link";
+import {
+  DesktopSearch,
+  MenuSearch,
+  MobileSearchButton,
+  type SearchPanelConfig,
+} from "./live-search";
 import { bool, num, Shell, str, ThemeLink, type SectionCtx } from "./shared";
-
-function CartLink({ count }: { count: number }) {
-  return (
-    <Link
-      href="/cart"
-      className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-surface"
-    >
-      <svg
-        aria-hidden
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      >
-        <path
-          d="M5 8h14l-1.2 11.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9L5 8Z"
-          strokeLinejoin="round"
-        />
-        <path d="M9 8V6.5a3 3 0 0 1 6 0V8" />
-      </svg>
-      <span className="sr-only">Cart, {count === 1 ? "1 item" : `${count} items`}</span>
-      {count > 0 && (
-        <span
-          aria-hidden
-          data-testid="cart-count"
-          className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-on-accent"
-        >
-          {count > 99 ? "99+" : count}
-        </span>
-      )}
-    </Link>
-  );
-}
 
 function AccountLink({ className = "" }: { className?: string }) {
   return (
@@ -114,6 +85,16 @@ export function HeaderSection({
   const search = bool(s, "show_search");
   // Live suggestions are on unless the theme turned them off (older themes don't have the setting).
   const live = s.live_search !== false;
+  const searchConfig: SearchPanelConfig = {
+    popularHeading: str(s, "search_popular_heading") || "Popular searches",
+    popular: Array.isArray(s.search_popular)
+      ? s.search_popular.filter((h): h is string => typeof h === "string")
+      : [],
+    newHeading: str(s, "search_new_heading") || "New in",
+    newCollection: str(s, "search_new_collection") || null,
+    labels: ctx.theme.data.settings.card_labels !== false,
+    discount: ctx.theme.data.settings.card_sale_badge_position === "inline" ? "inline" : "badge",
+  };
   // Phones: menu | logo (centered) | search | bag. "left" keeps the older menu | logo … account | bag.
   const mobileCenter = str(s, "mobile_layout") !== "left";
   const row = mobileCenter
@@ -238,12 +219,12 @@ export function HeaderSection({
           >
             {search && (
               <div className="hidden lg:block">
-                <DesktopSearch live={live} />
+                <DesktopSearch live={live} config={searchConfig} />
               </div>
             )}
             {search && mobileCenter && (
               <div className="lg:hidden">
-                <MobileSearchButton live={live} />
+                <MobileSearchButton live={live} config={searchConfig} />
               </div>
             )}
             <AccountLink className={mobileCenter ? "hidden lg:flex" : "flex"} />

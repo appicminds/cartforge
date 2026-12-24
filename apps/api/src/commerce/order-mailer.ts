@@ -83,6 +83,8 @@ export class OrderMailer {
         subject: msg.subject,
         replyTo: msg.replyTo,
         fromName: msg.fromName,
+        // Shopper emails (those in the store's name) come from the store's own address.
+        ...(msg.fromName && { storeId }),
         ...renderEmail(msg.content),
       });
       await this.prisma.orderEvent.create({
@@ -147,6 +149,34 @@ export class OrderMailer {
     });
   }
 
+  /** To the customer: the store confirmed their payment (bank or wallet transfer, COD…). */
+  paymentReceived(storeId: string, orderId: string) {
+    return this.send(storeId, orderId, "Payment received", async ({ o, store }) => {
+      if (!o.email) return null;
+      const money = (v: bigint | number) => formatMoney(v, o.currency, store.locale);
+      const shipping = !!o.shipping_method;
+      return {
+        to: o.email,
+        replyTo: store.contact_email ?? undefined,
+        fromName: store.name,
+        subject: `Payment received for order ${o.name}`,
+        content: {
+          brand: await this.brands.of(storeId, store.name),
+          preheader: `${store.name} received your payment of ${money(o.total_minor)}.`,
+          heading: "We've received your payment",
+          paragraphs: [
+            `Thank you! ${store.name} has received your payment of ${money(o.total_minor)} for order ${o.name}.`,
+            shipping
+              ? "We'll email you again when your order ships."
+              : "Your order is now being processed.",
+          ],
+          totals: [["Paid", money(o.total_minor)]],
+          after: ["Questions about your order? Just reply to this email."],
+        },
+      };
+    });
+  }
+
   /** To the store: a new order arrived. */
   newOrder(storeId: string, orderId: string) {
     return this.send(storeId, orderId, "New order", async ({ o, store }) => {
@@ -171,6 +201,29 @@ export class OrderMailer {
             image: pics.get(i.id),
           })),
           totals: [["Total", money(o.total_minor)]],
+          button: { label: "Open the order", url: `${this.adminUrl}/admin/orders/${o.id}` },
+          footer: `Sent to ${store.contact_email}, the contact email of ${store.name}.`,
+        },
+      };
+    });
+  }
+
+  /** To the store: the customer uploaded a payment screenshot for a bank or wallet transfer. */
+  paymentProof(storeId: string, orderId: string, reference: string | null) {
+    return this.send(storeId, orderId, "Payment screenshot", ({ o, store }) => {
+      if (!store.contact_email) return null;
+      const money = (v: bigint | number) => formatMoney(v, o.currency, store.locale);
+      return {
+        to: store.contact_email,
+        subject: `Payment screenshot for order ${o.name} — ${money(o.total_minor)}`,
+        content: {
+          brand: { kind: "platform", name: "ShopsYard" },
+          preheader: `${store.name}: the customer says order ${o.name} is paid.`,
+          heading: `Check the payment for ${o.name}`,
+          paragraphs: [
+            `The customer uploaded a screenshot of their ${o.payment_method_label ?? "transfer"} for ${money(o.total_minor)}${reference ? ` (transaction ID ${reference})` : ""}.`,
+            "Check that the money arrived in your account or wallet, then open the order and click Mark as paid.",
+          ],
           button: { label: "Open the order", url: `${this.adminUrl}/admin/orders/${o.id}` },
           footer: `Sent to ${store.contact_email}, the contact email of ${store.name}.`,
         },

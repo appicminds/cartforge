@@ -30,12 +30,27 @@ export interface SessionRequest {
   currency: string;
   email: string | null;
   phone: string | null;
+  /** The shopper's name, from the order's billing or shipping address. */
+  customer_name: string | null;
+  /** Where the order ships (null when nothing ships). */
+  shipping: ShippingTo | null;
   description: string;
   /** Storefront address the provider sends the shopper back to. */
   return_url: string;
   cancel_url: string;
   /** API address for server-to-server notifications. */
   webhook_url: string;
+}
+
+export interface ShippingTo {
+  name: string;
+  phone: string | null;
+  line1: string;
+  line2: string | null;
+  city: string;
+  region: string | null;
+  postal_code: string | null;
+  country: string;
 }
 
 export interface SessionResult {

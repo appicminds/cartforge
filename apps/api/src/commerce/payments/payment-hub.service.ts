@@ -93,6 +93,7 @@ export class PaymentHubService {
         currency: p.currency,
         email: o.email,
         phone: o.phone,
+        ...shopperOf(o),
         description: `${store.name} order ${o.name}`,
         return_url: await this.returnTo(storeId, p.provider, returnOrigin),
         cancel_url: await this.returnTo(storeId, p.provider, returnOrigin, true),
@@ -209,4 +210,36 @@ export class PaymentHubService {
       await this.orders.applyProviderMessage(storeId, provider, result.message, "webhook");
     return result.respond;
   }
+}
+
+type Addr = Partial<Record<string, string | null>>;
+const fullName = (a: Addr | null) =>
+  [a?.first_name, a?.last_name]
+    .filter((v) => v && v.trim())
+    .join(" ")
+    .trim() || null;
+
+/** The shopper's name and shipping address, for the provider's payment record. */
+function shopperOf(o: {
+  shipping_address: unknown;
+  billing_address: unknown;
+  phone: string | null;
+}) {
+  const ship = (o.shipping_address as Addr | null) ?? null;
+  const bill = (o.billing_address as Addr | null) ?? null;
+  const customer_name = fullName(bill) ?? fullName(ship);
+  const shipping =
+    ship?.address1 && ship.city && ship.country
+      ? {
+          name: fullName(ship) ?? customer_name ?? "",
+          phone: ship.phone ?? o.phone ?? null,
+          line1: ship.address1,
+          line2: ship.address2 ?? null,
+          city: ship.city,
+          region: ship.region ?? null,
+          postal_code: ship.postal_code ?? null,
+          country: ship.country,
+        }
+      : null;
+  return { customer_name, shipping: shipping?.name ? shipping : null };
 }

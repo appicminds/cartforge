@@ -1,5 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { API_ENV, type ApiEnv } from "../config/env";
+import { PrismaService } from "../prisma/prisma.service";
+import { storeSenderAddress } from "./email-domains";
 
 export interface Email {
   to: string;
@@ -8,8 +10,13 @@ export interface Email {
   html: string;
   /** Replies go here (e.g. the store's contact email) instead of the no-reply sender. */
   replyTo?: string;
-  /** Sender name shown in the inbox (a store's name); the address stays EMAIL_FROM's. */
+  /** Sender name shown in the inbox (a store's name). */
   fromName?: string;
+  /**
+   * The store the email is from: it comes from the store email (Settings → General) once
+   * that email's domain is verified (Settings → Email), else from EMAIL_FROM.
+   */
+  storeId?: string;
   /** Extra headers, e.g. List-Unsubscribe. */
   headers?: Record<string, string>;
 }
@@ -35,7 +42,25 @@ export function senderWithName(emailFrom: string | undefined, name?: string): st
 export class Mailer {
   private readonly logger = new Logger(Mailer.name);
 
-  constructor(@Inject(API_ENV) private readonly env: ApiEnv) {}
+  constructor(
+    @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /** The "from" for an email: the store's own address when it may send as it. */
+  async sender(email: Pick<Email, "fromName" | "storeId">): Promise<string | undefined> {
+    if (email.storeId) {
+      const store = await this.prisma.store
+        .findUnique({
+          where: { id: email.storeId },
+          select: { contact_email: true, email_domain: true, email_domain_status: true },
+        })
+        .catch(() => null);
+      const own = store && storeSenderAddress(store);
+      if (own) return senderWithName(own, email.fromName) ?? own;
+    }
+    return senderWithName(this.env.EMAIL_FROM, email.fromName);
+  }
 
   get enabled(): boolean {
     return this.env.EMAIL_PROVIDER === "resend";
@@ -55,6 +80,7 @@ export class Mailer {
       return false;
     }
     try {
+      const from = await this.sender(email);
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -62,7 +88,7 @@ export class Mailer {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          from: senderWithName(this.env.EMAIL_FROM, email.fromName),
+          from,
           to: [email.to],
           subject: email.subject,
           text: email.text,
@@ -73,7 +99,14 @@ export class Mailer {
         signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) {
-        this.logger.error(`Email provider refused a message (${res.status})`);
+        // Resend says why (unverified domain, bad key, bad "from"…); its reply holds no secrets.
+        const reason = await res
+          .text()
+          .then((t) => t.replace(/\s+/g, " ").slice(0, 300))
+          .catch(() => "");
+        this.logger.error(
+          `Email provider refused a message (${res.status}) from ${from ?? "(EMAIL_FROM not set)"}: ${reason}`,
+        );
         return false;
       }
       return true;

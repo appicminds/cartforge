@@ -8,9 +8,18 @@ import type {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
-import { addToCart } from "@/app/actions/cart";
+import { addToBag } from "@/lib/cart-client";
 import { formatMoney } from "@/lib/money";
-import { choose, initialVariant, selectionOf, valueState } from "@/lib/variants";
+import {
+  findVariant,
+  fixedChoices,
+  initialVariant,
+  matching,
+  pickValue,
+  selectionOf,
+  valueState,
+  type Selection,
+} from "@/lib/variants";
 import {
   DeliveryBox,
   FeatureTiles,
@@ -24,9 +33,11 @@ import {
   isSizeOption,
   swatchColour,
 } from "./product-extras";
+import { InfoDialog, SizeChart } from "./info-dialog";
 import { Gallery, type GalleryOptions } from "./product-gallery";
 import { Icon } from "./theme/icons";
 import { Stars, formatRating, reviewCount } from "./reviews/stars";
+import { ProductLabels } from "./product-labels";
 
 export type { GalleryOptions };
 
@@ -88,8 +99,17 @@ export function ProductView({
   const { variants, options, currency } = product;
   /** Markets: the merchant doesn't sell this product in the shopper's country. */
   const inMarket = product.market_available !== false;
-  const [variantId, setVariantId] = useState(() => initialVariant(variants)?.id);
+  const hasOptions = options.length > 0 && variants.length > 1;
+  /**
+   * The shopper's choices so far. Nothing is chosen at first (only options with one value):
+   * the shopper picks each one, and "Add to cart" asks for any still missing.
+   */
+  const [selection, setSelection] = useState<Selection>(() =>
+    hasOptions ? fixedChoices(options) : {},
+  );
   const [imageIndex, setImageIndex] = useState(() => initialVariant(variants)?.image_index ?? 0);
+  /** Set when "Add to cart" was pressed before every option was chosen. */
+  const [missing, setMissing] = useState(false);
   const [qty, setQty] = useState(1);
   const qtyId = useId();
   const router = useRouter();
@@ -119,19 +139,29 @@ export function ProductView({
     return name && value ? [{ name, value }] : [];
   });
 
-  const variant = useMemo(
-    () => variants.find((v) => v.id === variantId) ?? variants[0],
-    [variants, variantId],
+  /** The variant the shopper has chosen (every option picked); products without options: their one. */
+  const picked = useMemo(
+    () => (hasOptions ? findVariant(variants, selection) : variants[0]),
+    [hasOptions, variants, selection],
   );
-  const selection = useMemo(() => (variant ? selectionOf(variant) : {}), [variant]);
-  const hasOptions = options.length > 0 && variants.length > 1;
+  /** Shown until then (price, stock): the first that can still be bought with the choices so far. */
+  const variant = useMemo(() => {
+    if (picked) return picked;
+    const fits = matching(variants, selection);
+    return initialVariant(fits.length ? fits : variants);
+  }, [picked, variants, selection]);
+  const unchosen = hasOptions ? options.filter((o) => !selection[o.name]) : [];
+  /** "Please choose a size and colour first." */
+  const chooseFirst = `Please choose a ${new Intl.ListFormat("en", { type: "conjunction" }).format(
+    unchosen.map((o) => o.name.toLowerCase()),
+  )} first.`;
 
   // Deep links: ?variant=<id> selects that variant after hydration.
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("variant");
     const v = wanted ? variants.find((x) => x.id === wanted) : undefined;
     if (v) {
-      setVariantId(v.id);
+      setSelection(selectionOf(v));
       if (v.image_index !== null) setImageIndex(v.image_index);
     }
   }, [variants]);
@@ -142,12 +172,16 @@ export function ProductView({
   }, [product, locale]);
 
   const pick = (option: string, value: string) => {
-    const next = choose(variants, selection, option, value);
-    if (!next) return;
-    setVariantId(next.id);
-    if (next.image_index !== null) setImageIndex(next.image_index);
+    const next = pickValue(variants, selection, option, value);
+    setSelection(next);
+    setAdded(null);
+    // The photo of the choice (a colour's), once a variant with these choices has one.
+    const withImage = matching(variants, next).find((v) => v.image_index !== null);
+    if (withImage) setImageIndex(withImage.image_index!);
+    const full = findVariant(variants, next);
     const url = new URL(window.location.href);
-    url.searchParams.set("variant", next.id);
+    if (full) url.searchParams.set("variant", full.id);
+    else url.searchParams.delete("variant");
     window.history.replaceState(null, "", url);
   };
 
@@ -224,8 +258,8 @@ export function ProductView({
           <span className="font-semibold text-sale">{formatMoney(price, currency, locale)}</span>
           <span className="sr-only">Regular price</span>
           <s className="text-base text-muted">{formatMoney(compare!, currency, locale)}</s>
-          <span className="rounded-full bg-sale px-2.5 py-0.5 text-xs font-medium text-white">
-            Sale
+          <span className="sf-sale-badge rounded-[min(var(--sf-radius),4px)] px-2 py-0.5 text-xs font-semibold uppercase tracking-[0.08em]">
+            {percentOff ? `${percentOff}% off` : "Sale"}
           </span>
         </>
       ) : (
@@ -260,6 +294,9 @@ export function ProductView({
         priceBlock
       )}
       {addonNote}
+      {b.settings.price_match === true && text(b, "price_match_label") && (
+        <PriceMatch label={text(b, "price_match_label")} body={text(b, "price_match_text")} />
+      )}
     </div>
   );
   const addonPrice = (minor: number, kind: "fixed" | "product") =>
@@ -375,11 +412,16 @@ export function ProductView({
   const modernPicker = (b: InfoBlock) => b.settings.swatches === true;
   /** The size guide sits beside the Size option (else the first option). */
   const guideOption = options.find((o) => isSizeOption(o.name))?.name ?? options[0]?.name;
-  const swatchesFor = (b: InfoBlock, opt: { name: string }) =>
-    b.settings.swatches === true && isColourOption(opt.name);
-  /** A colour from the name, else the photo of a variant with that colour. */
+  /**
+   * Colour options show swatches on every theme whenever the store knows their colours (picked
+   * in the admin, or a standard colour name); the theme setting adds them for other names too.
+   */
+  const swatchesFor = (b: InfoBlock, opt: { name: string; swatches?: Record<string, string> }) =>
+    Object.keys(opt.swatches ?? {}).length > 0 ||
+    (isColourOption(opt.name) && b.settings.swatches === true);
+  /** The colour picked in the admin, else one from the name, else a variant's photo. */
   const swatchFor = (option: string, value: string) => {
-    const colour = swatchColour(value);
+    const colour = options.find((o) => o.name === option)?.swatches?.[value] ?? swatchColour(value);
     if (colour) return { colour, image: null };
     const v = variants.find(
       (x) =>
@@ -401,7 +443,13 @@ export function ProductView({
             className="sf-select w-full"
             value={selection[opt.name] ?? ""}
             onChange={(e) => pick(opt.name, e.target.value)}
+            aria-invalid={missing && !selection[opt.name] ? true : undefined}
           >
+            {!selection[opt.name] && (
+              <option value="" disabled>
+                Choose {opt.name.toLowerCase()}
+              </option>
+            )}
             {opt.values.map((value) => {
               const state = valueState(variants, selection, opt.name, value);
               return (
@@ -418,7 +466,12 @@ export function ProductView({
           </select>
         </div>
       ) : (
-        <fieldset key={opt.name}>
+        <fieldset
+          key={opt.name}
+          id={`${qtyId}-pick-${opt.name}`}
+          aria-invalid={missing && !selection[opt.name] ? true : undefined}
+          className="scroll-mt-24"
+        >
           <div className="mb-2.5 flex items-center justify-between gap-3">
             <legend className="text-sm">
               {modernPicker(b) ? (
@@ -436,7 +489,22 @@ export function ProductView({
             </legend>
             {opt.name === guideOption &&
               text(b, "size_guide_label") &&
-              text(b, "size_guide_link") && (
+              b.settings.size_guide_popup === true &&
+              (text(b, "size_guide_chart") || text(b, "size_guide_text")) && (
+                <SizeGuide
+                  label={text(b, "size_guide_label")}
+                  heading={text(b, "size_guide_heading") || text(b, "size_guide_label")}
+                  chart={text(b, "size_guide_chart")}
+                  html={text(b, "size_guide_text")}
+                />
+              )}
+            {opt.name === guideOption &&
+              text(b, "size_guide_label") &&
+              text(b, "size_guide_link") &&
+              !(
+                b.settings.size_guide_popup === true &&
+                (text(b, "size_guide_chart") || text(b, "size_guide_text"))
+              ) && (
                 <Link
                   href={text(b, "size_guide_link")}
                   className={
@@ -506,23 +574,32 @@ export function ProductView({
               );
             })}
           </div>
+          {missing && !selection[opt.name] && (
+            <p className="mt-2 text-sm text-error">Please choose a {opt.name.toLowerCase()}.</p>
+          )}
         </fieldset>
       ),
     );
 
   /** Adds the chosen item (with add-ons and choices); "Buy it now" then goes to checkout. */
   const add = (checkout: boolean, quantity = qty) => {
-    if (!variant) return;
+    if (!picked) {
+      // Not every option chosen yet: say which, and bring the first one into view.
+      setMissing(true);
+      setAdded({ ok: false, message: chooseFirst });
+      document
+        .getElementById(`${qtyId}-pick-${unchosen[0]?.name ?? ""}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     setAdded(null);
     startTransition(async () => {
-      const r = await addToCart(variant.id, quantity, properties, addonIds);
+      const r = await addToBag(picked.id, quantity, properties, addonIds);
       if (r.ok && checkout) return router.push("/checkout");
       setAdded({ ok: r.ok, message: r.message });
-      if (r.ok) {
-        if (typeof r.subtotal_minor === "number")
-          setSubtotal(r.subtotal_minor - (price ?? 0) * qty);
-        router.refresh(); // header count
-      }
+      // The header badge updates itself (no page refresh: that re-rendered everything).
+      if (r.ok && typeof r.subtotal_minor === "number")
+        setSubtotal(r.subtotal_minor - (price ?? 0) * qty);
     });
   };
 
@@ -543,20 +620,31 @@ export function ProductView({
       case "title": {
         const [name, code] =
           b.settings.split_code === true ? splitCode(product.title) : [product.title, ""];
-        return b.settings.style === "spaced" ? (
-          <h1 className="font-body text-base font-medium uppercase tracking-[0.25em] md:text-lg">
-            {name}
-            {code && (
-              <span className="ml-3 align-middle text-xs normal-case tracking-normal text-muted">
-                {code}
-              </span>
-            )}
-          </h1>
-        ) : (
-          <h1 className="text-3xl md:text-4xl">
-            {name}
-            {code && <span className="ml-3 align-middle text-base text-muted">{code}</span>}
-          </h1>
+        const labels =
+          b.settings.show_labels !== false ? (
+            <ProductLabels labels={product.labels} size="md" className="mb-3" />
+          ) : null;
+        const heading =
+          b.settings.style === "spaced" ? (
+            <h1 className="font-body text-base font-medium uppercase tracking-[0.25em] md:text-lg">
+              {name}
+              {code && (
+                <span className="ml-3 align-middle text-xs normal-case tracking-normal text-muted">
+                  {code}
+                </span>
+              )}
+            </h1>
+          ) : (
+            <h1 className="text-3xl md:text-4xl">
+              {name}
+              {code && <span className="ml-3 align-middle text-base text-muted">{code}</span>}
+            </h1>
+          );
+        return (
+          <>
+            {labels}
+            {heading}
+          </>
         );
       }
       case "price":
@@ -771,7 +859,7 @@ export function ProductView({
             )}
             <div aria-live="polite" className="-mt-2 min-h-6 text-sm empty:-mt-4 empty:min-h-0">
               {added && (
-                <p className={added.ok ? "flex flex-wrap items-center gap-x-3" : "text-sale"}>
+                <p className={added.ok ? "flex flex-wrap items-center gap-x-3" : "text-error"}>
                   <span>{added.message}</span>
                   {added.ok && (
                     <Link href="/cart" className="sf-link font-medium">
@@ -1221,6 +1309,123 @@ function Collapsible({
   );
 }
 
+function RulerIcon() {
+  return (
+    <svg
+      aria-hidden
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+    >
+      <rect x="2.5" y="8" width="19" height="8" rx="1" />
+      <path d="M6.5 8v3M10 8v4M13.5 8v3M17 8v4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * "Size guide" beside the size: the chart (in inches) and how to measure, in a panel. The
+ * panel is the whole guide, so it links to no page (the link is used when there's no panel).
+ */
+function SizeGuide({
+  label,
+  heading,
+  chart,
+  html,
+}: {
+  label: string;
+  heading: string;
+  chart: string;
+  html: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium underline underline-offset-4"
+        data-testid="size-guide"
+      >
+        <RulerIcon />
+        {label}
+      </button>
+      {open && (
+        <InfoDialog title={heading} onClose={() => setOpen(false)} wide testId="size-guide-panel">
+          {chart && <SizeChart text={chart} />}
+          {html && (
+            <div
+              className="sf-prose mt-5 text-sm text-muted"
+              // Sanitized by the API against an allow-list when saved.
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          )}
+        </InfoDialog>
+      )}
+    </>
+  );
+}
+
+/** "We offer price match" under the price, with the policy in a panel. */
+function PriceMatch({ label, body }: { label: string; body: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex w-fit items-center gap-2 text-sm"
+        data-testid="price-match"
+      >
+        <svg
+          aria-hidden
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        >
+          <path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9-9-9Z" strokeLinejoin="round" />
+          <circle cx="7.5" cy="7.5" r="1.25" />
+        </svg>
+        <span className="underline decoration-line underline-offset-4">{label}</span>
+        <svg
+          aria-hidden
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          className="text-muted"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
+        </svg>
+      </button>
+      {open && (
+        <InfoDialog title={label} onClose={() => setOpen(false)} testId="price-match-panel">
+          {body ? (
+            <div
+              className="sf-prose text-sm text-muted"
+              // Sanitized by the API against an allow-list when saved.
+              dangerouslySetInnerHTML={{ __html: body }}
+            />
+          ) : (
+            <p className="text-sm text-muted">
+              Found it for less at another store? Contact us and we&apos;ll match the price.
+            </p>
+          )}
+        </InfoDialog>
+      )}
+    </>
+  );
+}
+
 /** A small card with "Quick add" (one variant) or a link to choose options. */
 function CompleteLook({
   product,
@@ -1231,7 +1436,6 @@ function CompleteLook({
   locale?: string;
   canBuy: boolean;
 }) {
-  const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState("");
   const img = product.images[0];
@@ -1270,9 +1474,8 @@ function CompleteLook({
               disabled={!canBuy || pending}
               onClick={() =>
                 start(async () => {
-                  const r = await addToCart(single.id, 1);
+                  const r = await addToBag(single.id, 1);
                   setMsg(r.message);
-                  if (r.ok) router.refresh();
                 })
               }
             >

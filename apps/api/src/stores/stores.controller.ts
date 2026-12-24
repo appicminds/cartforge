@@ -1,10 +1,11 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Put, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Req } from "@nestjs/common";
 import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import type { Prisma, Store } from "@cartforge/database";
 import {
   PERMISSIONS,
   type DetailResponse,
+  type EmailDomainView,
   type StoreAddress,
   type StoreSummary,
 } from "@cartforge/types";
@@ -21,6 +22,7 @@ import { ApiZodBody } from "../common/openapi";
 import type { AuthContext, StoreContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { API_ENV, type ApiEnv } from "../config/env";
+import { StoreEmailDomainService } from "../mail/store-email-domain.service";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { InvalidatesStorefront } from "../storefront/revalidation";
@@ -52,6 +54,7 @@ export class StoresController {
     private readonly audit: AuditService,
     private readonly domains: DomainsService,
     private readonly access: StoreAccessService,
+    private readonly emailDomain: StoreEmailDomainService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -180,6 +183,80 @@ export class StoresController {
       data: { url: url.toString(), expires_at: pass.expires.toISOString() },
       request_id: String(req.id),
     };
+  }
+
+  @Get("email-domain")
+  @RequirePermissions(PERMISSIONS.STORE_READ)
+  @ApiOperation({
+    summary: "Settings → Email: who store emails come from, and the store domain's verification.",
+  })
+  async emailDomainView(
+    @CurrentStore() scope: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<EmailDomainView>> {
+    return {
+      data: await this.emailDomain.get(scope.store_id, this.env.EMAIL_FROM),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("email-domain")
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.STORE_SETTINGS_WRITE)
+  @ApiOperation({
+    summary: "Start sending from the store email: gives the DNS records for its domain.",
+  })
+  async emailDomainStart(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() scope: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<EmailDomainView>> {
+    const data = await this.emailDomain.start(scope.store_id, this.env.EMAIL_FROM);
+    await this.audit.record({
+      action: "store.email_domain_added",
+      resource_type: "store",
+      resource_id: scope.store_id,
+      store_id: scope.store_id,
+      actor_user_id: auth.user_id,
+      metadata: { domain: data.domain },
+      request_id: String(req.id),
+    });
+    return { data, request_id: String(req.id) };
+  }
+
+  @Post("email-domain/check")
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.STORE_SETTINGS_WRITE)
+  @ApiOperation({ summary: "Check the store domain's DNS records now." })
+  async emailDomainCheck(
+    @CurrentStore() scope: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<EmailDomainView>> {
+    return {
+      data: await this.emailDomain.check(scope.store_id, this.env.EMAIL_FROM),
+      request_id: String(req.id),
+    };
+  }
+
+  @Delete("email-domain")
+  @RequirePermissions(PERMISSIONS.STORE_SETTINGS_WRITE)
+  @ApiOperation({ summary: "Stop sending from the store email (back to the platform address)." })
+  async emailDomainStop(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() scope: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<EmailDomainView>> {
+    const data = await this.emailDomain.stop(scope.store_id, this.env.EMAIL_FROM);
+    await this.audit.record({
+      action: "store.email_domain_removed",
+      resource_type: "store",
+      resource_id: scope.store_id,
+      store_id: scope.store_id,
+      actor_user_id: auth.user_id,
+      metadata: { domain: data.domain },
+      request_id: String(req.id),
+    });
+    return { data, request_id: String(req.id) };
   }
 
   private async view(store: Store): Promise<StoreSummary> {

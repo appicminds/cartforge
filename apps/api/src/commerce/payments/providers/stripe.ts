@@ -6,6 +6,7 @@ import {
   type OnlineProvider,
   type ProviderContext,
   type ProviderMessage,
+  type SessionRequest,
 } from "../provider";
 
 const API = "https://api.stripe.com/v1";
@@ -91,11 +92,154 @@ const fromSession = (s: Session, external: string, source: string): ProviderMess
   evidence: { source, session: s.id, payment_status: s.payment_status, status: s.status },
 });
 
-/** Stripe Checkout (hosted page): cards, Apple Pay, Google Pay… */
+type Intent = {
+  id: string;
+  object?: string;
+  status?: string;
+  amount?: number;
+  amount_received?: number;
+  currency?: string;
+  client_secret?: string;
+  last_payment_error?: { message?: string } | null;
+};
+
+const INTENT_ID = /^pi_[A-Za-z0-9_]+$/;
+
+const fromIntent = (pi: Intent, external: string, source: string): ProviderMessage => {
+  const outcome =
+    pi.status === "succeeded"
+      ? "paid"
+      : pi.status === "canceled"
+        ? "canceled"
+        : pi.status === "requires_payment_method"
+          ? "failed"
+          : "pending";
+  const amount = pi.status === "succeeded" ? (pi.amount_received ?? pi.amount) : pi.amount;
+  return {
+    reference: pi.id,
+    external_id: external,
+    outcome,
+    amount_minor:
+      amount !== undefined && pi.currency
+        ? fromUnits(amount, pi.currency.toUpperCase(), stripeDigits(pi.currency))
+        : undefined,
+    currency: pi.currency?.toUpperCase(),
+    // Refunds take the payment intent.
+    charge_id: pi.id,
+    ...(outcome === "failed" && {
+      reason: pi.last_payment_error?.message ?? "The card payment didn't go through.",
+    }),
+    evidence: { source, payment_intent: pi.id, status: pi.status },
+  };
+};
+
+/** A publishable key for this mode turns on paying on the store's own page. */
+function publishableKey(ctx: ProviderContext): string | null {
+  const pk = (ctx.credentials.publishable_key ?? "").trim();
+  if (!pk) return null;
+  if (ctx.mode === "live" ? !pk.startsWith("pk_live_") : !pk.startsWith("pk_test_"))
+    throw new ProviderError(
+      `Stripe ${ctx.mode} mode needs a ${ctx.mode === "live" ? "pk_live_" : "pk_test_"} publishable key.`,
+    );
+  return pk;
+}
+
+/**
+ * Stripe: with a publishable key, a PaymentIntent the storefront pays with the Payment
+ * Element on its own page; without one, Stripe Checkout (Stripe's hosted page). Cards,
+ * Apple Pay, Google Pay… either way.
+ */
+/**
+ * The shopper as a Stripe Customer (found by email, else created), so the payment shows their
+ * name and email in the Dashboard and repeat buyers group together. Never blocks the payment.
+ */
+async function customerFor(ctx: ProviderContext, req: SessionRequest): Promise<string | null> {
+  if (!req.email) return null;
+  const details = form({
+    email: req.email,
+    name: req.customer_name,
+    phone: req.phone,
+    "address[line1]": req.shipping?.line1,
+    "address[line2]": req.shipping?.line2,
+    "address[city]": req.shipping?.city,
+    "address[state]": req.shipping?.region,
+    "address[postal_code]": req.shipping?.postal_code,
+    "address[country]": req.shipping?.country,
+  });
+  try {
+    const found = (await call(
+      ctx,
+      "GET",
+      `/customers?${form({ email: req.email, limit: 1 })}`,
+    )) as { data?: { id?: string }[] };
+    const id = found.data?.[0]?.id;
+    const c = (await call(ctx, "POST", id ? `/customers/${id}` : "/customers", details)) as {
+      id?: string;
+    };
+    return typeof c.id === "string" && c.id.startsWith("cus_") ? c.id : null;
+  } catch {
+    return null;
+  }
+}
+
 export const stripe: OnlineProvider = {
   key: "stripe",
 
   async createSession(ctx, req) {
+    const pk = publishableKey(ctx);
+    if (pk) {
+      const customer = await customerFor(ctx, req);
+      const ship = req.shipping;
+      const pi = (await call(
+        ctx,
+        "POST",
+        "/payment_intents",
+        form({
+          amount: toUnits(req.amount_minor, req.currency, stripeDigits(req.currency)),
+          currency: req.currency.toLowerCase(),
+          "automatic_payment_methods[enabled]": "true",
+          description: req.description,
+          receipt_email: req.email,
+          customer,
+          "shipping[name]": ship?.name,
+          "shipping[phone]": ship?.phone,
+          "shipping[address][line1]": ship?.line1,
+          "shipping[address][line2]": ship?.line2,
+          "shipping[address][city]": ship?.city,
+          "shipping[address][state]": ship?.region,
+          "shipping[address][postal_code]": ship?.postal_code,
+          "shipping[address][country]": ship?.country,
+          "metadata[order_id]": req.order_id,
+          "metadata[order_number]": req.order_number,
+          "metadata[payment_id]": req.payment_id,
+          "metadata[customer_name]": req.customer_name,
+          "metadata[customer_email]": req.email,
+          "metadata[customer_phone]": req.phone,
+        }),
+      )) as unknown as Intent;
+      if (!pi.id || !pi.client_secret) throw new ProviderError("Stripe didn't start the payment.");
+      return {
+        reference: pi.id,
+        redirect: {
+          method: "GET",
+          url: req.return_url,
+          fields: {},
+          embedded: {
+            provider: "stripe",
+            publishable_key: pk,
+            client_secret: pi.client_secret,
+            return_url: req.return_url,
+            amount_minor: req.amount_minor,
+            currency: req.currency,
+            email: req.email,
+            wallets: {
+              apple_pay: (ctx.credentials.apple_pay ?? "on") === "on",
+              google_pay: (ctx.credentials.google_pay ?? "on") === "on",
+            },
+          },
+        },
+      };
+    }
     const json = (await call(
       ctx,
       "POST",
@@ -124,6 +268,14 @@ export const stripe: OnlineProvider = {
   },
 
   async handleReturn(ctx, params) {
+    // Paid on the store's page: Stripe adds ?payment_intent=pi_… to the return address.
+    const intent = params.payment_intent;
+    if (intent) {
+      if (!INTENT_ID.test(intent)) throw new SignatureError("Malformed Stripe payment");
+      // Never trust the redirect: ask Stripe.
+      const pi = (await call(ctx, "GET", `/payment_intents/${intent}`)) as unknown as Intent;
+      return { kind: "message", message: fromIntent(pi, `${pi.id}:return:${pi.status}`, "return") };
+    }
     const id = params.session_id;
     if (!id || !/^cs_[A-Za-z0-9_]+$/.test(id)) throw new SignatureError("Missing Stripe session");
     // Never trust the redirect: ask Stripe.
@@ -139,10 +291,14 @@ export const stripe: OnlineProvider = {
     const event = JSON.parse(raw.toString("utf8")) as {
       id: string;
       type: string;
-      data: { object: Session };
+      data: { object: Session & Intent };
     };
     const s = event.data.object;
     switch (event.type) {
+      case "payment_intent.succeeded":
+      case "payment_intent.payment_failed":
+      case "payment_intent.canceled":
+        return { message: fromIntent(s, event.id, "webhook") };
       case "checkout.session.completed":
       case "checkout.session.async_payment_succeeded":
       case "checkout.session.expired":

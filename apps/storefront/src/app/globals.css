@@ -10,6 +10,8 @@
   --color-on-accent: var(--sf-accent-text);
   --color-line: var(--sf-border);
   --color-sale: var(--sf-sale);
+  /* Form errors: the standard red, whatever the theme's sale color. */
+  --color-error: #d92d20;
   --font-heading: var(--sf-font-heading);
   --font-body: var(--sf-font-body);
 }
@@ -20,6 +22,7 @@
     color: var(--sf-text);
     font-family: var(--sf-font-body);
     font-size: var(--sf-base-size);
+    font-weight: var(--sf-body-weight, 400);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
@@ -47,6 +50,34 @@
 }
 
 @layer components {
+  /* Sale labels: solid by default; the "soft" sale badge color makes them a pale tint (css.ts). */
+  /* Product labels (Products → Labels): small caps with wide tracking (Fajr brand guide). */
+  .sf-label {
+    border-radius: var(--sf-label-radius, 999px);
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    white-space: nowrap;
+    font-variant-numeric: lining-nums;
+  }
+  .sf-label-neutral {
+    background: color-mix(in srgb, var(--sf-bg) 94%, var(--sf-text));
+    color: var(--sf-text);
+  }
+  .sf-label-tint {
+    background: color-mix(in srgb, var(--sf-sale) 12%, var(--sf-bg));
+    color: var(--sf-sale);
+  }
+  .sf-label-dark {
+    background: var(--sf-text);
+    color: var(--sf-bg);
+  }
+  .sf-sale-badge {
+    background: var(--sf-sale);
+    color: #fff;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
   /* Reviews app: star colour, icon and font from Reviews → Settings → Look, else the theme's. */
   .sf-stars {
     color: var(--sf-review-star, var(--sf-accent));
@@ -67,6 +98,59 @@
   }
   .sf-section {
     padding-block: var(--sf-section-space);
+  }
+  /* Category list: a grid, or a sideways row that scrolls (see category-track.tsx).
+     --m / --t / --d: items per row on mobile, tablet and desktop. */
+  .sf-cat-track {
+    --gap: 0.75rem;
+    --n: var(--m);
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: repeat(var(--m), minmax(0, 1fr));
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  @media (min-width: 768px) {
+    .sf-cat-track {
+      --gap: 1.25rem;
+      --n: var(--t);
+      grid-template-columns: repeat(var(--t), minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .sf-cat-track {
+      --gap: 1.5rem;
+      --n: var(--d);
+      grid-template-columns: repeat(var(--d), minmax(0, 1fr));
+    }
+  }
+  .sf-cat-track[data-layout="slider"] {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .sf-cat-track[data-layout="slider"] > li {
+    flex: 0 0 calc((100% - (var(--n) - 1) * var(--gap)) / var(--n));
+    scroll-snap-align: start;
+  }
+  @media (max-width: 767px) {
+    .sf-cat-track[data-layout="mobile_slider"] {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+    .sf-cat-track[data-layout="mobile_slider"] > li {
+      flex: 0 0 calc((100% - (var(--n) - 1) * var(--gap)) / var(--n));
+      scroll-snap-align: start;
+    }
+  }
+  .sf-cat-track::-webkit-scrollbar {
+    display: none;
   }
   .sf-button {
     display: inline-flex;
@@ -142,6 +226,22 @@
     color: var(--sf-text);
     padding: 0.5rem 0.75rem;
   }
+  /* Stripe's card fields: a frame inside our field box. */
+  .sf-stripe-field {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .sf-stripe-field > * {
+    width: 100%;
+  }
+  .sf-stripe-field.StripeElement--focus {
+    outline: 2px solid var(--sf-accent);
+    outline-offset: -1px;
+  }
+  .sf-stripe-field.StripeElement--invalid {
+    border-color: var(--color-error);
+  }
   textarea.sf-field {
     border-radius: var(--sf-box-radius);
   }
@@ -151,6 +251,195 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23666' stroke-width='1.5'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.9rem center;
+  }
+
+  /* Cart and checkout: cards, question headings, step pills and choice rows. */
+  .sf-co-card {
+    background: var(--sf-panel, var(--sf-surface));
+    border: 1px solid color-mix(in srgb, var(--sf-border) 70%, transparent);
+    border-radius: calc(var(--sf-box-radius) * 1.25);
+    padding: 1.25rem;
+  }
+  @media (min-width: 768px) {
+    .sf-co-card {
+      padding: 1.75rem 2rem;
+    }
+  }
+  .sf-required::after {
+    content: " *";
+    white-space: pre;
+    color: var(--sf-muted);
+  }
+  .sf-co-card fieldset {
+    min-width: 0;
+  }
+  /* Fields in a checkout card: the card's own color with a clear outline. */
+  .sf-co-card .sf-field {
+    background-color: var(--sf-panel, var(--sf-bg));
+    border-color: color-mix(in srgb, var(--sf-text) 22%, transparent);
+  }
+  .sf-co-card .sf-field::placeholder {
+    color: color-mix(in srgb, var(--sf-muted) 75%, transparent);
+  }
+  .sf-field[aria-invalid="true"],
+  .sf-co-card .sf-field[aria-invalid="true"] {
+    border-color: var(--color-error);
+  }
+  .sf-co-title {
+    font-size: 2.5rem;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  @media (min-width: 768px) {
+    .sf-co-title {
+      font-size: 3.75rem;
+    }
+  }
+  .sf-co-h {
+    font-family: var(--sf-font-heading);
+    font-weight: var(--sf-heading-weight);
+    text-transform: var(--sf-heading-case);
+    font-size: 1.5rem;
+    line-height: 1.2;
+  }
+  @media (min-width: 768px) {
+    .sf-co-h {
+      font-size: 1.75rem;
+    }
+  }
+  .sf-co-rule {
+    border-top: 1px solid var(--sf-border);
+  }
+  .sf-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--sf-text) 7%, transparent);
+    padding: 0.125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+  a.sf-pill:hover {
+    background: color-mix(in srgb, var(--sf-text) 12%, transparent);
+  }
+  .sf-step-num {
+    display: inline-flex;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: 1px solid var(--sf-border);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-state="current"] > .sf-step-num {
+    border-color: var(--sf-accent);
+    background: var(--sf-accent);
+    color: var(--sf-accent-text);
+  }
+  [data-state="done"] > .sf-step-num {
+    border-color: var(--sf-muted);
+    background: var(--sf-muted);
+    color: var(--sf-bg);
+  }
+  /* Order confirmation (thank-you) page. */
+  .sf-ty-title {
+    font-size: 3.25rem;
+    line-height: 1;
+    letter-spacing: -0.025em;
+  }
+  @media (min-width: 768px) {
+    .sf-ty-title {
+      font-size: 5.5rem;
+    }
+  }
+  /* The theme's warm accent (its sale color, softened): order number and the help link. */
+  .sf-ty-highlight {
+    color: color-mix(in srgb, var(--sf-sale) 75%, var(--sf-muted));
+  }
+  .sf-ty-eyebrow {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .sf-ty-card {
+    background: color-mix(in srgb, var(--sf-sale) 6%, var(--sf-bg));
+    border-radius: calc(var(--sf-box-radius) * 1.5 + 0.5rem);
+    padding: 1.5rem;
+  }
+  @media (min-width: 768px) {
+    .sf-ty-card {
+      padding: 1.75rem 2.25rem;
+    }
+  }
+  .sf-ty-thumb {
+    position: relative;
+    display: flex;
+    width: 3.5rem;
+    aspect-ratio: 4 / 5;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: calc(var(--sf-box-radius) * 0.75 + 0.25rem);
+    background: linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--sf-text) 8%, var(--sf-bg)),
+      color-mix(in srgb, var(--sf-text) 70%, var(--sf-sale))
+    );
+    color: var(--sf-bg);
+    font-family: var(--sf-font-heading);
+    font-size: 1.375rem;
+  }
+  .sf-ty-thumb img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .sf-ty-pill {
+    display: inline-flex;
+    min-height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid color-mix(in srgb, var(--sf-sale) 35%, var(--sf-border));
+    border-radius: 999px;
+    padding: 0.375rem 1.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition: background-color 150ms ease;
+  }
+  .sf-ty-pill:hover {
+    background: color-mix(in srgb, var(--sf-text) 5%, transparent);
+  }
+  .sf-choices > * + * {
+    border-top: 1px solid var(--sf-border);
+  }
+  /* Apple Pay / Google Pay marks: white, as the brands show them. */
+  .sf-choice-icon.sf-wallet-mark {
+    min-width: 3.25rem;
+    background: #fff;
+    border-color: #d0d0d0;
+  }
+  .sf-choice-icon {
+    display: inline-flex;
+    height: 2rem;
+    min-width: 2.25rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--sf-border);
+    border-radius: calc(var(--sf-box-radius) * 0.5);
+    background: var(--sf-bg);
+    padding-inline: 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 600;
   }
 }
 
@@ -184,6 +473,11 @@
   border-left: 3px solid var(--sf-border);
   padding-left: 1rem;
   color: var(--sf-muted);
+}
+
+/* The cart drawer is open: the page behind it doesn't scroll. */
+html.sf-scroll-lock {
+  overflow: hidden;
 }
 
 /* The product page's sticky buy bar: keep the end of the page clear of it while it's open. */

@@ -1,19 +1,20 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { ImagePlus, Upload, X } from "lucide-react";
 import {
   EMBED_PROVIDERS,
   FONTS,
   parseEmbed,
+  isFieldVisible,
   isValueField,
   type ColorScheme,
   type DynamicSource,
   type Field,
 } from "@cartforge/theme-engine";
 import type { ThemeImage } from "@cartforge/types";
-import { Button, Dialog, Input, Select, Spinner, Textarea } from "@cartforge/ui";
+import { Button, Dialog, Floating, Input, Select, Spinner, Textarea } from "@cartforge/ui";
 import { ChipPicker } from "@/components/chip-picker";
 import { useCategories, useCollections } from "@/lib/catalog";
 import { ACCEPTED_TYPES, uploadMedia, useMediaLibrary } from "@/lib/media";
@@ -46,10 +47,12 @@ function DynamicMenu({
   label: string;
 }) {
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   if (!sources.length) return null;
   return (
     <div className="relative">
       <button
+        ref={button}
         type="button"
         aria-label={`Insert dynamic value into ${label}`}
         title="Insert dynamic value"
@@ -59,8 +62,8 @@ function DynamicMenu({
       >
         {"{ }"}
       </button>
-      {open && (
-        <ul className="absolute right-0 top-full z-20 mt-1 w-56 rounded-md border border-border bg-surface p-1 shadow-lg">
+      <Floating anchor={button} open={open} align="end" matchWidth={false} className="w-56">
+        <ul>
           <li className="px-2 py-1 text-xs text-fg-muted">Filled in for each page</li>
           {sources.map((d) => (
             <li key={d.key}>
@@ -75,7 +78,7 @@ function DynamicMenu({
             </li>
           ))}
         </ul>
-      )}
+      </Floating>
     </div>
   );
 }
@@ -377,17 +380,20 @@ function MultiRef({
   value,
   onChange,
 }: {
-  kind: "products" | "collections";
+  kind: "products" | "collections" | "categories";
   label: string;
   value: string[];
   onChange: (v: string[]) => void;
 }) {
   const collections = useCollections({ page_size: 100 });
+  const categories = useCategories();
   const products = useProductList({ page: 1, page_size: 100, sort: "title", order: "asc" });
   const options =
     kind === "collections"
       ? (collections.data?.data ?? []).map((c) => ({ id: c.handle, label: c.title }))
-      : (products.data?.data ?? []).map((p) => ({ id: p.handle, label: p.title }));
+      : kind === "categories"
+        ? (categories.data ?? []).map((c) => ({ id: c.handle, label: c.path }))
+        : (products.data?.data ?? []).map((p) => ({ id: p.handle, label: p.title }));
   return (
     <ChipPicker
       label={label}
@@ -551,22 +557,27 @@ export function SettingField({
       );
     case "radio":
       return (
+        // A segmented control: real radios (keyboard arrows, screen readers), styled as buttons.
         <fieldset>
           <legend className={labelCls}>{field.label}</legend>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex gap-1 rounded-lg bg-surface-sunken p-1">
             {field.options.map((o) => (
-              <label key={o.value} className="flex items-center gap-2 text-sm">
+              <label
+                key={o.value}
+                className="flex min-h-9 flex-1 cursor-pointer items-center justify-center rounded-md px-2 py-1.5 text-center text-sm leading-tight text-fg-muted transition-colors hover:text-fg has-[:checked]:bg-surface has-[:checked]:font-medium has-[:checked]:text-fg has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary"
+              >
                 <input
                   type="radio"
                   name={id}
                   checked={str === o.value}
                   onChange={() => onChange(o.value)}
-                  className="size-4 accent-primary"
+                  className="sr-only"
                 />
                 {o.label}
               </label>
             ))}
           </div>
+          {field.info && <p className="mt-1.5 text-xs text-fg-muted">{field.info}</p>}
         </fieldset>
       );
     case "checkbox":
@@ -700,6 +711,7 @@ export function SettingField({
       );
     case "products":
     case "collections":
+    case "categories":
       return (
         <div>
           <MultiRef
@@ -844,16 +856,20 @@ export function SettingsForm({
   if (!fields.length) return <p className="text-sm text-fg-muted">This block has no settings.</p>;
   return (
     <div className="flex flex-col gap-5">
-      {fields.map((f, i) => (
-        <SettingField
-          key={f.id ?? `${f.type}-${i}`}
-          field={f}
-          value={f.id ? values[f.id] : undefined}
-          onChange={(v) => f.id && onChange(f.id, v)}
-          ctx={ctx}
-          error={f.id ? errorFor?.(f.id) : undefined}
-        />
-      ))}
+      {fields.map(
+        (f, i) =>
+          // Settings that don't apply right now (e.g. the category picker under "All categories").
+          isFieldVisible(f, fields, values) && (
+            <SettingField
+              key={f.id ?? `${f.type}-${i}`}
+              field={f}
+              value={f.id ? values[f.id] : undefined}
+              onChange={(v) => f.id && onChange(f.id, v)}
+              ctx={ctx}
+              error={f.id ? errorFor?.(f.id) : undefined}
+            />
+          ),
+      )}
     </div>
   );
 }

@@ -154,6 +154,19 @@ export interface CheckoutView {
   shipping_method_id: string | null;
   payment_options: PaymentOption[];
   payment_method: string | null;
+  /**
+   * Stripe paid on the checkout page (card fields, Apple Pay, Google Pay), when Stripe is
+   * offered and has a publishable key. `amount` is in Stripe's units for `currency`.
+   */
+  stripe?: {
+    publishable_key: string;
+    amount: number;
+    currency: string;
+    /** Wallets the store offers (each still shows only where the shopper's device has it). */
+    wallets?: { apple_pay: boolean; google_pay: boolean };
+    /** Wallet buttons above the address form, paying in one step. */
+    express?: boolean;
+  } | null;
   custom_fields: CheckoutCustomField[];
   custom_field_values: Record<string, string | boolean>;
   terms: { required: boolean; label: string; url: string } | null;
@@ -217,6 +230,8 @@ export interface OrderLineView {
   discount_minor: number;
   tax_minor: number;
   line_total_minor: number;
+  /** The product's current picture (the variant's own, else its first); null when none. */
+  image: { url: string; alt: string | null } | null;
 }
 
 /** A shipment, as the customer sees it. */
@@ -244,7 +259,12 @@ export interface OrderConfirmation {
   email: string | null;
   shipping_address: CommerceAddress | null;
   billing_address: CommerceAddress | null;
-  shipping_method: { name: string; price_minor: number } | null;
+  shipping_method: {
+    name: string;
+    price_minor: number;
+    /** Delivery estimate in days, as quoted at checkout; null on older orders or when unset. */
+    estimate: { min_days: number | null; max_days: number | null } | null;
+  } | null;
   payment: {
     method: string;
     label: string;
@@ -255,6 +275,12 @@ export interface OrderConfirmation {
     can_pay: boolean;
     /** Why the last online attempt didn't go through. */
     failure_reason: string | null;
+    /** Bank or wallet transfer: the customer can upload a payment screenshot. */
+    proof: {
+      can_upload: boolean;
+      submitted: number;
+      last_submitted_at: string | null;
+    };
   } | null;
   lines: OrderLineView[];
   fulfillments: FulfillmentView[];
@@ -323,6 +349,8 @@ export interface OrderDetail extends OrderConfirmation {
   line_progress: { order_item_id: string; fulfilled: number; refunded: number }[];
   refunds: RefundView[];
   events: OrderEventView[];
+  /** Payment screenshots the customer uploaded (bank or wallet transfer), oldest first. */
+  payment_proofs: PaymentProofView[];
   payments: {
     id: string;
     provider: string;
@@ -335,6 +363,21 @@ export interface OrderDetail extends OrderConfirmation {
     failure_reason: string | null;
   }[];
 }
+
+export interface PaymentProofView {
+  id: string;
+  reference: string | null;
+  width: number;
+  height: number;
+  size_bytes: number;
+  created_at: string;
+}
+
+/** Payment methods whose customers can upload a payment screenshot. */
+export const PAYMENT_PROOF_METHODS = ["bank_transfer", "wallet_transfer"] as const;
+/** Screenshots per order, and the largest file accepted. */
+export const PAYMENT_PROOF_MAX = 3;
+export const PAYMENT_PROOF_MAX_BYTES = 8 * 1024 * 1024;
 
 export interface ShippingMethodView {
   id: string;

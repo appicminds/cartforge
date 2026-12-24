@@ -25,6 +25,10 @@ import {
   useToast,
 } from "@cartforge/ui";
 import { CoverImageField, toCoverImage } from "@/components/cover-image-field";
+import {
+  CollectionLabelsField,
+  useCollectionLabelsDraft,
+} from "@/components/products/collection-labels";
 import { ApiError } from "@/lib/api-client";
 import { useBreadcrumbTitle } from "@/lib/breadcrumbs";
 import {
@@ -92,7 +96,10 @@ function CollectionEditor({ c }: { c: CollectionDetail }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmHandle, setConfirmHandle] = useState(false);
   useEffect(() => setF(initial()), [c.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dirty = JSON.stringify(f) !== JSON.stringify(initial());
+  const formDirty = JSON.stringify(f) !== JSON.stringify(initial());
+  // Labels save with the same Save button (same flow as the product page).
+  const labels = useCollectionLabelsDraft(c.id);
+  const dirty = formDirty || labels.dirty;
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
     setF((s) => ({ ...s, [k]: e.target.value }));
 
@@ -100,6 +107,11 @@ function CollectionEditor({ c }: { c: CollectionDetail }) {
     if (!f.title.trim()) return setError({ message: "Title is required", field: "title" });
     setError(null);
     try {
+      if (labels.dirty) await labels.save();
+      if (!formDirty) {
+        toast.success("Collection saved");
+        return;
+      }
       await save.mutateAsync({
         id: c.id,
         body: {
@@ -168,11 +180,21 @@ function CollectionEditor({ c }: { c: CollectionDetail }) {
         {canWrite && (
           <div className="flex gap-2">
             {dirty && (
-              <Button variant="secondary" onClick={() => setF(initial())}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setF(initial());
+                  labels.reset();
+                }}
+              >
                 Discard
               </Button>
             )}
-            <Button onClick={() => void submit()} loading={save.isPending} disabled={!dirty}>
+            <Button
+              onClick={() => void submit()}
+              loading={save.isPending || labels.saving}
+              disabled={!dirty}
+            >
               Save
             </Button>
             <Button
@@ -406,6 +428,7 @@ function CollectionEditor({ c }: { c: CollectionDetail }) {
                   </Select>
                 )}
               </Field>
+              <CollectionLabelsField collectionId={c.id} draft={labels} disabled={!canWrite} />
             </CardBody>
           </Card>
           <ThemeTemplateCard kind="collection" id={c.id} />

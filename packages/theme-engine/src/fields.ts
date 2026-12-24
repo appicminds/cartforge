@@ -10,10 +10,18 @@ import { parseVideo } from "./video";
 
 export type Option = { value: string; label: string };
 
+/**
+ * Show a setting in the editor only while other settings have one of these
+ * values (every rule must hold). Hidden settings keep their value and are
+ * still validated; this only tidies the form.
+ */
+export type VisibleIf = { id: string; in: (string | number | boolean)[] }[];
+
 interface Base {
   id: string;
   label: string;
   info?: string;
+  visible_if?: VisibleIf;
 }
 
 export type Field =
@@ -46,6 +54,8 @@ export type Field =
   | (Base & { type: "product" })
   | (Base & { type: "products"; max: number })
   | (Base & { type: "collections"; max: number })
+  /** Category handles, in the order chosen. */
+  | (Base & { type: "categories"; max: number })
   | (Base & { type: "menu"; default: string })
   /** A YouTube or Vimeo address. */
   | (Base & { type: "video" })
@@ -60,8 +70,8 @@ export type Field =
   /** Custom CSS: checked for safety and scoped when rendered (see custom-css.ts). */
   | (Base & { type: "css"; default?: string })
   /** Editor-only headings and notes: no value. */
-  | { type: "header"; id?: undefined; label: string; info?: string }
-  | { type: "paragraph"; id?: undefined; label: string; info?: string };
+  | { type: "header"; id?: undefined; label: string; info?: string; visible_if?: VisibleIf }
+  | { type: "paragraph"; id?: undefined; label: string; info?: string; visible_if?: VisibleIf };
 
 export type ValueField = Exclude<Field, { type: "header" | "paragraph" }>;
 
@@ -86,6 +96,22 @@ const plain = (v: string) => v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\
 
 type Result = { ok: true; value: unknown } | { ok: false; message: string };
 
+/**
+ * Whether the editor shows `f` for these values. A setting with no saved value
+ * counts as its default, so a newly added section looks right straight away.
+ */
+export function isFieldVisible(
+  f: Field,
+  fields: Field[],
+  values: Record<string, unknown>,
+): boolean {
+  return (f.visible_if ?? []).every((rule) => {
+    const ctl = fields.find((x): x is ValueField => isValueField(x) && x.id === rule.id);
+    const v = rule.id in values ? values[rule.id] : ctl ? defaultValue(ctl) : undefined;
+    return rule.in.includes(v as string | number | boolean);
+  });
+}
+
 /** The value a field takes when nothing (or nothing valid) is set. */
 export function defaultValue(f: ValueField): unknown {
   switch (f.type) {
@@ -109,6 +135,7 @@ export function defaultValue(f: ValueField): unknown {
       return f.default;
     case "products":
     case "collections":
+    case "categories":
       return [];
     default:
       return null;
@@ -180,6 +207,7 @@ export function checkField(
         : bad("Choose one from the list");
     case "products":
     case "collections":
+    case "categories":
       if (!Array.isArray(raw)) return bad("Must be a list");
       if (raw.length > f.max) return bad(`At most ${f.max}`);
       if (!raw.every((h) => typeof h === "string" && HANDLE.test(h)))

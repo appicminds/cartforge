@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Copy, Globe, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Copy, ExternalLink, Globe, Mail, Trash2 } from "lucide-react";
 import { PERMISSIONS, type StoreDomainView } from "@cartforge/types";
 import {
   Alert,
@@ -21,44 +21,284 @@ import { ApiError } from "@/lib/api-client";
 import { useDomainAction, useDomains, usePlatformConfig } from "@/lib/platform";
 import { useSession } from "@/lib/session";
 
-function DnsTable({ d }: { d: StoreDomainView }) {
-  const toast = useToast();
+/** The email records still need adding (or the provider hasn't found them yet). */
+const emailWaiting = (d: StoreDomainView) =>
+  !!d.email && ["not_started", "pending", "failed"].includes(d.email.status);
+
+type DnsRecord = StoreDomainView["dns"][number];
+
+/** Where to add records at the providers most merchants use. */
+const DNS_HELP = [
+  { name: "GoDaddy", href: "https://www.godaddy.com/help/add-a-txt-record-19232" },
+  {
+    name: "Namecheap",
+    href: "https://www.namecheap.com/support/knowledgebase/article.aspx?id=434/2237/how-do-i-set-up-host-records-for-a-domain/",
+  },
+  {
+    name: "Cloudflare",
+    href: "https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/",
+  },
+];
+
+const GROUPS: { id: DnsRecord["group"]; title: string; text: string; optional?: boolean }[] = [
+  {
+    id: "website",
+    title: "Website",
+    text: "Proves the domain is yours and sends visitors to your store.",
+  },
+  {
+    id: "dkim",
+    title: "Sign your emails (DKIM)",
+    text: "Shows inboxes your emails really are from you.",
+  },
+  {
+    id: "sending",
+    title: "Allow sending (SPF)",
+    text: "Lets ShopsYard send emails as your domain, and receive the ones that bounce.",
+  },
+  {
+    id: "dmarc",
+    title: "DMARC",
+    text: "Keeps your store's emails out of spam. Skip it if your domain already has a _dmarc record.",
+    optional: true,
+  },
+];
+
+/** p=MIGfMA0…IDAQAB: long values (DKIM keys) shortened on screen; copying gives all of it. */
+const shorten = (v: string, max = 56) =>
+  v.length > max
+    ? `${v.slice(0, Math.ceil(max / 2) - 4)}…${v.slice(-(Math.floor(max / 2) - 4))}`
+    : v;
+
+function CopyText({ text, label, show }: { text: string; label: string; show?: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
   return (
-    <div className="mt-3 overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-left text-xs">
-        <caption className="sr-only">DNS records for {d.hostname}</caption>
-        <thead className="bg-surface-sunken text-fg-muted">
-          <tr>
-            <th className="px-3 py-2 font-medium">Type</th>
-            <th className="px-3 py-2 font-medium">Name</th>
-            <th className="px-3 py-2 font-medium">Value</th>
-            <th className="px-3 py-2 font-medium">Why</th>
-          </tr>
-        </thead>
-        <tbody>
-          {d.dns.map((r) => (
-            <tr key={r.type + r.name} className="border-t border-border align-top">
-              <td className="px-3 py-2 font-mono">{r.type}</td>
-              <td className="px-3 py-2 font-mono break-all">{r.name}</td>
-              <td className="px-3 py-2 font-mono break-all">
-                <span>{r.value}</span>
-                <button
-                  type="button"
-                  className="ml-2 inline-flex align-middle text-fg-muted hover:text-fg"
-                  aria-label={`Copy ${r.type} value`}
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(r.value);
-                    toast.success("Copied");
-                  }}
-                >
-                  <Copy aria-hidden className="size-3.5" />
-                </button>
-              </td>
-              <td className="px-3 py-2 text-fg-muted">{r.purpose}</td>
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+      <span className="truncate font-mono" title={text}>
+        {show ?? text}
+      </span>
+      <button
+        type="button"
+        className="shrink-0 rounded p-0.5 text-fg-muted hover:bg-surface-sunken hover:text-fg"
+        aria-label={copied ? `${label} copied` : `Copy ${label}`}
+        onClick={() => {
+          void navigator.clipboard?.writeText(text);
+          setCopied(true);
+        }}
+      >
+        {copied ? (
+          <Check aria-hidden className="size-3.5 text-success" />
+        ) : (
+          <Copy aria-hidden className="size-3.5" />
+        )}
+      </button>
+      <span className="sr-only" aria-live="polite">
+        {copied ? "Copied" : ""}
+      </span>
+    </span>
+  );
+}
+
+function StatusBadge({ status }: { status: string | null | undefined }) {
+  if (!status) return null;
+  if (status === "verified") return <Badge tone="success">Verified</Badge>;
+  if (status === "failed") return <Badge tone="danger">Not found</Badge>;
+  return <Badge tone="warning">Waiting</Badge>;
+}
+
+function RecordGroup({
+  hostname,
+  title,
+  text,
+  optional,
+  records,
+}: {
+  hostname: string;
+  title: string;
+  text: string;
+  optional?: boolean;
+  records: DnsRecord[];
+}) {
+  const statuses = records.map((r) => r.status).filter(Boolean);
+  const all =
+    statuses.length === 0
+      ? null
+      : statuses.every((s) => s === "verified")
+        ? "verified"
+        : statuses.some((s) => s === "failed")
+          ? "failed"
+          : "pending";
+  const priority = records.some((r) => r.priority != null);
+  return (
+    <section className="mt-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="text-sm font-medium">{title}</h4>
+        {optional && <span className="text-xs text-fg-muted">(Recommended)</span>}
+        <span className="ml-auto">
+          <StatusBadge status={all} />
+        </span>
+      </div>
+      <p className="text-xs text-fg-muted">{text}</p>
+      {/* Phones: one card per record, so the long values have room. */}
+      <ul className="mt-2 divide-y divide-border rounded-lg border border-border text-xs sm:hidden">
+        {records.map((r) => (
+          <li key={r.type + r.name} className="space-y-1.5 px-3 py-2.5">
+            <div className="flex items-center gap-2">
+              <span className="font-mono font-medium">{r.type}</span>
+              {r.priority != null && <span className="text-fg-muted">Priority {r.priority}</span>}
+              <span className="text-fg-muted">TTL Auto</span>
+              <span className="ml-auto">
+                <StatusBadge status={r.status} />
+              </span>
+            </div>
+            <div className="flex min-w-0 gap-2">
+              <span className="w-12 shrink-0 text-fg-muted">Name</span>
+              <CopyText text={r.host} label={`${r.type} name ${r.host}`} />
+            </div>
+            <div className="flex min-w-0 gap-2">
+              <span className="w-12 shrink-0 text-fg-muted">Value</span>
+              <CopyText text={r.value} show={shorten(r.value, 30)} label={`${r.type} value`} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 hidden overflow-x-auto rounded-lg border border-border sm:block">
+        <table className="w-full table-fixed text-left text-xs">
+          <caption className="sr-only">
+            {title} records for {hostname}
+          </caption>
+          <colgroup>
+            <col className="w-20" />
+            <col className="w-48" />
+            <col />
+            <col className="w-16" />
+            {priority && <col className="w-20" />}
+            <col className="w-24" />
+          </colgroup>
+          <thead className="bg-surface-sunken text-fg-muted">
+            <tr>
+              <th className="px-3 py-2 font-medium">Type</th>
+              <th className="px-3 py-2 font-medium">Name</th>
+              <th className="px-3 py-2 font-medium">Value</th>
+              <th className="px-3 py-2 font-medium">
+                <abbr title="Time to live: leave your provider's default">TTL</abbr>
+              </th>
+              {priority && <th className="px-3 py-2 font-medium">Priority</th>}
+              <th className="px-3 py-2 font-medium">Status</th>
             </tr>
+          </thead>
+          <tbody>
+            {records.map((r) => (
+              <tr key={r.type + r.name} className="border-t border-border align-middle">
+                <td className="px-3 py-2.5 font-mono">{r.type}</td>
+                <td className="px-3 py-2.5">
+                  <CopyText text={r.host} label={`${r.type} name ${r.host}`} />
+                </td>
+                <td className="px-3 py-2.5">
+                  <CopyText text={r.value} show={shorten(r.value)} label={`${r.type} value`} />
+                </td>
+                <td className="px-3 py-2.5 text-fg-muted">Auto</td>
+                {priority && <td className="px-3 py-2.5 font-mono">{r.priority ?? ""}</td>}
+                <td className="px-3 py-2.5">
+                  <StatusBadge status={r.status} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** Email, at a glance: where store emails come from now, and what to do next. */
+function EmailSummary({ d }: { d: StoreDomainView }) {
+  const e = d.email;
+  if (!e) return null;
+  const tone =
+    e.status === "verified" ? "success" : e.status === "other_email" ? "neutral" : "warning";
+  const label =
+    e.status === "verified"
+      ? "Sending from your domain"
+      : e.status === "other_email"
+        ? "Not used for email"
+        : "Waiting for DNS";
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-surface-sunken px-3 py-2 text-sm">
+      <Mail aria-hidden className="size-4 text-fg-muted" />
+      <span className="font-medium">Store emails</span>
+      <Badge tone={tone}>{label}</Badge>
+      {e.sending_from && (
+        <span className="text-fg-muted">
+          Customers see <span className="font-mono text-fg">{e.sending_from}</span>
+        </span>
+      )}
+      {e.note && <p className="w-full text-fg-muted">{e.note}</p>}
+    </div>
+  );
+}
+
+function DomainSetup({ d }: { d: StoreDomainView }) {
+  const sitePending = d.status === "pending";
+  const groups = GROUPS.map((g) => ({
+    ...g,
+    records: d.dns.filter((r) => r.group === g.id && (g.id !== "website" || sitePending)),
+  })).filter((g) => g.records.length > 0);
+  if (groups.length === 0) return null;
+  // The part of every name the provider adds itself: "send.brand.com" − "send".
+  const sample = groups[0]!.records[0]!;
+  const zone =
+    sample.host === "@" ? sample.name : sample.name.slice(sample.host.length + 1) || d.hostname;
+  return (
+    <div className="mt-3 rounded-lg border border-border p-4">
+      <ol className="space-y-1 text-sm text-fg-muted">
+        <li>
+          <strong className="text-fg">1.</strong> Open the <strong>DNS</strong> settings where you
+          bought the domain:{" "}
+          {DNS_HELP.map((h, i) => (
+            <span key={h.name}>
+              {i > 0 && ", "}
+              <a
+                className="inline-flex items-center gap-0.5 text-primary underline-offset-2 hover:underline"
+                href={h.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {h.name}
+                <ExternalLink aria-hidden className="size-3" />
+              </a>
+            </span>
           ))}
-        </tbody>
-      </table>
+          …
+        </li>
+        <li>
+          <strong className="text-fg">2.</strong> Add each record below, with the name exactly as
+          shown: your provider adds <span className="font-mono">.{zone}</span> itself. Leave TTL at
+          your provider&apos;s default (Auto). Remove any other A or CNAME record with the same
+          name. Keep your MX records: your inbox stays as it is.
+        </li>
+        <li>
+          <strong className="text-fg">3.</strong> Choose{" "}
+          <strong>{sitePending ? "Verify" : "Check email records"}</strong>. Changes can take a few
+          minutes, sometimes up to 48 hours.
+        </li>
+      </ol>
+      {d.last_error && sitePending && <p className="mt-2 text-sm text-warning">{d.last_error}</p>}
+      {groups.map((g) => (
+        <RecordGroup
+          key={g.id}
+          hostname={d.hostname}
+          title={g.title}
+          text={g.text}
+          optional={g.optional}
+          records={g.records}
+        />
+      ))}
     </div>
   );
 }
@@ -135,13 +375,18 @@ export default function DomainsPage() {
                           </a>
                         </Button>
                       )}
-                      {canEdit && d.status === "pending" && (
+                      {canEdit && (d.status === "pending" || emailWaiting(d)) && (
                         <Button
                           size="sm"
                           loading={action.isPending && action.variables?.kind === "verify"}
-                          onClick={() => run({ kind: "verify", id: d.id }, "Domain connected")}
+                          onClick={() =>
+                            run(
+                              { kind: "verify", id: d.id },
+                              d.status === "pending" ? "Domain connected" : "Records checked",
+                            )
+                          }
                         >
-                          Verify
+                          {d.status === "pending" ? "Verify" : "Check email records"}
                         </Button>
                       )}
                       {canEdit && d.status === "active" && !d.is_primary && (
@@ -167,27 +412,8 @@ export default function DomainsPage() {
                       )}
                     </div>
                   </div>
-                  {d.status === "pending" && (
-                    <div className="mt-2 text-sm">
-                      <ol className="list-decimal space-y-1 pl-5 text-fg-muted">
-                        <li>
-                          Sign in where you bought the domain (GoDaddy, Namecheap, Cloudflare…) and
-                          open its <strong>DNS</strong> settings.
-                        </li>
-                        <li>
-                          Add each record below. If the provider adds the domain for you, enter only
-                          the first part of the name, such as <code>@</code>, <code>www</code> or{" "}
-                          <code>_shopsyard-verify</code>.
-                        </li>
-                        <li>
-                          Remove any other A or CNAME record with the same name, then choose{" "}
-                          <strong>Verify</strong>. Changes can take a few minutes.
-                        </li>
-                      </ol>
-                      {d.last_error && <p className="mt-1 text-warning">{d.last_error}</p>}
-                      <DnsTable d={d} />
-                    </div>
-                  )}
+                  <EmailSummary d={d} />
+                  {(d.status === "pending" || emailWaiting(d)) && <DomainSetup d={d} />}
                 </li>
               ))}
             </ul>

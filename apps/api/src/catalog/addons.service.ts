@@ -14,6 +14,7 @@ import { AppException } from "../common/app-exception";
 import type { ResolvedMarket } from "../commerce/markets/markets.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { CatalogActor } from "./categories.service";
+import { SELLABLE_LEVELS, sellableFree } from "../inventory/inventory.service";
 
 type Client = Prisma.TransactionClient | PrismaService;
 
@@ -23,7 +24,7 @@ const GROUP_INCLUDE = {
     include: {
       linked_variant: {
         include: {
-          inventory: { where: { location: { is_default: true } } },
+          inventory: { where: SELLABLE_LEVELS },
           product: {
             include: {
               media: {
@@ -439,6 +440,5 @@ function linkedInStock(o: AddonOptionRow): boolean {
   const v = o.linked_variant;
   if (!v) return false;
   if (!v.inventory_tracking || v.continue_selling) return true;
-  const level = v.inventory[0];
-  return (level?.on_hand ?? 0) - (level?.reserved ?? 0) > 0;
+  return sellableFree(v.inventory) > 0;
 }

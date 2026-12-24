@@ -3,6 +3,8 @@ import { Prisma } from "@cartforge/database";
 import {
   ERROR_CODES,
   LOW_STOCK_MAX,
+  colorSwatch,
+  isColorOption,
   type ListResponse,
   type StorefrontCategory,
   type StorefrontCategoryDetail,
@@ -26,7 +28,9 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ExtensionsService } from "../extensions/extensions.service";
 import { MarketsService, type ResolvedMarket } from "../commerce/markets/markets.service";
 import { AddonsService } from "../catalog/addons.service";
+import { LabelsService } from "../catalog/labels.service";
 import { SalesService } from "../commerce/sales/sales.service";
+import { SELLABLE_LEVELS, sellableFree } from "../inventory/inventory.service";
 
 const PRODUCT_INCLUDE = {
   variants: {
@@ -34,7 +38,7 @@ const PRODUCT_INCLUDE = {
     orderBy: { position: "asc" },
     include: {
       option_values: { include: { option_value: { include: { option: true } } } },
-      inventory: { where: { location: { is_default: true } } },
+      inventory: { where: SELLABLE_LEVELS },
     },
   },
   options: { orderBy: { position: "asc" }, include: { values: { orderBy: { position: "asc" } } } },
@@ -97,6 +101,7 @@ export class StorefrontService {
     private readonly markets: MarketsService,
     private readonly sales: SalesService,
     private readonly addons: AddonsService,
+    private readonly labels: LabelsService,
     private readonly extensions: ExtensionsService,
   ) {}
 
@@ -114,6 +119,15 @@ export class StorefrontService {
       );
       return new Map([...priced].map(([id, p]) => [id, p.price_minor]));
     });
+  }
+
+  /** Adds each product's labels (worked out on the server so every page agrees). */
+  private async withLabels<T extends StorefrontProduct>(
+    storeId: string,
+    products: T[],
+  ): Promise<T[]> {
+    const labels = await this.labels.forStorefront(storeId, products);
+    return products.map((p) => ({ ...p, labels: labels.get(p.id) ?? [] }));
   }
 
   /** The shopper's market from a request's `market` value ("primary"/unknown → primary). */
@@ -228,8 +242,8 @@ export class StorefrontService {
     }
     if (q.q) {
       // Every word must match somewhere: the name, vendor, a tag ("printed"), an option
-      // value (a colour), a category or a collection ("Satin"), so "black satin" finds
-      // black satin abayas.
+      // value (a colour) or its base colour ("red" finds Crimson), a category or a
+      // collection ("Satin"), so "black satin" finds black satin abayas.
       const words = q.q.trim().split(/\s+/).filter(Boolean).slice(0, 8);
       for (const word of words) {
         const like = `%${word.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -239,6 +253,10 @@ export class StorefrontService {
                      WHERE ta.product_id = p.id AND t.name ILIKE ${like})
           OR EXISTS (SELECT 1 FROM product_options po JOIN product_option_values pv ON pv.option_id = po.id
                      WHERE po.product_id = p.id AND pv.value ILIKE ${like})
+          OR EXISTS (SELECT 1 FROM product_options po JOIN product_option_values pv ON pv.option_id = po.id
+                     JOIN store_colors sc ON sc.store_id = po.store_id AND sc.name_key = lower(pv.value)
+                     WHERE po.product_id = p.id
+                       AND lower(${word}) IN (SELECT lower(b) FROM unnest(sc.base_colors) b))
           OR EXISTS (SELECT 1 FROM product_categories pc2 JOIN categories c2 ON c2.id = pc2.category_id
                      WHERE pc2.product_id = p.id AND c2.name ILIKE ${like})
           OR EXISTS (SELECT 1 FROM collection_products cp2 JOIN collections co ON co.id = cp2.collection_id
@@ -270,9 +288,14 @@ export class StorefrontService {
     const cats = rows.length ? await this.visibleCategories(storeId) : new Map();
     const ratings = rows.length ? await this.showsRatings(storeId) : false;
     return {
-      data: await this.inMarket(
-        ids.map((id) => this.toPublic(byId.get(id)!, market.pricing.store_currency, cats, ratings)),
-        market,
+      data: await this.withLabels(
+        storeId,
+        await this.inMarket(
+          ids.map((id) =>
+            this.toPublic(byId.get(id)!, market.pricing.store_currency, cats, ratings),
+          ),
+          market,
+        ),
       ),
       meta: {
         page: q.page,
@@ -307,7 +330,8 @@ export class StorefrontService {
         market,
         hidden,
       );
-      return { ...out!, addons: await this.productAddons(storeId, p.id, market) };
+      const [labelled] = await this.withLabels(storeId, [out!]);
+      return { ...labelled!, addons: await this.productAddons(storeId, p.id, market) };
     }
     const redirect = await this.prisma.urlRedirect.findUnique({
       where: { store_id_path_from: { store_id: storeId, path_from: `/products/${handle}` } },
@@ -364,7 +388,12 @@ export class StorefrontService {
       ],
       market,
     );
-    return { ...out!, status: p.status, addons: await this.productAddons(storeId, p.id, market) };
+    const [labelled] = await this.withLabels(storeId, [out!]);
+    return {
+      ...labelled!,
+      status: p.status,
+      addons: await this.productAddons(storeId, p.id, market),
+    };
   }
 
   /** Active categories whose ancestors are all active, in tree order. */
@@ -623,8 +652,7 @@ export class StorefrontService {
     const images = p.media.map((m) => storefrontMedia(m.asset, m.alt_text ?? m.asset.alt_text));
     const imageIndex = new Map(p.media.map((m, i) => [m.media_asset_id, i]));
     const variants = p.variants.map((v) => {
-      const level = v.inventory[0];
-      const available = (level?.on_hand ?? 0) - (level?.reserved ?? 0);
+      const available = sellableFree(v.inventory);
       return {
         id: v.id,
         title: v.title,
@@ -655,7 +683,22 @@ export class StorefrontService {
       compare_at_min_minor: compares.length ? Math.min(...compares) : null,
       available: variants.some((v) => v.available),
       images,
-      options: p.options.map((o) => ({ name: o.name, values: o.values.map((v) => v.value) })),
+      options: p.options.map((o) => {
+        // A colour option's values carry the colour the admin shows: the one picked for the
+        // value, else the standard colour its name stands for ("Black", "Navy").
+        const colour = isColorOption(o.name) || o.linked_attribute === "color";
+        const swatches = Object.fromEntries(
+          o.values.flatMap((v) => {
+            const swatch = colour ? colorSwatch(v.value, v.swatch) : v.swatch;
+            return swatch ? [[v.value, swatch]] : [];
+          }),
+        );
+        return {
+          name: o.name,
+          values: o.values.map((v) => v.value),
+          ...(Object.keys(swatches).length && { swatches }),
+        };
+      }),
       variants,
       tags: p.tags.map((t) => t.tag.name).sort(),
       categories: p.categories

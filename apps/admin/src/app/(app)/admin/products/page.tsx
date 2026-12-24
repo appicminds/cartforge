@@ -71,6 +71,7 @@ import {
 } from "@/lib/products";
 import { useDebounced } from "@/lib/use-debounced";
 import { useSession } from "@/lib/session";
+import { BulkLabelDialog } from "@/components/products/product-labels";
 
 const PAGE_SIZES = [10, 25, 50, 100];
 type StatusTab = "all" | "active" | "draft" | "archived";
@@ -190,6 +191,7 @@ function ProductsPageInner() {
     | "remove_categories"
   >(null);
   const [bulkFailures, setBulkFailures] = useState<BulkResult | null>(null);
+  const [bulkLabel, setBulkLabel] = useState<"add" | "remove" | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   // Selection is per page/filters: clear it whenever the visible list changes.
   const listKey = JSON.stringify(params);
@@ -703,6 +705,12 @@ function ProductsPageInner() {
               },
               { label: "Add to categories", onSelect: () => setBulkPick("add_categories") },
               { label: "Remove from categories", onSelect: () => setBulkPick("remove_categories") },
+              ...(canWrite
+                ? [
+                    { label: "Add label", onSelect: () => setBulkLabel("add") },
+                    { label: "Remove label", onSelect: () => setBulkLabel("remove") },
+                  ]
+                : []),
               ...(canDelete
                 ? [
                     {
@@ -736,6 +744,13 @@ function ProductsPageInner() {
           await runBulk(payload);
           setBulkPick(null);
         }}
+      />
+
+      <BulkLabelDialog
+        action={bulkLabel}
+        productIds={[...selected]}
+        onClose={() => setBulkLabel(null)}
+        onDone={() => setBulkLabel(null)}
       />
 
       <ConfirmDialog

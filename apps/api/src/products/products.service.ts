@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
+import { categoryExists } from "../catalog/taxonomy";
 import { Prisma, storeScoped, type Product, type ProductVariant } from "@cartforge/database";
 import {
   CATALOG_ERROR_CODES,
@@ -30,7 +31,7 @@ import { InventoryService } from "../inventory/inventory.service";
 import { MEDIA_RESOURCE, MediaService } from "../media/media.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { toDetail, toListItem, type ListAggregates } from "./product.mapper";
-import { VariantsService, isSkuViolation, skuTaken } from "./variants.service";
+import { VARIANT_TX, VariantsService, isSkuViolation, skuTaken } from "./variants.service";
 import { publishErrors, type PublishCandidate } from "./publish-rules";
 
 export interface ActorContext {
@@ -51,7 +52,15 @@ const LIVE = { deleted_at: null } as const;
 const MAX_HANDLE_ATTEMPTS = 50;
 
 /** Fields recorded in audit before/after (description is noted, not copied). */
-const AUDITED_FIELDS = ["title", "handle", "product_type", "vendor", "status", "taxable"] as const;
+const AUDITED_FIELDS = [
+  "title",
+  "handle",
+  "product_type",
+  "vendor",
+  "taxonomy_category",
+  "status",
+  "taxable",
+] as const;
 const PRICE_FIELDS = ["price_minor", "compare_at_minor", "cost_minor"] as const;
 
 const MEDIA_INCLUDE = {
@@ -191,15 +200,15 @@ export class ProductsService {
     });
     // Same 404 for "other store" and "missing" so IDs can't be probed (BE-012).
     if (!product) throw AppException.notFound("Product");
-    const [currency, actors, location] = await Promise.all([
+    const [currency, actors, locations] = await Promise.all([
       this.storeCurrency(this.prisma, storeId),
       this.actors([product.created_by, product.updated_by]),
-      this.inventory.defaultLocation(this.prisma, storeId),
+      this.inventory.activeLocations(this.prisma, storeId),
     ]);
     const paths = product.categories.length
       ? new Map((await this.categories.list(storeId)).map((c) => [c.id, c.path]))
       : new Map<string, string>();
-    return toDetail(product, currency, location.id, actors, paths);
+    return toDetail(product, currency, locations, actors, paths);
   }
 
   // ───────────── Commands ─────────────
@@ -237,7 +246,8 @@ export class ProductsService {
           ? await this.assertHandleFree(tx, ctx.store_id, input.handle)
           : await this.generateHandle(tx, ctx.store_id, input.title);
 
-        if (input.status === "active") {
+        const setup = input.variant_setup?.options.length ? input.variant_setup : undefined;
+        if (input.status === "active" && !setup) {
           this.assertPublishable({
             title: input.title,
             handle,
@@ -255,6 +265,7 @@ export class ProductsService {
             handle,
             product_type: input.product_type,
             vendor: input.vendor ?? null,
+            taxonomy_category: knownCategory(input.taxonomy_category),
             status: input.status,
             taxable: input.taxable ?? true,
             seo_title: input.seo_title ?? null,
@@ -314,6 +325,30 @@ export class ProductsService {
           );
         }
         await this.syncOrganization(tx, ctx.store_id, product.id, input);
+        if (setup) {
+          // After media, so variants can pick one of the product's images.
+          await this.variants.applyIn(
+            tx,
+            product.id,
+            { ...setup, confirm_removals: true },
+            this.variantActor(ctx),
+            { creating: true },
+          );
+          if (input.status === "active") {
+            const variants = await tx.productVariant.findMany({
+              where: { product_id: product.id, ...LIVE },
+              select: { title: true, price_minor: true },
+            });
+            this.assertPublishable({
+              title: input.title,
+              handle,
+              product_type: "variable",
+              variant_count: variants.length,
+              price_minor: null,
+              unpriced_variants: variants.filter((v) => v.price_minor === null).map((v) => v.title),
+            });
+          }
+        }
         await this.outbox.emit(tx, {
           store_id: ctx.store_id,
           event_type: "product.created",
@@ -339,11 +374,12 @@ export class ProductsService {
           ip: ctx.ip,
         });
         return product.id;
-      });
+      }, VARIANT_TX);
       return this.get(ctx.store_id, id);
     } catch (err) {
       if (input.handle && isHandleViolation(err)) throw handleTaken(input.handle);
       if (input.sku && isSkuViolation(err)) throw skuTaken(input.sku);
+      if (input.variant_setup && isSkuViolation(err)) throw skuTaken("(variants)", "variants");
       throw err;
     }
   }
@@ -355,6 +391,24 @@ export class ProductsService {
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM products WHERE id = ${id}::uuid AND store_id = ${ctx.store_id}::uuid AND deleted_at IS NULL FOR UPDATE`;
         if (!locked.length) throw AppException.notFound("Product");
+
+        // Options and variants first, so the rest (pricing rules, publishing) sees them.
+        // Variant images wait for the gallery below when it changes in the same save
+        // (a variant may use a picture that is only now being added).
+        const setup = input.variant_setup;
+        const deferImages = Boolean(setup && input.media !== undefined);
+        if (setup)
+          await this.variants.applyIn(
+            tx,
+            id,
+            deferImages
+              ? {
+                  ...setup,
+                  variants: setup.variants?.map(({ media_asset_id: _m, ...d }) => d),
+                }
+              : setup,
+            this.variantActor(ctx),
+          );
 
         const current = await tx.product.findUniqueOrThrow({
           where: { id },
@@ -377,6 +431,8 @@ export class ProductsService {
 
         if (input.title !== undefined) set("title", input.title);
         if (input.vendor !== undefined) set("vendor", input.vendor);
+        if (input.taxonomy_category !== undefined)
+          set("taxonomy_category", knownCategory(input.taxonomy_category));
         if (input.taxable !== undefined) set("taxable", input.taxable);
         if (input.seo_title !== undefined) set("seo_title", input.seo_title);
         if (input.seo_description !== undefined) set("seo_description", input.seo_description);
@@ -490,6 +546,8 @@ export class ProductsService {
           const after = await this.syncMedia(tx, ctx.store_id, id, nextMedia, primary);
           if (before !== JSON.stringify(after)) changed.add("media");
         }
+        if (setup && deferImages)
+          await this.variants.applyDraftImages(tx, ctx.store_id, id, setup.variants ?? []);
 
         if (input.status !== undefined && input.status !== current.status) {
           if (!ctx.can_publish) throw this.publishForbidden();
@@ -544,9 +602,10 @@ export class ProductsService {
           request_id: ctx.request_id,
           ip: ctx.ip,
         });
-      });
+      }, VARIANT_TX);
     } catch (err) {
       if (input.handle && isHandleViolation(err)) throw handleTaken(input.handle);
+      if (input.variant_setup && isSkuViolation(err)) throw skuTaken("(variants)", "variants");
       throw err;
     }
     return this.get(ctx.store_id, id);
@@ -658,6 +717,7 @@ export class ProductsService {
                 store_id: ctx.store_id,
                 value: v.value,
                 position: v.position,
+                swatch: v.swatch,
               })),
             },
           },
@@ -1105,8 +1165,8 @@ export class ProductsService {
              MAX(v.price_minor) AS price_max,
              SUM(CASE WHEN v.inventory_tracking THEN COALESCE(l.on_hand, 0) - COALESCE(l.reserved, 0) END) AS available
       FROM product_variants v
-      JOIN inventory_locations loc ON loc.store_id = v.store_id AND loc.is_default
-      LEFT JOIN inventory_levels l ON l.variant_id = v.id AND l.location_id = loc.id
+      LEFT JOIN (inventory_levels l JOIN inventory_locations loc ON loc.id = l.location_id AND loc.status = 'active')
+        ON l.variant_id = v.id
       WHERE v.deleted_at IS NULL AND v.product_id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
       GROUP BY v.product_id`;
     const n = (v: bigint | null) => (v === null ? null : Number(v));
@@ -1161,6 +1221,15 @@ export class ProductsService {
       price_minor: num(v.price_minor),
       compare_at_minor: num(v.compare_at_minor),
       cost_minor: num(v.cost_minor),
+    };
+  }
+
+  private variantActor(ctx: ActorContext) {
+    return {
+      store_id: ctx.store_id,
+      user_id: ctx.user_id,
+      request_id: ctx.request_id,
+      can_adjust_inventory: ctx.can_adjust_inventory,
     };
   }
 
@@ -1239,4 +1308,14 @@ export class ProductsService {
     });
     return new Map(users.map((u) => [u.id, u]));
   }
+}
+
+/** A category id from the taxonomy, or a 422 on the Category field. */
+function knownCategory(id: string | null | undefined): string | null {
+  if (!id) return null;
+  if (!categoryExists(id))
+    throw AppException.validation([
+      { path: "taxonomy_category", message: "Choose a category from the list.", code: "invalid" },
+    ]);
+  return id;
 }

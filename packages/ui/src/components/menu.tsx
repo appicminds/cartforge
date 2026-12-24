@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "../cn";
+import { Floating } from "./floating";
 
 export interface MenuItem {
   label: string;
@@ -42,12 +43,13 @@ export function Menu({
     if (restore) buttonRef.current?.focus();
   };
 
+  const panel = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!open) return;
-    // Focus the first enabled item once the menu renders.
-    itemRefs.current.find((el) => el && !el.disabled)?.focus();
     const onDown = (e: MouseEvent) =>
-      !rootRef.current?.contains(e.target as Node) && setOpen(false);
+      !rootRef.current?.contains(e.target as Node) &&
+      !panel.current?.contains(e.target as Node) &&
+      setOpen(false);
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
@@ -98,42 +100,47 @@ export function Menu({
       >
         {trigger}
       </button>
-      {open && (
-        <div
-          id={menuId}
-          role="menu"
-          aria-label={label}
-          onKeyDown={onMenuKey}
-          className={cn(
-            "absolute top-9 z-(--cf-z-dropdown) min-w-44 rounded-lg border border-border bg-surface-raised p-1 shadow-lg",
-            align === "end" ? "right-0" : "left-0",
-          )}
-        >
-          {items.map((item, i) => (
-            <button
-              key={item.label}
-              ref={(el) => {
-                itemRefs.current[i] = el;
-              }}
-              role="menuitem"
-              type="button"
-              tabIndex={-1}
-              disabled={item.disabled}
-              onClick={() => {
-                close(false);
-                item.onSelect();
-              }}
-              className={cn(
-                "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm outline-none hover:bg-surface-sunken focus-visible:bg-surface-sunken disabled:opacity-50 [&_svg]:size-4",
-                item.destructive ? "text-danger" : "text-fg",
-              )}
-            >
-              {item.icon}
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <Floating
+        anchor={buttonRef}
+        open={open}
+        align={align}
+        matchWidth={false}
+        panelRef={(node) => {
+          panel.current = node;
+          // Focus the first enabled item once the menu shows.
+          if (node && !node.contains(document.activeElement))
+            itemRefs.current.find((el) => el && !el.disabled)?.focus();
+        }}
+        id={menuId}
+        role="menu"
+        aria-label={label}
+        onKeyDown={onMenuKey}
+        className="min-w-44 bg-surface-raised"
+      >
+        {items.map((item, i) => (
+          <button
+            key={item.label}
+            ref={(el) => {
+              itemRefs.current[i] = el;
+            }}
+            role="menuitem"
+            type="button"
+            tabIndex={-1}
+            disabled={item.disabled}
+            onClick={() => {
+              close(false);
+              item.onSelect();
+            }}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm outline-none hover:bg-surface-sunken focus-visible:bg-surface-sunken disabled:opacity-50 [&_svg]:size-4",
+              item.destructive ? "text-danger" : "text-fg",
+            )}
+          >
+            {item.icon}
+            {item.label}
+          </button>
+        ))}
+      </Floating>
     </div>
   );
 }

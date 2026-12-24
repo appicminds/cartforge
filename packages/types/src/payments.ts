@@ -16,6 +16,15 @@ export interface CredentialField {
   secret: boolean;
   required: boolean;
   hint?: string;
+  /** "toggle": an on/off switch, saved as "on" / "off" (never secret). */
+  type?: "text" | "toggle";
+  /** For a toggle: its value until the store sets one. */
+  default?: "on" | "off";
+}
+
+/** A toggle setting's value: what's saved, else its default. */
+export function toggleOn(field: CredentialField, saved: string | undefined): boolean {
+  return (saved ?? field.default ?? "off") === "on";
 }
 
 export interface ProviderInfo {
@@ -95,7 +104,7 @@ export const PAYMENT_PROVIDERS_INFO: ProviderInfo[] = [
     key: "stripe",
     name: "Stripe",
     checkout_label: "Card, Apple Pay or Google Pay",
-    checkout_description: "Pay securely by card or wallet on Stripe's checkout page.",
+    checkout_description: "Pay securely by card or wallet.",
     currencies: null,
     refunds: true,
     maturity: "stable",
@@ -115,6 +124,40 @@ export const PAYMENT_PROVIDERS_INFO: ProviderInfo[] = [
         secret: true,
         required: true,
         hint: "whsec_… from the webhook endpoint you add in Stripe (use the URL below).",
+      },
+      {
+        key: "publishable_key",
+        label: "Publishable key",
+        secret: false,
+        required: false,
+        hint: "pk_test_… or pk_live_…. With it, customers pay on your checkout page; without it, on Stripe's page.",
+      },
+      {
+        key: "apple_pay",
+        label: "Apple Pay",
+        secret: false,
+        required: false,
+        type: "toggle",
+        default: "on",
+        hint: "Shown in Safari and on Apple devices with a card in Wallet. Your shop's domain must be registered for Apple Pay in Stripe (Settings → Payment methods → Payment method domains).",
+      },
+      {
+        key: "google_pay",
+        label: "Google Pay",
+        secret: false,
+        required: false,
+        type: "toggle",
+        default: "on",
+        hint: "Shown in Chrome and on Android with a saved card.",
+      },
+      {
+        key: "express_checkout",
+        label: "Express checkout at the top of checkout",
+        secret: false,
+        required: false,
+        type: "toggle",
+        default: "on",
+        hint: "Apple Pay and Google Pay buttons above the address form: the wallet fills in the shopper's details and delivery address, and they pay in one step. Hidden while checkout has a required custom field (a wallet can't fill it in). Off: wallets are offered on the payment step only.",
       },
     ],
   },
@@ -145,4 +188,22 @@ export interface PaymentRedirect {
   method: "GET" | "POST";
   url: string;
   fields: Record<string, string>;
+  /**
+   * Pay on the store's own page instead (Stripe Payment Element). When set, the
+   * storefront shows the card form and ignores `url`; the provider sends the shopper
+   * to `return_url` when the payment needs no more steps.
+   */
+  embedded?: EmbeddedPayment;
+}
+
+export interface EmbeddedPayment {
+  provider: "stripe";
+  publishable_key: string;
+  client_secret: string;
+  return_url: string;
+  amount_minor: number;
+  currency: string;
+  email: string | null;
+  /** The store's wallet settings (off: not offered). */
+  wallets?: { apple_pay: boolean; google_pay: boolean };
 }

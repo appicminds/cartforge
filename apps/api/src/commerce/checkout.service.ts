@@ -34,6 +34,7 @@ import { generateToken, sha256 } from "../auth/tokens";
 import { AppException } from "../common/app-exception";
 import { OrderMailer } from "./order-mailer";
 import { PaymentAccountsService } from "./payments/accounts.service";
+import { stripeDigits, toUnits } from "./payments/amounts";
 import { isOnlineProvider } from "./payments/registry";
 import { OutboxService } from "../common/outbox.service";
 import { InventoryService } from "../inventory/inventory.service";
@@ -204,6 +205,95 @@ export class CheckoutService {
     }, TX_OPTIONS);
   }
 
+  /**
+   * Shipping methods (with prices) for an address, without saving anything: the address step
+   * shows them while the shopper is still typing.
+   */
+  async shippingQuotes(
+    cart: Cart,
+    address: { country: string; region?: string | null; city?: string | null },
+  ): Promise<ShippingOption[]> {
+    return this.prisma.$transaction(async (tx) => {
+      const market = await this.markets.resolve(cart.store_id, cart.market_id, null, tx);
+      const countries = await this.countriesFor(tx, cart.store_id, market);
+      if (countries && !countries.includes(address.country)) return [];
+      const cartView = await this.carts.viewIn(tx, cart);
+      return this.quotes(tx, cart.store_id, address, cartView, market);
+    }, TX_OPTIONS);
+  }
+
+  /**
+   * Express checkout (Apple Pay / Google Pay sheet): the delivery options for the address the
+   * wallet shares (country, region, city only), each with the order total it would make, in
+   * Stripe's units. Nothing is saved.
+   */
+  async expressQuotes(
+    cart: Cart,
+    address: { country: string; region?: string | null; city?: string | null },
+  ): Promise<
+    (ShippingOption & { total_minor: number; amount: number; shipping_amount: number })[]
+  > {
+    return this.prisma.$transaction(async (tx) => {
+      const market = await this.markets.resolve(cart.store_id, cart.market_id, null, tx);
+      const countries = await this.countriesFor(tx, cart.store_id, market);
+      if (countries && !countries.includes(address.country)) return [];
+      const cartView = await this.carts.viewIn(tx, cart);
+      const options = await this.quotes(tx, cart.store_id, address, cartView, market);
+      if (!options.length) return [];
+      const settings = await this.settings.get(cart.store_id, tx);
+      const checkout = await tx.checkout.findUnique({ where: { cart_id: cart.id } });
+      const { rules } = await this.discounts.forCheckout(
+        tx,
+        cart.store_id,
+        market,
+        checkout?.discount_code ?? null,
+        checkout?.email ?? null,
+      );
+      const collections = await this.collectionsOf(
+        tx,
+        cartView.lines.map((l) => l.product_id),
+      );
+      const discountLines = cartView.lines.map((l) => ({
+        key: l.id,
+        product_id: l.product_id,
+        collection_ids: collections.get(l.product_id) ?? [],
+        unit_price_minor: l.unit_price_minor,
+        quantity: l.quantity,
+      }));
+      const tax = resolveTax(settings, {
+        country: address.country,
+        region: address.region ?? null,
+      });
+      return options.map((o) => {
+        const selection = rules.length
+          ? selectDiscounts(rules, discountLines, o.price_minor)
+          : { line_minor: new Map<string, number>(), order_minor: 0, shipping_minor: 0 };
+        const totals = computeTotals({
+          lines: cartView.lines.map((l) => ({
+            key: l.id,
+            unit_price_minor: l.unit_price_minor,
+            quantity: l.quantity,
+            requires_shipping: l.requires_shipping,
+          })),
+          shipping_minor: o.price_minor - selection.shipping_minor,
+          line_discounts: cartView.lines.map((l) => selection.line_minor.get(l.id) ?? 0),
+          discount_minor: selection.order_minor,
+          tax: {
+            rate_bps: tax.rate_bps,
+            prices_include_tax: settings.prices_include_tax,
+            tax_shipping: settings.tax_shipping,
+          },
+        });
+        return {
+          ...o,
+          total_minor: totals.total_minor,
+          amount: toUnits(totals.total_minor, cart.currency, stripeDigits(cart.currency)),
+          shipping_amount: toUnits(o.price_minor, cart.currency, stripeDigits(cart.currency)),
+        };
+      });
+    }, TX_OPTIONS);
+  }
+
   /** Places the order. Wrapped by the idempotency layer in the controller. */
   async complete(cart: Cart, expectedTotal: number | undefined): Promise<PlacedOrder> {
     const placed = await this.prisma.$transaction(async (tx) => {
@@ -269,7 +359,12 @@ export class CheckoutService {
             view.billing_same_as_shipping ? view.shipping_address : view.billing_address,
           ),
           shipping_method: shipping
-            ? { id: shipping.id, name: shipping.name, price_minor: shipping.price_minor }
+            ? {
+                id: shipping.id,
+                name: shipping.name,
+                price_minor: shipping.price_minor,
+                estimate: shipping.estimate,
+              }
             : Prisma.DbNull,
           payment_method: provider.key,
           payment_method_label: provider.label,
@@ -321,25 +416,40 @@ export class CheckoutService {
         itemIds.set(line.id, item.id);
       }
 
-      // Stock: the checkout's holds become a sale.
-      await this.reservations.consumeIn(tx, checkout.id);
+      // Stock: the checkout's holds become a sale, taken from the locations that held
+      // it (anything not held, e.g. sold while out of stock, comes from the main location).
+      const holds = await this.reservations.consumeIn(tx, checkout.id);
       const tracked = await tx.productVariant.findMany({
         where: { id: { in: view.cart.lines.map((l) => l.variant_id) }, inventory_tracking: true },
         select: { id: true },
       });
       const trackedIds = new Set(tracked.map((t) => t.id));
-      for (const line of view.cart.lines) {
-        if (!trackedIds.has(line.variant_id)) continue;
-        await this.inventory.applyInTx(tx, {
-          store_id: cart.store_id,
-          variant_id: line.variant_id,
-          mode: "delta",
-          quantity: -line.quantity,
-          type: "sale",
-          reason: `Order ${number}`,
-          reference: { type: "order", id: order.id },
-          actor_id: null,
-        });
+      const sold = new Map<string, number>();
+      for (const line of view.cart.lines)
+        if (trackedIds.has(line.variant_id))
+          sold.set(line.variant_id, (sold.get(line.variant_id) ?? 0) + line.quantity);
+      for (const [variantId, quantity] of [...sold].sort((a, b) => a[0].localeCompare(b[0]))) {
+        let left = quantity;
+        const take: { location_id?: string; quantity: number }[] = [];
+        for (const h of holds.filter((x) => x.variant_id === variantId)) {
+          const q = Math.min(left, h.quantity);
+          if (q > 0) take.push({ location_id: h.location_id, quantity: q });
+          left -= q;
+        }
+        if (left > 0) take.push({ quantity: left });
+        for (const t of take) {
+          await this.inventory.applyInTx(tx, {
+            store_id: cart.store_id,
+            variant_id: variantId,
+            location_id: t.location_id,
+            mode: "delta",
+            quantity: -t.quantity,
+            type: "sale",
+            reason: `Order ${number}`,
+            reference: { type: "order", id: order.id },
+            actor_id: null,
+          });
+        }
       }
 
       const payment = await provider.initiate({
@@ -561,6 +671,20 @@ export class CheckoutService {
     return quoteShipping(methods, address, shippable, items);
   }
 
+  /** Stripe on the checkout page: its public key and the total in Stripe's units. */
+  private async stripeInline(storeId: string, totalMinor: number, currency: string) {
+    const publishable_key = await this.accounts.stripePublishableKey(storeId);
+    if (!publishable_key) return null;
+    const { express, ...wallets } = await this.accounts.stripeWallets(storeId);
+    return {
+      publishable_key,
+      wallets,
+      express: express && (wallets.apple_pay || wallets.google_pay),
+      amount: toUnits(totalMinor, currency, stripeDigits(currency)),
+      currency: currency.toLowerCase(),
+    };
+  }
+
   /** Re-validates the cart, refreshes stock holds and recomputes everything. */
   private async build(tx: Tx, cart: Cart, checkout: Checkout, hold: boolean): Promise<Built> {
     const settings = await this.settings.get(cart.store_id, tx);
@@ -708,11 +832,20 @@ export class CheckoutService {
       shipping_method_id: shipping?.id ?? null,
       payment_options: payments.map((p) => p.describe(settings)),
       payment_method: payment?.key ?? null,
+      stripe: payments.some((p) => p.key === "stripe")
+        ? await this.stripeInline(cart.store_id, totals.total_minor, cart.currency)
+        : null,
       custom_fields: settings.custom_fields,
       custom_field_values: customCheck.values,
-      terms: settings.terms_required
-        ? { required: true, label: settings.terms_label, url: settings.terms_url }
-        : null,
+      // A terms link without the checkbox: "By placing your order, you agree to …".
+      terms:
+        settings.terms_required || settings.terms_url
+          ? {
+              required: settings.terms_required,
+              label: settings.terms_label,
+              url: settings.terms_url,
+            }
+          : null,
       terms_accepted: checkout.terms_accepted,
       totals: {
         subtotal_minor: totals.subtotal_minor,

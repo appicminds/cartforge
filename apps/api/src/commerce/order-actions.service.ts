@@ -66,7 +66,7 @@ export class OrderActionsService {
   ) {}
 
   async markPaid(orderId: string, input: OrderMarkPaid, actor: OrderActor): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+    const notify = await this.prisma.$transaction(async (tx) => {
       const o = await this.lock(tx, actor.store_id, orderId);
       if (o.canceled_at) throw state("This order is canceled.");
       if (o.payment_status !== "pending" && o.payment_status !== "authorized")
@@ -91,7 +91,9 @@ export class OrderActionsService {
         },
       );
       await this.settle(tx, o.id, { payment_status: "paid" });
+      return input.notify_customer && !!o.email;
     });
+    if (notify) await this.mail.paymentReceived(actor.store_id, orderId);
   }
 
   async fulfill(orderId: string, input: FulfillmentCreate, actor: OrderActor): Promise<string> {

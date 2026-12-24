@@ -126,7 +126,8 @@ export function TrustBadges({ section }: { section: SectionInstance; ctx: Sectio
           className={
             grid
               ? "grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
-              : "flex flex-wrap justify-center gap-x-10 gap-y-6"
+              : // Phones: one left-aligned column, so icons and text line up; wider: a centred row.
+                "flex flex-col gap-y-6 sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-10"
           }
         >
           {items.map((b) => (

@@ -57,6 +57,7 @@ export function MarkPaidDialog({
   const action = useOrderAction(order.id);
   const toast = useToast();
   const [reference, setReference] = useState("");
+  const [notify, setNotify] = useState(true);
   return (
     <Dialog
       open={open}
@@ -79,7 +80,10 @@ export function MarkPaidDialog({
         onSubmit={(e) => {
           e.preventDefault();
           action.mutate(
-            { kind: "mark-paid", body: { reference: reference || undefined } },
+            {
+              kind: "mark-paid",
+              body: { reference: reference || undefined, notify_customer: notify && !!order.email },
+            },
             {
               onSuccess: () => {
                 toast.success("Payment recorded");
@@ -102,6 +106,16 @@ export function MarkPaidDialog({
             />
           )}
         </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={notify && !!order.email}
+            disabled={!order.email}
+            onChange={(e) => setNotify(e.target.checked)}
+          />
+          Email the customer that their payment was received
+        </label>
       </form>
     </Dialog>
   );
