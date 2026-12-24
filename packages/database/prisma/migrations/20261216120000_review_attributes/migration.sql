@@ -1,8 +1,12 @@
+-- Safe to re-run: every statement checks first (docs/RELEASE-CHECKS.md 1.3).
 -- CreateEnum
-CREATE TYPE "ReviewAttributeKind" AS ENUM ('recommend', 'scale', 'choice');
+DO $$ BEGIN
+  CREATE TYPE "ReviewAttributeKind" AS ENUM ('recommend', 'scale', 'choice');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- CreateTable
-CREATE TABLE "review_attributes" (
+CREATE TABLE IF NOT EXISTS "review_attributes" (
     "id" UUID NOT NULL,
     "store_id" UUID NOT NULL,
     "kind" "ReviewAttributeKind" NOT NULL,
@@ -19,7 +23,7 @@ CREATE TABLE "review_attributes" (
 );
 
 -- CreateTable
-CREATE TABLE "review_attribute_values" (
+CREATE TABLE IF NOT EXISTS "review_attribute_values" (
     "id" UUID NOT NULL,
     "store_id" UUID NOT NULL,
     "review_id" UUID NOT NULL,
@@ -32,23 +36,35 @@ CREATE TABLE "review_attribute_values" (
 );
 
 -- CreateIndex
-CREATE INDEX "review_attributes_store_id_position_idx" ON "review_attributes"("store_id", "position");
+CREATE INDEX IF NOT EXISTS "review_attributes_store_id_position_idx" ON "review_attributes"("store_id", "position");
 
 -- CreateIndex
-CREATE INDEX "review_attribute_values_attribute_id_idx" ON "review_attribute_values"("attribute_id");
+CREATE INDEX IF NOT EXISTS "review_attribute_values_attribute_id_idx" ON "review_attribute_values"("attribute_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "review_attribute_values_review_id_attribute_id_key" ON "review_attribute_values"("review_id", "attribute_id");
+CREATE UNIQUE INDEX IF NOT EXISTS "review_attribute_values_review_id_attribute_id_key" ON "review_attribute_values"("review_id", "attribute_id");
 
 -- AddForeignKey
-ALTER TABLE "review_attributes" ADD CONSTRAINT "review_attributes_store_id_fkey" FOREIGN KEY ("store_id") REFERENCES "stores"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "review_attributes" ADD CONSTRAINT "review_attributes_store_id_fkey" FOREIGN KEY ("store_id") REFERENCES "stores"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "review_attribute_values" ADD CONSTRAINT "review_attribute_values_store_id_fkey" FOREIGN KEY ("store_id") REFERENCES "stores"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "review_attribute_values" ADD CONSTRAINT "review_attribute_values_store_id_fkey" FOREIGN KEY ("store_id") REFERENCES "stores"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "review_attribute_values" ADD CONSTRAINT "review_attribute_values_review_id_fkey" FOREIGN KEY ("review_id") REFERENCES "reviews"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "review_attribute_values" ADD CONSTRAINT "review_attribute_values_review_id_fkey" FOREIGN KEY ("review_id") REFERENCES "reviews"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "review_attribute_values" ADD CONSTRAINT "review_attribute_values_attribute_id_fkey" FOREIGN KEY ("attribute_id") REFERENCES "review_attributes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+  ALTER TABLE "review_attribute_values" ADD CONSTRAINT "review_attribute_values_attribute_id_fkey" FOREIGN KEY ("attribute_id") REFERENCES "review_attributes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
