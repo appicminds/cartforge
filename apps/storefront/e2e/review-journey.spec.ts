@@ -55,7 +55,12 @@ test.describe("review journey", () => {
       custom_fields: [],
     });
     courier = `Journey courier ${RUN}`;
-    await api.post("/shipping-methods", { name: courier, price_minor: 0, countries: ["US"] });
+    // Two countries, so checkout shows the Country / region list (with one it is fixed and hidden).
+    await api.post("/shipping-methods", {
+      name: courier,
+      price_minor: 0,
+      countries: ["US", "CA"],
+    });
     handle = (
       await api.post("/products", {
         title,
