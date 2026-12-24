@@ -158,10 +158,19 @@ describe("review highlights", () => {
     const nw = await login(app, "owner@cartforge.test");
     const northwind = await prisma.store.findFirstOrThrow({ where: { name: "Northwind Goods" } });
     const other = api(app, nw, northwind.id);
+    // Reviews on in the other store too, so the 404 is about the review, not the app. Put the
+    // store back as it was afterwards: other tests expect Reviews off in Northwind.
+    const before = await prisma.storeApp.findUnique({
+      where: { store_id_app_key: { store_id: northwind.id, app_key: "reviews" } },
+    });
     await other.post("/apps/reviews/install");
-    await other
-      .post(`/reviews/${r.id}/highlights`, { text: "Soft and cool all night." })
-      .expect(404);
-    await other.delete(`/reviews/${r.id}/highlights/${after.highlights[0].id}`).expect(404);
+    try {
+      await other
+        .post(`/reviews/${r.id}/highlights`, { text: "Soft and cool all night." })
+        .expect(404);
+      await other.delete(`/reviews/${r.id}/highlights/${after.highlights[0].id}`).expect(404);
+    } finally {
+      if (before?.status !== "installed") await other.delete("/apps/reviews").expect(200);
+    }
   });
 });
