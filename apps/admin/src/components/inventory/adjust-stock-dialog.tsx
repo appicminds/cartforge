@@ -53,15 +53,18 @@ export function AdjustStockDialog({
   const [loc, setLoc] = useState<string | undefined>(undefined);
   const locationId = target?.location_id ?? loc ?? locations[0]?.id;
 
+  // A fresh form each time the dialog opens, or for another variant: not when the caller
+  // re-renders with an equal target (the product reloading), which would wipe what was typed.
+  const opened = target ? `${target.variant_id}:${target.location_id ?? ""}` : null;
   useEffect(() => {
-    if (!target) return;
+    if (!opened) return;
     setLoc(undefined);
     setMode("delta");
     setQty("");
     setReason("received");
     setNote("");
     setError(null);
-  }, [target]);
+  }, [opened]);
 
   const n = qty.trim() === "" ? null : Number(qty);
   const valid = n !== null && Number.isInteger(n) && (mode === "set" ? n >= 0 : n !== 0);

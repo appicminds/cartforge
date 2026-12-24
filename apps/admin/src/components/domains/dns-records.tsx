@@ -160,7 +160,7 @@ export function RecordsTable({
               <th scope="col" className="w-20 px-3 py-2 font-medium">
                 Type
               </th>
-              <th scope="col" className="w-44 px-3 py-2 font-medium">
+              <th scope="col" className="w-56 px-3 py-2 font-medium">
                 Name
               </th>
               {mode === "update" && (
