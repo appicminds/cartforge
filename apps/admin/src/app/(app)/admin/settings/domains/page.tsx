@@ -112,11 +112,13 @@ function StatusBadge({ status }: { status: string | null | undefined }) {
 }
 
 function RecordGroup({
+  hostname,
   title,
   text,
   optional,
   records,
 }: {
+  hostname: string;
   title: string;
   text: string;
   optional?: boolean;
@@ -167,7 +169,9 @@ function RecordGroup({
       </ul>
       <div className="mt-2 hidden overflow-x-auto rounded-lg border border-border sm:block">
         <table className="w-full table-fixed text-left text-xs">
-          <caption className="sr-only">{title} records</caption>
+          <caption className="sr-only">
+            {title} records for {hostname}
+          </caption>
           <colgroup>
             <col className="w-20" />
             <col className="w-48" />
@@ -288,6 +292,7 @@ function DomainSetup({ d }: { d: StoreDomainView }) {
       {groups.map((g) => (
         <RecordGroup
           key={g.id}
+          hostname={d.hostname}
           title={g.title}
           text={g.text}
           optional={g.optional}
