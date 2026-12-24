@@ -1,9 +1,16 @@
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import type { StoreDomain } from "@cartforge/database";
-import { PLATFORM_ERROR_CODES, type ResolvedStore, type StoreDomainView } from "@cartforge/types";
+import {
+  PLATFORM_ERROR_CODES,
+  type EmailDomainRecord,
+  type ResolvedStore,
+  type StoreDomainEmail,
+  type StoreDomainView,
+} from "@cartforge/types";
 import { AuditService } from "../audit/audit.service";
 import { AppException } from "../common/app-exception";
 import { API_ENV, type ApiEnv } from "../config/env";
+import { StoreEmailDomainService } from "../mail/store-email-domain.service";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   DNS_RESOLVER,
@@ -29,6 +36,19 @@ const LEGACY_TXT_VALUE = "cartforge-verify";
  * A root domain (example.com, brand.com.pk) can't hold a CNAME at most DNS
  * providers, so it gets an A record; anything deeper (www.example.com) a CNAME.
  */
+/** The domain store emails would come from for a connected hostname: www.brand.com → brand.com. */
+export const emailDomainFor = (hostname: string) => hostname.replace(/^www\./, "");
+
+type DomainEmail = { email: StoreDomainEmail; records: EmailDomainRecord[] } | null;
+
+function emailPurpose(r: EmailDomainRecord): string {
+  if (r.type === "MX") return "Email: receives bounced emails";
+  if (r.type === "CNAME") return "Email: lets ShopsYard send as your domain";
+  if (r.name.includes("_domainkey")) return "Email: signs your store's emails (DKIM)";
+  if (/^v=spf1/i.test(r.value)) return "Email: lets ShopsYard send as your domain (SPF)";
+  return "Email: lets your store send as your domain";
+}
+
 export function isRootDomain(hostname: string): boolean {
   const labels = hostname.split(".");
   if (labels.length <= 2) return true;
@@ -56,6 +76,7 @@ export class DomainsService {
     @Inject(API_ENV) private readonly env: ApiEnv,
     @Inject(DOMAIN_PROVIDER) private readonly provider: DomainProvider,
     @Inject(DNS_RESOLVER) private readonly dns: DnsResolver,
+    private readonly emailDomains: StoreEmailDomainService,
   ) {}
 
   private cnameTarget(): string | null {
@@ -65,7 +86,22 @@ export class DomainsService {
     );
   }
 
-  toView(d: StoreDomain): StoreDomainView {
+  /** The email side of a custom domain; never stops the website side from working. */
+  private async emailFor(d: StoreDomain, mode: "sync" | "check"): Promise<DomainEmail> {
+    if (d.kind !== "custom") return null;
+    try {
+      return await this.emailDomains.forDomain(
+        d.store_id,
+        emailDomainFor(d.hostname),
+        mode,
+        this.env.EMAIL_FROM,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  toView(d: StoreDomain, mail: DomainEmail = null): StoreDomainView {
     const dns: StoreDomainView["dns"] = [];
     if (d.kind === "custom") {
       dns.push({
@@ -93,7 +129,37 @@ export class DomainsService {
             : "Sends visitors to your store",
         });
     }
+    const emailDomain = emailDomainFor(d.hostname);
+    for (const r of mail?.records ?? []) {
+      if (!["TXT", "CNAME", "A", "MX"].includes(r.type)) continue;
+      const bare = r.name.replace(/\.$/, "");
+      // An MX on the domain itself is for receiving email at the provider: adding it would
+      // take the merchant's own inbox (Gmail, Outlook…) away. Sending never needs it.
+      if (r.type === "MX" && (!bare || bare === "@" || bare === emailDomain)) continue;
+      dns.push({
+        type: r.type as StoreDomainView["dns"][number]["type"],
+        name:
+          !bare || bare === "@"
+            ? emailDomain
+            : bare === emailDomain || bare.endsWith(`.${emailDomain}`)
+              ? bare
+              : `${bare}.${emailDomain}`,
+        value: r.value,
+        ...(r.priority != null && { priority: r.priority }),
+        purpose: emailPurpose(r),
+        status: r.status,
+      });
+    }
+    if (mail?.records.length)
+      dns.push({
+        type: "TXT",
+        name: `_dmarc.${emailDomain}`,
+        value: "v=DMARC1; p=none;",
+        purpose: "Email: recommended, keeps store emails out of spam (DMARC)",
+        optional: true,
+      });
     return {
+      email: mail?.email ?? null,
       id: d.id,
       hostname: d.hostname,
       kind: d.kind,
@@ -110,7 +176,15 @@ export class DomainsService {
       where: { store_id: storeId },
       orderBy: [{ is_primary: "desc" }, { kind: "asc" }, { created_at: "asc" }],
     });
-    return rows.map((d) => this.toView(d));
+    // www.brand.com and brand.com share one email domain: look it up once.
+    const mail = new Map<string, Promise<DomainEmail>>();
+    return Promise.all(
+      rows.map(async (d) => {
+        const key = emailDomainFor(d.hostname);
+        if (!mail.has(key)) mail.set(key, this.emailFor(d, "sync"));
+        return this.toView(d, d.kind === "custom" ? await mail.get(key)! : null);
+      }),
+    );
   }
 
   async add(hostname: string, actor: DomainActor): Promise<StoreDomainView> {
@@ -155,13 +229,16 @@ export class DomainsService {
       await this.record(tx, actor, "domain.added", d.id, { hostname });
       return d;
     });
-    return this.toView(created);
+    // The email records go in the same trip to the DNS provider as the website's.
+    return this.toView(created, await this.emailFor(created, "sync"));
   }
 
   async verify(id: string, actor: DomainActor): Promise<StoreDomainView> {
     const d = await this.prisma.storeDomain.findFirst({ where: { id, store_id: actor.store_id } });
     if (!d) throw notFound();
-    if (d.status === "active") return this.toView(d);
+    // "Verify" checks the email records too, so one button covers everything in the table.
+    const mail = await this.emailFor(d, "check");
+    if (d.status === "active") return this.toView(d, mail);
     const lookup = async (name: string) => {
       try {
         return (await this.dns.resolveTxt(name)).map((parts) => parts.join(""));
@@ -228,7 +305,7 @@ export class DomainsService {
       await this.record(tx, actor, "domain.verified", id, { hostname: d.hostname });
       return u;
     });
-    return this.toView(updated);
+    return this.toView(updated, mail);
   }
 
   async makePrimary(id: string, actor: DomainActor): Promise<StoreDomainView[]> {
@@ -273,6 +350,14 @@ export class DomainsService {
       await this.record(tx, actor, "domain.removed", id, { hostname: d.hostname });
     });
     if (d.status === "active") await this.provider.detach(d.hostname);
+    // Emails stop coming from the domain once no hostname of it is connected.
+    const emailDomain = emailDomainFor(d.hostname);
+    const others = await this.prisma.storeDomain.findMany({
+      where: { store_id: actor.store_id, kind: "custom" },
+      select: { hostname: true },
+    });
+    if (!others.some((o) => emailDomainFor(o.hostname) === emailDomain))
+      await this.emailDomains.release(actor.store_id, emailDomain).catch(() => undefined);
   }
 
   /** Host → active store, for the shared storefront. "www." falls back to the bare domain. */

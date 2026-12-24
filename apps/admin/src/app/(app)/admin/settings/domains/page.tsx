@@ -21,8 +21,41 @@ import { ApiError } from "@/lib/api-client";
 import { useDomainAction, useDomains, usePlatformConfig } from "@/lib/platform";
 import { useSession } from "@/lib/session";
 
+/** The email records still need adding (or the provider hasn't found them yet). */
+const emailWaiting = (d: StoreDomainView) =>
+  !!d.email && ["not_started", "pending", "failed"].includes(d.email.status);
+
+const recordStatus: Record<string, { label: string; tone: "success" | "warning" | "danger" }> = {
+  verified: { label: "Found", tone: "success" },
+  failed: { label: "Not found", tone: "danger" },
+};
+
+function EmailLine({ d }: { d: StoreDomainView }) {
+  const e = d.email;
+  if (!e) return null;
+  const verified = e.status === "verified";
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+      <Badge tone={verified ? "success" : e.status === "other_email" ? "neutral" : "warning"}>
+        {verified
+          ? "Email: connected"
+          : e.status === "other_email"
+            ? "Email: not used"
+            : "Email: waiting for DNS"}
+      </Badge>
+      {e.sending_from && (
+        <span className="text-fg-muted">
+          Store emails come from <span className="font-mono">{e.sending_from}</span>
+        </span>
+      )}
+      {e.note && <p className="w-full text-fg-muted">{e.note}</p>}
+    </div>
+  );
+}
+
 function DnsTable({ d }: { d: StoreDomainView }) {
   const toast = useToast();
+  const showStatus = d.dns.some((r) => r.status);
   return (
     <div className="mt-3 overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-left text-xs">
@@ -33,6 +66,7 @@ function DnsTable({ d }: { d: StoreDomainView }) {
             <th className="px-3 py-2 font-medium">Name</th>
             <th className="px-3 py-2 font-medium">Value</th>
             <th className="px-3 py-2 font-medium">Why</th>
+            {showStatus && <th className="px-3 py-2 font-medium">Status</th>}
           </tr>
         </thead>
         <tbody>
@@ -41,6 +75,9 @@ function DnsTable({ d }: { d: StoreDomainView }) {
               <td className="px-3 py-2 font-mono">{r.type}</td>
               <td className="px-3 py-2 font-mono break-all">{r.name}</td>
               <td className="px-3 py-2 font-mono break-all">
+                {r.priority != null && (
+                  <span className="mr-2 text-fg-muted">Priority {r.priority}</span>
+                )}
                 <span>{r.value}</span>
                 <button
                   type="button"
@@ -54,7 +91,19 @@ function DnsTable({ d }: { d: StoreDomainView }) {
                   <Copy aria-hidden className="size-3.5" />
                 </button>
               </td>
-              <td className="px-3 py-2 text-fg-muted">{r.purpose}</td>
+              <td className="px-3 py-2 text-fg-muted">
+                {r.purpose}
+                {r.optional && <span className="block">Skip it if you already have one.</span>}
+              </td>
+              {showStatus && (
+                <td className="px-3 py-2">
+                  {r.status ? (
+                    <Badge tone={recordStatus[r.status]?.tone ?? "warning"}>
+                      {recordStatus[r.status]?.label ?? "Waiting"}
+                    </Badge>
+                  ) : null}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -135,13 +184,18 @@ export default function DomainsPage() {
                           </a>
                         </Button>
                       )}
-                      {canEdit && d.status === "pending" && (
+                      {canEdit && (d.status === "pending" || emailWaiting(d)) && (
                         <Button
                           size="sm"
                           loading={action.isPending && action.variables?.kind === "verify"}
-                          onClick={() => run({ kind: "verify", id: d.id }, "Domain connected")}
+                          onClick={() =>
+                            run(
+                              { kind: "verify", id: d.id },
+                              d.status === "pending" ? "Domain connected" : "Records checked",
+                            )
+                          }
                         >
-                          Verify
+                          {d.status === "pending" ? "Verify" : "Check email records"}
                         </Button>
                       )}
                       {canEdit && d.status === "active" && !d.is_primary && (
@@ -167,7 +221,8 @@ export default function DomainsPage() {
                       )}
                     </div>
                   </div>
-                  {d.status === "pending" && (
+                  <EmailLine d={d} />
+                  {(d.status === "pending" || emailWaiting(d)) && (
                     <div className="mt-2 text-sm">
                       <ol className="list-decimal space-y-1 pl-5 text-fg-muted">
                         <li>
@@ -176,12 +231,16 @@ export default function DomainsPage() {
                         </li>
                         <li>
                           Add each record below. If the provider adds the domain for you, enter only
-                          the first part of the name, such as <code>@</code>, <code>www</code> or{" "}
-                          <code>_shopsyard-verify</code>.
+                          the first part of the name, such as <code>@</code>, <code>www</code>,{" "}
+                          <code>_shopsyard-verify</code> or <code>send</code>.
                         </li>
                         <li>
-                          Remove any other A or CNAME record with the same name, then choose{" "}
-                          <strong>Verify</strong>. Changes can take a few minutes.
+                          Remove any other A or CNAME record with the same name (keep your MX
+                          records: your inbox stays as it is), then choose{" "}
+                          <strong>
+                            {d.status === "pending" ? "Verify" : "Check email records"}
+                          </strong>
+                          . Changes can take a few minutes.
                         </li>
                       </ol>
                       {d.last_error && <p className="mt-1 text-warning">{d.last_error}</p>}

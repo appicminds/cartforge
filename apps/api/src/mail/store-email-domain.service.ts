@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@cartforge/database";
-import type { EmailDomainRecord, EmailDomainView } from "@cartforge/types";
+import type { EmailDomainRecord, EmailDomainView, StoreDomainEmail } from "@cartforge/types";
 import { AppException } from "../common/app-exception";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -118,12 +118,18 @@ export class StoreEmailDomainService {
       );
     const taken = await this.prisma.store.findFirst({
       where: { email_domain: domain, id: { not: storeId } },
-      select: { id: true },
+      select: { id: true, email_domain_ref: true, email_domain_status: true },
     });
-    if (taken)
+    if (taken?.email_domain_status === "verified")
       throw AppException.conflict(
         `${domain} is already set up by another store. Contact support if it's yours.`,
       );
+    // An unproven claim by another store must not block the real owner: only the owner can
+    // add the DNS records, and the provider gives every claim its own key.
+    if (taken) {
+      if (taken.email_domain_ref) await this.provider.remove(taken.email_domain_ref);
+      await this.save(taken.id, null);
+    }
     // An earlier domain (the store email changed): let it go first.
     if (s.email_domain_ref) await this.provider.remove(s.email_domain_ref);
     return this.view(await this.save(storeId, await this.provider.add(domain)), fromEnv);
@@ -138,6 +144,65 @@ export class StoreEmailDomainService {
       await this.save(storeId, await this.provider.verify(s.email_domain_ref)),
       fromEnv,
     );
+  }
+
+  /**
+   * Settings → Domains: the email side of a connected domain. When the store email is on it,
+   * the domain is added to the provider (once), so its records can be shown beside the
+   * website's; "sync" reads the provider's state, "check" asks it to look up the records now.
+   * Null when this installation doesn't send email. Provider errors become the note.
+   */
+  async forDomain(
+    storeId: string,
+    domain: string,
+    mode: "sync" | "check",
+    fromEnv: string | undefined,
+  ): Promise<{ email: StoreDomainEmail; records: EmailDomainRecord[] } | null> {
+    if (!this.provider.available) return null;
+    let s = await this.load(storeId);
+    if (domainOf(s.contact_email) !== domain) {
+      return {
+        email: {
+          status: "other_email",
+          sending_from: this.view(s, fromEnv).sending_from,
+          note: s.contact_email
+            ? `Your store email is ${s.contact_email}. To send emails from ${domain}, change it in Settings → General to an address on it, like orders@${domain}.`
+            : `To send emails from ${domain}, save a store email on it in Settings → General, like orders@${domain}.`,
+        },
+        records: [],
+      };
+    }
+    let note: string | null = null;
+    try {
+      const started = s.email_domain === domain && !!s.email_domain_ref;
+      if (!started) {
+        if (!this.blocker(s)) {
+          await this.start(storeId, fromEnv);
+          s = await this.load(storeId);
+        }
+      } else if (s.email_domain_status !== "verified") {
+        const ref = s.email_domain_ref!;
+        s = await this.save(
+          storeId,
+          mode === "check" ? await this.provider.verify(ref) : await this.provider.get(ref),
+        );
+      }
+    } catch (err) {
+      note = (err as Error).message;
+    }
+    const v = this.view(s, fromEnv);
+    return {
+      email: { status: v.status, sending_from: v.sending_from, note: note ?? v.reason },
+      records: v.records,
+    };
+  }
+
+  /** The domain was disconnected from the store: emails go back to the platform's address. */
+  async release(storeId: string, domain: string): Promise<void> {
+    const s = await this.load(storeId);
+    if (s.email_domain !== domain) return;
+    if (s.email_domain_ref) await this.provider.remove(s.email_domain_ref);
+    await this.save(storeId, null);
   }
 
   /** Back to the platform's address. */

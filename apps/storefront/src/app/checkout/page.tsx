@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { CartNotices } from "@/components/cart-notices";
+import { StepTop } from "@/components/checkout/step-top";
 import { InformationStep, PaymentStep, ShippingStep } from "@/components/checkout/steps";
 import { OrderSummary } from "@/components/checkout/summary";
 import { currentMarket, storefront } from "@/lib/api";
@@ -238,6 +239,7 @@ export default async function CheckoutPage({ searchParams }: Props) {
   return (
     <div className="sf-container mx-auto max-w-[62rem] py-6 md:py-10">
       <div className="mb-6 flex flex-col gap-4 md:mb-8 md:flex-row md:items-end md:gap-8">
+        <StepTop step={step} />
         <h1 className="sf-co-title">{step === "payment" ? "Payment" : "Checkout"}</h1>
         <div className="md:pb-2">
           <StepPills steps={steps} current={current} />
