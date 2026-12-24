@@ -244,6 +244,9 @@ importers:
       '@stripe/stripe-js':
         specifier: ^7.10.0
         version: 7.10.0
+      '@vercel/blob':
+        specifier: 2.8.2
+        version: 2.8.2
       modern-screenshot:
         specifier: 4.7.0
         version: 4.7.0

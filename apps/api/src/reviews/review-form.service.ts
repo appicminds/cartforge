@@ -10,8 +10,12 @@ import { API_ENV, type ApiEnv } from "../config/env";
 import { ExtensionsService } from "../extensions/extensions.service";
 import { MediaService, type UploadedFile } from "../media/media.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { RedisService } from "../redis/redis.service";
 import { reviewFlags } from "./review-checks";
+import { reviewVideoId } from "./review-video-id";
+import { checkAnswers, questionsFor, saveAnswers } from "./review-answers";
 import { setReviewPhotos, uploadReviewPhotos } from "./review-photos";
+import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewRewardsService } from "./review-rewards.service";
 import { ReviewsService } from "./reviews.service";
 
@@ -37,6 +41,7 @@ export interface ReviewFormContext {
 export class ReviewFormService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
     private readonly extensions: ExtensionsService,
     private readonly accounts: CustomerAccountsService,
     private readonly media: MediaService,
@@ -44,6 +49,7 @@ export class ReviewFormService {
     private readonly rewards: ReviewRewardsService,
     private readonly outbox: OutboxService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly notifications: ReviewNotificationsService,
   ) {}
 
   private ipHash(ip: string | undefined): string | null {
@@ -146,10 +152,19 @@ export class ReviewFormService {
       }
     }
 
-    const mediaIds = await uploadReviewPhotos(this.media, storeId, files);
+    // Answers are checked before any photo is stored.
+    const asked = await questionsFor(this.prisma, storeId, product.id);
+    const answers = checkAnswers(asked, input.answers);
+    const mediaIds = [
+      ...(await uploadReviewPhotos(this.media, storeId, files)),
+      ...(input.video_id
+        ? [await reviewVideoId(this.prisma, this.redis, storeId, input.video_id, null)]
+        : []),
+    ];
     const bot = input.website.trim() !== "";
     const hurried = input.elapsed_ms !== undefined && input.elapsed_ms < MIN_FORM_MS;
-    const flagged = reviewFlags(input.title, input.body, input.author_name).length > 0;
+    const flagged =
+      reviewFlags([input.title, input.body, input.author_name], s.blocked_words).length > 0;
     const min = s.auto_publish_min_rating;
     const status: ReviewStatus = bot
       ? "spam"
@@ -190,6 +205,13 @@ export class ReviewFormService {
         },
       });
       await setReviewPhotos(tx, storeId, r.id, mediaIds);
+      await saveAnswers(
+        tx,
+        storeId,
+        r.id,
+        asked.map((q) => q.id),
+        answers,
+      );
       await this.reviews.refreshRatings(tx, [product.id]);
       const emit = (event: string) =>
         this.outbox.emit(tx, {
@@ -204,6 +226,7 @@ export class ReviewFormService {
       return r;
     });
     if (status === "published") await this.rewards.afterPublish(storeId, [row.id]);
+    await this.notifications.newReview(storeId, row.id);
     // A bot sees the same answer as a person whose review waits for approval.
     return { status: status === "published" ? "published" : "pending", verified: row.verified };
   }

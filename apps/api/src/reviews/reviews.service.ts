@@ -19,7 +19,9 @@ import { AppException } from "../common/app-exception";
 import { OutboxService } from "../common/outbox.service";
 import { mediaUrls } from "../media/media.mapper";
 import { PrismaService } from "../prisma/prisma.service";
+import { ANSWERS_INCLUDE, answerViews } from "./review-answers";
 import { exportReviews } from "./review-export";
+import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewRewardsService } from "./review-rewards.service";
 
 export interface ReviewActor {
@@ -47,6 +49,11 @@ const REVIEW_INCLUDE = {
     orderBy: { position: "asc" },
     include: { asset: { include: { derivatives: true } } },
   },
+  ...ANSWERS_INCLUDE,
+  highlights: {
+    orderBy: { created_at: "asc" },
+    select: { id: true, text: true, created_at: true },
+  },
 } as const satisfies Prisma.ReviewInclude;
 
 type ReviewRow = Prisma.ReviewGetPayload<{ include: typeof REVIEW_INCLUDE }>;
@@ -70,6 +77,7 @@ export class ReviewsService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly rewards: ReviewRewardsService,
+    private readonly notifications: ReviewNotificationsService,
   ) {}
 
   async list(
@@ -83,6 +91,8 @@ export class ReviewsService {
     if (q.verified !== undefined) where.verified = q.verified;
     if (q.featured !== undefined) where.featured = q.featured;
     if (q.has_media !== undefined) where.media = q.has_media ? { some: {} } : { none: {} };
+    if (q.reported !== undefined) where.report_count = q.reported ? { gt: 0 } : 0;
+    if (q.from) where.submitted_at = { gte: new Date(`${q.from}T00:00:00Z`) };
     if (q.q) {
       const contains = { contains: q.q, mode: "insensitive" as const };
       where.OR = [
@@ -194,7 +204,7 @@ export class ReviewsService {
   }
 
   async update(id: string, input: ReviewUpdateInput, actor: ReviewActor): Promise<ReviewView> {
-    await this.prisma.$transaction(async (tx) => {
+    const firstReply = await this.prisma.$transaction(async (tx) => {
       const before = await tx.review.findFirst({ where: { id, store_id: actor.store_id } });
       if (!before) throw AppException.notFound("Review");
       const data: Prisma.ReviewUpdateInput = {};
@@ -214,8 +224,11 @@ export class ReviewsService {
         if (data.status === "published")
           await this.emit(tx, actor.store_id, "review.published", id, before.product_id);
       }
+      return Boolean(input.reply) && !before.reply_body;
     });
     if (input.status === "published") await this.rewards.afterPublish(actor.store_id, [id]);
+    // The first public reply is emailed to the reviewer; edits aren't.
+    if (firstReply) await this.notifications.replied(actor.store_id, id);
     return this.get(actor.store_id, id);
   }
 
@@ -403,9 +416,24 @@ function view(r: ReviewRow): ReviewView {
       r.reply_body && r.replied_at
         ? { body: r.reply_body, replied_at: r.replied_at.toISOString() }
         : null,
+    private_replied_at: r.private_replied_at?.toISOString() ?? null,
+    helpful_count: r.helpful_count,
+    report_count: r.report_count,
+    answers: answerViews(r.answers, { enabledOnly: false }),
+    highlights: r.highlights.map((h) => ({
+      id: h.id,
+      text: h.text,
+      created_at: h.created_at.toISOString(),
+    })),
     media: r.media.map((m) => {
       const u = mediaUrls(m.asset);
-      return { id: m.id, url: u.url, thumbnail_url: u.thumb_url, alt: m.asset.alt_text };
+      return {
+        id: m.id,
+        url: u.url,
+        thumbnail_url: u.thumb_url,
+        alt: m.asset.alt_text,
+        video_url: u.video_url,
+      };
     }),
     submitted_at: r.submitted_at.toISOString(),
     published_at: r.published_at?.toISOString() ?? null,

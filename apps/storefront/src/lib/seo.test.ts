@@ -47,6 +47,8 @@ describe("structured data", () => {
       variant_title: null,
       media: [],
       reply: null,
+      helpful_count: 0,
+      answers: [],
       submitted_at: "2026-12-01T10:00:00.000Z",
     };
     const ld = productJsonLd(product(), "u", { average: 4.5, count: 2, reviews: [review] });

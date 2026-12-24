@@ -1,7 +1,23 @@
-/** Star rating in the Reviews star colour (the theme's accent unless the merchant set one). No hooks: works in server and client components. */
+import { iconMask } from "@/lib/review-icons";
 
-const STAR =
-  "M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95L12 2.5z";
+/**
+ * Star rating in the Reviews star colour (the theme's accent unless the merchant set one) and
+ * icon (Settings → Look; `--sf-review-icon` from the store's review style). No hooks: works in
+ * server and client components.
+ */
+
+/** The rating icon, filled and as an outline, as CSS masks in the current colour. */
+export const FILL = `var(--sf-review-icon, ${iconMask("star", true)})`;
+export const LINE = `var(--sf-review-icon-line, ${iconMask("star", false)})`;
+export const mask = (m: string): React.CSSProperties => ({
+  background: "currentColor",
+  maskImage: m,
+  WebkitMaskImage: m,
+  maskSize: "100% 100%",
+  WebkitMaskSize: "100% 100%",
+  maskRepeat: "no-repeat",
+  WebkitMaskRepeat: "no-repeat",
+});
 
 export const formatRating = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
@@ -34,17 +50,13 @@ export function Stars({
             className="relative inline-block shrink-0"
             style={{ width: size, height: size }}
           >
-            <svg viewBox="0 0 24 24" width={size} height={size} className="absolute inset-0">
-              <path d={STAR} fill="none" stroke="currentColor" strokeWidth="1.5" />
-            </svg>
+            <span className="absolute inset-0" style={mask(LINE)} />
             {fill > 0 && (
               <span
                 className="absolute inset-y-0 left-0 overflow-hidden"
                 style={{ width: `${fill * 100}%` }}
               >
-                <svg viewBox="0 0 24 24" width={size} height={size}>
-                  <path d={STAR} fill="currentColor" stroke="currentColor" strokeWidth="1.5" />
-                </svg>
+                <span className="block" style={{ width: size, height: size, ...mask(FILL) }} />
               </span>
             )}
           </span>

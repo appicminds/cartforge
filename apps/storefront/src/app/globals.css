@@ -78,7 +78,7 @@
     color: #fff;
     font-variant-numeric: lining-nums tabular-nums;
   }
-  /* Reviews app: star colour and font from Reviews → Settings → Branding, else the theme's. */
+  /* Reviews app: star colour, icon and font from Reviews → Settings → Look, else the theme's. */
   .sf-stars {
     color: var(--sf-review-star, var(--sf-accent));
   }
@@ -487,5 +487,13 @@ body:has([data-sticky-buy][data-open="true"]) {
 @media (min-width: 768px) {
   body:has([data-sticky-buy][data-open="true"]) {
     padding-bottom: 5rem;
+  }
+}
+
+/* Reviews app: the review popup comes in from below. */
+@keyframes sf-pop {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
   }
 }

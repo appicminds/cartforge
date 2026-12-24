@@ -111,6 +111,8 @@ export class MediaService {
     poster: UploadedFile,
     file: UploadedFile | undefined,
     actor: MediaActor,
+    /** "review": a shopper's review video, kept out of the library. */
+    origin: "library" | "review" = "library",
   ): Promise<MediaAssetSummary> {
     let checksum = input.checksum_sha256;
     const stored: StoredObject[] = [];
@@ -195,6 +197,7 @@ export class MediaService {
             original_filename: input.filename.slice(0, 255) || null,
             mime_type: input.mime_type,
             size_bytes: video.size,
+            origin,
             width: input.width,
             height: input.height,
             duration_ms: input.duration_ms,

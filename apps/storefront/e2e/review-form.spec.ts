@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { CatalogApi, RUN } from "./catalog-api";
 
@@ -74,6 +75,38 @@ test.describe("write a review on the product page", () => {
       });
     }).toPass({ timeout: 20_000 });
     await expect(page.locator("#reviews").getByText("Sara M.")).toBeVisible();
+  });
+
+  test("a shopper adds a video that plays on the page", async ({ page }) => {
+    await page.goto(`/products/${handle}`);
+    const section = page.locator("#reviews");
+    await section.getByRole("button", { name: "Write a review" }).click();
+    const form = section.getByRole("region", { name: "Write a review" });
+
+    await form
+      .locator('input[name="video-picker"]')
+      .setInputFiles(join(__dirname, "fixtures/clip.webm"));
+    await expect(form.getByRole("img", { name: "Your video" })).toBeVisible({ timeout: 30_000 });
+
+    await form.locator("label").filter({ hasText: "5 stars, Excellent" }).click();
+    await form.getByLabel("Your review (optional)").fill("Here it is on the sofa.");
+    await form.getByLabel("Name shown with your review").fill("Ali K.");
+    await form.getByLabel("Email").fill(`video+${RUN}@example.com`);
+    await page.waitForTimeout(3000);
+    await form.getByRole("button", { name: "Submit review" }).click();
+    await expect(form.getByRole("status")).toHaveText(/Your review is now on this page/);
+
+    const play = page.getByRole("button", { name: "Play video from Ali K." }).first();
+    await expect(async () => {
+      await page.reload();
+      await expect(play).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 20_000 });
+    await play.click();
+    const dialog = page.getByRole("dialog", { name: "Video from Ali K." });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator("video")).toHaveAttribute("src", /.+/);
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeHidden();
   });
 
   test("customers-only form asks shoppers to sign in", async ({ page }) => {

@@ -19,6 +19,8 @@ export const SEED_STORES = {
     name: "Northwind Goods",
     handle: "northwind",
     currency: "USD",
+    /** The demo store sends many review requests in tests: more than a trial's 10 a month. */
+    plan: "growth",
   },
   second: {
     id: "00000000-0000-4000-8000-000000000002",
@@ -90,7 +92,12 @@ export async function seed(databaseUrl?: string): Promise<void> {
     for (const store of Object.values(SEED_STORES)) {
       await prisma.store.upsert({
         where: { id: store.id },
-        update: { name: store.name, currency: store.currency, handle: store.handle },
+        update: {
+          name: store.name,
+          currency: store.currency,
+          handle: store.handle,
+          ...("plan" in store ? { plan: store.plan } : {}),
+        },
         create: { ...store, contact_email: "hello@cartforge.test" },
       });
       // SaaS edition: each store's automatic <handle>.<PLATFORM_DOMAIN> address.

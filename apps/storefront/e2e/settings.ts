@@ -39,3 +39,17 @@ export function reviewToken(id: string) {
     .subarray(0, 16);
   return `${Buffer.from(id.replace(/-/g, ""), "hex").toString("base64url")}.${sig.toString("base64url")}`;
 }
+
+/** A review email's open/click token, signed as the API does (src/reviews/review-email-tracking.ts). */
+export function emailTrackToken(id: string, email: "request" | "reminder" = "request") {
+  const payload = Buffer.concat([
+    Buffer.from(id.replace(/-/g, ""), "hex"),
+    Buffer.from([email === "reminder" ? 1 : 0]),
+  ]);
+  const sig = createHmac("sha256", setting("SESSION_SECRET", ""))
+    .update("review-email:")
+    .update(payload)
+    .digest()
+    .subarray(0, 16);
+  return `${payload.toString("base64url")}.${sig.toString("base64url")}`;
+}

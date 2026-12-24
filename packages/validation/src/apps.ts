@@ -1,5 +1,33 @@
 import { z } from "zod";
-import type { AppKey } from "@cartforge/types";
+import {
+  REVIEW_DATE_FORMATS,
+  REVIEW_EMAIL_KEYS,
+  REVIEW_NAME_FORMATS,
+  REVIEW_STAR_ICONS,
+  type AppKey,
+  type ReviewEmailKey,
+} from "@cartforge/types";
+
+/** One email's changes from its default words (docs/APPS.md §6.2). Missing = the default. */
+export const reviewEmailOverrideSchema = z
+  .object({
+    subject: z.string().trim().min(1).max(150).optional(),
+    heading: z.string().trim().min(1).max(120).optional(),
+    body: z.string().trim().min(1).max(2000).optional(),
+    button: z.string().trim().min(1).max(40).optional(),
+    /** Optional blocks turned off (false) or on (true). */
+    blocks: z.record(z.string().max(30), z.boolean()).optional(),
+  })
+  .strict();
+export type ReviewEmailOverride = z.infer<typeof reviewEmailOverrideSchema>;
+
+const reviewEmailsSchema = z
+  .object(
+    Object.fromEntries(REVIEW_EMAIL_KEYS.map((k) => [k, reviewEmailOverrideSchema.optional()])) as {
+      [K in ReviewEmailKey]: z.ZodOptional<typeof reviewEmailOverrideSchema>;
+    },
+  )
+  .strict();
 
 /**
  * Reviews app settings (docs/APPS.md §3.1). Every field has a default, so `parse({})`
@@ -22,21 +50,57 @@ export const reviewsSettingsSchema = z
     auto_publish_min_rating: z.number().int().min(0).max(5).default(4),
     /** Who can write a review from the product page (email requests always work). */
     storefront_form: z.enum(["off", "customers", "anyone"]).default("off"),
-    /** Daily email to the store about new reviews. */
+    /** Who can ask a question from the product page; questions show once answered. */
+    questions_form: z.enum(["off", "customers", "anyone"]).default("anyone"),
+    /** An email to the store for each new review (Settings → Notifications). */
     new_review_digest: z.boolean().default(true),
+    /** An email to the store for each question a shopper asks. */
+    new_question_alert: z.boolean().default(true),
+    /** A summary email to the store every Monday. */
+    weekly_summary: z.boolean().default(true),
+    /** Who gets the store's emails; empty = the store's contact email. */
+    notify_emails: z.array(z.string().trim().toLowerCase().email().max(254)).max(5).default([]),
+    /** The week (YYYY-MM-DD, its Monday) of the last weekly summary; set by the API. */
+    weekly_summary_week: z.string().max(10).nullable().default(null),
+    /** Changed words and blocks of each email (Settings → Emails). */
+    emails: reviewEmailsSchema.default({}),
     /**
      * Thank-you discount: a one-use code emailed after a review with photos is published.
      * Never depends on the rating.
      */
     thank_you_enabled: z.boolean().default(false),
+    /** A percentage or a fixed amount off the next order. */
+    thank_you_type: z.enum(["percent", "fixed"]).default("percent"),
     /** Percent off the next order. */
     thank_you_percent: z.number().int().min(1).max(90).default(10),
+    /** Fixed amount off, in the store currency's minor units. */
+    thank_you_fixed_minor: z.number().int().min(1).max(100_000_000).default(1000),
     /** Days the code works. */
     thank_you_valid_days: z.number().int().min(1).max(365).default(30),
     /** Only reviews from real orders earn a code (reviews from the product-page form don't). */
     thank_you_verified_only: z.boolean().default(true),
 
-    // ── Branding (Settings → Branding). null = "Use theme": follow the live theme. ──
+    // ── Collecting → More options ──
+    /** The store's own words that hold a review for approval (whole words, any case). */
+    blocked_words: z.array(z.string().trim().min(1).max(40)).max(100).default([]),
+    /** When the store asked its past customers for reviews (once only); set by the API. */
+    past_orders_asked_at: z.string().max(40).nullable().default(null),
+    /** Products that never get an automatic review request (More options). */
+    request_excluded_product_ids: z.array(z.string().uuid()).max(200).default([]),
+
+    // ── Google Shopping (Settings → Collecting). Off until the merchant turns it on. ──
+    google_feed_enabled: z.boolean().default(false),
+    /** What identifies each product in the feed, matching the merchant's product feed. */
+    google_feed_id_source: z.enum(["sku", "barcode", "id", "none"]).default("sku"),
+    /** Put before SKUs and product IDs, e.g. a country code like "US_". */
+    google_feed_id_prefix: z
+      .string()
+      .trim()
+      .max(40)
+      .regex(/^[A-Za-z0-9_.:-]*$/, "Use letters, numbers, _ - . or : only")
+      .default(""),
+
+    // ── Look (Settings → Look). null = "Use theme": follow the live theme. ──
     /** Stars in every review widget; null = the theme's accent colour. */
     star_color: z
       .string()
@@ -51,6 +115,12 @@ export const reviewsSettingsSchema = z
       .default(null),
     /** Font of review widgets: one of the live theme's two fonts (no extra downloads). */
     widget_font: z.enum(["body", "heading"]).default("body"),
+    /** The rating icon in every widget. */
+    star_icon: z.enum(REVIEW_STAR_ICONS).default("star"),
+    /** Reviewers' names on the storefront: "Maya Lopez", "Maya L." or "M. L.". */
+    name_format: z.enum(REVIEW_NAME_FORMATS).default("full"),
+    /** Review dates: "12 Mar 2026" or "3 days ago". */
+    date_format: z.enum(REVIEW_DATE_FORMATS).default("date"),
 
     // ── Getting started (Dashboard) ──
     /** Checklist items the merchant marked done or skipped (see REVIEWS_SETUP_STEPS). */

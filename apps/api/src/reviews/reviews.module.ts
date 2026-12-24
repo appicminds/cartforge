@@ -11,8 +11,27 @@ import {
 } from "./review-requests.controller";
 import { ReviewFormService } from "./review-form.service";
 import { ReviewImportsService } from "./review-imports.service";
+import { ReviewPrivateReplyService } from "./review-private-reply.service";
 import { ReviewRequestsService } from "./review-requests.service";
+import { ReviewVideosService } from "./review-videos.service";
+import { ReviewEmailEventsService } from "./review-email-events.service";
+import { ReviewNotificationsService } from "./review-notifications.service";
+import { ReviewEmailEditorService } from "./review-email-editor.service";
 import { ReviewRewardsService } from "./review-rewards.service";
+import { ReviewWidgetsService } from "./review-widgets.service";
+import { ReviewAttributesService } from "./review-attributes.service";
+import { QuestionsController, QuestionsStorefrontController } from "./questions.controller";
+import { QuestionsService } from "./questions.service";
+import {
+  ReviewGoogleFeedController,
+  ReviewGoogleFeedStorefrontController,
+} from "./review-google-feed.controller";
+import { ReviewGoogleFeedService } from "./review-google-feed.service";
+import {
+  ReviewHighlightsController,
+  ReviewHighlightsStorefrontController,
+} from "./review-highlights.controller";
+import { ReviewHighlightsService } from "./review-highlights.service";
 import { ReviewsStorefrontController } from "./reviews-storefront.controller";
 import { ReviewsStorefrontService } from "./reviews-storefront.service";
 import { ReviewsController } from "./reviews.controller";
@@ -23,6 +42,14 @@ import { ReviewsService } from "./reviews.service";
 @Module({
   imports: [AuthModule, MediaModule, CommerceModule, ImportsModule],
   controllers: [
+    // Before ReviewsController, whose GET /reviews/:id would otherwise take /reviews/questions
+    // and /reviews/google-feed.
+    QuestionsController,
+    QuestionsStorefrontController,
+    ReviewGoogleFeedController,
+    ReviewGoogleFeedStorefrontController,
+    ReviewHighlightsController,
+    ReviewHighlightsStorefrontController,
     ReviewsController,
     ReviewsStorefrontController,
     ReviewRequestsController,
@@ -33,6 +60,16 @@ import { ReviewsService } from "./reviews.service";
     ReviewsDashboardService,
     ReviewsStorefrontService,
     ReviewRequestsService,
+    ReviewPrivateReplyService,
+    ReviewVideosService,
+    ReviewEmailEventsService,
+    ReviewNotificationsService,
+    ReviewEmailEditorService,
+    ReviewWidgetsService,
+    ReviewAttributesService,
+    QuestionsService,
+    ReviewGoogleFeedService,
+    ReviewHighlightsService,
     ReviewFormService,
     ReviewRewardsService,
     ReviewImportsService,

@@ -1,27 +1,29 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
-  BadgeCheck,
-  Bell,
   Camera,
   CheckCheck,
-  FileText,
   Inbox,
-  MailCheck,
   Paintbrush,
   Percent,
   Send,
+  ShoppingBag,
   Star,
   Upload,
 } from "lucide-react";
+import { formatMoney } from "@cartforge/validation";
 import { PERMISSIONS, type ReviewsDashboard } from "@cartforge/types";
 import { Alert, Button, Card, CardBody, CardHeader, cn, Input, Skeleton } from "@cartforge/ui";
-import { useReviews, useReviewsDashboard } from "@/lib/reviews";
+import { useQuestions, useReviews, useReviewsDashboard } from "@/lib/reviews";
 import { useSession } from "@/lib/session";
 import { GettingStarted, ShowGettingStarted } from "./getting-started";
+import { ReviewsOn } from "./reviews-on";
+import { QuestionCard } from "./questions";
 import { ReviewCard } from "./review-card";
+import { UsageMeter } from "./usage-meter";
 import { Stars, formatRating } from "./stars";
 
 const DAY = 86_400_000;
@@ -47,6 +49,9 @@ export function ReviewsDashboardView() {
   const q = useReviewsDashboard(range);
   const d = q.data;
   const canModerate = can(PERMISSIONS.REVIEWS_MODERATE);
+  const router = useRouter();
+  const pathname = usePathname();
+  const welcome = useSearchParams().get("welcome") === "1";
 
   const pick = (p: Preset) => {
     setPreset(p);
@@ -133,18 +138,13 @@ export function ReviewsDashboardView() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <div className="flex min-w-0 flex-col gap-6" aria-busy={q.isFetching}>
+            {welcome && <ReviewsOn onDone={() => router.replace(pathname)} />}
             {d && !d.setup.hidden && <GettingStarted setup={d.setup} />}
             {d && d.setup.hidden && d.setup.steps.some((s) => s.state === "todo") && (
               <ShowGettingStarted />
             )}
-            <TileGroup title="Review requests">
+            <TileGroup title="At a glance">
               <Tile icon={<Send />} label="Requests sent" value={d?.requests.sent} />
-              <Tile icon={<Bell />} label="Reminders sent" value={d?.requests.reminders} />
-              <Tile
-                icon={<MailCheck />}
-                label="Answered with a review"
-                value={d?.requests.completed}
-              />
               <Tile
                 icon={<Percent />}
                 label="Response rate"
@@ -157,28 +157,40 @@ export function ReviewsDashboardView() {
                 }
                 bar={d?.requests.response_rate ?? undefined}
               />
+              <Tile icon={<Star />} label="Reviews collected" value={d?.reviews.collected} />
+              <Tile icon={<Camera />} label="With photos or video" value={d?.reviews.with_media} />
+              <Tile
+                icon={<ShoppingBag />}
+                label="Sales from review emails"
+                value={d && formatMoney(d.emails.sales.amount_minor, d.emails.sales.currency)}
+                note={
+                  d &&
+                  `${d.emails.sales.orders} order${d.emails.sales.orders === 1 ? "" : "s"} within 7 days of a click`
+                }
+              />
             </TileGroup>
-            {d && d.requests.scheduled > 0 && (
+            {d && d.requests.sent + d.requests.reminders > 0 && (
               <p className="-mt-3 text-sm text-fg-muted">
-                {d.requests.scheduled} request{d.requests.scheduled === 1 ? " is" : "s are"} waiting
-                for their send date.
+                Review emails: {pct(d.emails.open_rate)} opened, {pct(d.emails.click_rate)} clicked.
               </p>
             )}
-            <TileGroup title="Reviews">
-              <Tile icon={<Star />} label="Reviews collected" value={d?.reviews.collected} />
-              <Tile icon={<Camera />} label="With photos" value={d?.reviews.with_media} />
-              <Tile icon={<FileText />} label="Text only" value={d?.reviews.text_only} />
-              <Tile icon={<BadgeCheck />} label="Verified buyers" value={d?.reviews.verified} />
-            </TileGroup>
+            {d && d.requests.scheduled > 0 && (
+              <p className="-mt-3 text-sm text-fg-muted">
+                {d.requests.scheduled} request{d.requests.scheduled === 1 ? " is" : "s are"}{" "}
+                scheduled to go out.
+              </p>
+            )}
             <PendingReviews
               count={d?.stats.counts.pending}
               canModerate={canModerate}
               empty={d ? isNewStore(d) : false}
             />
+            <UnansweredQuestions canModerate={canModerate} />
           </div>
 
-          <aside className="flex flex-col gap-6" aria-label="Rating and shortcuts">
+          <aside className="flex flex-col gap-6" aria-label="Rating, emails and shortcuts">
             <RatingCard d={d} />
+            <UsageMeter compact />
             <Card>
               <CardHeader title="Shortcuts" />
               <CardBody className="flex flex-col gap-1 pt-0">
@@ -188,7 +200,7 @@ export function ReviewsDashboardView() {
                 <Shortcut href="/admin/apps/reviews/settings" icon={<Send />}>
                   Review request timing
                 </Shortcut>
-                <Shortcut href="/admin/apps/reviews/settings/branding" icon={<Paintbrush />}>
+                <Shortcut href="/admin/apps/reviews/settings/look" icon={<Paintbrush />}>
                   Star and brand colours
                 </Shortcut>
                 <Shortcut href="/admin/online-store" icon={<Inbox />}>
@@ -229,11 +241,13 @@ function DateField({
   );
 }
 
+const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
+
 function TileGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-3">
       <h3 className="text-sm font-semibold text-fg">{title}</h3>
-      <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">{children}</ul>
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{children}</ul>
     </section>
   );
 }
@@ -243,12 +257,15 @@ function Tile({
   label,
   value,
   bar,
+  note,
 }: {
   icon: ReactNode;
   label: string;
   value: number | string | undefined;
   /** 0–1: a progress bar under the figure. */
   bar?: number;
+  /** A short line under the figure. */
+  note?: string;
 }) {
   return (
     <li className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 shadow-card">
@@ -261,6 +278,7 @@ function Tile({
       ) : (
         <span className="text-2xl font-semibold tabular-nums text-fg">{value}</span>
       )}
+      {note && <span className="text-xs text-fg-muted">{note}</span>}
       {bar !== undefined && (
         <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-surface-sunken">
           <span
@@ -391,6 +409,31 @@ function PendingReviews({
           </div>
         </CardBody>
       )}
+    </Card>
+  );
+}
+
+/** Questions waiting for an answer; shown only when there are some. */
+function UnansweredQuestions({ canModerate }: { canModerate: boolean }) {
+  const q = useQuestions({ status: "pending", page: 1, page_size: 3 });
+  const count = q.data?.counts.pending ?? 0;
+  if (!count) return null;
+  return (
+    <Card>
+      <CardHeader
+        title={`Unanswered questions (${count})`}
+        description="Shoppers asked about your products. Your answer shows on the product page."
+        actions={
+          <Button asChild size="sm" variant="secondary">
+            <Link href="/admin/apps/reviews/questions">See all</Link>
+          </Button>
+        }
+      />
+      <div className="divide-y divide-border border-t border-border">
+        {q.data!.data.map((r) => (
+          <QuestionCard key={r.id} question={r} canModerate={canModerate} />
+        ))}
+      </div>
     </Card>
   );
 }

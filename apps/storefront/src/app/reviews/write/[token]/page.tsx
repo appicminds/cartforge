@@ -26,5 +26,6 @@ export default async function WriteReviewPage({ params }: Props) {
         </Link>
       </div>
     );
-  return <WriteReviews token={token} view={view} />;
+  const store = await storefront.store().catch(() => null);
+  return <WriteReviews token={token} view={view} nameFormat={store?.review_style?.name_format} />;
 }

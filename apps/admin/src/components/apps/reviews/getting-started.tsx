@@ -18,7 +18,7 @@ import { useSession } from "@/lib/session";
 /** Where each step is done. */
 const STEP_LINKS: Record<ReviewsSetupStepKey, { href: string; hint: string }> = {
   branding: {
-    href: "/admin/apps/reviews/settings/branding",
+    href: "/admin/apps/reviews/settings/look",
     hint: "Keep your theme's colours or pick your own for stars and email buttons.",
   },
   requests: {

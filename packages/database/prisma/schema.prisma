@@ -194,8 +194,14 @@ model Store {
   stock_alerts        StockAlert[]
   apps                StoreApp[]
   reviews             Review[]
+  product_questions   ProductQuestion[]
   review_requests     ReviewRequest[]
   review_unsubscribes ReviewUnsubscribe[]
+  review_votes        ReviewVote[]
+  review_reports      ReviewReport[]
+  review_attributes   ReviewAttribute[]
+  review_answers      ReviewAttributeValue[]
+  review_email_events ReviewEmailEvent[]
   articles            Article[]
   variants            ProductVariant[]
   media               MediaAsset[]
@@ -203,6 +209,7 @@ model Store {
   categories          Category[]
   collections         Collection[]
   tags                ProductTag[]
+  review_highlights   ReviewHighlight[]
 
   @@map("stores")
 }
@@ -352,15 +359,17 @@ model Product {
   /// Labels: no collection-rule or automatic labels on this product (its own still show).
   hide_auto_labels  Boolean       @default(false)
 
-  store       Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  reviews     Review[]
-  labels      ProductLabel[]
-  variants    ProductVariant[]
-  media       ProductMedia[]
-  options     ProductOption[]
-  categories  ProductCategory[]
-  collections CollectionProduct[]
-  tags        ProductTagAssignment[]
+  store             Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  reviews           Review[]
+  questions         ProductQuestion[]
+  labels            ProductLabel[]
+  variants          ProductVariant[]
+  media             ProductMedia[]
+  options           ProductOption[]
+  categories        ProductCategory[]
+  collections       CollectionProduct[]
+  tags              ProductTagAssignment[]
+  review_highlights ReviewHighlight[]
 
   @@index([store_id, status, updated_at])
   @@index([store_id, updated_at])
@@ -1996,6 +2005,8 @@ model Review {
   featured           Boolean      @default(false)
   reply_body         String?      @db.VarChar(2000)
   replied_at         DateTime?    @db.Timestamptz(3)
+  /// Last private reply emailed to the reviewer (the text isn't kept on the review).
+  private_replied_at DateTime?    @db.Timestamptz(3)
   replied_by         String?      @db.Uuid
   /// First time it was published.
   published_at       DateTime?    @db.Timestamptz(3)
@@ -2003,14 +2014,22 @@ model Review {
   submitted_ip_hash  String?      @db.Char(64)
   /// The thank-you discount sent for this review (a one-use code), once.
   reward_discount_id String?      @db.Uuid
+  /// "N people found this helpful" (one vote per shopper, review_votes).
+  helpful_count      Int          @default(0)
+  /// Shoppers who reported it (review_reports); shown to the store, never on the storefront.
+  report_count       Int          @default(0)
   /// When the review was written (imported reviews keep their original date).
   submitted_at       DateTime     @default(now()) @db.Timestamptz(3)
   created_at         DateTime     @default(now()) @db.Timestamptz(3)
   updated_at         DateTime     @updatedAt @db.Timestamptz(3)
 
-  store   Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  product Product       @relation(fields: [product_id], references: [id], onDelete: Cascade)
-  media   ReviewMedia[]
+  store      Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  product    Product                @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  media      ReviewMedia[]
+  votes      ReviewVote[]
+  reports    ReviewReport[]
+  answers    ReviewAttributeValue[]
+  highlights ReviewHighlight[]
 
   /// One verified review per product per order (NULL order_ids don't collide).
   @@unique([order_id, product_id])
@@ -2018,6 +2037,89 @@ model Review {
   @@index([store_id, status, submitted_at(sort: Desc)])
   @@index([store_id, product_id, submitted_ip_hash, submitted_at])
   @@map("reviews")
+}
+
+/// "Helpful" on a storefront review: one per shopper (a salted hash, never a raw IP).
+model ReviewVote {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  review_id  String   @db.Uuid
+  voter_hash String   @db.Char(64)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  store  Store  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  review Review @relation(fields: [review_id], references: [id], onDelete: Cascade)
+
+  @@unique([review_id, voter_hash])
+  @@index([store_id, created_at])
+  @@map("review_votes")
+}
+
+/// "Report" on a storefront review: one per shopper; the store sees the count and reasons.
+model ReviewReport {
+  id            String   @id @default(uuid()) @db.Uuid
+  store_id      String   @db.Uuid
+  review_id     String   @db.Uuid
+  reporter_hash String   @db.Char(64)
+  /// spam | offensive | not_about_product | other
+  reason        String   @db.VarChar(20)
+  created_at    DateTime @default(now()) @db.Timestamptz(3)
+
+  store  Store  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  review Review @relation(fields: [review_id], references: [id], onDelete: Cascade)
+
+  @@unique([review_id, reporter_hash])
+  @@index([store_id, created_at])
+  @@map("review_reports")
+}
+
+enum ReviewAttributeKind {
+  recommend
+  scale
+  choice
+}
+
+/// A question the store adds to the review form (docs/APPS.md §6.11): "Would you recommend
+/// it?", a five-point scale with a name for each point, or one choice from a list.
+model ReviewAttribute {
+  id          String              @id @default(uuid()) @db.Uuid
+  store_id    String              @db.Uuid
+  kind        ReviewAttributeKind
+  question    String              @db.VarChar(120)
+  /// scale: the five points' names, lowest first; choice: the options; recommend: none.
+  labels      String[]            @default([])
+  required    Boolean             @default(false)
+  /// Empty: every product; otherwise only these.
+  product_ids String[]            @default([]) @db.Uuid
+  enabled     Boolean             @default(true)
+  position    Int                 @default(0)
+  created_at  DateTime            @default(now()) @db.Timestamptz(3)
+  updated_at  DateTime            @updatedAt @db.Timestamptz(3)
+
+  store   Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  answers ReviewAttributeValue[]
+
+  @@index([store_id, position])
+  @@map("review_attributes")
+}
+
+/// A reviewer's answer: recommend 1 (yes) or 0, scale 1–5, choice the option's words.
+model ReviewAttributeValue {
+  id           String   @id @default(uuid()) @db.Uuid
+  store_id     String   @db.Uuid
+  review_id    String   @db.Uuid
+  attribute_id String   @db.Uuid
+  value_int    Int?
+  value_text   String?  @db.VarChar(40)
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  store     Store           @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  review    Review          @relation(fields: [review_id], references: [id], onDelete: Cascade)
+  attribute ReviewAttribute @relation(fields: [attribute_id], references: [id], onDelete: Cascade)
+
+  @@unique([review_id, attribute_id])
+  @@index([attribute_id])
+  @@map("review_attribute_values")
 }
 
 model ReviewMedia {
@@ -2043,8 +2145,10 @@ enum ReviewRequestStatus {
   sent
   /// The customer wrote at least one review from it.
   completed
-  /// Not sent: unsubscribed, nothing left to review, or the order was canceled.
+  /// Not sent: unsubscribed, nothing left to review, the order was canceled, or the store canceled it.
   skipped
+  /// Due, but the store used this month's request allowance (docs/APPS.md §6.3); sends next month or on upgrade.
+  waiting
 }
 
 /// One review-request email per order (docs/APPS.md §3.3). The link in it is signed
@@ -2056,7 +2160,7 @@ model ReviewRequest {
   /// Lower-cased copy of the order's email.
   email            String              @db.VarChar(254)
   status           ReviewRequestStatus @default(scheduled)
-  /// "delivered" or "shipped": what due_at was counted from.
+  /// What due_at was counted from: "delivered" or "shipped"; "manual" (Send now) and "past_order" (Ask past customers) are due when created.
   trigger          String              @db.VarChar(20)
   due_at           DateTime            @db.Timestamptz(3)
   sent_at          DateTime?           @db.Timestamptz(3)
@@ -2065,17 +2169,45 @@ model ReviewRequest {
   completed_at     DateTime?           @db.Timestamptz(3)
   /// The link stops working after this (set when sent).
   expires_at       DateTime?           @db.Timestamptz(3)
-  /// Why it was skipped: unsubscribed · nothing_to_review · order_canceled.
+  /// Why it was skipped: unsubscribed · nothing_to_review · order_canceled · canceled (by the store).
   skip_reason      String?             @db.VarChar(40)
+  /// The allowance month ("2026-12", store time zone) the request counted toward; set when sent.
+  counted_month    String?             @db.Char(7)
+  /// Sent by staff (Send request on the order page) rather than by the schedule.
+  manual           Boolean             @default(false)
+  /// Manual requests may ask about some of the order's products only (empty = all, up to 5).
+  product_ids      String[]            @default([]) @db.Uuid
   created_at       DateTime            @default(now()) @db.Timestamptz(3)
   updated_at       DateTime            @updatedAt @db.Timestamptz(3)
 
-  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  store  Store              @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  events ReviewEmailEvent[]
 
+  @@index([store_id, counted_month])
   @@index([status, due_at])
   @@index([status, reminder_due_at])
   @@index([store_id, created_at(sort: Desc)])
   @@map("review_requests")
+}
+
+/// What happened to a review request email: sent, opened (first open of each email) or a click.
+/// Feeds the Dashboard's opens, clicks and "Sales from review emails" (docs/APPS.md §6.2).
+model ReviewEmailEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  request_id String   @db.Uuid
+  /// "request" or "reminder".
+  email      String   @db.VarChar(20)
+  /// "delivered" · "opened" · "clicked".
+  kind       String   @db.VarChar(20)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  store   Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  request ReviewRequest @relation(fields: [request_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id, kind, created_at])
+  @@index([request_id, kind])
+  @@map("review_email_events")
 }
 
 /// Customers who asked for no more review emails from a store.
@@ -2090,6 +2222,63 @@ model ReviewUnsubscribe {
 
   @@unique([store_id, email])
   @@map("review_unsubscribes")
+}
+
+enum ProductQuestionStatus {
+  pending
+  answered
+  hidden
+}
+
+/// A shopper's question about a product, or one the store added (docs/APPS.md §6.12). Shown
+/// on the product page once answered; the asker's email is never shown and gets the answer.
+model ProductQuestion {
+  id                String                @id @default(uuid()) @db.Uuid
+  store_id          String                @db.Uuid
+  product_id        String                @db.Uuid
+  customer_id       String?               @db.Uuid
+  /// The name shown with the question, as typed.
+  asker_name        String                @db.VarChar(80)
+  /// Null for questions the store added.
+  asker_email       String?               @db.VarChar(254)
+  body              String                @db.VarChar(1000)
+  status            ProductQuestionStatus @default(pending)
+  answer            String?               @db.VarChar(3000)
+  answered_at       DateTime?             @db.Timestamptz(3)
+  answered_by       String?               @db.Uuid
+  added_by_store    Boolean               @default(false)
+  /// The answer email went out (once, the first time it's answered).
+  answer_emailed_at DateTime?             @db.Timestamptz(3)
+  submitted_ip_hash String?               @db.Char(64)
+  created_at        DateTime              @default(now()) @db.Timestamptz(3)
+  updated_at        DateTime              @updatedAt @db.Timestamptz(3)
+
+  store   Store   @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id, status, created_at(sort: Desc)])
+  @@index([store_id, product_id, status, answered_at(sort: Desc)])
+  @@index([store_id, product_id, submitted_ip_hash, created_at])
+  @@map("product_questions")
+}
+
+/// Reviews app: a sentence the store picked from a review, shown by the Review highlights
+/// block on the product page (docs/APPS.md §6.13).
+model ReviewHighlight {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  review_id  String   @db.Uuid
+  product_id String   @db.Uuid
+  text       String   @db.VarChar(300)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  store   Store   @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  review  Review  @relation(fields: [review_id], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
+
+  @@unique([review_id, text])
+  @@index([store_id, product_id, created_at(sort: Desc)])
+  @@map("review_highlights")
 }
 
 /// The store's colour library (like Shopify's colour entries): one entry per colour name,

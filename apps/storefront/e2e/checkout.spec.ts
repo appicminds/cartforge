@@ -38,7 +38,12 @@ test.beforeAll(async () => {
     bank_transfer_instructions: "IBAN TEST 0000",
   });
   courier = `Courier ${RUN}`;
-  await api.post("/shipping-methods", { name: courier, price_minor: 700, countries: ["US"] });
+  // Two countries, so checkout shows the Country / region list (with one it is fixed and hidden).
+  await api.post("/shipping-methods", {
+    name: courier,
+    price_minor: 700,
+    countries: ["US", "CA"],
+  });
 });
 
 async function addToCart(page: Page, handle: string, qty = 1) {
