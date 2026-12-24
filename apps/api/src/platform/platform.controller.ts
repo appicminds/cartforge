@@ -25,6 +25,7 @@ import {
   type PlatformConfig,
   type PlatformStoreRow,
   type ResolvedStore,
+  type DomainConnectView,
   type StoreDomainView,
 } from "@cartforge/types";
 import {
@@ -231,6 +232,22 @@ export class DomainsController {
   ): Promise<DetailResponse<StoreDomainView>> {
     return {
       data: await this.domains.add(body.hostname, this.actor(auth, store, req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Get(":id/connect")
+  @RequirePermissions(PERMISSIONS.STORE_SETTINGS_WRITE)
+  @ApiOperation({
+    summary: "One-click DNS setup: the DNS provider's page that adds the records (Domain Connect)",
+  })
+  async connect(
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+    @Param("id", domainId) id: string,
+  ): Promise<DetailResponse<DomainConnectView>> {
+    return {
+      data: await this.domains.connectLink(id, store.store_id),
       request_id: String(req.id),
     };
   }

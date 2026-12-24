@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import type {
   CreatedStore,
   DetailResponse,
+  DomainConnectView,
   ListResponse,
   PlatformConfig,
   PlatformStoreRow,
@@ -57,6 +58,22 @@ export function useDomains() {
     enabled: Boolean(storeId),
     queryFn: ({ signal }) =>
       apiRequest<{ data: StoreDomainView[] }>("/domains", { storeId, signal }).then((r) => r.data),
+  });
+}
+
+/** One-click DNS setup at the domain's DNS provider (Domain Connect), when it offers it. */
+export function useDomainConnect(id: string, enabled: boolean) {
+  const storeId = useStoreId();
+  return useQuery({
+    queryKey: storeKey(storeId, "domains", id, "connect"),
+    enabled: Boolean(storeId) && enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<DomainConnectView>>(`/domains/${id}/connect`, {
+        storeId,
+        signal,
+      }).then((r) => r.data),
   });
 }
 

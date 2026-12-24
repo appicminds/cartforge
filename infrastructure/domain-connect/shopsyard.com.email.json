@@ -1,0 +1,46 @@
+{
+  "providerId": "shopsyard.com",
+  "providerName": "ShopsYard",
+  "serviceId": "email",
+  "serviceName": "ShopsYard store emails",
+  "version": 1,
+  "description": "Lets your ShopsYard store send its emails (order confirmations, shipping updates) from your domain. Your own inbox (MX on the domain) is not changed.",
+  "variableDescription": "%dkim%: the DKIM public key for the domain; %mx%: the bounce server (feedback-smtp.<region>.amazonses.com); %spf%: the SPF record for the send subdomain; %rsend%: the return-path host",
+  "syncBlock": false,
+  "sharedProviderName": false,
+  "sharedServiceName": false,
+  "syncPubKeyDomain": "shopsyard.com",
+  "syncRedirectDomain": "shopsyard.com",
+  "warnPhishing": true,
+  "hostRequired": false,
+  "records": [
+    {
+      "type": "TXT",
+      "host": "resend._domainkey",
+      "data": "%dkim%",
+      "ttl": 3600,
+      "txtConflictMatchingMode": "All"
+    },
+    {
+      "type": "MX",
+      "host": "send",
+      "pointsTo": "%mx%",
+      "priority": 10,
+      "ttl": 3600
+    },
+    {
+      "type": "TXT",
+      "host": "send",
+      "data": "%spf%",
+      "ttl": 3600,
+      "txtConflictMatchingMode": "Prefix",
+      "txtConflictMatchingPrefix": "v=spf1"
+    },
+    {
+      "type": "CNAME",
+      "host": "rsend",
+      "pointsTo": "%rsend%",
+      "ttl": 3600
+    }
+  ]
+}

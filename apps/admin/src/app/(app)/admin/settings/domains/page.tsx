@@ -18,7 +18,7 @@ import {
   useToast,
 } from "@cartforge/ui";
 import { ApiError } from "@/lib/api-client";
-import { useDomainAction, useDomains, usePlatformConfig } from "@/lib/platform";
+import { useDomainAction, useDomainConnect, useDomains, usePlatformConfig } from "@/lib/platform";
 import { useSession } from "@/lib/session";
 
 /** The email records still need adding (or the provider hasn't found them yet). */
@@ -243,8 +243,36 @@ function EmailSummary({ d }: { d: StoreDomainView }) {
   );
 }
 
-function DomainSetup({ d }: { d: StoreDomainView }) {
+/** The DNS provider adds the records itself after the merchant approves there (Domain Connect). */
+function ConnectAutomatically({
+  provider,
+  url,
+  email,
+}: {
+  provider: string;
+  url: string;
+  email: boolean;
+}) {
+  return (
+    <div className="mb-4 flex flex-col gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
+      <div className="flex-1">
+        <p className="font-medium">Connect automatically with {provider}</p>
+        <p className="text-sm text-fg-muted">
+          {provider} adds the {email ? "website and email records" : "records"} for you: sign in
+          there and approve. Nothing to copy, and it takes a minute.
+        </p>
+      </div>
+      <Button asChild>
+        <a href={url}>Connect with {provider}</a>
+      </Button>
+    </div>
+  );
+}
+
+function DomainSetup({ d, canEdit }: { d: StoreDomainView; canEdit: boolean }) {
   const sitePending = d.status === "pending";
+  const connect = useDomainConnect(d.id, canEdit && d.kind === "custom").data;
+  const auto = connect?.available && connect.url && connect.provider ? connect : null;
   const groups = GROUPS.map((g) => ({
     ...g,
     records: d.dns.filter((r) => r.group === g.id && (g.id !== "website" || sitePending)),
@@ -256,6 +284,16 @@ function DomainSetup({ d }: { d: StoreDomainView }) {
     sample.host === "@" ? sample.name : sample.name.slice(sample.host.length + 1) || d.hostname;
   return (
     <div className="mt-3 rounded-lg border border-border p-4">
+      {auto && (
+        <>
+          <ConnectAutomatically
+            provider={auto.provider!}
+            url={auto.url!}
+            email={auto.covers_email}
+          />
+          <p className="mb-2 text-sm font-medium">Or add the records yourself:</p>
+        </>
+      )}
       <ol className="space-y-1 text-sm text-fg-muted">
         <li>
           <strong className="text-fg">1.</strong> Open the <strong>DNS</strong> settings where you
@@ -316,6 +354,30 @@ export default function DomainsPage() {
     action.error instanceof ApiError && action.variables?.kind === "add"
       ? (action.error.fields.find((f) => f.path === "hostname")?.message ?? action.error.message)
       : undefined;
+
+  // Back from the DNS provider's approval page (Domain Connect): check the records right away.
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const id = sp.get("domain_connect");
+    if (!id || !canEdit) return;
+    const declined = sp.get("error");
+    window.history.replaceState(null, "", window.location.pathname);
+    if (declined) {
+      toast.error("The records weren't added. Try again, or add them yourself below.");
+      return;
+    }
+    action.mutate(
+      { kind: "verify", id },
+      {
+        onSuccess: () => toast.success("Your DNS provider added the records. Domain connected"),
+        onError: () =>
+          toast.success(
+            "Your DNS provider added the records. They can take a few minutes to show: choose Verify shortly.",
+          ),
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the way back
+  }, [canEdit]);
 
   const run = (a: Parameters<typeof action.mutate>[0], ok: string) =>
     action.mutate(a, {
@@ -413,7 +475,9 @@ export default function DomainsPage() {
                     </div>
                   </div>
                   <EmailSummary d={d} />
-                  {(d.status === "pending" || emailWaiting(d)) && <DomainSetup d={d} />}
+                  {(d.status === "pending" || emailWaiting(d)) && (
+                    <DomainSetup d={d} canEdit={canEdit} />
+                  )}
                 </li>
               ))}
             </ul>

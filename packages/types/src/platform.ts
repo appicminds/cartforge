@@ -141,3 +141,15 @@ export interface StoreTransferResult {
   /** Products still to do; call again until 0. */
   remaining: number;
 }
+
+/** One-click DNS setup (Domain Connect) for a custom domain, when its DNS provider offers it. */
+export interface DomainConnectView {
+  /** True when the provider can add the records: then open `url`. */
+  available: boolean;
+  /** The DNS provider's name, e.g. "GoDaddy" (also when it doesn't support ShopsYard yet). */
+  provider: string | null;
+  /** The provider's page where the merchant signs in and approves the records. */
+  url: string | null;
+  /** Whether the email records are added too, not only the website's. */
+  covers_email: boolean;
+}

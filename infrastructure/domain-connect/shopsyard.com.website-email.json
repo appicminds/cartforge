@@ -1,0 +1,65 @@
+{
+  "providerId": "shopsyard.com",
+  "providerName": "ShopsYard",
+  "serviceId": "website-email",
+  "serviceName": "ShopsYard store and store emails",
+  "version": 1,
+  "description": "Connects your domain to your ShopsYard online store, with www, and lets the store send its emails from your domain. Your own inbox (MX on the domain) is not changed.",
+  "variableDescription": "%ip%: the ShopsYard server's IPv4 address; %target%: the ShopsYard host for www (stores.shopsyard.com); %verifyhost%: _shopsyard-verify, or _shopsyard-verify.www; %verify%: shopsyard-verify=<token for this store>; %dkim%: the DKIM public key for the domain; %mx%: the bounce server (feedback-smtp.<region>.amazonses.com); %spf%: the SPF record for the send subdomain; %rsend%: the return-path host",
+  "syncBlock": false,
+  "sharedProviderName": false,
+  "sharedServiceName": false,
+  "syncPubKeyDomain": "shopsyard.com",
+  "syncRedirectDomain": "shopsyard.com",
+  "warnPhishing": true,
+  "hostRequired": false,
+  "records": [
+    {
+      "type": "A",
+      "host": "@",
+      "pointsTo": "%ip%",
+      "ttl": 3600
+    },
+    {
+      "type": "CNAME",
+      "host": "www",
+      "pointsTo": "%target%",
+      "ttl": 3600
+    },
+    {
+      "type": "TXT",
+      "host": "%verifyhost%",
+      "data": "%verify%",
+      "ttl": 3600,
+      "txtConflictMatchingMode": "All"
+    },
+    {
+      "type": "TXT",
+      "host": "resend._domainkey",
+      "data": "%dkim%",
+      "ttl": 3600,
+      "txtConflictMatchingMode": "All"
+    },
+    {
+      "type": "MX",
+      "host": "send",
+      "pointsTo": "%mx%",
+      "priority": 10,
+      "ttl": 3600
+    },
+    {
+      "type": "TXT",
+      "host": "send",
+      "data": "%spf%",
+      "ttl": 3600,
+      "txtConflictMatchingMode": "Prefix",
+      "txtConflictMatchingPrefix": "v=spf1"
+    },
+    {
+      "type": "CNAME",
+      "host": "rsend",
+      "pointsTo": "%rsend%",
+      "ttl": 3600
+    }
+  ]
+}

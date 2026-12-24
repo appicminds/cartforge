@@ -2,6 +2,7 @@ import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import type { StoreDomain } from "@cartforge/database";
 import {
   PLATFORM_ERROR_CODES,
+  type DomainConnectView,
   type EmailDomainRecord,
   type ResolvedStore,
   type StoreDomainEmail,
@@ -18,6 +19,7 @@ import {
   type DnsResolver,
   type DomainProvider,
 } from "./domain-provider";
+import { DomainConnect, type DomainConnectService } from "./domain-connect";
 import { verificationToken } from "./provisioning.service";
 
 export interface DomainActor {
@@ -91,6 +93,7 @@ export class DomainsService {
     @Inject(DOMAIN_PROVIDER) private readonly provider: DomainProvider,
     @Inject(DNS_RESOLVER) private readonly dns: DnsResolver,
     private readonly emailDomains: StoreEmailDomainService,
+    private readonly domainConnect: DomainConnect,
   ) {}
 
   private cnameTarget(): string | null {
@@ -250,6 +253,64 @@ export class DomainsService {
     });
     // The email records go in the same trip to the DNS provider as the website's.
     return this.toView(created, await this.emailFor(created, "sync"));
+  }
+
+  /**
+   * One-click setup: the merchant's DNS provider adds the records after they approve there. For
+   * brand.com and www.brand.com (both get the store); deeper hostnames are set up by hand.
+   */
+  async connectLink(id: string, storeId: string): Promise<DomainConnectView> {
+    const none = { available: false, provider: null, url: null, covers_email: false };
+    const d = await this.prisma.storeDomain.findFirst({ where: { id, store_id: storeId } });
+    if (!d) throw notFound();
+    const zone = zoneOf(d.hostname);
+    if (d.kind !== "custom" || !this.domainConnect.enabled) return none;
+    if (d.hostname !== zone && d.hostname !== `www.${zone}`) return none;
+
+    const ip = this.env.PLATFORM_IP;
+    const target = this.cnameTarget();
+    const website =
+      d.status === "pending" && ip && target
+        ? {
+            ip,
+            target,
+            verifyhost: hostIn(`${TXT_PREFIX}.${d.hostname}`, zone),
+            verify: `${TXT_VALUE}=${d.verification_token}`,
+          }
+        : null;
+
+    // The email template has fixed names (Resend's): used only when the records match it.
+    const view = this.toView(d, await this.emailFor(d, "sync"));
+    const mail = view.dns.filter((r) => r.group === "dkim" || r.group === "sending");
+    const find = (type: string, host: string) =>
+      mail.find((r) => r.type === type && r.host === host);
+    const dkim = find("TXT", "resend._domainkey");
+    const mx = find("MX", "send");
+    const spf = find("TXT", "send");
+    const rsend = find("CNAME", "rsend");
+    const email =
+      mail.some((r) => r.status !== "verified") &&
+      mail.length === 4 &&
+      dkim &&
+      spf &&
+      rsend &&
+      mx?.priority === 10
+        ? { dkim: dkim.value, mx: mx.value, spf: spf.value, rsend: rsend.value }
+        : null;
+
+    const options: { service: DomainConnectService; params: Record<string, string> }[] = [];
+    if (website && email)
+      options.push({ service: "website-email", params: { ...website, ...email } });
+    if (website) options.push({ service: "website", params: website });
+    else if (email) options.push({ service: "email", params: email });
+    if (options.length === 0) return none;
+    const admin = (this.env.ADMIN_URL ?? this.env.ADMIN_ORIGIN[0]!).replace(/\/+$/, "");
+    return this.domainConnect.link({
+      zone,
+      options,
+      redirectUri: `${admin}/admin/settings/domains?domain_connect=${d.id}`,
+      state: d.id,
+    });
   }
 
   async verify(id: string, actor: DomainActor): Promise<StoreDomainView> {
