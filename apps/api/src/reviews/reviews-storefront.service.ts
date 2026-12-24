@@ -104,34 +104,37 @@ export class ReviewsStorefrontService {
       product_id: product.id,
       status: "published",
     };
-    const where: Prisma.ReviewWhereInput = q.rating
-      ? { ...published, rating: q.rating }
-      : published;
+    const where: Prisma.ReviewWhereInput = {
+      AND: [published, ...filters(q)],
+    };
     const notByStore: Prisma.ReviewWhereInput = { ...published, source: { not: "admin" } };
 
-    const [byRating, total, rows, rich, richRows] = await this.prisma.$transaction([
-      this.prisma.review.groupBy({
-        by: ["rating"],
-        where: published,
-        _count: { _all: true },
-        orderBy: { rating: "asc" },
-      }),
-      this.prisma.review.count({ where }),
-      this.prisma.review.findMany({
-        where,
-        include: PUBLIC_INCLUDE,
-        orderBy: ORDER[q.sort],
-        skip: (q.page - 1) * q.page_size,
-        take: q.page_size,
-      }),
-      this.prisma.review.aggregate({ where: notByStore, _avg: { rating: true }, _count: true }),
-      this.prisma.review.findMany({
-        where: notByStore,
-        include: PUBLIC_INCLUDE,
-        orderBy: ORDER.newest,
-        take: RICH_RESULT_REVIEWS,
-      }),
-    ]);
+    const [byRating, withMedia, verified, total, rows, rich, richRows] =
+      await this.prisma.$transaction([
+        this.prisma.review.groupBy({
+          by: ["rating"],
+          where: published,
+          _count: { _all: true },
+          orderBy: { rating: "asc" },
+        }),
+        this.prisma.review.count({ where: { ...published, media: { some: {} } } }),
+        this.prisma.review.count({ where: { ...published, verified: true } }),
+        this.prisma.review.count({ where }),
+        this.prisma.review.findMany({
+          where,
+          include: PUBLIC_INCLUDE,
+          orderBy: ORDER[q.sort],
+          skip: (q.page - 1) * q.page_size,
+          take: q.page_size,
+        }),
+        this.prisma.review.aggregate({ where: notByStore, _avg: { rating: true }, _count: true }),
+        this.prisma.review.findMany({
+          where: notByStore,
+          include: PUBLIC_INCLUDE,
+          orderBy: ORDER.newest,
+          take: RICH_RESULT_REVIEWS,
+        }),
+      ]);
 
     const [attributes, questions] = await Promise.all([
       attributeSummary(this.prisma, storeId, product.id),
@@ -142,7 +145,7 @@ export class ReviewsStorefrontService {
     return {
       form: settings?.storefront_form ?? "off",
       questions: questions.map(toQuestion),
-      summary: { ...summarize(byRating), attributes },
+      summary: { ...summarize(byRating), with_media: withMedia, verified, attributes },
       data: rows.map((r) => toPublic(r, names)),
       meta: {
         page: q.page,
@@ -195,20 +198,24 @@ export class ReviewsStorefrontService {
     const and: Prisma.ReviewWhereInput[] = [published];
     if (q.rating) and.push({ rating: q.rating });
     else if (q.min_rating) and.push({ rating: { gte: q.min_rating } });
-    if (q.media !== "any")
+    if (q.verified) and.push({ verified: true });
+    if (q.media === "with") and.push({ media: { some: {} } });
+    else if (q.media !== "any")
       and.push({
         media: {
           some: { asset: { mime_type: { startsWith: q.media === "video" ? "video/" : "image/" } } },
         },
       });
     const where: Prisma.ReviewWhereInput = { AND: and };
-    const [byRating, total, rows] = await this.prisma.$transaction([
+    const [byRating, withMedia, verified, total, rows] = await this.prisma.$transaction([
       this.prisma.review.groupBy({
         by: ["rating"],
         where: published,
         _count: { _all: true },
         orderBy: { rating: "asc" },
       }),
+      this.prisma.review.count({ where: { ...published, media: { some: {} } } }),
+      this.prisma.review.count({ where: { ...published, verified: true } }),
       this.prisma.review.count({ where }),
       this.prisma.review.findMany({
         where,
@@ -220,7 +227,7 @@ export class ReviewsStorefrontService {
     ]);
     const names = await this.nameFormat(storeId);
     return {
-      summary: summarize(byRating),
+      summary: { ...summarize(byRating), with_media: withMedia, verified },
       data: rows.map((r) => withProduct(r, names)),
       meta: {
         page: q.page,
@@ -312,6 +319,15 @@ function withProduct(r: WithProductRow, names: ReviewNameFormat): StorefrontFeat
   };
 }
 
+/** A product's review filters: stars, "With photos", "Verified buyers". */
+function filters(q: StorefrontReviewsQuery): Prisma.ReviewWhereInput[] {
+  const out: Prisma.ReviewWhereInput[] = [];
+  if (q.rating) out.push({ rating: q.rating });
+  if (q.media === "with") out.push({ media: { some: {} } });
+  if (q.verified) out.push({ verified: true });
+  return out;
+}
+
 function summarize(
   groups: { rating: number; _count: { _all?: number } | true | undefined }[],
 ): StorefrontRatingSummary {
@@ -324,7 +340,14 @@ function summarize(
     sum += g.rating * n;
     count += n;
   }
-  return { average: count ? round(sum / count) : 0, count, by_rating, attributes: [] };
+  return {
+    average: count ? round(sum / count) : 0,
+    count,
+    by_rating,
+    with_media: 0,
+    verified: 0,
+    attributes: [],
+  };
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;

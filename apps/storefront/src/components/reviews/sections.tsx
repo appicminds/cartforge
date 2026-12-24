@@ -65,6 +65,7 @@ export async function ProductReviewsSection({ section, ctx }: Props) {
           handle={product.handle}
           mode={reviews.form}
           questions={reviews.questions}
+          nameFormat={ctx.store.review_style?.name_format}
         />
       )}
       {empty ? (

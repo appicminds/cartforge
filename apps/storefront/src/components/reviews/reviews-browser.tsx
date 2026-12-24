@@ -64,12 +64,21 @@ export function ReviewsBrowser({
 }) {
   const [sort, setSort] = useState<StorefrontReviewSort>(initialSort);
   const [rating, setRating] = useState<number | null>(null);
+  const [withMedia, setWithMedia] = useState(false);
+  const [verified, setVerified] = useState(false);
   const [items, setItems] = useState(initial.data);
   const [meta, setMeta] = useState(initial.meta);
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
 
-  const fetchPage = (next: { sort: StorefrontReviewSort; rating: number | null; page: number }) =>
+  type Filters = {
+    sort: StorefrontReviewSort;
+    rating: number | null;
+    withMedia: boolean;
+    verified: boolean;
+  };
+  const current: Filters = { sort, rating, withMedia, verified };
+  const fetchPage = (next: Filters & { page: number }) =>
     start(async () => {
       const r = await loadReviews({ handle, page_size: pageSize, ...next }).catch(() => null);
       if (!r) return setFailed(true);
@@ -78,13 +87,28 @@ export function ReviewsBrowser({
       setMeta(r.meta);
     });
 
-  const change = (next: { sort?: StorefrontReviewSort; rating?: number | null }) => {
-    const s = next.sort ?? sort;
-    const r = next.rating !== undefined ? next.rating : rating;
-    setSort(s);
-    setRating(r);
-    fetchPage({ sort: s, rating: r, page: 1 });
+  const change = (next: Partial<Filters>) => {
+    const f = { ...current, ...next };
+    setSort(f.sort);
+    setRating(f.rating);
+    setWithMedia(f.withMedia);
+    setVerified(f.verified);
+    fetchPage({ ...f, page: 1 });
   };
+  const filtered = rating !== null || withMedia || verified;
+  const chips = [
+    summary.with_media > 0 && {
+      label: "With photos",
+      on: withMedia,
+      toggle: () => change({ withMedia: !withMedia }),
+    },
+    summary.verified > 0 &&
+      options.showVerified && {
+        label: "Verified buyers",
+        on: verified,
+        toggle: () => change({ verified: !verified }),
+      },
+  ].filter((c): c is { label: string; on: boolean; toggle: () => void } => Boolean(c));
 
   const photos = showPhotos
     ? initial.data.flatMap((r) => r.media.map((m) => ({ ...m, by: r.author_name }))).slice(0, 10)
@@ -123,15 +147,31 @@ export function ReviewsBrowser({
           </div>
         )}
 
+        {chips.length > 0 && (
+          <div role="group" aria-label="Filter reviews" className="flex flex-wrap gap-2">
+            {chips.map((c) => (
+              <button
+                key={c.label}
+                type="button"
+                aria-pressed={c.on}
+                onClick={c.toggle}
+                className={`rounded-full border px-3 py-1.5 text-sm ${
+                  c.on ? "border-ink bg-ink text-bg" : "border-line hover:border-current"
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
           <p className="text-sm text-muted" aria-live="polite">
-            {rating
-              ? `${reviewCount(meta.total)} with ${rating} star${rating === 1 ? "" : "s"}`
-              : reviewCount(meta.total)}
-            {rating && (
+            {describe(meta.total, rating, withMedia, verified)}
+            {filtered && (
               <button
                 type="button"
-                onClick={() => change({ rating: null })}
+                onClick={() => change({ rating: null, withMedia: false, verified: false })}
                 className="sf-link ml-2"
               >
                 Show all
@@ -170,7 +210,7 @@ export function ReviewsBrowser({
           ))}
         </ul>
         {items.length === 0 && !pending && (
-          <p className="text-sm text-muted">No reviews with {rating} stars yet.</p>
+          <p className="text-sm text-muted">No reviews match yet.</p>
         )}
         {failed && (
           <p role="alert" className="text-sm text-sale">
@@ -182,7 +222,7 @@ export function ReviewsBrowser({
             type="button"
             className="sf-button self-center"
             disabled={pending}
-            onClick={() => fetchPage({ sort, rating, page: meta.page + 1 })}
+            onClick={() => fetchPage({ ...current, page: meta.page + 1 })}
           >
             {pending ? "Loading…" : "Show more reviews"}
           </button>
@@ -190,6 +230,16 @@ export function ReviewsBrowser({
       </div>
     </div>
   );
+}
+
+/** "12 reviews", "3 reviews with 5 stars, with photos, by verified buyers". */
+function describe(total: number, rating: number | null, media: boolean, verified: boolean) {
+  const parts = [
+    rating !== null && `with ${rating} star${rating === 1 ? "" : "s"}`,
+    media && "with photos",
+    verified && "by verified buyers",
+  ].filter(Boolean);
+  return parts.length ? `${reviewCount(total)} ${parts.join(", ")}` : reviewCount(total);
 }
 
 function Summary({ summary }: { summary: StorefrontRatingSummary }) {

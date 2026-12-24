@@ -5,14 +5,15 @@ import {
   REVIEW_MAX_PHOTOS,
   REVIEW_PHOTO_MAX_BYTES,
   REVIEW_VIDEO_MAX_SECONDS,
+  reviewerName,
+  type ReviewNameFormat,
   type ReviewQuestion,
   type ReviewRequestOwnReview,
 } from "@cartforge/types";
 import { FieldError } from "@/components/checkout/fields";
 import { uploadReviewVideo, VideoUploadError, type ReviewVideoTarget } from "@/lib/review-video";
+import { FILL, LINE, mask } from "./stars";
 
-const STAR =
-  "M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95L12 2.5z";
 const RATING_WORDS = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
 
 /** Photos are resized in the browser first: phone photos are large, uploads stay quick. */
@@ -70,20 +71,16 @@ function StarPicker({
                 className="peer sr-only"
               />
               <span className="sr-only">{`${n} ${n === 1 ? "star" : "stars"}, ${RATING_WORDS[n]}`}</span>
-              <svg
-                viewBox="0 0 24 24"
-                width={32}
-                height={32}
+              {/* The store's rating icon (Settings → Look), like every other rating. */}
+              <span
                 aria-hidden
-                className="block rounded text-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-current"
+                className="sf-stars block rounded peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-current"
               >
-                <path
-                  d={STAR}
-                  fill={n <= shown ? "currentColor" : "none"}
-                  stroke="currentColor"
-                  strokeWidth="1.5"
+                <span
+                  className="block"
+                  style={{ width: 32, height: 32, ...mask(n <= shown ? FILL : LINE) }}
                 />
-              </svg>
+              </span>
             </label>
           ))}
         </div>
@@ -168,6 +165,7 @@ type VideoState =
 export function ReviewForm({
   own,
   authorName,
+  nameFormat = "full",
   askEmail = false,
   guard = false,
   questions = [],
@@ -181,6 +179,8 @@ export function ReviewForm({
     "rating" | "title" | "body" | "author_name" | "media" | "answers"
   > | null;
   authorName: string;
+  /** Settings → Look: the form shows how the name will appear ("Maya L."). */
+  nameFormat?: ReviewNameFormat;
   /** Ask for an email address (the product page, when not signed in). */
   askEmail?: boolean;
   /** Add the spam checks of the product page form (hidden field, time on form). */
@@ -195,6 +195,7 @@ export function ReviewForm({
   const id = useId().replace(/:/g, "");
   const opened = useRef(Date.now());
   const [rating, setRating] = useState(own?.rating ?? 0);
+  const [shownName, setShownName] = useState(own?.author_name ?? authorName);
   const [answers, setAnswers] = useState<Record<string, string>>(own?.answers ?? {});
   const [kept, setKept] = useState((own?.media ?? []).filter((m) => !m.video_url));
   const ownVideo = own?.media.find((m) => m.video_url);
@@ -384,9 +385,13 @@ export function ReviewForm({
           required
           autoComplete="off"
           defaultValue={own?.author_name ?? authorName}
+          onChange={(e) => setShownName(e.target.value)}
           aria-describedby={`${id}-author_name-hint${err("author_name") ? ` ${id}-author_name-err` : ""}`}
         />
         <p id={`${id}-author_name-hint`} className="mt-1 text-sm text-muted">
+          {nameFormat !== "full" && shownName.trim()
+            ? `Shows as “${reviewerName(shownName, nameFormat)}”. `
+            : ""}
           Your email address is never shown.
         </p>
         <FieldError id={`${id}-author_name-err`} message={err("author_name")} />

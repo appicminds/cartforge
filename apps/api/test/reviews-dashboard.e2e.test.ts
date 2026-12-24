@@ -168,6 +168,7 @@ describe("reviews dashboard and branding", () => {
       font: "heading",
       star_icon: "star",
       date_format: "date",
+      name_format: "full",
       page: null,
     });
 

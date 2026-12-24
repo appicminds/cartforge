@@ -121,6 +121,8 @@ describe("reviews on the storefront", () => {
       average: 3.33,
       count: 3,
       by_rating: [1, 0, 0, 1, 1],
+      with_media: 0,
+      verified: 0,
       attributes: [],
     });
     expect(res.body.meta).toMatchObject({ page: 1, page_size: 5, total: 3 });
@@ -146,6 +148,40 @@ describe("reviews on the storefront", () => {
     const fives = await shop(`/products/${lamp}/reviews?rating=5`).expect(200);
     expect(fives.body.meta.total).toBe(1);
     expect(fives.body.summary.count).toBe(3);
+
+    // "With photos" and "Verified buyers" filters, with counts for the chips.
+    const ana = res.body.data.find((r: { author_name: string }) => r.author_name === "Ana").id;
+    const cy = res.body.data.find((r: { author_name: string }) => r.author_name === "Cy").id;
+    const asset = await prisma.mediaAsset.create({
+      data: {
+        store_id: storeId,
+        storage_driver: "local",
+        storage_key: `reviews/${RUN}.jpg`,
+        url: `https://cdn.example.test/${RUN}.jpg`,
+        mime_type: "image/jpeg",
+        size_bytes: 10,
+        checksum_sha256: "0".repeat(64),
+        origin: "review",
+      },
+    });
+    await prisma.reviewMedia.create({
+      data: { store_id: storeId, review_id: ana, media_asset_id: asset.id },
+    });
+    await prisma.review.update({ where: { id: cy }, data: { verified: true } });
+    const counted = (await shop(`/products/${lamp}/reviews`).expect(200)).body.summary;
+    expect(counted).toMatchObject({ count: 3, with_media: 1, verified: 1 });
+    const withPhotos = await shop(`/products/${lamp}/reviews?media=with`).expect(200);
+    expect(withPhotos.body.data.map((r: { id: string }) => r.id)).toEqual([ana]);
+    const buyers = await shop(`/products/${lamp}/reviews?verified=true`).expect(200);
+    expect(buyers.body.data.map((r: { id: string }) => r.id)).toEqual([cy]);
+    // Filters add up; the summary always counts every published review.
+    const both = await shop(`/products/${lamp}/reviews?media=with&verified=true`).expect(200);
+    expect(both.body.meta.total).toBe(0);
+    expect(both.body.summary.count).toBe(3);
+    const store = await shop(`/reviews?media=with`).expect(200);
+    expect(store.body.data.map((r: { id: string }) => r.id)).toEqual([ana]);
+    expect(store.body.summary).toMatchObject({ with_media: 1, verified: 1 });
+    await shop(`/products/${lamp}/reviews?verified=yes`).expect(422);
 
     await shop(`/products/${lamp}/reviews?page_size=50`).expect(422);
     await shop(`/products/${draft}/reviews`).expect(404);

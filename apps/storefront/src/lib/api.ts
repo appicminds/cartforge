@@ -106,11 +106,15 @@ export interface ReviewsQuery {
   page_size?: number;
   sort?: StorefrontReviewSort;
   rating?: number;
+  /** "With photos": a photo or a video. */
+  media?: "any" | "with";
+  /** "Verified buyers"; sent as "true", left out otherwise. */
+  verified?: true;
 }
 
-export interface StoreReviewsQuery extends ReviewsQuery {
+export interface StoreReviewsQuery extends Omit<ReviewsQuery, "media"> {
   min_rating?: number;
-  media?: "any" | "photo" | "video";
+  media?: "any" | "with" | "photo" | "video";
 }
 
 const emptyMeta = () => ({ page: 1, page_size: 24, total: 0, total_pages: 0 });

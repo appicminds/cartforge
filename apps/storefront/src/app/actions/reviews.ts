@@ -30,6 +30,9 @@ export async function loadReviews(input: {
   page_size: number;
   sort: StorefrontReviewSort;
   rating: number | null;
+  /** The "With photos" and "Verified buyers" filters. */
+  withMedia?: boolean;
+  verified?: boolean;
 }): Promise<LoadedReviews | null> {
   if (input.handle !== null && (input.handle.length > 255 || !HANDLE.test(input.handle)))
     return null;
@@ -39,7 +42,14 @@ export async function loadReviews(input: {
   const pageSize = int(input.page_size, 1, 24);
   if (!page || !pageSize || !STOREFRONT_REVIEW_SORTS.includes(input.sort)) return null;
   const rating = input.rating === null ? undefined : (int(input.rating, 1, 5) ?? undefined);
-  const q = { page, page_size: pageSize, sort: input.sort, rating };
+  const q = {
+    page,
+    page_size: pageSize,
+    sort: input.sort,
+    rating,
+    ...(input.withMedia === true && { media: "with" as const }),
+    ...(input.verified === true && { verified: true as const }),
+  };
   const r =
     input.handle === null
       ? await storefront.storeReviews(q)

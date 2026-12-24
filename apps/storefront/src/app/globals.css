@@ -47,7 +47,7 @@
 }
 
 @layer components {
-  /* Reviews app: star colour and font from Reviews → Settings → Branding, else the theme's. */
+  /* Reviews app: star colour, icon and font from Reviews → Settings → Look, else the theme's. */
   .sf-stars {
     color: var(--sf-review-star, var(--sf-accent));
   }

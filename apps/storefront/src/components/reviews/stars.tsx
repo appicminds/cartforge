@@ -6,9 +6,10 @@ import { iconMask } from "@/lib/review-icons";
  * server and client components.
  */
 
-const FILL = `var(--sf-review-icon, ${iconMask("star", true)})`;
-const LINE = `var(--sf-review-icon-line, ${iconMask("star", false)})`;
-const mask = (m: string): React.CSSProperties => ({
+/** The rating icon, filled and as an outline, as CSS masks in the current colour. */
+export const FILL = `var(--sf-review-icon, ${iconMask("star", true)})`;
+export const LINE = `var(--sf-review-icon-line, ${iconMask("star", false)})`;
+export const mask = (m: string): React.CSSProperties => ({
   background: "currentColor",
   maskImage: m,
   WebkitMaskImage: m,

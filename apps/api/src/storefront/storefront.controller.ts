@@ -91,6 +91,7 @@ export class StorefrontController {
           font: s.widget_font,
           star_icon: s.star_icon,
           date_format: s.date_format,
+          name_format: s.name_format,
           page: page ? `/pages/${page.handle}` : null,
         },
       }),

@@ -135,6 +135,9 @@ export interface StorefrontRatingSummary {
   count: number;
   /** index 0 = 1★ … index 4 = 5★ */
   by_rating: [number, number, number, number, number];
+  /** Reviews with a photo or video, and by verified buyers (for the filters). */
+  with_media: number;
+  verified: number;
   /** "80% recommend" and each scale's average (product pages only; empty elsewhere). */
   attributes: ReviewAttributeSummary[];
 }

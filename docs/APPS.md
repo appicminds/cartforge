@@ -1,6 +1,6 @@
 # Apps
 
-Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); **step 7 (hardening and the full-journey test) built** (2026-12-11). **Phase 2 (steps 8–17: the rest of the design reference) planned** (2026-12-12), see section 6; **step 8 (tab bar, Dashboard, Getting started, Branding) built** (2026-12-12); **step 13 (Questions) built** (2026-12-16); **step 14 (highlights and share images) built** (2026-12-16); **step 15 (settings tidy-up, Google Shopping feed, 375 px and accessibility pass) built** (2026-12-24). Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); **step 7 (hardening and the full-journey test) built** (2026-12-11). **Phase 2 (steps 8–15: the rest of the design reference) planned** (2026-12-12), see section 6; **steps 8–12 (tab bar, Dashboard, Getting started, Branding; Collecting and the email allowance; Emails; Widgets; Attributes) built** (2026-12-12 to 2026-12-15); **step 13 (Questions) built** (2026-12-16); **step 14 (highlights and share images) built** (2026-12-16); **step 15 (settings tidy-up, Google Shopping feed, 375 px and accessibility pass) built** (2026-12-24); **polish from reference stores (review filters, form icon and name preview) built** (2026-12-24). Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews
@@ -421,10 +421,10 @@ pixel, marketplace imports, share to social networks, other integrations.
 | Step  | Scope                                                                                                                                                                                   |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 8 ✅  | Tab bar, Dashboard, Getting started checklist, Branding (becomes Look)                                                                                                                  |
-| 9     | Reviews list and media viewer, video, Collecting page, manual request, order-page card, reward, review form, email allowance and meter, "Reviews are on" screen, Dashboard to six tiles |
-| 10    | Emails: five buyer and two merchant emails, the simple editor, open and click tracking, sales tile                                                                                      |
-| 11    | Widgets: eight blocks, gallery, "Add to theme", all reviews page                                                                                                                        |
-| 12    | Attributes                                                                                                                                                                              |
+| 9 ✅  | Reviews list and media viewer, video, Collecting page, manual request, order-page card, reward, review form, email allowance and meter, "Reviews are on" screen, Dashboard to six tiles |
+| 10 ✅ | Emails: five buyer and two merchant emails, the simple editor, open and click tracking, sales tile                                                                                      |
+| 11 ✅ | Widgets: eight blocks, gallery, "Add to theme", all reviews page                                                                                                                        |
+| 12 ✅ | Attributes                                                                                                                                                                              |
 | 13 ✅ | Questions (storefront, admin, email, attention list)                                                                                                                                    |
 | 14 ✅ | Highlights and share images                                                                                                                                                             |
 | 15 ✅ | Settings tidy-up, Google Shopping feed, mobile pass, a11y, full-journey tests                                                                                                           |
@@ -725,7 +725,17 @@ Each step ends with its tests, docs and a push, as in phase 1, and can go live o
   screen at 375 px with axe); storefront `review-look.spec` (paw icon, initials, "today", 375 px
   product and All reviews pages, the feed address).
 
-### 6.15 Decisions for phase 2 (defaults; product owner to confirm)
+### 6.15 Polish after step 15: what shoppers expect from reference stores
+
+Compared with review sections on large stores (Amazon, Walmart, Klook, Nike, Etsy, Dollar Shave Club), three gaps were closed:
+
+- **Filters:** "With photos" and "Verified buyers" chips above the list, next to the stars breakdown. They add up with a star filter, show only when at least one review qualifies (Verified buyers also needs the badge turned on), and "Show all" clears every filter. The count reads "1 review with photos, by verified buyers". API: `media=with` and `verified=true` on `GET /storefront/products/:handle/reviews` and `GET /storefront/reviews`; the summary gains `with_media` and `verified` counts (all published reviews, whatever the filters).
+- **Form stars in the store's icon:** the rating picker in "Write a review" and on the review-request page uses Settings → Look's icon and colour, like every other rating.
+- **Name preview:** when Look shows short names, the form says how the name will appear ("Shows as “Hamza T.”."). `review_style` on the storefront store now includes `name_format`.
+
+Tests: API `reviews-storefront.e2e` (filters and counts), storefront `review-filters.spec` (chips, combined filters, axe, heart icon in the picker, name preview).
+
+### 6.16 Decisions for phase 2 (defaults; product owner to confirm)
 
 1. **Sales tile**: "Sales from review emails": orders placed within 7 days of a click in a
    review email.

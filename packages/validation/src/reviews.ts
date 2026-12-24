@@ -102,12 +102,21 @@ export const reviewCreateSchema = z
 export type ReviewCreateInput = z.infer<typeof reviewCreateSchema>;
 
 /** Storefront: a product's published reviews ("Load more" asks for the next page). */
+/** `?verified=true` → true; absent or "false" → false. */
+const queryFlag = z
+  .enum(["true", "false"])
+  .optional()
+  .transform((v) => v === "true");
+
 export const storefrontReviewsQuerySchema = z
   .object({
     page: z.coerce.number().int().min(1).max(500).default(1),
     page_size: z.coerce.number().int().min(1).max(20).default(5),
     sort: z.enum(STOREFRONT_REVIEW_SORTS).default("newest"),
     rating: z.coerce.number().int().min(1).max(5).optional(),
+    /** "With photos" (a photo or a video) and "Verified buyers" filters. */
+    media: z.enum(["any", "with"]).default("any"),
+    verified: queryFlag,
   })
   .strict();
 export type StorefrontReviewsQuery = z.infer<typeof storefrontReviewsQuerySchema>;
@@ -122,7 +131,8 @@ export const storefrontStoreReviewsQuerySchema = z
     /** This many stars and up (carousels show 4★+). */
     min_rating: z.coerce.number().int().min(1).max(5).optional(),
     /** Only reviews with a photo, or with a video. */
-    media: z.enum(["any", "photo", "video"]).default("any"),
+    media: z.enum(["any", "with", "photo", "video"]).default("any"),
+    verified: queryFlag,
   })
   .strict();
 export type StorefrontStoreReviewsQuery = z.infer<typeof storefrontStoreReviewsQuerySchema>;

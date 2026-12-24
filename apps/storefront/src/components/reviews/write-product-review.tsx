@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import type { ReviewFormMode, ReviewQuestion } from "@cartforge/types";
+import type { ReviewFormMode, ReviewNameFormat, ReviewQuestion } from "@cartforge/types";
 import { reviewFormAccess, submitProductReview } from "@/app/actions/review-requests";
 import { ReviewForm } from "./review-form";
 
@@ -17,10 +17,12 @@ export function WriteProductReview({
   handle,
   mode,
   questions,
+  nameFormat,
 }: {
   handle: string;
   mode: ReviewFormMode;
   questions: ReviewQuestion[];
+  nameFormat?: ReviewNameFormat;
 }) {
   const [stage, setStage] = useState<Stage>("closed");
   const [signedIn, setSignedIn] = useState(false);
@@ -98,6 +100,7 @@ export function WriteProductReview({
               <h3 className="text-lg font-semibold">Write a review</h3>
               <ReviewForm
                 authorName=""
+                nameFormat={nameFormat}
                 askEmail={!signedIn}
                 guard
                 questions={questions}

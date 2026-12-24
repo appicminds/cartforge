@@ -404,6 +404,8 @@ export interface StorefrontStore {
     font: "body" | "heading";
     star_icon: "star" | "heart" | "paw" | "circle";
     date_format: "date" | "relative";
+    /** How reviewer names show: "Maya Lopez", "Maya L." or "M. L.". */
+    name_format: "full" | "first_initial" | "initials";
     /** The All reviews page's path, once the store made it. */
     page: string | null;
   };

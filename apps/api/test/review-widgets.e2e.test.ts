@@ -96,6 +96,8 @@ describe("review widgets", () => {
       average: 3.25,
       count: 4,
       by_rating: [1, 0, 1, 1, 1],
+      with_media: 0,
+      verified: 0,
       attributes: [],
     });
     expect(r.data.map((x: { author_name: string }) => x.author_name)).toEqual([
