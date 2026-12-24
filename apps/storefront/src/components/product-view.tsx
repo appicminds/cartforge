@@ -1019,6 +1019,8 @@ export function ProductView({
     (buyBlock && typeof buyBlock.settings.buy_now_label === "string"
       ? buyBlock.settings.buy_now_label
       : "") || "Buy it now";
+  const [buyNowShort, ...restParts] = buyNowText.split(" · ");
+  const buyNowRest = restParts.join(" · ");
   const chosen = hasOptions
     ? options
         .map((o) => selection[o.name])
@@ -1129,10 +1131,10 @@ export function ProductView({
                 )}
               </div>
               {available && inMarket ? (
-                <div className="grid grid-cols-2 gap-2 md:w-[26rem]">
+                <div className="grid grid-cols-2 gap-2 md:flex md:w-auto md:min-w-[26rem] md:justify-end">
                   <button
                     type="button"
-                    className="sf-button w-full !px-3"
+                    className="sf-button w-full whitespace-nowrap !px-3 md:w-auto md:min-w-[12.75rem] md:!px-6"
                     data-variant="outline"
                     disabled={cannotBuy || pending}
                     onClick={() => add(false)}
@@ -1142,12 +1144,16 @@ export function ProductView({
                   </button>
                   <button
                     type="button"
-                    className="sf-button w-full !px-3"
+                    className="sf-button w-full whitespace-nowrap !px-3 md:w-auto md:min-w-[12.75rem] md:!px-6"
                     disabled={cannotBuy || pending}
                     onClick={() => add(true)}
                     data-testid="sticky-buy-now"
                   >
-                    {buyNowText}
+                    {/* The bar is short: on phones only the part before "·" ("Buy it now"). */}
+                    <span>
+                      {buyNowShort}
+                      {buyNowRest && <span className="hidden md:inline"> · {buyNowRest}</span>}
+                    </span>
                   </button>
                 </div>
               ) : (
