@@ -447,6 +447,8 @@ test.describe("Variants and inventory (Sprint 3)", () => {
 
     await page.getByRole("tab", { name: "Low stock" }).click();
     await expect(page).toHaveURL(/stock=low/);
+    // Clicked as the search applied: the search stays too.
+    await expect(page).toHaveURL(new RegExp(`q=CAN-${RUN}`));
     await expect(row).toBeVisible();
 
     await row.getByRole("button", { name: `Adjust stock for Candle ${RUN}` }).click();

@@ -6,7 +6,7 @@ import { ImportButton } from "@/components/csv/import-button";
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { BellRing, Boxes, History, ImageIcon, PackagePlus, Search, X } from "lucide-react";
 import { PERMISSIONS, type InventoryRow } from "@cartforge/types";
 import {
@@ -65,8 +65,15 @@ function InventoryInner() {
       location_id: sp.get("location") ?? undefined,
     };
   }, [sp]);
+  // The URL lags a router.replace by a render: build on the change still on its way, so a tab
+  // clicked just as the search applies keeps both.
+  const pending = useRef<InventoryListParams | null>(null);
+  useEffect(() => {
+    pending.current = null;
+  }, [params]);
   const update = (patch: Partial<InventoryListParams>, resetPage = true) => {
-    const next = { ...params, ...(resetPage && { page: 1 }), ...patch };
+    const next = { ...(pending.current ?? params), ...(resetPage && { page: 1 }), ...patch };
+    pending.current = next;
     const qs = new URLSearchParams();
     if (next.q) qs.set("q", next.q);
     if (next.stock !== "all") qs.set("stock", next.stock);
