@@ -253,8 +253,16 @@ New passwords: at least 12 characters, mixing letters with numbers or symbols.
 Store emails (order confirmation, payment received, review requests, stock alerts, account
 emails) come from the store email once its domain is verified with the email provider, else
 from `EMAIL_FROM` in the store's name, with replies to the store email. Free mailboxes
-(gmail.com, outlook.com…) can't be verified. A domain another store or the platform already
-has is refused.
+(gmail.com, outlook.com…) can't be verified. A domain another store has verified, or the
+platform's, is refused; an unverified claim by another store gives way to the store that asks.
+
+Settings → Domains does the same in one step: when the store email is on a connected custom
+domain (`www.` aside), adding the domain also adds it at Resend, and the domain's `dns` lists the
+email records after the website's (with `status`, plus an optional `_dmarc` row). `email` on each
+custom domain gives `{ status, sending_from, note }` (`other_email` when the store email is on
+another domain). `POST /domains/:id/verify` checks the email records too; removing the last
+hostname of the domain goes back to the platform's address. Resend's receiving MX record on the
+domain itself is never shown: it would take the merchant's own inbox away.
 
 | Method & path                    | Auth / permission    | Purpose                                                                                                |
 | -------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------ |

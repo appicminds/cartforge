@@ -28,7 +28,12 @@ describe("store email domain", () => {
       id: `dom_${RUN}`,
       name: domain,
       status,
-      records: [{ type: "TXT", name: "resend._domainkey", value: "p=MIGf…", status }],
+      records: [
+        { type: "TXT", name: "resend._domainkey", value: "p=MIGf…", status },
+        { type: "CNAME", name: "send", value: "send.forge.rmta.net", status },
+        // Receiving: must never be shown (it would take the merchant's inbox away).
+        { type: "MX", name: "@", value: "receive.forge.rmta.net", priority: 10, status },
+      ],
     }),
     add: async (name: string) => {
       expect(name).toBe(domain);
@@ -124,6 +129,52 @@ describe("store email domain", () => {
   it("stopping goes back to the platform address", async () => {
     const v = (await owner.delete("/store/email-domain").expect(200)).body.data;
     expect(v.status).toBe("none");
+    expect(provider.removed).toContain(`dom_${RUN}`);
+    expect(await senderOf(app.get(Mailer), { storeId, fromName: "Fajr" })).not.toContain(domain);
+  });
+
+  it("connecting the domain shows the email records beside the website's", async () => {
+    provider.verified = false;
+    const added = (
+      await owner
+        .post("/domains")
+        .send({ hostname: `www.${domain}` })
+        .expect(201)
+    ).body.data;
+    expect(added.email).toMatchObject({ status: "not_started" });
+    const names = added.dns.map((r: { type: string; name: string }) => `${r.type} ${r.name}`);
+    // The website's records first (their target depends on the installation), then email's.
+    expect(names[0]).toBe(`TXT _shopsyard-verify.www.${domain}`);
+    expect(names.slice(-3)).toEqual([
+      `TXT resend._domainkey.${domain}`,
+      `CNAME send.${domain}`,
+      `TXT _dmarc.${domain}`,
+    ]);
+    expect(names.some((n: string) => n.startsWith("MX"))).toBe(false);
+    expect(added.dns.at(-1)).toMatchObject({ optional: true });
+
+    // Verify checks the email records too, even while the website's aren't found yet.
+    provider.verified = true;
+    await owner.post(`/domains/${added.id}/verify`).expect(422);
+    const listed = (await owner.get("/domains").expect(200)).body.data;
+    const row = listed.find((d: { id: string }) => d.id === added.id);
+    expect(row.email).toMatchObject({
+      status: "verified",
+      sending_from: `"Fajr ${RUN}" <orders@${domain}>`,
+    });
+
+    // With the store email elsewhere, the domain says how to send from it instead.
+    await setEmail("fajr.shop@gmail.com");
+    const other = (await owner.get("/domains").expect(200)).body.data.find(
+      (d: { id: string }) => d.id === added.id,
+    );
+    expect(other.email.status).toBe("other_email");
+    expect(other.email.note).toMatch(new RegExp(`orders@${domain.replace(/\./g, "\\.")}`));
+    await setEmail(`orders@${domain}`);
+
+    // Disconnecting the domain stops emails coming from it.
+    provider.removed.length = 0;
+    await owner.delete(`/domains/${added.id}`).expect(204);
     expect(provider.removed).toContain(`dom_${RUN}`);
     expect(await senderOf(app.get(Mailer), { storeId, fromName: "Fajr" })).not.toContain(domain);
   });

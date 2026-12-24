@@ -53,8 +53,43 @@ export interface StoreDomainView {
   is_primary: boolean;
   verified_at: string | null;
   last_error: string | null;
-  /** DNS records the merchant must create (custom domains). */
-  dns: { type: "TXT" | "CNAME" | "A"; name: string; value: string; purpose: string }[];
+  /**
+   * DNS records the merchant must create (custom domains): the website's, then, when the
+   * store email is on this domain, the ones that let store emails come from it.
+   */
+  dns: {
+    type: "TXT" | "CNAME" | "A" | "MX";
+    name: string;
+    value: string;
+    /** MX records only. */
+    priority?: number | null;
+    purpose: string;
+    /** Email records: what the email service last found (pending, verified, failed…). */
+    status?: string | null;
+    /** Not needed for it to work; skip it if the domain already has one. */
+    optional?: boolean;
+  }[];
+  /** Store emails and this domain (custom domains, when email sending is set up). */
+  email?: StoreDomainEmail | null;
+}
+
+export interface StoreDomainEmail {
+  /**
+   * As EmailDomainView's, or other_email: the store email (Settings → General) is on
+   * another domain, so emails can't come from this one.
+   */
+  status:
+    | "none"
+    | "not_started"
+    | "pending"
+    | "verified"
+    | "failed"
+    | "unavailable"
+    | "other_email";
+  /** What customers see as the sender right now. */
+  sending_from: string | null;
+  /** What to do next, or why it can't be used. */
+  note: string | null;
 }
 
 export interface CreatedStore {
