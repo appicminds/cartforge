@@ -54,7 +54,7 @@ describe("SecretBox", () => {
     // Flip a real byte: swapping the last base64 characters can leave the bytes unchanged
     // (the final character carries padding bits), so that tampering went undetected at times.
     const body = Buffer.from(parts[3]!, "base64url");
-    body[0] ^= 0xff;
+    body[0] = body[0]! ^ 0xff;
     parts[3] = body.toString("base64url");
     expect(() => box.open(parts.join("."))).toThrow();
   });
