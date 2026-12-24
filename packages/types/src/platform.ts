@@ -59,7 +59,12 @@ export interface StoreDomainView {
    */
   dns: {
     type: "TXT" | "CNAME" | "A" | "MX";
+    /** Full name ("send.brand.com"). */
     name: string;
+    /** The name as most DNS providers want it, without the domain: "send", "@", "www". */
+    host: string;
+    /** website: the store's address · dkim / sending / dmarc: store emails. */
+    group: "website" | "dkim" | "sending" | "dmarc";
     value: string;
     /** MX records only. */
     priority?: number | null;
