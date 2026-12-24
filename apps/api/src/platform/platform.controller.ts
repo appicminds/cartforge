@@ -25,6 +25,7 @@ import {
   type PlatformConfig,
   type PlatformStoreRow,
   type ResolvedStore,
+  type DomainCheckView,
   type DomainConnectView,
   type StoreDomainView,
 } from "@cartforge/types";
@@ -234,6 +235,16 @@ export class DomainsController {
       data: await this.domains.add(body.hostname, this.actor(auth, store, req)),
       request_id: String(req.id),
     };
+  }
+
+  @Get("check")
+  @RequirePermissions(PERMISSIONS.STORE_SETTINGS_WRITE)
+  @ApiOperation({ summary: "Before connecting: is the domain registered, and where to buy it" })
+  async check(
+    @Req() req: Request,
+    @Query(new ZodValidationPipe(domainAddSchema)) query: { hostname: string },
+  ): Promise<DetailResponse<DomainCheckView>> {
+    return { data: await this.domains.check(query.hostname), request_id: String(req.id) };
   }
 
   @Get(":id/connect")

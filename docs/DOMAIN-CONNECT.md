@@ -18,7 +18,7 @@ to add by hand, so nothing breaks while this is being set up.
    checks the signature against our public key in DNS, so nobody else can send a merchant there
    with ShopsYard's name on it.
 3. The provider adds the records and sends the merchant back to
-   `https://shopsyard.com/admin/settings/domains?domain_connect=<domain id>`.
+   `https://shopsyard.com/admin/settings/domains/<domain id>?domain_connect=1`.
 
 Only `brand.com` and `www.brand.com` get the button; deeper hostnames (`shop.brand.com`) are set
 up by hand.

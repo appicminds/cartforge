@@ -1,7 +1,7 @@
 import { createPrivateKey, createSign, type KeyObject } from "node:crypto";
 import { isIP } from "node:net";
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import type { DomainConnectView } from "@cartforge/types";
+import type { DomainCheckView, DomainConnectView } from "@cartforge/types";
 import { API_ENV, type ApiEnv } from "../config/env";
 import { DNS_RESOLVER, type DnsResolver } from "./domain-provider";
 
@@ -53,6 +53,72 @@ function publicHttpsBase(raw: unknown): string | null {
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
 }
 
+/** DNS providers recognised by their nameservers, and where their DNS settings are. */
+const DNS_HOSTS: { match: RegExp; name: string; url: (zone: string) => string }[] = [
+  {
+    match: /\.domaincontrol\.com$/,
+    name: "GoDaddy",
+    url: (z) => `https://dcc.godaddy.com/control/dnsmanagement?domainName=${z}`,
+  },
+  {
+    match: /\.ns\.cloudflare\.com$/,
+    name: "Cloudflare",
+    url: () => "https://dash.cloudflare.com/?to=/:account/:zone/dns",
+  },
+  {
+    match: /\.registrar-servers\.com$/,
+    name: "Namecheap",
+    url: (z) => `https://ap.www.namecheap.com/Domains/DomainControlPanel/${z}/advancedns`,
+  },
+  {
+    match: /\.(dns-parking\.com|hostinger\.com)$/,
+    name: "Hostinger",
+    url: (z) => `https://hpanel.hostinger.com/domain/${z}/dns`,
+  },
+  {
+    match: /\.(ui-dns\.(com|de|org|biz)|ionos\.com)$/,
+    name: "IONOS",
+    url: () => "https://my.ionos.com/domains",
+  },
+  {
+    match: /\.(googledomains\.com|squarespacedns\.com)$/,
+    name: "Squarespace",
+    url: (z) => `https://account.squarespace.com/domains/managed/${z}/dns/dns-settings`,
+  },
+  {
+    match: /\.awsdns-[\w-]+\.(com|net|org|co\.uk)$/,
+    name: "Amazon Route 53",
+    url: () => "https://console.aws.amazon.com/route53/v2/hostedzones",
+  },
+  { match: /\.name\.com$/, name: "Name.com", url: () => "https://www.name.com/account/domain" },
+  { match: /\.porkbun\.com$/, name: "Porkbun", url: () => "https://porkbun.com/account/domains" },
+  { match: /\.wixdns\.net$/, name: "Wix", url: () => "https://manage.wix.com/account/domains" },
+  {
+    match: /\.vercel-dns\.com$/,
+    name: "Vercel",
+    url: () => "https://vercel.com/dashboard/domains",
+  },
+  {
+    match: /\.digitalocean\.com$/,
+    name: "DigitalOcean",
+    url: () => "https://cloud.digitalocean.com/networking/domains",
+  },
+  {
+    match: /\.(dnsowl\.com|namesilo\.com)$/,
+    name: "NameSilo",
+    url: () => "https://www.namesilo.com/account_domains.php",
+  },
+];
+
+/** Registrars offered when a domain isn't registered yet. */
+const BUY_AT = (zone: string) => [
+  { name: "GoDaddy", url: `https://www.godaddy.com/domainsearch/find?domainToCheck=${zone}` },
+  {
+    name: "Namecheap",
+    url: `https://www.namecheap.com/domains/registration/results/?domain=${zone}`,
+  },
+];
+
 @Injectable()
 export class DomainConnect {
   private readonly log = new Logger("DomainConnect");
@@ -78,6 +144,32 @@ export class DomainConnect {
       this.log.error(`DOMAIN_CONNECT_PRIVATE_KEY can't be read: ${(err as Error).message}`);
     }
     return this.key;
+  }
+
+  /** Who runs a zone's DNS, from its nameservers; registered: false when it has none at all. */
+  async nameservers(
+    zone: string,
+  ): Promise<{ registered: boolean | null; name: string | null; url: string | null }> {
+    if (!this.dns.resolveNs) return { registered: null, name: null, url: null };
+    try {
+      const ns = (await this.dns.resolveNs(zone)).map((n) => n.toLowerCase().replace(/\.$/, ""));
+      const host = DNS_HOSTS.find((h) => ns.some((n) => h.match.test(n)));
+      return { registered: true, name: host?.name ?? null, url: host?.url(zone) ?? null };
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      return { registered: code === "ENOTFOUND" ? false : null, name: null, url: null };
+    }
+  }
+
+  /** Before connecting: is it registered, by whom, and where to buy it if not. */
+  async check(hostname: string, zone: string): Promise<DomainCheckView> {
+    const ns = await this.nameservers(zone);
+    return {
+      hostname,
+      registered: ns.registered,
+      managed_by: ns.name,
+      buy: ns.registered === false ? BUY_AT(zone) : [],
+    };
   }
 
   get enabled(): boolean {

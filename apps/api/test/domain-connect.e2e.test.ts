@@ -27,11 +27,26 @@ describe("domain connect", () => {
 
   // The merchant's DNS: which provider runs the zone.
   const dnsTxt = new Map<string, string>([[`_domainconnect.${zone}`, "dc.example-dns.com/api"]]);
+  const dnsA = new Map<string, string[]>();
+  const dnsNs = new Map<string, string[]>([
+    [zone, ["ns75.domaincontrol.com", "ns76.domaincontrol.com"]],
+  ]);
+  const notFound = () => Object.assign(new Error("ENOTFOUND"), { code: "ENOTFOUND" });
   const fakeDns = {
     resolveTxt: async (name: string) => {
       const v = dnsTxt.get(name);
-      if (v === undefined) throw Object.assign(new Error("ENOTFOUND"), { code: "ENOTFOUND" });
+      if (v === undefined) throw notFound();
       return [[v]];
+    },
+    resolveNs: async (name: string) => {
+      const v = dnsNs.get(name);
+      if (v === undefined) throw notFound();
+      return v;
+    },
+    resolve4: async (name: string) => {
+      const v = dnsA.get(name);
+      if (v === undefined) throw notFound();
+      return v;
     },
   };
   // The provider's Domain Connect API.
@@ -115,7 +130,7 @@ describe("domain connect", () => {
   const add = async (hostname: string) =>
     (await owner.post("/domains", { hostname }).expect(201)).body.data as {
       id: string;
-      dns: { name: string; value: string }[];
+      dns: { type: string; group: string; name: string; value: string }[];
     };
   const connect = async (id: string) =>
     (await owner.get(`/domains/${id}/connect`).expect(200)).body.data;
@@ -143,7 +158,7 @@ describe("domain connect", () => {
     expect(p.get("spf")).toBe("v=spf1 include:amazonses.com ~all");
     expect(p.get("rsend")).toBe("send.forge.rmta.net");
     expect(p.get("redirect_uri")).toBe(
-      `http://localhost:3000/admin/settings/domains?domain_connect=${d.id}`,
+      `http://localhost:3000/admin/settings/domains/${d.id}?domain_connect=1`,
     );
     expect(p.get("state")).toBe(d.id);
     expect(p.get("key")).toBe("_dck1");
@@ -173,7 +188,7 @@ describe("domain connect", () => {
     expect(p.has("dkim")).toBe(false);
 
     supported.clear();
-    expect(await connect(d.id)).toEqual({
+    expect(await connect(d.id)).toMatchObject({
       available: false,
       provider: "Example DNS",
       url: null,
@@ -197,5 +212,61 @@ describe("domain connect", () => {
       expect((await connect(d.id)).available).toBe(false);
       expect(fetched).toEqual([]);
     }
+  });
+
+  it("shows what each website record holds today, and ticks the ones already right", async () => {
+    const host = `cur-${RUN}.com`;
+    dnsA.set(host, ["198.51.100.7"]); // the merchant's old website
+    const d = await add(host);
+    const byType = (v: { dns: { type: string; group: string }[] }, type: string) =>
+      v.dns.find((r) => r.group === "website" && r.type === type) as unknown as {
+        name: string;
+        value: string;
+        current?: string[];
+        ok?: boolean;
+      };
+    expect(byType(d, "A")).toMatchObject({
+      value: "203.0.113.10",
+      current: ["198.51.100.7"],
+      ok: false,
+    });
+    const txt = byType(d, "TXT");
+    expect(txt).toMatchObject({ current: [], ok: false });
+
+    dnsA.set(host, ["203.0.113.10"]);
+    dnsTxt.set(txt.name, txt.value);
+    const list = (await owner.get("/domains").expect(200)).body.data;
+    const again = list.find((x: { hostname: string }) => x.hostname === host);
+    expect(byType(again, "A")).toMatchObject({ current: ["203.0.113.10"], ok: true });
+    expect(byType(again, "TXT")).toMatchObject({ ok: true });
+    // Connected: nothing left to look up.
+    await owner.post(`/domains/${d.id}/verify`, {}).expect(200);
+    const done = (await owner.get("/domains").expect(200)).body.data.find(
+      (x: { hostname: string }) => x.hostname === host,
+    );
+    expect(byType(done, "A").current).toBeUndefined();
+  });
+
+  it("before connecting: says who runs the domain, or offers to buy it", async () => {
+    const owned = (await owner.get(`/domains/check?hostname=www.${zone}`).expect(200)).body.data;
+    expect(owned).toEqual({
+      hostname: `www.${zone}`,
+      registered: true,
+      managed_by: "GoDaddy",
+      buy: [],
+    });
+    const free = (await owner.get(`/domains/check?hostname=free-${RUN}.com`).expect(200)).body.data;
+    expect(free.registered).toBe(false);
+    expect(free.buy.map((b: { name: string }) => b.name)).toEqual(["GoDaddy", "Namecheap"]);
+    expect(free.buy[0].url).toContain(`free-${RUN}.com`);
+    await owner.get("/domains/check?hostname=not a domain").expect(422);
+
+    // The domain's page says where to change the records, with or without one-click.
+    const d = (await owner.get("/domains").expect(200)).body.data.find(
+      (x: { hostname: string }) => x.hostname === zone,
+    );
+    const c = await connect(d.id);
+    expect(c.managed_by).toBe("GoDaddy");
+    expect(c.dns_url).toContain(zone);
   });
 });

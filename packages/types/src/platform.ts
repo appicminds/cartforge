@@ -52,6 +52,7 @@ export interface StoreDomainView {
   status: "pending" | "active";
   is_primary: boolean;
   verified_at: string | null;
+  created_at: string;
   last_error: string | null;
   /**
    * DNS records the merchant must create (custom domains): the website's, then, when the
@@ -73,6 +74,13 @@ export interface StoreDomainView {
     status?: string | null;
     /** Not needed for it to work; skip it if the domain already has one. */
     optional?: boolean;
+    /**
+     * Website records of a domain being set up: what DNS answers for the name right now
+     * (empty: nothing). Absent when it wasn't looked up.
+     */
+    current?: string[];
+    /** Already right: nothing to add or change for this record. */
+    ok?: boolean;
   }[];
   /** Store emails and this domain (custom domains, when email sending is set up). */
   email?: StoreDomainEmail | null;
@@ -152,4 +160,18 @@ export interface DomainConnectView {
   url: string | null;
   /** Whether the email records are added too, not only the website's. */
   covers_email: boolean;
+  /** Who runs the domain's DNS, from its nameservers ("GoDaddy"), when we recognise them. */
+  managed_by?: string | null;
+  /** Where to sign in and change the records at that provider. */
+  dns_url?: string | null;
+}
+
+/** Before connecting: is the domain registered, and where could it be bought if not. */
+export interface DomainCheckView {
+  hostname: string;
+  /** false: nobody owns it yet (no nameservers); null: couldn't tell. */
+  registered: boolean | null;
+  managed_by: string | null;
+  /** Registrars that sell it, when it isn't registered. */
+  buy: { name: string; url: string }[];
 }
