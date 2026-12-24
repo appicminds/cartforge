@@ -83,7 +83,8 @@ export class OrderMailer {
         subject: msg.subject,
         replyTo: msg.replyTo,
         fromName: msg.fromName,
-        // Shopper emails (those in the store's name) come from the store's own address.
+        // Emails in the store's name (to shoppers, and the store's own order alerts) come from
+        // the store's own address once its domain is verified.
         ...(msg.fromName && { storeId }),
         ...renderEmail(msg.content),
       });
@@ -185,6 +186,9 @@ export class OrderMailer {
       const money = (v: bigint | number) => formatMoney(v, o.currency, store.locale);
       return {
         to: store.contact_email,
+        // From the store's own address once verified; a reply goes to the customer.
+        fromName: store.name,
+        replyTo: o.email ?? undefined,
         subject: `New order ${o.name} — ${money(o.total_minor)}`,
         content: {
           brand: { kind: "platform", name: "ShopsYard" },
@@ -215,6 +219,8 @@ export class OrderMailer {
       const money = (v: bigint | number) => formatMoney(v, o.currency, store.locale);
       return {
         to: store.contact_email,
+        fromName: store.name,
+        replyTo: o.email ?? undefined,
         subject: `Payment screenshot for order ${o.name} — ${money(o.total_minor)}`,
         content: {
           brand: { kind: "platform", name: "ShopsYard" },

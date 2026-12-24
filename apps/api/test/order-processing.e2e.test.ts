@@ -179,6 +179,9 @@ describe("order processing (Next 6)", () => {
     expect(receipt.replyTo).toBe(`shop-${RUN}@example.com`);
     const store = sent.find((e) => e.to === `shop-${RUN}@example.com`)!;
     expect(store.subject).toMatch(/^New order #\d+ — \$20\.00$/);
+    // In the store's name (its own address once verified); replying reaches the customer.
+    expect(store.fromName).toBe(`Orders Lab ${RUN}`);
+    expect(store.replyTo).toBe(`buyer-${RUN}@example.com`);
     const o = await detail(id);
     expect(o.events.filter((e: { type: string }) => e.type === "email")).toHaveLength(2);
   });
