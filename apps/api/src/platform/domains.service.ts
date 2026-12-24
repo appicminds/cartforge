@@ -49,6 +49,20 @@ function emailPurpose(r: EmailDomainRecord): string {
   return "Email: lets your store send as your domain";
 }
 
+/** The zone a DNS provider manages for a hostname: shop.brand.com.pk → brand.com.pk. */
+export function zoneOf(hostname: string): string {
+  const labels = hostname.split(".");
+  const cc = labels.length >= 3 && /^(co|com|net|org|gov|edu|ac)$/.test(labels.at(-2)!);
+  return labels.slice(cc ? -3 : -2).join(".");
+}
+
+/** A record's name as DNS providers ask for it: without the zone, "@" for the zone itself. */
+const hostIn = (name: string, zone: string) =>
+  name === zone ? "@" : name.endsWith(`.${zone}`) ? name.slice(0, -(zone.length + 1)) : name;
+
+const emailGroup = (r: EmailDomainRecord): StoreDomainView["dns"][number]["group"] =>
+  r.name.includes("_domainkey") ? "dkim" : "sending";
+
 export function isRootDomain(hostname: string): boolean {
   const labels = hostname.split(".");
   if (labels.length <= 2) return true;
@@ -102,13 +116,14 @@ export class DomainsService {
   }
 
   toView(d: StoreDomain, mail: DomainEmail = null): StoreDomainView {
-    const dns: StoreDomainView["dns"] = [];
+    const dns: Omit<StoreDomainView["dns"][number], "host">[] = [];
     if (d.kind === "custom") {
       dns.push({
         type: "TXT",
         name: `${TXT_PREFIX}.${d.hostname}`,
         value: `${TXT_VALUE}=${d.verification_token}`,
         purpose: "Proves you own the domain",
+        group: "website",
       });
       const target = this.cnameTarget();
       const ip = this.env.PLATFORM_IP;
@@ -118,6 +133,7 @@ export class DomainsService {
           name: d.hostname,
           value: ip,
           purpose: "Sends visitors to your store",
+          group: "website",
         });
       else if (target)
         dns.push({
@@ -127,6 +143,7 @@ export class DomainsService {
           purpose: isRootDomain(d.hostname)
             ? "Sends visitors to your store (use ALIAS/ANAME for a root domain)"
             : "Sends visitors to your store",
+          group: "website",
         });
     }
     const emailDomain = emailDomainFor(d.hostname);
@@ -147,6 +164,7 @@ export class DomainsService {
         value: r.value,
         ...(r.priority != null && { priority: r.priority }),
         purpose: emailPurpose(r),
+        group: emailGroup(r),
         status: r.status,
       });
     }
@@ -156,10 +174,12 @@ export class DomainsService {
         name: `_dmarc.${emailDomain}`,
         value: "v=DMARC1; p=none;",
         purpose: "Email: recommended, keeps store emails out of spam (DMARC)",
+        group: "dmarc",
         optional: true,
       });
     return {
       email: mail?.email ?? null,
+      dns: dns.map((r) => ({ ...r, host: hostIn(r.name, zoneOf(d.hostname)) })),
       id: d.id,
       hostname: d.hostname,
       kind: d.kind,
@@ -167,7 +187,6 @@ export class DomainsService {
       is_primary: d.is_primary,
       verified_at: d.verified_at?.toISOString() ?? null,
       last_error: d.last_error,
-      dns,
     };
   }
 

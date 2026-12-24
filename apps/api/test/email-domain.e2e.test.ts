@@ -151,7 +151,16 @@ describe("store email domain", () => {
       `TXT _dmarc.${domain}`,
     ]);
     expect(names.some((n: string) => n.startsWith("MX"))).toBe(false);
-    expect(added.dns.at(-1)).toMatchObject({ optional: true });
+    // Names as DNS providers ask for them (the zone is example.com), grouped for the page.
+    const sub = domain.replace(/\.example\.com$/, "");
+    expect(added.dns.at(-1)).toMatchObject({
+      optional: true,
+      group: "dmarc",
+      host: `_dmarc.${sub}`,
+    });
+    expect(added.dns.map((r: { host: string; group: string }) => `${r.group} ${r.host}`)).toEqual(
+      expect.arrayContaining([`dkim resend._domainkey.${sub}`, `sending send.${sub}`]),
+    );
 
     // Verify checks the email records too, even while the website's aren't found yet.
     provider.verified = true;
