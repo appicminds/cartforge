@@ -23,6 +23,11 @@ import { ReviewAttributesService } from "./review-attributes.service";
 import { QuestionsController, QuestionsStorefrontController } from "./questions.controller";
 import { QuestionsService } from "./questions.service";
 import {
+  ReviewGoogleFeedController,
+  ReviewGoogleFeedStorefrontController,
+} from "./review-google-feed.controller";
+import { ReviewGoogleFeedService } from "./review-google-feed.service";
+import {
   ReviewHighlightsController,
   ReviewHighlightsStorefrontController,
 } from "./review-highlights.controller";
@@ -37,9 +42,12 @@ import { ReviewsService } from "./reviews.service";
 @Module({
   imports: [AuthModule, MediaModule, CommerceModule, ImportsModule],
   controllers: [
-    // Before ReviewsController, whose GET /reviews/:id would otherwise take /reviews/questions.
+    // Before ReviewsController, whose GET /reviews/:id would otherwise take /reviews/questions
+    // and /reviews/google-feed.
     QuestionsController,
     QuestionsStorefrontController,
+    ReviewGoogleFeedController,
+    ReviewGoogleFeedStorefrontController,
     ReviewHighlightsController,
     ReviewHighlightsStorefrontController,
     ReviewsController,
@@ -60,6 +68,7 @@ import { ReviewsService } from "./reviews.service";
     ReviewWidgetsService,
     ReviewAttributesService,
     QuestionsService,
+    ReviewGoogleFeedService,
     ReviewHighlightsService,
     ReviewFormService,
     ReviewRewardsService,

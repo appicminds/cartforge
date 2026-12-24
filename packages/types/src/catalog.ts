@@ -402,6 +402,8 @@ export interface StorefrontStore {
   review_style?: {
     star_color: string | null;
     font: "body" | "heading";
+    star_icon: "star" | "heart" | "paw" | "circle";
+    date_format: "date" | "relative";
     /** The All reviews page's path, once the store made it. */
     page: string | null;
   };

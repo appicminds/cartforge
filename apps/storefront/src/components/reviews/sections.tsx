@@ -79,6 +79,7 @@ export async function ProductReviewsSection({ section, ctx }: Props) {
           pageSize={pageSize}
           storeName={ctx.store.name}
           locale={ctx.store.locale}
+          dateFormat={ctx.store.review_style?.date_format}
           showBreakdown={s.show_breakdown !== false}
           showPhotos={s.show_photos !== false}
         />
@@ -102,6 +103,7 @@ export async function ProductReviewsSection({ section, ctx }: Props) {
                 pageSize={5}
                 storeName={ctx.store.name}
                 locale={ctx.store.locale}
+                dateFormat={ctx.store.review_style?.date_format}
               />
             }
           />
@@ -381,6 +383,7 @@ export async function AllReviewsSection({ section, ctx }: Props) {
             pageSize={pageSize}
             storeName={ctx.store.name}
             locale={ctx.store.locale}
+            dateFormat={ctx.store.review_style?.date_format}
             showBreakdown={s.show_breakdown !== false}
             showPhotos={s.show_photos !== false}
           />

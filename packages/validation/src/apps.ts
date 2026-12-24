@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { REVIEW_EMAIL_KEYS, type AppKey, type ReviewEmailKey } from "@cartforge/types";
+import {
+  REVIEW_DATE_FORMATS,
+  REVIEW_EMAIL_KEYS,
+  REVIEW_NAME_FORMATS,
+  REVIEW_STAR_ICONS,
+  type AppKey,
+  type ReviewEmailKey,
+} from "@cartforge/types";
 
 /** One email's changes from its default words (docs/APPS.md §6.2). Missing = the default. */
 export const reviewEmailOverrideSchema = z
@@ -78,8 +85,22 @@ export const reviewsSettingsSchema = z
     blocked_words: z.array(z.string().trim().min(1).max(40)).max(100).default([]),
     /** When the store asked its past customers for reviews (once only); set by the API. */
     past_orders_asked_at: z.string().max(40).nullable().default(null),
+    /** Products that never get an automatic review request (More options). */
+    request_excluded_product_ids: z.array(z.string().uuid()).max(200).default([]),
 
-    // ── Branding (Settings → Branding). null = "Use theme": follow the live theme. ──
+    // ── Google Shopping (Settings → Collecting). Off until the merchant turns it on. ──
+    google_feed_enabled: z.boolean().default(false),
+    /** What identifies each product in the feed, matching the merchant's product feed. */
+    google_feed_id_source: z.enum(["sku", "barcode", "id", "none"]).default("sku"),
+    /** Put before SKUs and product IDs, e.g. a country code like "US_". */
+    google_feed_id_prefix: z
+      .string()
+      .trim()
+      .max(40)
+      .regex(/^[A-Za-z0-9_.:-]*$/, "Use letters, numbers, _ - . or : only")
+      .default(""),
+
+    // ── Look (Settings → Look). null = "Use theme": follow the live theme. ──
     /** Stars in every review widget; null = the theme's accent colour. */
     star_color: z
       .string()
@@ -94,6 +115,12 @@ export const reviewsSettingsSchema = z
       .default(null),
     /** Font of review widgets: one of the live theme's two fonts (no extra downloads). */
     widget_font: z.enum(["body", "heading"]).default("body"),
+    /** The rating icon in every widget. */
+    star_icon: z.enum(REVIEW_STAR_ICONS).default("star"),
+    /** Reviewers' names on the storefront: "Maya Lopez", "Maya L." or "M. L.". */
+    name_format: z.enum(REVIEW_NAME_FORMATS).default("full"),
+    /** Review dates: "12 Mar 2026" or "3 days ago". */
+    date_format: z.enum(REVIEW_DATE_FORMATS).default("date"),
 
     // ── Getting started (Dashboard) ──
     /** Checklist items the merchant marked done or skipped (see REVIEWS_SETUP_STEPS). */

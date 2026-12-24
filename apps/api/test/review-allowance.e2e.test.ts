@@ -39,6 +39,12 @@ describe("review request allowance", () => {
   const sf = (m: "get" | "post", path: string) =>
     http()[m](`/api/v1/storefront${path}`).set("X-Store-Id", storeId);
   const run = (days: number) => requests.run(new Date(Date.now() + days * DAY), storeId);
+  /**
+   * The cron runs below happen 8 days ahead, which can be next month: fill and read the
+   * allowance of that month, not today's, so the test passes on any day.
+   */
+  const AHEAD = () => new Date(Date.now() + 8 * DAY);
+  const usageAhead = () => requests.usage(storeId, AHEAD());
 
   /** Places an order through the real storefront checkout; returns its id. */
   const place = async (keys: string[]) => {
@@ -140,10 +146,10 @@ describe("review request allowance", () => {
     await app.close();
   });
 
-  /** Fills this month's allowance with sent requests, leaving `left` free. */
-  const fill = async (left: number) => {
+  /** Fills the allowance of `at`'s month (8 days ahead) with sent requests, leaving `left` free. */
+  const fill = async (left: number, at = AHEAD()) => {
     const store = await prisma.store.findUniqueOrThrow({ where: { id: storeId } });
-    const month = allowanceMonth(new Date(), store.timezone);
+    const month = allowanceMonth(at, store.timezone);
     const used = await prisma.reviewRequest.count({
       where: { store_id: storeId, counted_month: month },
     });
@@ -175,7 +181,7 @@ describe("review request allowance", () => {
   let held = "";
   it("holds requests as waiting once the month's allowance is used", async () => {
     await fill(1);
-    expect((await owner.get("/reviews/usage").expect(200)).body.data.level).toBe("near");
+    expect((await usageAhead()).level).toBe("near");
     const first = await place(["lamp"]);
     await ship(first);
     held = await place(["mug"]);
@@ -185,20 +191,19 @@ describe("review request allowance", () => {
     expect(sent).toHaveLength(1);
     expect(await requestOf(first)).toMatchObject({ status: "sent" });
     expect(await requestOf(held)).toMatchObject({ status: "waiting", sent_at: null });
-    expect(await run(9)).toMatchObject({ sent: 0 });
-    const u = (await owner.get("/reviews/usage").expect(200)).body.data;
-    expect(u).toMatchObject({ used: 10, limit: 10, waiting: 1, level: "reached" });
+    expect(await run(8)).toMatchObject({ sent: 0 });
+    expect(await usageAhead()).toMatchObject({ used: 10, limit: 10, waiting: 1, level: "reached" });
   });
 
   it("sends held requests as soon as the store upgrades", async () => {
     await setPlan("growth");
     sent.length = 0;
-    expect(await run(9)).toMatchObject({ sent: 1, waiting: 0 });
+    expect(await run(8)).toMatchObject({ sent: 1, waiting: 0 });
     expect(sent[0]!.text).toContain("Mug");
     const r = await requestOf(held);
     expect(r.status).toBe("sent");
     expect(r.expires_at!.getTime()).toBeGreaterThan(Date.now() + 80 * DAY);
-    expect((await owner.get("/reviews/usage").expect(200)).body.data).toMatchObject({
+    expect(await usageAhead()).toMatchObject({
       plan: "growth",
       limit: 500,
       used: 11,
@@ -263,7 +268,8 @@ describe("review request allowance", () => {
 
   it("Send now at the limit waits for next month", async () => {
     await setPlan("trial");
-    await fill(0);
+    // Send now runs today.
+    await fill(0, new Date());
     const id = await place(["mug"]);
     sent.length = 0;
     const card = (await owner.post("/reviews/requests", { order_id: id }).expect(200)).body.data;

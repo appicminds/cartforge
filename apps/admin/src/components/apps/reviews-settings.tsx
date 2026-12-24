@@ -19,6 +19,11 @@ import {
   Textarea,
   useToast,
 } from "@cartforge/ui";
+import {
+  ExcludedProducts,
+  FEED_PREFIX,
+  GoogleFeedCard,
+} from "@/components/apps/reviews/collecting-extras";
 import { ExtraQuestions } from "@/components/apps/reviews/extra-questions";
 import { UsageMeter } from "@/components/apps/reviews/usage-meter";
 import { Toggle } from "@/components/toggle";
@@ -96,7 +101,9 @@ function CollectingForm({ app, currency }: { app: StoreAppDetail; currency: stri
   const dirty = JSON.stringify(d) !== JSON.stringify(toDraft(saved, currency));
   useUnsavedChangesGuard(dirty);
 
-  const local: Partial<Record<DayField | "thank_you_fixed" | "blocked_words", string>> = {};
+  const local: Partial<
+    Record<DayField | "thank_you_fixed" | "blocked_words" | "google_feed_id_prefix", string>
+  > = {};
   const fixedMinor = parseMoneyToMinor(d.thank_you_fixed, currency);
   if (d.thank_you_enabled && d.thank_you_type === "fixed" && (!fixedMinor || fixedMinor < 1))
     local.thank_you_fixed = "Enter an amount, like 500";
@@ -104,6 +111,8 @@ function CollectingForm({ app, currency }: { app: StoreAppDetail; currency: stri
   if (words.length > 100) local.blocked_words = "Add up to 100 words";
   else if (words.some((w) => w.length > 40))
     local.blocked_words = "Each word can be up to 40 characters";
+  if (d.google_feed_enabled && !FEED_PREFIX.test(d.google_feed_id_prefix.trim()))
+    local.google_feed_id_prefix = "Use letters, numbers, _ - . or : only";
   for (const f of NUMBER_FIELDS) {
     if (f.startsWith("thank_you_") && !d.thank_you_enabled) continue;
     if (f === "thank_you_percent" && d.thank_you_type === "fixed") continue;
@@ -339,6 +348,12 @@ function CollectingForm({ app, currency }: { app: StoreAppDetail; currency: stri
 
         <ExtraQuestions canEdit={canEdit} />
 
+        <GoogleFeedCard
+          value={d}
+          onChange={(v) => setD((x) => ({ ...x, ...v }))}
+          error={e.google_feed_id_prefix}
+        />
+
         <details className="group rounded-xl border border-border bg-surface shadow-card">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
             More options
@@ -370,6 +385,10 @@ function CollectingForm({ app, currency }: { app: StoreAppDetail; currency: stri
                 />
               )}
             </Field>
+            <ExcludedProducts
+              ids={d.request_excluded_product_ids}
+              onChange={(ids) => set("request_excluded_product_ids", ids)}
+            />
             <PastCustomers askedAt={saved.past_orders_asked_at} onDone={setSaved} />
           </div>
         </details>

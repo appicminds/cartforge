@@ -3,6 +3,8 @@ import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@cartforge/database";
 import {
   ERROR_CODES,
+  reviewerName,
+  type ReviewNameFormat,
   type ReviewReportReason,
   type StorefrontFeaturedReview,
   type StorefrontProductReviews,
@@ -136,11 +138,12 @@ export class ReviewsStorefrontService {
       questionsFor(this.prisma, storeId, product.id),
     ]);
     const richCount = rich._count;
+    const names = settings?.name_format ?? "full";
     return {
       form: settings?.storefront_form ?? "off",
       questions: questions.map(toQuestion),
       summary: { ...summarize(byRating), attributes },
-      data: rows.map(toPublic),
+      data: rows.map((r) => toPublic(r, names)),
       meta: {
         page: q.page,
         page_size: q.page_size,
@@ -151,7 +154,7 @@ export class ReviewsStorefrontService {
         ? {
             average: round(rich._avg.rating ?? 0),
             count: richCount,
-            reviews: richRows.map(toPublic),
+            reviews: richRows.map((r) => toPublic(r, names)),
           }
         : null,
     };
@@ -174,7 +177,8 @@ export class ReviewsStorefrontService {
       orderBy: [{ featured: "desc" }, { submitted_at: "desc" }, { id: "desc" }],
       take: q.limit,
     });
-    return rows.map(withProduct);
+    const names = await this.nameFormat(storeId);
+    return rows.map((r) => withProduct(r, names));
   }
 
   /**
@@ -214,9 +218,10 @@ export class ReviewsStorefrontService {
         take: q.page_size,
       }),
     ]);
+    const names = await this.nameFormat(storeId);
     return {
       summary: summarize(byRating),
-      data: rows.map(withProduct),
+      data: rows.map((r) => withProduct(r, names)),
       meta: {
         page: q.page,
         page_size: q.page_size,
@@ -264,6 +269,12 @@ export class ReviewsStorefrontService {
     });
   }
 
+  /** How reviewers' names show (Settings → Look). */
+  private async nameFormat(storeId: string): Promise<ReviewNameFormat> {
+    const s = (await this.extensions.settingsOf(storeId, "reviews")) as ReviewsSettings | null;
+    return s?.name_format ?? "full";
+  }
+
   private async publishedReview(storeId: string, id: string) {
     await this.extensions.assertInstalled(storeId, "reviews");
     const review = await this.prisma.review.findFirst({
@@ -288,11 +299,11 @@ export class ReviewsStorefrontService {
   }
 }
 
-function withProduct(r: WithProductRow): StorefrontFeaturedReview {
+function withProduct(r: WithProductRow, names: ReviewNameFormat): StorefrontFeaturedReview {
   const asset = r.product.media[0]?.asset;
   const u = asset ? mediaUrls(asset) : null;
   return {
-    ...toPublic(r),
+    ...toPublic(r, names),
     product: {
       handle: r.product.handle,
       title: r.product.title,
@@ -318,13 +329,13 @@ function summarize(
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-function toPublic(r: PublicRow): StorefrontReview {
+function toPublic(r: PublicRow, names: ReviewNameFormat): StorefrontReview {
   return {
     id: r.id,
     rating: r.rating,
     title: r.title,
     body: r.body,
-    author_name: r.author_name,
+    author_name: reviewerName(r.author_name, names),
     verified: r.verified,
     featured: r.featured,
     variant_title: r.variant_title,

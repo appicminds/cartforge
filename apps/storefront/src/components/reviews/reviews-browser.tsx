@@ -16,6 +16,8 @@ import { MediaThumb } from "./media-thumb";
 import { ReviewActions } from "./review-actions";
 import { AnswersSummary, ReviewAnswers } from "./review-answers";
 import { Stars, formatRating, reviewCount } from "./stars";
+import type { ReviewDateFormat } from "@cartforge/types";
+import { reviewDateFormatter } from "@/lib/review-date";
 
 /** A product's review, or a store-wide one that names its product. */
 type AnyReview = StorefrontReview & { product?: StorefrontFeaturedReview["product"] };
@@ -42,6 +44,7 @@ export function ReviewsBrowser({
   pageSize,
   storeName,
   locale,
+  dateFormat,
   showBreakdown,
   showPhotos,
   options,
@@ -53,6 +56,8 @@ export function ReviewsBrowser({
   pageSize: number;
   storeName: string;
   locale: string;
+  /** Settings → Look: "12 Mar 2026" or "3 days ago". */
+  dateFormat?: ReviewDateFormat;
   showBreakdown: boolean;
   showPhotos: boolean;
   options: ReviewListOptions;
@@ -84,11 +89,7 @@ export function ReviewsBrowser({
   const photos = showPhotos
     ? initial.data.flatMap((r) => r.media.map((m) => ({ ...m, by: r.author_name }))).slice(0, 10)
     : [];
-  const dateFmt = new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  const showDate = reviewDateFormatter(locale, dateFormat);
 
   return (
     <div className="grid gap-10 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] md:gap-14">
@@ -163,7 +164,7 @@ export function ReviewsBrowser({
               key={r.id}
               review={r}
               storeName={storeName}
-              dateFmt={dateFmt}
+              showDate={showDate}
               options={options}
             />
           ))}
@@ -261,12 +262,12 @@ function Breakdown({
 function ReviewItem({
   review: r,
   storeName,
-  dateFmt,
+  showDate,
   options,
 }: {
   review: AnyReview;
   storeName: string;
-  dateFmt: Intl.DateTimeFormat;
+  showDate: (iso: string) => string;
   options: ReviewListOptions;
 }) {
   return (
@@ -320,7 +321,9 @@ function ReviewItem({
           {options.showDates && (
             <>
               <span aria-hidden>·</span>
-              <time dateTime={r.submitted_at}>{dateFmt.format(new Date(r.submitted_at))}</time>
+              <time dateTime={r.submitted_at} suppressHydrationWarning>
+                {showDate(r.submitted_at)}
+              </time>
             </>
           )}
           {r.variant_title && (

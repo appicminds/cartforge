@@ -548,3 +548,44 @@ export interface StorefrontReviewHighlight {
   rating: number;
   verified: boolean;
 }
+
+// ── Look: how reviewers' names, dates and stars show on the storefront (step 15) ──
+
+export const REVIEW_NAME_FORMATS = ["full", "first_initial", "initials"] as const;
+export type ReviewNameFormat = (typeof REVIEW_NAME_FORMATS)[number];
+export const REVIEW_DATE_FORMATS = ["date", "relative"] as const;
+export type ReviewDateFormat = (typeof REVIEW_DATE_FORMATS)[number];
+export const REVIEW_STAR_ICONS = ["star", "heart", "paw", "circle"] as const;
+export type ReviewStarIcon = (typeof REVIEW_STAR_ICONS)[number];
+
+/**
+ * A reviewer's name as shoppers see it: "Maya Lopez", "Maya L." or "M. L.".
+ * Applied by the API, so a full name never reaches the storefront when the store hides it.
+ */
+export function reviewerName(name: string, format: ReviewNameFormat): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return name;
+  const initial = (p: string) => `${Array.from(p)[0]!.toLocaleUpperCase()}.`;
+  if (format === "initials") return parts.map(initial).join(" ");
+  if (format === "first_initial")
+    return parts.length === 1 ? parts[0]! : `${parts[0]} ${initial(parts[parts.length - 1]!)}`;
+  return parts.join(" ");
+}
+
+/** Settings → Collecting → Google Shopping: where the feed is and what's in it. */
+export interface ReviewGoogleFeedView {
+  /** The public feed address to add in Merchant Center (null until the store has an address). */
+  url: string | null;
+  enabled: boolean;
+  /** Reviews the feed lists: published, with text, on products for sale. */
+  review_count: number;
+  /** When the newest change in the feed happened (ISO), or null when it's empty. */
+  last_updated: string | null;
+}
+
+/** A product left out of automatic review requests (Settings → Collecting → More options). */
+export interface ReviewExcludedProduct {
+  id: string;
+  title: string;
+  thumbnail_url: string | null;
+}

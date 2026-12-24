@@ -9,6 +9,8 @@ import type {
   ReviewEmailKey,
   ReviewEmailPreview,
   ReviewEmailView,
+  ReviewExcludedProduct,
+  ReviewGoogleFeedView,
   ReviewRequestUsage,
   ReviewsDashboard,
   ReviewStats,
@@ -150,6 +152,34 @@ export function useReviewUsage() {
       apiRequest<DetailResponse<ReviewRequestUsage>>("/reviews/usage", { storeId, signal }).then(
         (r) => r.data,
       ),
+  });
+}
+
+/** Settings → Collecting → Google Shopping: the feed's address, review count and last change. */
+export function useReviewGoogleFeed() {
+  const storeId = useStoreId();
+  return useQuery<ReviewGoogleFeedView>({
+    queryKey: storeKey(storeId, "reviews", "google-feed"),
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<ReviewGoogleFeedView>>("/reviews/google-feed", {
+        storeId,
+        signal,
+      }).then((r) => r.data),
+  });
+}
+
+/** Settings → Collecting → More options: products left out of automatic requests. */
+export function useReviewExcludedProducts() {
+  const storeId = useStoreId();
+  return useQuery<ReviewExcludedProduct[]>({
+    queryKey: storeKey(storeId, "reviews", "excluded-products"),
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<ReviewExcludedProduct[]>>("/reviews/requests/excluded-products", {
+        storeId,
+        signal,
+      }).then((r) => r.data),
   });
 }
 

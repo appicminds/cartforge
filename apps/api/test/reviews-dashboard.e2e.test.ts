@@ -163,7 +163,13 @@ describe("reviews dashboard and branding", () => {
     const store = (
       await http().get("/api/v1/storefront/store").set("X-Store-Id", storeId).expect(200)
     ).body.data;
-    expect(store.review_style).toEqual({ star_color: "#e11d48", font: "heading", page: null });
+    expect(store.review_style).toEqual({
+      star_color: "#e11d48",
+      font: "heading",
+      star_icon: "star",
+      date_format: "date",
+      page: null,
+    });
 
     // Back to "Use theme".
     await owner.patch("/apps/reviews/settings", { star_color: null }).expect(200);

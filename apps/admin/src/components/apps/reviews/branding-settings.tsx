@@ -1,11 +1,18 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Star } from "lucide-react";
-import { PERMISSIONS, type StoreAppDetail } from "@cartforge/types";
+import { Circle, Heart, PawPrint, Star, type LucideIcon } from "lucide-react";
+import {
+  PERMISSIONS,
+  reviewerName,
+  type ReviewDateFormat,
+  type ReviewNameFormat,
+  type ReviewStarIcon,
+  type StoreAppDetail,
+} from "@cartforge/types";
 import { textOn } from "@cartforge/theme-engine";
 import type { ReviewsSettings } from "@cartforge/validation";
-import { Button, Card, CardBody, CardHeader, Input, useToast } from "@cartforge/ui";
+import { Button, Card, CardBody, CardHeader, Field, Input, Select, useToast } from "@cartforge/ui";
 import { ApiError } from "@/lib/api-client";
 import { useAppAction } from "@/lib/apps";
 import { useRefreshReviews } from "@/lib/reviews";
@@ -13,16 +20,36 @@ import { useSession } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-guard";
 
 const HEX = /^#[0-9a-f]{6}$/i;
-type Draft = Pick<ReviewsSettings, "star_color" | "brand_color" | "widget_font">;
+type Draft = Pick<
+  ReviewsSettings,
+  "star_color" | "brand_color" | "widget_font" | "star_icon" | "name_format" | "date_format"
+>;
 const pick = (s: ReviewsSettings): Draft => ({
   star_color: s.star_color,
   brand_color: s.brand_color,
   widget_font: s.widget_font,
+  star_icon: s.star_icon,
+  name_format: s.name_format,
+  date_format: s.date_format,
 });
 
+const ICONS: { value: ReviewStarIcon; label: string; Icon: LucideIcon }[] = [
+  { value: "star", label: "Star", Icon: Star },
+  { value: "heart", label: "Heart", Icon: Heart },
+  { value: "paw", label: "Paw", Icon: PawPrint },
+  { value: "circle", label: "Dot", Icon: Circle },
+];
+const NAMES: { value: ReviewNameFormat; label: string }[] = [
+  { value: "full", label: "Full name" },
+  { value: "first_initial", label: "First name and last initial" },
+  { value: "initials", label: "Initials only" },
+];
+const SAMPLE_NAME = "Maya Lopez";
+
 /**
- * Apps → Reviews → Settings → Branding. Everything starts as "Use theme": review
- * widgets follow the live theme and change with it. A colour set here overrides it.
+ * Apps → Reviews → Settings → Look. Everything starts as "Use theme": review widgets follow
+ * the live theme and change with it. A colour set here overrides it. Names, dates and the
+ * rating icon apply to every widget on the storefront.
  */
 export function ReviewsBrandingForm({ app }: { app: StoreAppDetail }) {
   const toast = useToast();
@@ -104,6 +131,80 @@ export function ReviewsBrandingForm({ app }: { app: StoreAppDetail }) {
                 </span>
               )}
             />
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Reviews on your store"
+            description="How ratings, names and dates show in every review widget."
+          />
+          <CardBody className="flex flex-col gap-6">
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-sm font-medium text-fg">Rating icon</legend>
+              <div className="flex flex-wrap gap-2">
+                {ICONS.map(({ value, label, Icon }) => (
+                  <label
+                    key={value}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-surface-sunken"
+                  >
+                    <input
+                      type="radio"
+                      name="star_icon"
+                      className="size-4 accent-[var(--cf-color-primary)]"
+                      checked={d.star_icon === value}
+                      onChange={() => setD((x) => ({ ...x, star_icon: value }))}
+                    />
+                    <Icon
+                      aria-hidden
+                      className="size-4"
+                      fill="currentColor"
+                      style={{
+                        color: d.star_color && HEX.test(d.star_color) ? d.star_color : "#f5a623",
+                      }}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Reviewer names"
+                hint={`Shows as “${reviewerName(SAMPLE_NAME, d.name_format)}”.`}
+              >
+                {({ id, describedBy }) => (
+                  <Select
+                    id={id}
+                    aria-describedby={describedBy}
+                    value={d.name_format}
+                    onChange={(e) =>
+                      setD((x) => ({ ...x, name_format: e.target.value as ReviewNameFormat }))
+                    }
+                  >
+                    {NAMES.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Dates">
+                {({ id }) => (
+                  <Select
+                    id={id}
+                    value={d.date_format}
+                    onChange={(e) =>
+                      setD((x) => ({ ...x, date_format: e.target.value as ReviewDateFormat }))
+                    }
+                  >
+                    <option value="date">The date, like 12 Mar 2026</option>
+                    <option value="relative">How long ago, like 3 days ago</option>
+                  </Select>
+                )}
+              </Field>
+            </div>
           </CardBody>
         </Card>
 

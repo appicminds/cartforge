@@ -551,7 +551,7 @@ Goal: merchants add features from **Admin → Apps**, like Shopify apps. First a
 | RV-12 | Attributes: recommend, 1–5 scale and choice, ready-made examples, scope, averages and % recommend                                                                                      | ✅     | `review-attributes.e2e`, admin `reviews.spec`, storefront `review-attributes.spec`                          |
 | RV-13 | Questions: ask form, product page answers, admin tabs, add question, auto-publish, answer email                                                                                        | ✅     | `questions.e2e`, admin `reviews.spec`, storefront `questions.spec`                                          |
 | RV-14 | Highlights from review text and Highlights block; share images (3 templates, square and wide PNG)                                                                                      | ✅     | `review-highlights.e2e`, theme `apps.test`, admin `reviews.spec`, storefront `review-highlights.spec`       |
-| RV-15 | Settings tidy-up (Collecting, Look, Emails, Notifications), Google Shopping feed, mobile pass, a11y, full-journey tests                                                                | ⬜     |                                                                                                             |
+| RV-15 | Settings tidy-up (Collecting, Look, Emails, Notifications), Google Shopping feed, mobile pass, a11y, full-journey tests                                                                | ✅     | `review-google-feed.e2e`, `review-requests.e2e`, admin `reviews.spec`, storefront `review-look.spec`        |
 
 ## Go-live — own server
 

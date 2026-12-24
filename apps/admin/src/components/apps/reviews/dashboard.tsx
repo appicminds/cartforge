@@ -200,7 +200,7 @@ export function ReviewsDashboardView() {
                 <Shortcut href="/admin/apps/reviews/settings" icon={<Send />}>
                   Review request timing
                 </Shortcut>
-                <Shortcut href="/admin/apps/reviews/settings/branding" icon={<Paintbrush />}>
+                <Shortcut href="/admin/apps/reviews/settings/look" icon={<Paintbrush />}>
                   Star and brand colours
                 </Shortcut>
                 <Shortcut href="/admin/online-store" icon={<Inbox />}>

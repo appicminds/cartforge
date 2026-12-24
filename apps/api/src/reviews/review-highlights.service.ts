@@ -2,10 +2,15 @@ import { HttpStatus, Injectable } from "@nestjs/common";
 import {
   ERROR_CODES,
   REVIEW_HIGHLIGHTS_PER_REVIEW,
+  reviewerName,
   type ReviewView,
   type StorefrontReviewHighlight,
 } from "@cartforge/types";
-import type { ReviewHighlightCreateInput, StorefrontHighlightsQuery } from "@cartforge/validation";
+import type {
+  ReviewHighlightCreateInput,
+  ReviewsSettings,
+  StorefrontHighlightsQuery,
+} from "@cartforge/validation";
 import { AuditService } from "../audit/audit.service";
 import { AppException } from "../common/app-exception";
 import { ExtensionsService } from "../extensions/extensions.service";
@@ -127,13 +132,18 @@ export class ReviewHighlightsService {
         review: { select: { body: true, author_name: true, rating: true, verified: true } },
       },
     });
+    const settings = (await this.extensions.settingsOf(
+      storeId,
+      "reviews",
+    )) as ReviewsSettings | null;
+    const names = settings?.name_format ?? "full";
     return rows
       .filter((h) => squash(h.review.body).includes(h.text))
       .slice(0, q.limit)
       .map((h) => ({
         id: h.id,
         text: h.text,
-        author_name: h.review.author_name,
+        author_name: reviewerName(h.review.author_name, names),
         rating: h.review.rating,
         verified: h.review.verified,
       }));

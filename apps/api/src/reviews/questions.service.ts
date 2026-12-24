@@ -4,6 +4,7 @@ import type { Prisma } from "@cartforge/database";
 import {
   ERROR_CODES,
   QUESTION_STATUSES,
+  reviewerName,
   type QuestionList,
   type QuestionStatus,
   type QuestionView,
@@ -326,7 +327,7 @@ export class QuestionsService {
       data: rows.map((r) => ({
         id: r.id,
         body: r.body,
-        asker_name: r.asker_name,
+        asker_name: reviewerName(r.asker_name, s?.name_format ?? "full"),
         answer: r.answer ?? "",
         answered_at: (r.answered_at ?? r.created_at).toISOString(),
         created_at: r.created_at.toISOString(),

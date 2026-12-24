@@ -6,7 +6,7 @@ import { cn } from "@cartforge/ui";
 
 const PAGES = [
   { href: "/admin/apps/reviews/settings", label: "Collecting" },
-  { href: "/admin/apps/reviews/settings/branding", label: "Look" },
+  { href: "/admin/apps/reviews/settings/look", label: "Look" },
   { href: "/admin/apps/reviews/settings/emails", label: "Emails" },
   { href: "/admin/apps/reviews/settings/notifications", label: "Notifications" },
 ];

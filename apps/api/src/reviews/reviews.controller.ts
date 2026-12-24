@@ -20,6 +20,7 @@ import {
   type DetailResponse,
   type ListResponse,
   type OrderReviewRequest,
+  type ReviewExcludedProduct,
   type ReviewRequestUsage,
   type ReviewBulkResult,
   type ReviewsDashboard,
@@ -217,6 +218,19 @@ export class ReviewsController {
     @Req() req: Request,
   ): Promise<DetailResponse<ReviewRequestUsage>> {
     return { data: await this.requests.usage(store.store_id), request_id: String(req.id) };
+  }
+
+  @Get("requests/excluded-products")
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiOperation({ summary: "Products that never get an automatic review request" })
+  async excludedProducts(
+    @CurrentStore() store: StoreContext,
+    @Req() req: Request,
+  ): Promise<DetailResponse<ReviewExcludedProduct[]>> {
+    return {
+      data: await this.requests.excludedProducts(store.store_id),
+      request_id: String(req.id),
+    };
   }
 
   @Get("emails")

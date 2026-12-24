@@ -372,6 +372,32 @@ describe("review requests", () => {
     expect((await requestOf(orderA)).reminder_sent_at).toBeNull();
   });
 
+  it("leaves excluded products out of automatic requests", async () => {
+    await owner
+      .patch("/apps/reviews/settings", { request_excluded_product_ids: [products.other!.id] })
+      .expect(200);
+    const only = await place(["other"]);
+    const mixed = await place(["other", "vase"]);
+    await ship(only);
+    await ship(mixed);
+    await run(0);
+    sent.length = 0;
+    await run(8);
+    expect(await requestOf(only)).toMatchObject({
+      status: "skipped",
+      skip_reason: "nothing_to_review",
+      counted_month: null,
+    });
+    const r = await requestOf(mixed);
+    expect(r.status).toBe("sent");
+    const mail = sent.find(
+      (e) => tokenIn(e) === reviewRequestToken(TEST_ENV.SESSION_SECRET!, r.id),
+    );
+    expect(mail?.text).toContain("Vase");
+    expect(mail?.text).not.toContain("Other");
+    await owner.patch("/apps/reviews/settings", { request_excluded_product_ids: [] }).expect(200);
+  });
+
   it("unsubscribing stops every later email to that address", async () => {
     const id = await place(["lamp"]);
     await ship(id);

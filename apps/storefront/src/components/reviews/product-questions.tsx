@@ -10,6 +10,8 @@ import {
   type LoadedQuestions,
 } from "@/app/actions/questions";
 import { FieldError } from "@/components/checkout/fields";
+import type { ReviewDateFormat } from "@cartforge/types";
+import { reviewDateFormatter } from "@/lib/review-date";
 
 type Stage = "closed" | "sign-in" | "open" | "done";
 
@@ -21,6 +23,7 @@ export function ProductQuestions({
   pageSize,
   storeName,
   locale,
+  dateFormat,
 }: {
   handle: string;
   initial: LoadedQuestions;
@@ -28,16 +31,14 @@ export function ProductQuestions({
   pageSize: number;
   storeName: string;
   locale: string;
+  /** Settings → Look: "12 Mar 2026" or "3 days ago". */
+  dateFormat?: ReviewDateFormat;
 }) {
   const [items, setItems] = useState(initial.data);
   const [meta, setMeta] = useState(initial.meta);
   const [failed, setFailed] = useState(false);
   const [loading, start] = useTransition();
-  const dateFmt = new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  const showDate = reviewDateFormatter(locale, dateFormat);
 
   const more = () =>
     start(async () => {
@@ -65,7 +66,9 @@ export function ProductQuestions({
               </p>
               <p className="mt-1 text-sm text-muted">
                 {q.asker_name} ·{" "}
-                <time dateTime={q.created_at}>{dateFmt.format(new Date(q.created_at))}</time>
+                <time dateTime={q.created_at} suppressHydrationWarning>
+                  {showDate(q.created_at)}
+                </time>
               </p>
               <div className="mt-3 border-l-2 border-line pl-4">
                 <p className="text-sm font-semibold">Answered by {storeName}</p>

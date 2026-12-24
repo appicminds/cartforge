@@ -6,6 +6,7 @@ import {
   type ReviewRequestOwnReview,
   type ReviewRequestSummary,
   type ReviewRequestProduct,
+  type ReviewExcludedProduct,
   type ReviewRequestUsage,
   type ReviewRequestView,
 } from "@cartforge/types";
@@ -366,7 +367,7 @@ export class ReviewRequestsService {
       await this.skip(r.id, "unsubscribed", now);
       return "skipped";
     }
-    const items = await this.openItems(r.store_id, order, r.product_ids);
+    const items = await this.openItems(r.store_id, order, r.product_ids, s);
     if (!items.length) {
       await this.skip(r.id, "nothing_to_review", now);
       return "skipped";
@@ -405,7 +406,7 @@ export class ReviewRequestsService {
       select: ORDER_SELECT,
     });
     if (!order || order.status === "canceled" || order.status === "refunded") return false;
-    const items = await this.openItems(r.store_id, order, r.product_ids);
+    const items = await this.openItems(r.store_id, order, r.product_ids, s);
     if (!items.length) return false;
     await this.email(r, order, items, "reminder", s);
     return true;
@@ -413,10 +414,17 @@ export class ReviewRequestsService {
 
   /**
    * The order's products still on sale (not deleted) that have no review from this order;
-   * for a manual request that named products, only those.
+   * for a manual request that named products, only those. Automatic requests leave out the
+   * products excluded under Settings → Collecting → More options.
    */
-  private async openItems(storeId: string, order: OrderRow, only: string[] = []) {
-    const items = reviewableItems(order, only);
+  private async openItems(
+    storeId: string,
+    order: OrderRow,
+    only: string[] = [],
+    s?: Pick<ReviewsSettings, "request_excluded_product_ids">,
+  ) {
+    const excluded = new Set(only.length ? [] : (s?.request_excluded_product_ids ?? []));
+    const items = reviewableItems(order, only).filter((i) => !excluded.has(i.product_id));
     if (!items.length) return [];
     const [live, reviewed] = await Promise.all([
       this.prisma.product.findMany({
@@ -686,6 +694,33 @@ export class ReviewRequestsService {
   }
 
   // ───────────────────────────── Allowance ─────────────────────────────
+
+  /** Settings → Collecting → More options: the excluded products, by title (gone ones left out). */
+  async excludedProducts(storeId: string): Promise<ReviewExcludedProduct[]> {
+    const s = (await this.extensions.settingsOf(storeId, "reviews")) as ReviewsSettings | null;
+    const ids = s?.request_excluded_product_ids ?? [];
+    if (!ids.length) return [];
+    const rows = await this.prisma.product.findMany({
+      where: { store_id: storeId, id: { in: ids }, deleted_at: null },
+      select: {
+        id: true,
+        title: true,
+        media: {
+          orderBy: { position: "asc" },
+          take: 1,
+          include: { asset: { include: { derivatives: true } } },
+        },
+      },
+    });
+    const byId = new Map(rows.map((p) => [p.id, p]));
+    return ids.flatMap((id) => {
+      const p = byId.get(id);
+      if (!p) return [];
+      const a = p.media[0]?.asset;
+      const u = a ? mediaUrls(a) : null;
+      return [{ id: p.id, title: p.title, thumbnail_url: u ? (u.thumb_url ?? u.url) : null }];
+    });
+  }
 
   /** This month's use of the store's review-request allowance (docs/APPS.md §6.3). */
   async usage(storeId: string, now = new Date()): Promise<ReviewRequestUsage> {

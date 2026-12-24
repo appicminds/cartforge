@@ -306,7 +306,7 @@ test.describe("reviews", () => {
         "true",
       );
       await page.getByRole("link", { name: "Choose your star and brand colours" }).click();
-      await expect(page).toHaveURL(/\/admin\/apps\/reviews\/settings\/branding$/);
+      await expect(page).toHaveURL(/\/admin\/apps\/reviews\/settings\/look$/);
       const star = page.getByRole("group", { name: "Star colour" });
       await expect(star.getByRole("radio", { name: /Use theme/ })).toBeChecked();
       await star.getByRole("radio", { name: "Choose a colour" }).check();
@@ -508,7 +508,7 @@ test.describe("reviews", () => {
     try {
       await signIn(page, "owner@cartforge.test");
       await openStore(page, "Northwind Goods");
-      await page.goto("/admin/apps/reviews/settings/branding");
+      await page.goto("/admin/apps/reviews/settings/look");
       const gallery = page.getByRole("list", { name: "Review widgets" });
       await expect(gallery.getByRole("listitem")).toHaveCount(8);
       await expect(gallery.getByRole("listitem", { name: "Product reviews" })).toContainText(
@@ -844,6 +844,149 @@ test.describe("reviews", () => {
       await expect(card.getByText("Highlights")).toHaveCount(0);
     } finally {
       await api("DELETE", `/reviews/${r.id}`);
+    }
+  });
+
+  test("look: rating icon, names and dates; old Branding links open Look", async ({ page }) => {
+    const api = await ownerApi();
+    const maya = await api<{ id: string }>("POST", "/reviews", {
+      product_id: productId,
+      rating: 5,
+      body: "Bright and simple.",
+      author_name: `Maya Lopez${RUN}`,
+    });
+    try {
+      await signIn(page, "owner@cartforge.test");
+      await openStore(page, "Northwind Goods");
+      await page.goto("/admin/apps/reviews/settings/branding");
+      await expect(page).toHaveURL(/\/admin\/apps\/reviews\/settings\/look$/);
+      await expect(
+        page
+          .getByRole("navigation", { name: "Settings pages" })
+          .getByRole("link", { name: "Look" }),
+      ).toHaveAttribute("aria-current", "page");
+      const icon = page.getByRole("group", { name: "Rating icon" });
+      await expect(icon.getByRole("radio", { name: "Star" })).toBeChecked();
+      await icon.getByRole("radio", { name: "Paw" }).check();
+      const names = page.getByLabel("Reviewer names");
+      await names.selectOption({ label: "First name and last initial" });
+      await expect(page.getByText("Shows as “Maya L.”.")).toBeVisible();
+      await page.getByLabel("Dates").selectOption({ label: "How long ago, like 3 days ago" });
+      await scan(page, "Look");
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Look saved")).toBeVisible();
+      const s = await api<{ settings: Record<string, unknown> }>("GET", "/apps/reviews");
+      expect(s.settings).toMatchObject({
+        star_icon: "paw",
+        name_format: "first_initial",
+        date_format: "relative",
+      });
+      // Shoppers see the shortened name; the admin keeps the full one.
+      const shop = await fetch(`${API}/storefront/products/${productHandle}/reviews`, {
+        headers: { "x-store-id": STORE },
+      }).then((r) => r.json() as Promise<{ data: { author_name: string }[] }>);
+      expect(shop.data.map((r) => r.author_name)).toContain(`Maya L.`);
+      expect(JSON.stringify(shop)).not.toContain(`Lopez${RUN}`);
+      await page.reload();
+      await expect(icon.getByRole("radio", { name: "Paw" })).toBeChecked();
+    } finally {
+      await api("DELETE", `/reviews/${maya.id}`);
+      await api("PATCH", "/apps/reviews/settings", {
+        star_icon: "star",
+        name_format: "full",
+        date_format: "date",
+        setup_done: [],
+      });
+    }
+  });
+
+  test("collecting: Google Shopping feed and products without review requests", async ({
+    page,
+  }) => {
+    const api = await ownerApi();
+    try {
+      await signIn(page, "owner@cartforge.test");
+      await openStore(page, "Northwind Goods");
+      await page.goto("/admin/apps/reviews/settings");
+      await page.getByRole("checkbox", { name: /Share reviews with Google/ }).check();
+      await page.getByLabel("Match products by").selectOption({ label: "Barcode (GTIN)" });
+      await expect(page.getByLabel("Start of each ID (optional)")).toHaveCount(0);
+      await page.getByLabel("Match products by").selectOption({ label: "SKU" });
+      const prefix = page.getByLabel("Start of each ID (optional)");
+      await prefix.fill("US <x>");
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Use letters, numbers, _ - . or : only")).toBeVisible();
+      await prefix.fill("US_");
+      await expect(page.getByText(/Save to turn the feed on/)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Copy feed address" })).toBeDisabled();
+
+      // More options → a product that never gets an automatic request.
+      await page.getByText("More options").click();
+      await page.getByRole("searchbox", { name: "Add a product" }).fill(PRODUCT);
+      await page.getByRole("radio", { name: PRODUCT }).check();
+      const left = page.getByRole("list", { name: "Products without review requests" });
+      await expect(left.getByRole("listitem")).toHaveCount(1);
+      await expect(left).toContainText(PRODUCT);
+      await scan(page, "Collecting with Google Shopping");
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Settings saved")).toBeVisible();
+      await expect(page.getByText(/In Google Merchant Center, add this address/)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Copy feed address" })).toBeEnabled();
+
+      const feed = await api<{ url: string; enabled: boolean }>("GET", "/reviews/google-feed");
+      expect(feed.enabled).toBe(true);
+      const xml = await fetch(`${API}/storefront/reviews/google-feed.xml`, {
+        headers: { "x-store-id": STORE },
+      });
+      expect(xml.status).toBe(200);
+      expect(await xml.text()).toContain("<version>2.3</version>");
+
+      await page.reload();
+      await page.getByText("More options").click();
+      await expect(left).toContainText(PRODUCT);
+      await left.getByRole("button", { name: `Ask about ${PRODUCT} again` }).click();
+      await expect(left).toHaveCount(0);
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Settings saved")).toBeVisible();
+      expect(await api("GET", "/reviews/requests/excluded-products")).toEqual([]);
+    } finally {
+      await api("PATCH", "/apps/reviews/settings", {
+        google_feed_enabled: false,
+        google_feed_id_source: "sku",
+        google_feed_id_prefix: "",
+        request_excluded_product_ids: [],
+        setup_done: [],
+      });
+    }
+  });
+
+  test("every Reviews screen works at 375 px wide", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, "owner@cartforge.test");
+    await openStore(page, "Northwind Goods");
+    const text = (t: string) => (p: Page) => p.getByText(t).first();
+    const screens: [string, string, (p: Page) => ReturnType<Page["getByText"]>][] = [
+      ["Dashboard", "/admin/apps/reviews/dashboard", text("Getting started")],
+      [
+        "Reviews",
+        "/admin/apps/reviews/reviews",
+        (p) => p.getByRole("tablist", { name: "Review status" }),
+      ],
+      ["Questions", "/admin/apps/reviews/questions", (p) => p.getByRole("tablist").first()],
+      ["Collecting", "/admin/apps/reviews/settings", text("Review requests")],
+      ["Look", "/admin/apps/reviews/settings/look", text("Rating icon")],
+      ["Emails", "/admin/apps/reviews/settings/emails", text("Review request")],
+      ["Notifications", "/admin/apps/reviews/settings/notifications", text("New reviews")],
+    ];
+    for (const [label, path, ready] of screens) {
+      await page.goto(path);
+      await expect(ready(page), label).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow, `${label}: no sideways scrolling at 375 px`).toBeLessThanOrEqual(0);
+      await scan(page, `${label} at 375 px`);
     }
   });
 });

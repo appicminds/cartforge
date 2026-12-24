@@ -89,6 +89,8 @@ export class StorefrontController {
         review_style: {
           star_color: s.star_color,
           font: s.widget_font,
+          star_icon: s.star_icon,
+          date_format: s.date_format,
           page: page ? `/pages/${page.handle}` : null,
         },
       }),

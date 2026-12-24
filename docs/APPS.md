@@ -1,6 +1,6 @@
 # Apps
 
-Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); **step 7 (hardening and the full-journey test) built** (2026-12-11). **Phase 2 (steps 8–17: the rest of the design reference) planned** (2026-12-12), see section 6; **step 8 (tab bar, Dashboard, Getting started, Branding) built** (2026-12-12); **step 13 (Questions) built** (2026-12-16); **step 14 (highlights and share images) built** (2026-12-16). Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
+Status: **step 1 (app platform) built** (2026-12-09); **step 2 (Reviews core: tables, rating cache, moderation API and admin list) built** (2026-12-10); **step 3 (storefront display) built** (2026-12-10); **step 4 (review requests, write-a-review page, unsubscribe) built** (2026-12-11); **step 5 (product page form, spam rules, thank-you discount) built** (2026-12-11); **step 6 (CSV import and export) built** (2026-12-11); **step 7 (hardening and the full-journey test) built** (2026-12-11). **Phase 2 (steps 8–17: the rest of the design reference) planned** (2026-12-12), see section 6; **step 8 (tab bar, Dashboard, Getting started, Branding) built** (2026-12-12); **step 13 (Questions) built** (2026-12-16); **step 14 (highlights and share images) built** (2026-12-16); **step 15 (settings tidy-up, Google Shopping feed, 375 px and accessibility pass) built** (2026-12-24). Reviews are moderated in a list with inline actions rather than on a page of their own. Tasks are in [`TASKS.md`](TASKS.md) → "Apps".
 
 Merchants add features to their store with **apps**, as they know it from Shopify: **Admin → Apps**
 shows the App Store and the store's installed apps. The first app is **Reviews**: product reviews
@@ -389,7 +389,7 @@ Plans not in the table get Starter's 100. The seeded demo store (Northwind Goods
 | Attributes          | Three kinds: Would you recommend it?, 1–5 scale, choice; ready-made examples (Fit, Quality, Value); scope all or chosen products; averages and % recommend on the product page.                                                                                                                                                                                                                    | 12 ✅               |
 | Questions           | Storefront ask form and answers; admin tabs Pending, Answered, All; answer, edit, hide; add question; auto-publish answers; answer email.                                                                                                                                                                                                                                                          | 13 ✅               |
 | Highlights, sharing | "Add highlight": select a sentence in a review, it shows in the Highlights block. "Share image": 3 templates, square and wide PNG, no options.                                                                                                                                                                                                                                                     | 14 ✅               |
-| Tidy-up             | Settings sub-tabs final pass, Google Shopping feed, every screen at 375 px, a11y, full-journey tests.                                                                                                                                                                                                                                                                                              | 15                  |
+| Tidy-up             | Settings sub-tabs final pass, Google Shopping feed, every screen at 375 px, a11y, full-journey tests.                                                                                                                                                                                                                                                                                              | 15 ✅               |
 
 **Cut from the reference:** the Orders and UGC Ads tabs, Nuggets tab and opportunities, the
 first-run wizard, five request designs, negative-review auto-reply, discount code reminder, daily
@@ -427,7 +427,7 @@ pixel, marketplace imports, share to social networks, other integrations.
 | 12    | Attributes                                                                                                                                                                              |
 | 13 ✅ | Questions (storefront, admin, email, attention list)                                                                                                                                    |
 | 14 ✅ | Highlights and share images                                                                                                                                                             |
-| 15    | Settings tidy-up, Google Shopping feed, mobile pass, a11y, full-journey tests                                                                                                           |
+| 15 ✅ | Settings tidy-up, Google Shopping feed, mobile pass, a11y, full-journey tests                                                                                                           |
 
 Each step ends with its tests, docs and a push, as in phase 1, and can go live on its own.
 
@@ -681,7 +681,51 @@ Each step ends with its tests, docs and a push, as in phase 1, and can go live o
   share image sizes and download, gallery of eight, with axe); storefront
   `review-highlights.spec` (the block on the product page, with axe).
 
-### 6.14 Decisions for phase 2 (defaults; product owner to confirm)
+### 6.14 As built: step 15
+
+- **Settings, final pass:** the four sub-tabs are Collecting, **Look** (now at
+  `/settings/look`; old `/settings/branding` links redirect), Emails and Notifications.
+- **Look:** a new card, "Reviews on your store": **Rating icon** (star, heart, paw or dot),
+  **Reviewer names** (full name, first name and last initial, or initials only, with a live
+  example) and **Dates** (the date, or how long ago: "today", "3 days ago"). They apply to every
+  review widget. Names are shortened by the API, so a full name never reaches the storefront,
+  its rich results or the Google feed when the store hides it; the admin keeps the full name.
+  Icons are drawn as CSS masks from fixed shapes, so every star rating on the storefront changes
+  with one setting.
+- **Collecting → Google Shopping:** "Share reviews with Google" (off by default), **Match
+  products by** SKU, barcode (GTIN), product ID or nothing (the product link), an optional
+  **start of each ID** (e.g. `US_`) for SKUs and IDs, and the **feed address** with Copy, the
+  number of reviews in it and when it last changed. The feed is Google's product review XML
+  (schema 2.3) at `<store>/reviews/google-shopping.xml`: published reviews with text, written by
+  shoppers (reviews the store added itself are left out), on products for sale, newest 5,000.
+  Requests from review emails are marked `post_fulfillment`, others `unsolicited`. No email,
+  order or customer data goes in. It answers 404 while turned off.
+- **Collecting → More options → "Don't ask about these products":** up to 200 products that
+  never get an automatic review request. An order with only those products is skipped and
+  doesn't count toward the monthly emails; a mixed order's email asks about the rest. Send now
+  from an order still asks about whatever the merchant picks.
+- **375 px and accessibility:** every Reviews screen (Dashboard, Reviews, Questions and the four
+  Settings pages) and the storefront's product page and All reviews page are checked at 375 px
+  wide (no sideways scrolling) with axe (WCAG 2.1 AA).
+- **API:** `GET /reviews/google-feed` (address, enabled, review count, last change),
+  `GET /reviews/requests/excluded-products`, storefront
+  `GET /storefront/reviews/google-feed.xml`; settings gain `star_icon`, `name_format`,
+  `date_format`, `request_excluded_product_ids`, `google_feed_enabled`,
+  `google_feed_id_source` and `google_feed_id_prefix`; the store's `review_style` gains
+  `star_icon` and `date_format`.
+- **Fix:** the allowance test now fills and reads the month its cron runs happen in, so it
+  passes in the last week of a month too.
+- **Not in step 15:** other integrations, reviewer location, widget language, per-widget
+  borders and reviews-per-page settings (the theme decides those), and a product feed for
+  Merchant Center (the review feed matches the merchant's own).
+- **Tests:** API `review-google-feed.e2e` (off until turned on, what's included, every ID
+  source, prefix checks, name formats everywhere, Look in the store identity, excluded
+  products), `review-requests.e2e` (excluded products skipped, not counted), unit tests for the
+  feed XML and `reviewerName`; admin `reviews.spec` (Look, Google Shopping and exclusions, every
+  screen at 375 px with axe); storefront `review-look.spec` (paw icon, initials, "today", 375 px
+  product and All reviews pages, the feed address).
+
+### 6.15 Decisions for phase 2 (defaults; product owner to confirm)
 
 1. **Sales tile**: "Sales from review emails": orders placed within 7 days of a click in a
    review email.
