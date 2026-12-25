@@ -3,21 +3,13 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import {
-  Camera,
-  CheckCheck,
-  Inbox,
-  Paintbrush,
-  Percent,
-  Send,
-  ShoppingBag,
-  Star,
-  Upload,
-} from "lucide-react";
+import { CheckCheck, Inbox, Paintbrush, Send, Upload } from "lucide-react";
 import { formatMoney } from "@cartforge/validation";
 import { PERMISSIONS, type ReviewsDashboard } from "@cartforge/types";
 import { Alert, Button, Card, CardBody, CardHeader, cn, Input, Skeleton } from "@cartforge/ui";
 import { useQuestions, useReviews, useReviewsDashboard } from "@/lib/reviews";
+import { WeekCard } from "../dashboard-parts";
+import { KpiStrip, type Kpi } from "../kpi-strip";
 import { useSession } from "@/lib/session";
 import { GettingStarted, ShowGettingStarted } from "./getting-started";
 import { ReviewsOn } from "./reviews-on";
@@ -143,32 +135,7 @@ export function ReviewsDashboardView() {
             {d && d.setup.hidden && d.setup.steps.some((s) => s.state === "todo") && (
               <ShowGettingStarted />
             )}
-            <TileGroup title="At a glance">
-              <Tile icon={<Send />} label="Requests sent" value={d?.requests.sent} />
-              <Tile
-                icon={<Percent />}
-                label="Response rate"
-                value={
-                  d === undefined
-                    ? undefined
-                    : d.requests.response_rate === null
-                      ? "–"
-                      : `${Math.round(d.requests.response_rate * 100)}%`
-                }
-                bar={d?.requests.response_rate ?? undefined}
-              />
-              <Tile icon={<Star />} label="Reviews collected" value={d?.reviews.collected} />
-              <Tile icon={<Camera />} label="With photos or video" value={d?.reviews.with_media} />
-              <Tile
-                icon={<ShoppingBag />}
-                label="Sales from review emails"
-                value={d && formatMoney(d.emails.sales.amount_minor, d.emails.sales.currency)}
-                note={
-                  d &&
-                  `${d.emails.sales.orders} order${d.emails.sales.orders === 1 ? "" : "s"} within 7 days of a click`
-                }
-              />
-            </TileGroup>
+            <KpiStrip kpis={d && kpis(d)} from={d?.from.slice(0, 10)} defaultKey="collected" />
             {d && d.requests.sent + d.requests.reminders > 0 && (
               <p className="-mt-3 text-sm text-fg-muted">
                 Review emails: {pct(d.emails.open_rate)} opened, {pct(d.emails.click_rate)} clicked.
@@ -189,6 +156,7 @@ export function ReviewsDashboardView() {
           </div>
 
           <aside className="flex flex-col gap-6" aria-label="Rating, emails and shortcuts">
+            <WeekCard title="New reviews" week={d?.week} />
             <RatingCard d={d} />
             <UsageMeter compact />
             <Card>
@@ -241,55 +209,51 @@ function DateField({
   );
 }
 
+const num = new Intl.NumberFormat("en");
+
+function kpis(d: ReviewsDashboard): Kpi[] {
+  const m = d.metrics;
+  return [
+    {
+      key: "sent",
+      label: "Requests sent",
+      ...m.requests_sent,
+      format: (n) => num.format(n),
+      chartTitle: "Review requests sent per day",
+    },
+    {
+      key: "rate",
+      label: "Response rate",
+      ...m.response_rate,
+      change: "pts",
+      format: (n) => `${n.toFixed(1)}%`,
+      chartTitle: "Response rate per day",
+    },
+    {
+      key: "collected",
+      label: "Reviews collected",
+      ...m.collected,
+      format: (n) => num.format(n),
+      chartTitle: "Reviews collected per day",
+    },
+    {
+      key: "media",
+      label: "With photos or video",
+      ...m.with_media,
+      format: (n) => num.format(n),
+      chartTitle: "Reviews with photos or video per day",
+    },
+    {
+      key: "sales",
+      label: "Sales from review emails",
+      ...m.sales_minor,
+      format: (n) => formatMoney(n, d.emails.sales.currency),
+      chartTitle: "Sales from review emails per day",
+    },
+  ];
+}
+
 const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
-
-function TileGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex flex-col gap-3">
-      <h3 className="text-sm font-semibold text-fg">{title}</h3>
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{children}</ul>
-    </section>
-  );
-}
-
-function Tile({
-  icon,
-  label,
-  value,
-  bar,
-  note,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: number | string | undefined;
-  /** 0–1: a progress bar under the figure. */
-  bar?: number;
-  /** A short line under the figure. */
-  note?: string;
-}) {
-  return (
-    <li className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 shadow-card">
-      <span className="flex items-center gap-2 text-sm text-fg-muted [&_svg]:size-4">
-        <span aria-hidden>{icon}</span>
-        {label}
-      </span>
-      {value === undefined ? (
-        <Skeleton className="h-7 w-16" />
-      ) : (
-        <span className="text-2xl font-semibold tabular-nums text-fg">{value}</span>
-      )}
-      {note && <span className="text-xs text-fg-muted">{note}</span>}
-      {bar !== undefined && (
-        <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-surface-sunken">
-          <span
-            className="block h-full rounded-full bg-primary"
-            style={{ width: `${Math.round(bar * 100)}%` }}
-          />
-        </span>
-      )}
-    </li>
-  );
-}
 
 function RatingCard({ d }: { d: ReviewsDashboard | undefined }) {
   const stats = d?.stats;

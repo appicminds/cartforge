@@ -6,7 +6,7 @@ import { formatMoney } from "@cartforge/validation";
 import { SIGNUP_FORM_TYPE_LABELS, type PopupsDashboard } from "@cartforge/types";
 import { Alert, Button, Card, CardBody, CardHeader, Skeleton } from "@cartforge/ui";
 import { usePopupsDashboard, useRefreshPopups } from "@/lib/popups";
-import { PeriodHeader, Shortcut, usePeriod } from "../dashboard-parts";
+import { PeriodHeader, Shortcut, usePeriod, WeekCard } from "../dashboard-parts";
 import { KpiStrip, type Kpi } from "../kpi-strip";
 import { SetupChecklist, ShowGettingStarted } from "../reviews/getting-started";
 
@@ -122,7 +122,7 @@ export function PopupsDashboardView() {
           </div>
 
           <aside className="flex flex-col gap-6" aria-label="This week, forms on and shortcuts">
-            <WeekCard week={d?.week} />
+            <WeekCard title="New subscribers" week={d?.week} />
             <FormsOnCard d={d} />
             <Card>
               <CardHeader title="Shortcuts" />
@@ -145,52 +145,6 @@ export function PopupsDashboardView() {
         </div>
       )}
     </div>
-  );
-}
-
-const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-function WeekCard({ week }: { week: number[] | undefined }) {
-  const total = week?.reduce((a, b) => a + b, 0) ?? 0;
-  const max = Math.max(1, ...(week ?? [0]));
-  const today = new Date().getDay();
-  return (
-    <Card>
-      <CardHeader title="New subscribers" />
-      <CardBody className="flex flex-col gap-3 pt-0">
-        {!week ? (
-          <Skeleton className="h-28 w-full" />
-        ) : (
-          <>
-            <p className="flex items-end gap-2">
-              <span className="text-3xl font-semibold tabular-nums text-fg">{total}</span>
-              <span className="pb-1 text-sm text-fg-muted">this week</span>
-            </p>
-            <ul aria-label="New subscribers by day" className="flex h-20 items-end gap-1.5">
-              {week.map((n, i) => {
-                const day = i === week.length - 1 ? "Today" : weekdays[(today - 6 + i + 7) % 7]!;
-                return (
-                  <li
-                    key={i}
-                    className="flex h-full flex-1 flex-col items-center justify-end gap-1"
-                  >
-                    <span
-                      aria-hidden
-                      className={`w-full rounded-sm ${i === week.length - 1 ? "bg-primary" : "bg-primary/25"}`}
-                      style={{ height: `${Math.max(4, (n / max) * 100)}%` }}
-                    />
-                    <span className="text-[10px] text-fg-muted">
-                      <span className="sr-only">{`${n} on `}</span>
-                      {day}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </CardBody>
-    </Card>
   );
 }
 

@@ -916,6 +916,10 @@ rate (change in points), codes used and sales from codes, each with the change a
 period before and a daily chart; forms that are on, best first; new subscribers this week;
 forms on now against the plan limit; shortcuts.
 
+Reviews uses the same strip and week card (`DashboardMetric` in `/reviews/dashboard`
+`metrics` and `week`): requests sent, response rate, reviews collected, with photos or video,
+sales from review emails, and new reviews this week.
+
 ### 7.7 Next steps
 
 All six steps are done. Next app: Wishlist and Back in stock.

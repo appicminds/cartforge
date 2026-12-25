@@ -301,6 +301,30 @@ export interface ReviewsDashboard {
   /** All-time, as on the Reviews tab. */
   stats: ReviewStats;
   setup: { hidden: boolean; steps: ReviewsSetupStep[] };
+  /**
+   * The At a glance strip: each figure with the same length of time just before (null when
+   * the store had no reviews data then) and a value per day of the period, oldest first.
+   */
+  metrics: {
+    requests_sent: DashboardMetric;
+    /** Percent with one decimal (12.5 = 12.5%). */
+    response_rate: DashboardMetric;
+    collected: DashboardMetric;
+    with_media: DashboardMetric;
+    /** Minor units of the store currency. */
+    sales_minor: DashboardMetric;
+  };
+  /** Reviews collected in each of the last 7 days, oldest first (today last). */
+  week: number[];
+}
+
+/** One figure of an app dashboard's At a glance strip. */
+export interface DashboardMetric {
+  value: number;
+  /** The same length of time just before; null when the store had no data then. */
+  previous: number | null;
+  /** One value per day of the period, oldest first. */
+  daily: number[];
 }
 
 // ───────────── Email allowance (docs/APPS.md §6.3) ─────────────

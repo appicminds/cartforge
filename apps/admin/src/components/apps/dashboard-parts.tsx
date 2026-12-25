@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Button, Input } from "@cartforge/ui";
+import { Button, Card, CardBody, CardHeader, Input, Skeleton } from "@cartforge/ui";
 import { useSession } from "@/lib/session";
 
 /** Parts every app's Dashboard shares (docs/APPS.md §7.1). */
@@ -129,5 +129,52 @@ export function Shortcut({
       <span aria-hidden>{icon}</span>
       {children}
     </Link>
+  );
+}
+
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "N this week" with a bar per day, today last (every app dashboard's side column). */
+export function WeekCard({ title, week }: { title: string; week: number[] | undefined }) {
+  const total = week?.reduce((a, b) => a + b, 0) ?? 0;
+  const max = Math.max(1, ...(week ?? [0]));
+  const today = new Date().getDay();
+  return (
+    <Card>
+      <CardHeader title={title} />
+      <CardBody className="flex flex-col gap-3 pt-0">
+        {!week ? (
+          <Skeleton className="h-28 w-full" />
+        ) : (
+          <>
+            <p className="flex items-end gap-2">
+              <span className="text-3xl font-semibold tabular-nums text-fg">{total}</span>
+              <span className="pb-1 text-sm text-fg-muted">this week</span>
+            </p>
+            <ul aria-label={`${title} by day`} className="flex h-20 items-end gap-1.5">
+              {week.map((n, i) => {
+                const day = i === week.length - 1 ? "Today" : weekdays[(today - 6 + i + 7) % 7]!;
+                return (
+                  <li
+                    key={i}
+                    className="flex h-full flex-1 flex-col items-center justify-end gap-1"
+                  >
+                    <span
+                      aria-hidden
+                      className={`w-full rounded-sm ${i === week.length - 1 ? "bg-primary" : "bg-primary/25"}`}
+                      style={{ height: `${Math.max(4, (n / max) * 100)}%` }}
+                    />
+                    <span className="text-[10px] text-fg-muted">
+                      <span className="sr-only">{`${n} on `}</span>
+                      {day}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </CardBody>
+    </Card>
   );
 }
