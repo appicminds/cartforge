@@ -243,21 +243,23 @@ export default function AppStorePage() {
         {PROMISES.map(({ icon: Icon, tone, eyebrow, title, text }) => (
           <li
             key={title}
-            className="flex items-start gap-4 rounded-2xl border border-border bg-surface p-5"
+            className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-5"
           >
-            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-primary">
-                {eyebrow}
+            <span className="flex items-center gap-4">
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-primary">
+                  {eyebrow}
+                </span>
+                <span className="text-base font-semibold text-fg">{title}</span>
               </span>
-              <span className="text-base font-semibold text-fg">{title}</span>
-              <span className="text-sm text-fg-muted">{text}</span>
+              <span
+                aria-hidden
+                className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${TONES[tone]}`}
+              >
+                <Icon className="size-5" />
+              </span>
             </span>
-            <span
-              aria-hidden
-              className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${TONES[tone]}`}
-            >
-              <Icon className="size-5" />
-            </span>
+            <span className="text-sm text-fg-muted">{text}</span>
           </li>
         ))}
       </ul>
