@@ -80,6 +80,16 @@ test("Foundry product page: highlights, savings, swatches, low stock, notify me,
     );
     await expect(page.getByText("Straight-cut printed shirt")).toBeVisible();
 
+    // The sticky bar's Buy now keeps the store's label on one line (phones show "Buy it now").
+    await page.mouse.wheel(0, 3000);
+    const sticky = page.getByTestId("sticky-buy-now");
+    await expect(sticky).toHaveText("Buy it now · Cash on Delivery");
+    const lineHeight = await sticky.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    const box = (await sticky.locator("span").first().boundingBox())!;
+    expect(box.height).toBeLessThan(lineHeight * 1.5);
+    await page.mouse.wheel(0, -3000);
+    await expect(page.locator("[data-sticky-buy]")).toHaveAttribute("data-open", "false");
+
     await buyNow.click();
     await page.waitForURL(/\/checkout/);
   } finally {

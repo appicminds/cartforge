@@ -23,6 +23,7 @@ import { Public } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { ExtensionsService } from "../extensions/extensions.service";
+import { PrismaService } from "../prisma/prisma.service";
 import { PreviewTokens } from "./preview-token";
 import { StorefrontRedirect, StorefrontService } from "./storefront.service";
 
@@ -52,6 +53,7 @@ export class StorefrontController {
     private readonly storefront: StorefrontService,
     private readonly previews: PreviewTokens,
     private readonly extensions: ExtensionsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Get("store")
@@ -72,10 +74,27 @@ export class StorefrontController {
   private async appsOf(storeId: string): Promise<Pick<StorefrontStore, "apps" | "review_style">> {
     const apps = await this.extensions.installedKeys(storeId);
     if (!apps.includes("reviews")) return { apps };
-    const s = (await this.extensions.settingsOf(storeId, "reviews")) as ReviewsSettings | null;
+    const [s, page] = await Promise.all([
+      this.extensions.settingsOf(storeId, "reviews") as Promise<ReviewsSettings | null>,
+      // The All reviews page (Settings → Look → Widgets), for links from the badge.
+      this.prisma.page.findFirst({
+        where: { store_id: storeId, template_suffix: "reviews", published: true },
+        orderBy: { created_at: "asc" },
+        select: { handle: true },
+      }),
+    ]);
     return {
       apps,
-      ...(s && { review_style: { star_color: s.star_color, font: s.widget_font } }),
+      ...(s && {
+        review_style: {
+          star_color: s.star_color,
+          font: s.widget_font,
+          star_icon: s.star_icon,
+          date_format: s.date_format,
+          name_format: s.name_format,
+          page: page ? `/pages/${page.handle}` : null,
+        },
+      }),
     };
   }
 

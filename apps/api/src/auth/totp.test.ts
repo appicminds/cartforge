@@ -51,7 +51,11 @@ describe("SecretBox", () => {
     expect(sealed).not.toContain("JBSWY3DP");
     expect(box.open(sealed)).toBe("JBSWY3DPEHPK3PXP");
     const parts = sealed.split(".");
-    parts[3] = parts[3]!.slice(0, -2) + (parts[3]!.endsWith("A") ? "BB" : "AA");
+    // Flip a real byte: swapping the last base64 characters can leave the bytes unchanged
+    // (the final character carries padding bits), so that tampering went undetected at times.
+    const body = Buffer.from(parts[3]!, "base64url");
+    body[0] = body[0]! ^ 0xff;
+    parts[3] = body.toString("base64url");
     expect(() => box.open(parts.join("."))).toThrow();
   });
 });

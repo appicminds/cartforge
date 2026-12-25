@@ -5,7 +5,10 @@ import { createPrismaClient } from "@cartforge/database";
 import { Mailer, type Email } from "../src/mail/mailer";
 import { ReviewRequestsService } from "../src/reviews/review-requests.service";
 import { api, createTestApp, login, RUN } from "./app";
+import { createHash, randomBytes } from "node:crypto";
+import sharp from "sharp";
 import { uniqueImage } from "./fixtures";
+import { reviewTokenIn } from "./review-link";
 import { TEST_ENV } from "./test-env";
 
 const DAY = 86_400_000;
@@ -193,6 +196,13 @@ describe("review form and thank-you discount", () => {
     await pending("10.2.0.3", { author_email: `rude-${RUN}@example.com`, title: "Sh1t kettle" });
     // Below the auto-publish rating.
     await pending("10.2.0.4", { author_email: `low-${RUN}@example.com`, rating: "3" });
+    // The store's own blocked words (Collecting → More options).
+    await settings({ blocked_words: ["Acme Lamps"] });
+    await pending("10.2.0.6", {
+      author_email: `own-${RUN}@example.com`,
+      body: "Better than acme lamps, honestly.",
+    });
+    await settings({ blocked_words: [] });
 
     // Honeypot filled: answered like the others, filed as spam.
     await pending("10.2.0.5", { author_email: `bot-${RUN}@example.com`, website: "http://x" });
@@ -305,7 +315,7 @@ describe("review form and thank-you discount", () => {
     await requests.run(new Date(), storeId);
     await requests.run(new Date(Date.now() + 8 * DAY), storeId);
     const link = sent.find((e) => e.to === email)!;
-    const token = /\/reviews\/write\/([\w-]+\.[\w-]+)/.exec(link.text)![1]!;
+    const token = reviewTokenIn(link.text)!;
     const res = await sf("post", `/review-requests/${token}/reviews`)
       .field("product_id", products.kettle!.id)
       .field("rating", "3")
@@ -318,11 +328,21 @@ describe("review form and thank-you discount", () => {
       (await prisma.review.findUniqueOrThrow({ where: { id } })).reward_discount_id,
     ).toBeNull();
 
+    // A fixed amount this time.
+    await settings({ thank_you_type: "fixed", thank_you_fixed_minor: 50_000 });
     sent.length = 0;
     await owner.patch(`/reviews/${id}`, { status: "published" }).expect(200);
     const row = await prisma.review.findUniqueOrThrow({ where: { id } });
     expect(row.reward_discount_id).toEqual(expect.any(String));
     expect(sent.filter((e) => e.to === email)).toHaveLength(1);
+    const fixed = await prisma.discount.findUniqueOrThrow({
+      where: { id: row.reward_discount_id! },
+    });
+    expect(fixed).toMatchObject({ value_type: "fixed", value: 50_000n, usage_limit: 1 });
+    const mail = sent.find((e) => e.to === email)!;
+    expect(mail.subject).toMatch(/PKR\s50,000 off your next order$/);
+    expect(mail.subject).not.toContain("%");
+    await settings({ thank_you_type: "percent" });
     // Hiding and publishing again doesn't send a second one.
     await owner.patch(`/reviews/${id}`, { status: "hidden" }).expect(200);
     await owner.post("/reviews/bulk", { ids: [id], action: "publish" }).expect(200);
@@ -337,9 +357,7 @@ describe("review form and thank-you discount", () => {
     sent.length = 0;
     await requests.run(new Date(), storeId);
     await requests.run(new Date(Date.now() + 8 * DAY), storeId);
-    const token = /\/reviews\/write\/([\w-]+\.[\w-]+)/.exec(
-      sent.find((e) => e.to === email)!.text,
-    )![1]!;
+    const token = reviewTokenIn(sent.find((e) => e.to === email)!.text)!;
     const res = await sf("post", `/review-requests/${token}/reviews`)
       .field("product_id", products.rug!.id)
       .field("rating", "5")
@@ -347,5 +365,232 @@ describe("review form and thank-you discount", () => {
       .field("author_name", "Ali")
       .expect(200);
     expect(res.body.data.review.status).toBe("pending");
+  });
+
+  it("replies privately by email, never on the site", async () => {
+    const email = `ali-${RUN}@example.com`;
+    const r = await prisma.review.findFirstOrThrow({
+      where: { store_id: storeId, author_email: email },
+    });
+    sent.length = 0;
+    const res = await owner
+      .post(`/reviews/${r.id}/private-reply`, {
+        message: "Thanks Ali. <b>Links</b> aren't allowed in reviews.\n\nCould you send it again?",
+      })
+      .expect(200);
+    expect(res.body.data.sent_at).toEqual(expect.any(String));
+    expect(sent).toHaveLength(1);
+    const mail = sent[0]!;
+    expect(mail.to).toBe(email);
+    expect(mail.subject).toBe(`Review Form ${RUN} replied to your review`);
+    expect(mail.text).toContain("Hi Ali,");
+    expect(mail.text).toContain("Could you send it again?");
+    expect(mail.html).toContain("&lt;b&gt;Links&lt;/b&gt;");
+    const view = (await owner.get(`/reviews/${r.id}`).expect(200)).body.data;
+    expect(view.private_replied_at).toBe(res.body.data.sent_at);
+    expect(view.reply).toBeNull();
+
+    // Not twice within a minute; nothing to send without an email; must say something.
+    await owner.post(`/reviews/${r.id}/private-reply`, { message: "Again" }).expect(429);
+    await owner.post(`/reviews/${r.id}/private-reply`, { message: "  " }).expect(422);
+    const noEmail = (
+      await owner
+        .post("/reviews", {
+          product_id: products.rug!.id,
+          rating: 4,
+          author_name: "Walk-in",
+        })
+        .expect(201)
+    ).body.data.id;
+    await owner.post(`/reviews/${noEmail}/private-reply`, { message: "Hi" }).expect(409);
+  });
+
+  it("filters the list by date", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const all = (await owner.get("/reviews?status=all&page_size=100").expect(200)).body.meta.total;
+    const recent = (await owner.get(`/reviews?status=all&page_size=100&from=${today}`).expect(200))
+      .body.meta.total;
+    expect(recent).toBeGreaterThan(0);
+    expect(recent).toBeLessThanOrEqual(all);
+    expect((await owner.get("/reviews?from=2999-01-01").expect(200)).body.meta.total).toBe(0);
+    await owner.get("/reviews?from=yesterday").expect(422);
+  });
+
+  it("takes one video per review, through the review link or the product page", async () => {
+    const mp4 = () =>
+      Buffer.concat([
+        Buffer.from([0, 0, 0, 0x18]),
+        Buffer.from("ftypmp42", "latin1"),
+        Buffer.alloc(12),
+        randomBytes(4096),
+      ]);
+    const poster = await sharp({
+      create: { width: 360, height: 640, channels: 3, background: { r: 30, g: 90, b: 60 } },
+    })
+      .jpeg()
+      .toBuffer();
+    const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+    const meta = (v: Buffer, by: Record<string, string>, extra: Record<string, string> = {}) => ({
+      filename: "clip.mp4",
+      mime_type: "video/mp4",
+      checksum_sha256: sha(v),
+      width: "720",
+      height: "1280",
+      duration_ms: "14000",
+      ...by,
+      ...extra,
+    });
+    const upload = async (
+      v: Buffer,
+      by: Record<string, string>,
+      extra: Record<string, string> = {},
+      status = 201,
+    ) => {
+      const start = await sf("post", "/review-videos/uploads")
+        .set("X-Shopper-IP", "10.9.0.1")
+        .send({
+          filename: "clip.mp4",
+          mime_type: "video/mp4",
+          size_bytes: v.length,
+          checksum_sha256: sha(v),
+          ...by,
+        })
+        .expect(200);
+      expect(start.body.data.upload).toEqual({ strategy: "api" });
+      let r = sf("post", "/review-videos").set("X-Shopper-IP", "10.9.0.1");
+      for (const [k, val] of Object.entries(meta(v, by, extra))) r = r.field(k, val);
+      return r.attach("poster", poster, "poster.jpg").attach("file", v, "clip.mp4").expect(status);
+    };
+
+    // Through the email link.
+    const email = `vid-${RUN}@example.com`;
+    const orderId = await place("bowl", email);
+    await owner.post(`/orders/${orderId}/fulfillments`, { notify_customer: false }).expect(201);
+    const requests = app.get(ReviewRequestsService);
+    sent.length = 0;
+    await requests.run(new Date(), storeId);
+    await requests.run(new Date(Date.now() + 8 * DAY), storeId);
+    const token = reviewTokenIn(sent.find((e) => e.to === email)!.text)!;
+
+    await upload(mp4(), { token }, { duration_ms: "61000" }, 422);
+    await sf("post", "/review-videos/uploads")
+      .send({
+        filename: "x.mp4",
+        mime_type: "video/mp4",
+        size_bytes: 200 * 1024 * 1024,
+        checksum_sha256: "a".repeat(64),
+        token,
+      })
+      .expect(422);
+    await sf("post", "/review-videos/uploads")
+      .send({
+        filename: "x.mp4",
+        mime_type: "video/mp4",
+        size_bytes: 10,
+        checksum_sha256: "a".repeat(64),
+      })
+      .expect(422);
+    await sf("post", "/review-videos/uploads")
+      .send({
+        filename: "x.mp4",
+        mime_type: "video/mp4",
+        size_bytes: 10,
+        checksum_sha256: "a".repeat(64),
+        token: "AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA",
+      })
+      .expect(404);
+
+    const video = (await upload(mp4(), { token })).body.data;
+    expect(video).toMatchObject({ id: expect.any(String), duration_ms: 14000 });
+    const asset = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: video.id } });
+    expect(asset).toMatchObject({ origin: "review", mime_type: "video/mp4" });
+
+    const res = await sf("post", `/review-requests/${token}/reviews`)
+      .field("product_id", products.bowl!.id)
+      .field("rating", "5")
+      .field("body", "Here it is in use.")
+      .field("author_name", "Vee")
+      .field("video_id", video.id)
+      .attach("photos", await uniqueImage(), "b.png")
+      .expect(200);
+    const own = res.body.data.review;
+    expect(own.media).toHaveLength(2);
+    expect(own.media[1].video_url).toEqual(expect.any(String));
+    expect(own.media[0].video_url).toBeNull();
+    const reviewId = own.id as string;
+    const view = (await owner.get(`/reviews/${reviewId}`).expect(200)).body.data;
+    expect(view.media.filter((m: { video_url: string | null }) => m.video_url)).toHaveLength(1);
+
+    // Rewriting through the same link keeps the video when it's kept.
+    const keep = own.media.map((m: { id: string }) => m.id).join(",");
+    const again = await sf("post", `/review-requests/${token}/reviews`)
+      .field("product_id", products.bowl!.id)
+      .field("rating", "4")
+      .field("author_name", "Vee")
+      .field("keep_media_ids", keep)
+      .expect(200);
+    expect(again.body.data.review.media).toHaveLength(2);
+
+    // The product page's form (anyone may write): a fresh video works, one already on a review doesn't.
+    await settings({ storefront_form: "anyone" });
+    const clip = mp4();
+    const second = (await upload(clip, { product_handle: products.rug!.handle })).body.data;
+    await write("rug", "10.9.0.2", {
+      author_email: `vid2-${RUN}@example.com`,
+      video_id: video.id,
+    }).expect(422);
+    const ok = await write("rug", "10.9.0.3", {
+      author_email: `vid3-${RUN}@example.com`,
+      video_id: second.id,
+    }).expect(201);
+    expect(ok.body.data.status).toBe("published");
+    const pub = await prisma.review.findFirstOrThrow({
+      where: { store_id: storeId, author_email: `vid3-${RUN}@example.com` },
+      include: { media: true },
+    });
+    expect(pub.media).toHaveLength(1);
+    const shown = (
+      await sf("get", `/products/${products.rug!.handle}/reviews?page_size=20`).expect(200)
+    ).body.data as { id: string; media: { video_url: string | null }[] }[];
+    expect(shown.find((r) => r.id === pub.id)?.media[0]?.video_url).toEqual(expect.any(String));
+
+    // Uploading the same clip again gives the stored copy, already on a review: just
+    // uploaded, it may be used once more, and not a third time without uploading again.
+    const by = { product_handle: products.rug!.handle };
+    const start = await sf("post", "/review-videos/uploads")
+      .set("X-Shopper-IP", "10.9.0.1")
+      .send({
+        filename: "clip.mp4",
+        mime_type: "video/mp4",
+        size_bytes: clip.length,
+        checksum_sha256: sha(clip),
+        ...by,
+      })
+      .expect(200);
+    expect(start.body.data.upload).toBeNull();
+    let done = sf("post", "/review-videos").set("X-Shopper-IP", "10.9.0.1");
+    for (const [k, val] of Object.entries(meta(clip, by))) done = done.field(k, val);
+    const same = (await done.attach("poster", poster, "poster.jpg").expect(201)).body.data;
+    expect(same.id).toBe(second.id);
+    await write("rug", "10.9.0.4", {
+      author_email: `vid4-${RUN}@example.com`,
+      video_id: same.id,
+    }).expect(201);
+    await write("rug", "10.9.0.5", {
+      author_email: `vid5-${RUN}@example.com`,
+      video_id: same.id,
+    }).expect(422);
+
+    // With the form off, the product page can't upload.
+    await settings({ storefront_form: "off" });
+    await sf("post", "/review-videos/uploads")
+      .send({
+        filename: "x.mp4",
+        mime_type: "video/mp4",
+        size_bytes: 10,
+        checksum_sha256: "a".repeat(64),
+        product_handle: products.rug!.handle,
+      })
+      .expect(404);
   });
 });

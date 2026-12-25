@@ -44,9 +44,11 @@ test.describe("storefront catalog", () => {
     await expect(page.getByRole("heading", { level: 1, name: t("Arc Lamp") })).toBeVisible();
     // The product's own section (related products may show the same prices).
     const info = page.locator('[data-cf-type="main_product"]');
-    await expect(info.getByText("$129.00")).toBeVisible();
+    // Exact: the "Buy it now · Cash on Delivery" button repeats the price.
+    await expect(info.getByText("$129.00", { exact: true })).toBeVisible();
     await expect(info.locator("s", { hasText: "$159.00" })).toBeVisible();
-    await expect(info.getByText("In stock")).toBeVisible();
+    // 4 in stock is under the low-stock mark (10), so the page says how many are left.
+    await expect(info.getByTestId("stock-notice")).toContainText("Only 4 left");
     await expect(info.getByText("Warm light for")).toBeVisible();
     const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
     await expect(crumbs.getByRole("link", { name: t("Lamps") })).toHaveAttribute(
@@ -199,11 +201,12 @@ test.describe("variant selection", () => {
     await expect(info.getByText("Color: Ink")).toBeVisible();
     await expect(page.getByRole("radio", { name: /Small \(sold out\)/ })).toBeAttached();
     await option("Small").click();
-    await expect(info.getByRole("paragraph").filter({ hasText: /^Sold out$/ })).toBeVisible();
+    await expect(info.getByTestId("stock-notice")).toContainText("Small sold out");
+    await expect(info.getByRole("button", { name: "Notify me when it's back" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sold out" })).toBeDisabled();
 
     await option("Large").click();
-    await expect(info.getByText("In stock")).toBeVisible();
+    await expect(info.getByTestId("stock-notice")).toContainText("Only 5 left");
     await expect(info.getByText("$26.00", { exact: true })).toBeVisible();
     await expect(info.locator("s", { hasText: "$30.00" })).toBeVisible();
     expect(new URL(page.url()).searchParams.get("variant")).toBeTruthy();

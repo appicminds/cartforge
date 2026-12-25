@@ -250,14 +250,16 @@ export function AddReviewDialog({ open, onClose }: { open: boolean; onClose: () 
 }
 
 /** Search the catalog and pick one product. */
-function ProductPicker({
+export function ProductPicker({
   value,
   onChange,
   error,
+  label = "Product",
 }: {
   value: ProductListItem | null;
   onChange: (p: ProductListItem | null) => void;
   error?: string;
+  label?: string;
 }) {
   const [q, setQ] = useState("");
   const debounced = useDebounced(q.trim(), 250);
@@ -273,7 +275,7 @@ function ProductPicker({
 
   return (
     <div className="space-y-1.5">
-      <Label id={labelId}>Product</Label>
+      <Label id={labelId}>{label}</Label>
       {value ? (
         <div className="flex items-center gap-3 rounded-lg border border-border p-2">
           <Thumb url={value.thumbnail_url} />
@@ -338,7 +340,7 @@ function ProductPicker({
   );
 }
 
-function Thumb({ url }: { url: string | null }) {
+export function Thumb({ url }: { url: string | null }) {
   return url ? (
     <img
       src={url}

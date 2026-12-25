@@ -27,7 +27,14 @@ import {
   NewArrivals,
   ProductRecommendations,
 } from "./products";
-import { ProductReviewsSection, ReviewsCarousel } from "../reviews/sections";
+import {
+  AllReviewsSection,
+  ProductReviewsSection,
+  ReviewsBadge,
+  ReviewsCarousel,
+  ReviewsPhotos,
+  ReviewsPopupSection,
+} from "../reviews/sections";
 import { Shell, type SectionCtx } from "./shared";
 import {
   Comparison,
@@ -76,6 +83,10 @@ const COMPONENTS: Record<string, (p: Props) => ReactNode | Promise<ReactNode>> =
   // Apps: rendered only while the app is installed (see `shown`).
   product_reviews: ProductReviewsSection,
   reviews_carousel: ReviewsCarousel,
+  reviews_photos: ReviewsPhotos,
+  reviews_badge: ReviewsBadge,
+  reviews_popup: ReviewsPopupSection,
+  all_reviews: AllReviewsSection,
 };
 
 /** Hidden sections, and app sections whose app isn't installed, aren't rendered. */

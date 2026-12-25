@@ -2,13 +2,21 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import type { ReviewRequestView } from "@cartforge/types";
+import type { ReviewNameFormat, ReviewRequestView } from "@cartforge/types";
 import { submitReview } from "@/app/actions/review-requests";
 import { ReviewForm } from "./review-form";
 import { Stars } from "./stars";
 
 /** The page a review-request email links to: one card per product from the order. */
-export function WriteReviews({ token, view }: { token: string; view: ReviewRequestView }) {
+export function WriteReviews({
+  token,
+  view,
+  nameFormat,
+}: {
+  token: string;
+  view: ReviewRequestView;
+  nameFormat?: ReviewNameFormat;
+}) {
   const [products, setProducts] = useState(view.products);
   const [authorName, setAuthorName] = useState(view.author_name);
   const [open, setOpen] = useState<string | null>(
@@ -95,6 +103,9 @@ export function WriteReviews({ token, view }: { token: string; view: ReviewReque
                       key={p.review?.id ?? p.product_id}
                       own={p.review}
                       authorName={authorName}
+                      nameFormat={nameFormat}
+                      questions={p.questions}
+                      video={{ token }}
                       onCancel={p.review ? () => setOpen(null) : undefined}
                       send={async (fd) => {
                         fd.set("product_id", p.product_id);

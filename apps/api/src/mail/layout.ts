@@ -48,6 +48,10 @@ export interface EmailContent {
   /** A highlighted box, e.g. how to pay. */
   note?: { title: string; body: string };
   button?: { label: string; url: string };
+  /** A second, outlined button beside the first (e.g. "Approve"). */
+  button2?: { label: string; url: string };
+  /** A 1×1 image address that records the email was opened. */
+  pixel?: string;
   /** Smaller text after the button. */
   after?: string[];
   /** Small print in the footer, e.g. why the email was sent. */
@@ -134,7 +138,13 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px"><tr>
         <td style="border-radius:${radius}px;background:${accent}">
           <a href="${esc(c.button.url)}" style="display:inline-block;padding:14px 28px;font:600 16px/1 ${FONT};color:${accentText};text-decoration:none;border-radius:${radius}px">${esc(c.button.label)}</a>
-        </td></tr></table>
+        </td>${
+          c.button2
+            ? `<td style="width:12px"></td><td style="border-radius:${radius}px;border:2px solid ${accent}">
+          <a href="${esc(c.button2.url)}" style="display:inline-block;padding:12px 26px;font:600 16px/1 ${FONT};color:${accent};text-decoration:none;border-radius:${radius}px">${esc(c.button2.label)}</a>
+        </td>`
+            : ""
+        }</tr></table>
       <p style="margin:0 0 16px;font:13px/1.6 ${FONT};color:${MUTED}">If the button doesn't work, copy this link into your browser:<br><a href="${esc(c.button.url)}" style="color:${MUTED};word-break:break-all">${esc(c.button.url)}</a></p>`
     : "";
 
@@ -169,6 +179,7 @@ ${c.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0
     </td></tr>
   </table>
 </td></tr></table>
+${c.pixel ? `<img src="${esc(c.pixel)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">` : ""}
 </body></html>`;
 
   const text = [
@@ -184,6 +195,7 @@ ${c.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0
     ...(c.totals?.length ? [""] : []),
     ...(c.note ? [c.note.title, c.note.body, ""] : []),
     ...(c.button ? [`${c.button.label}: ${c.button.url}`, ""] : []),
+    ...(c.button2 ? [`${c.button2.label}: ${c.button2.url}`, ""] : []),
     ...(c.after ?? []).flatMap((s) => [s, ""]),
     "—",
     ...(c.footer ? [c.footer] : []),

@@ -16,8 +16,11 @@ import type {
   StorefrontSitemap,
   StorefrontStore,
   StorefrontFeaturedReview,
+  StorefrontProductQuestions,
   StorefrontProductReviews,
+  StorefrontReviewHighlight,
   StorefrontReviewSort,
+  StorefrontStoreReviews,
   ReviewRequestView,
 } from "@cartforge/types";
 import { marketForCountry } from "@cartforge/checkout-engine/markets";
@@ -103,6 +106,15 @@ export interface ReviewsQuery {
   page_size?: number;
   sort?: StorefrontReviewSort;
   rating?: number;
+  /** "With photos": a photo or a video. */
+  media?: "any" | "with";
+  /** "Verified buyers"; sent as "true", left out otherwise. */
+  verified?: true;
+}
+
+export interface StoreReviewsQuery extends Omit<ReviewsQuery, "media"> {
+  min_rating?: number;
+  media?: "any" | "with" | "photo" | "video";
 }
 
 const emptyMeta = () => ({ page: 1, page_size: 24, total: 0, total_pages: 0 });
@@ -275,6 +287,26 @@ export const storefront = {
       );
     },
   ),
+  /** Reviews app: a product's review highlights ([] when the app isn't installed). */
+  reviewHighlights: cache(async (handle: string): Promise<StorefrontReviewHighlight[]> => {
+    const r = await raw<{ data: StorefrontReviewHighlight[] }>(
+      `/products/${encodeURIComponent(handle)}/highlights?limit=5`,
+    );
+    return r?.data ?? [];
+  }),
+  /** Reviews app: a product's answered questions (null when the app isn't installed). */
+  productQuestions: cache(
+    async (handle: string, page = 1, pageSize = 5): Promise<StorefrontProductQuestions | null> =>
+      raw<StorefrontProductQuestions>(
+        `/products/${encodeURIComponent(handle)}/questions?page=${page}&page_size=${pageSize}`,
+      ),
+  ),
+  /** Reviews app: the whole store's reviews (null when the app isn't installed). */
+  storeReviews: cache(async (q: StoreReviewsQuery = {}): Promise<StorefrontStoreReviews | null> => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined) qs.set(k, String(v));
+    return raw<StorefrontStoreReviews>(`/reviews${qs.size ? `?${qs}` : ""}`);
+  }),
   /** Reviews app: featured and recent 4★+ reviews ([] when the app isn't installed). */
   featuredReviews: cache(async (limit: number): Promise<StorefrontFeaturedReview[]> => {
     const r = await raw<{ data: StorefrontFeaturedReview[] }>(`/reviews/featured?limit=${limit}`);

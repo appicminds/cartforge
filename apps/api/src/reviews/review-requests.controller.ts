@@ -10,6 +10,7 @@ import {
   Injectable,
   type NestInterceptor,
   Param,
+  Body,
   Post,
   Req,
   Res,
@@ -32,6 +33,12 @@ import {
 } from "@cartforge/types";
 import {
   handleSchema,
+  reviewVideoCompleteSchema,
+  reviewVideoStartSchema,
+  reviewEmailEventSchema,
+  type ReviewEmailEventInput,
+  type ReviewVideoCompleteInput,
+  type ReviewVideoStartInput,
   reviewRequestSubmitSchema,
   storefrontReviewSubmitSchema,
   type ReviewRequestSubmitInput,
@@ -40,12 +47,17 @@ import {
 import { RateLimitService } from "../auth/rate-limit.service";
 import { Public } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
-import { ApiZodMultipartBody } from "../common/openapi";
+import { ApiZodBody, ApiZodMultipartBody } from "../common/openapi";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { API_ENV, type ApiEnv } from "../config/env";
 import { StorefrontService } from "../storefront/storefront.service";
 import { InvalidatesStorefront } from "../storefront/revalidation";
+import { VideoCompleteInterceptor } from "../media/upload.interceptor";
+import type { DirectUpload } from "../storage/storage.driver";
 import { ReviewFormService } from "./review-form.service";
+import { ReviewVideosService } from "./review-videos.service";
+import { ReviewEmailEventsService } from "./review-email-events.service";
+import { ReviewNotificationsService } from "./review-notifications.service";
 import { ReviewRequestsService, type ReviewCronResult } from "./review-requests.service";
 
 const NO_STORE = "private, no-store";
@@ -73,9 +85,9 @@ export class ReviewPhotosInterceptor implements NestInterceptor {
     limits: {
       fileSize: REVIEW_PHOTO_MAX_BYTES,
       files: REVIEW_MAX_PHOTOS,
-      fields: 10,
+      fields: 12,
       fieldSize: 8192,
-      parts: REVIEW_MAX_PHOTOS + 10,
+      parts: REVIEW_MAX_PHOTOS + 12,
     },
     fileFilter: (_req, file, cb) => cb(null, file.mimetype.startsWith("image/")),
   }).array("photos", REVIEW_MAX_PHOTOS);
@@ -126,7 +138,93 @@ export class ReviewRequestsController {
     private readonly requests: ReviewRequestsService,
     private readonly form: ReviewFormService,
     private readonly limits: RateLimitService,
+    private readonly videos: ReviewVideosService,
+    private readonly emailEvents: ReviewEmailEventsService,
   ) {}
+
+  @Post("review-email-events")
+  @HttpCode(HttpStatus.OK)
+  @ApiZodBody(reviewEmailEventSchema)
+  @ApiOperation({
+    summary: "Record an open or a click of a review request email; a click returns where to go",
+  })
+  async emailEvent(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodValidationPipe(reviewEmailEventSchema)) body: ReviewEmailEventInput,
+  ): Promise<DetailResponse<{ path: string | null }>> {
+    res.setHeader("Cache-Control", NO_STORE);
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    return {
+      data: await this.emailEvents.record(store.id, body.token, body.kind),
+      request_id: String(req.id),
+    };
+  }
+
+  /** Video uploads: 10 an hour per shopper address per store. */
+  private async videoStore(req: Request, res: Response) {
+    res.setHeader("Cache-Control", NO_STORE);
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const ip = req.get("x-shopper-ip")?.slice(0, 64) || req.ip;
+    await this.limits.hit(`review-video:${store.id}:${ip}`, 10, 3600);
+    return store;
+  }
+
+  @Post("review-videos/uploads")
+  @HttpCode(HttpStatus.OK)
+  @ApiZodBody(reviewVideoStartSchema)
+  @ApiHeader({ name: "X-Customer-Token", required: false })
+  @ApiOperation({
+    summary: "Start a review video upload (up to 60 s, 100 MB): where to send the file",
+  })
+  async startVideo(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodValidationPipe(reviewVideoStartSchema)) body: ReviewVideoStartInput,
+  ): Promise<DetailResponse<{ upload: DirectUpload | null }>> {
+    const store = await this.videoStore(req, res);
+    if (body.token) tokenParam(body.token);
+    return {
+      data: await this.videos.start(store.id, body, {
+        customerToken: req.get("x-customer-token") ?? undefined,
+      }),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("review-videos")
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(VideoCompleteInterceptor)
+  @ApiConsumes("multipart/form-data")
+  @ApiZodMultipartBody(reviewVideoCompleteSchema, {
+    field: "poster",
+    max: 1,
+    description: "Cover frame (JPEG/PNG/WebP). Add the video as `file` for the `api` strategy.",
+  })
+  @ApiHeader({ name: "X-Customer-Token", required: false })
+  @ApiOperation({
+    summary: "Register a review video with its cover frame; send its id as video_id",
+    description:
+      "Multipart: `poster` (cover image), optional `file` (the video, for the `api` strategy), " +
+      "filename, mime_type, checksum_sha256, width, height, duration_ms, and token or product_handle.",
+  })
+  async completeVideo(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<DetailResponse<{ id: string; poster_url: string; duration_ms: number | null }>> {
+    const store = await this.videoStore(req, res);
+    const input = new ZodValidationPipe(reviewVideoCompleteSchema).transform(
+      req.body ?? {},
+    ) as ReviewVideoCompleteInput;
+    if (input.token) tokenParam(input.token);
+    const files = (req.files ?? {}) as Record<string, Express.Multer.File[] | undefined>;
+    return {
+      data: await this.videos.complete(store.id, input, files.poster![0]!, files.file?.[0], {
+        customerToken: req.get("x-customer-token") ?? undefined,
+      }),
+      request_id: String(req.id),
+    };
+  }
 
   private async store(req: Request, res: Response, token: string) {
     res.setHeader("Cache-Control", NO_STORE);
@@ -222,6 +320,7 @@ export class ReviewRequestsController {
 export class ReviewRequestsCronController {
   constructor(
     private readonly requests: ReviewRequestsService,
+    private readonly notifications: ReviewNotificationsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -233,6 +332,7 @@ export class ReviewRequestsCronController {
     const want = Buffer.from(`Bearer ${secret ?? ""}`);
     if (!secret || given.length !== want.length || !timingSafeEqual(given, want))
       throw AppException.notFound("Resource");
-    return { data: await this.requests.run() };
+    const result = await this.requests.run();
+    return { data: { ...result, summaries: await this.notifications.weekly() } };
   }
 }

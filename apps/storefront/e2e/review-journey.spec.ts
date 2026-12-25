@@ -55,7 +55,12 @@ test.describe("review journey", () => {
       custom_fields: [],
     });
     courier = `Journey courier ${RUN}`;
-    await api.post("/shipping-methods", { name: courier, price_minor: 0, countries: ["US"] });
+    // Two countries, so checkout shows the Country / region list (with one it is fixed and hidden).
+    await api.post("/shipping-methods", {
+      name: courier,
+      price_minor: 0,
+      countries: ["US", "CA"],
+    });
     handle = (
       await api.post("/products", {
         title,
@@ -149,7 +154,7 @@ test.describe("review journey", () => {
       await card
         .getByLabel("Your review (optional)")
         .fill("Solid walnut, sanded smooth. Holds my keys and watch.");
-      await card.locator('input[type="file"]').setInputFiles({
+      await card.locator('input[name="photos-picker"]').setInputFiles({
         name: "tray.png",
         mimeType: "image/png",
         buffer: png(400, 300, [120, 72, 40]),

@@ -5,11 +5,13 @@ import { usePathname } from "next/navigation";
 import { cn } from "@cartforge/ui";
 
 const PAGES = [
-  { href: "/admin/apps/reviews/settings", label: "General" },
-  { href: "/admin/apps/reviews/settings/branding", label: "Branding" },
+  { href: "/admin/apps/reviews/settings", label: "Collecting" },
+  { href: "/admin/apps/reviews/settings/look", label: "Look" },
+  { href: "/admin/apps/reviews/settings/emails", label: "Emails" },
+  { href: "/admin/apps/reviews/settings/notifications", label: "Notifications" },
 ];
 
-/** Settings → General | Branding (Integrations comes in a later step). */
+/** Settings → Collecting | Look | Emails | Notifications (docs/APPS.md §6.2). */
 export function SettingsNav() {
   const path = usePathname();
   return (
@@ -23,7 +25,7 @@ export function SettingsNav() {
           href={p.href}
           aria-current={path === p.href ? "page" : undefined}
           className={cn(
-            "flex-1 rounded-md px-4 py-1.5 text-center text-sm font-medium sm:flex-none",
+            "flex-1 rounded-md px-2 py-1.5 text-center text-sm font-medium sm:flex-none sm:px-4",
             path === p.href ? "bg-surface text-fg shadow-card" : "text-fg-muted hover:text-fg",
           )}
         >

@@ -48,13 +48,29 @@ const unswap = (s: string) =>
     .replace(/\$/g, "s")
     .replace(/@/g, "a");
 
-export type ReviewFlag = "links" | "language";
+export type ReviewFlag = "links" | "language" | "store_words";
 
-/** Why a review should wait for approval; empty when it may follow the auto-publish rule. */
-export function reviewFlags(...texts: (string | null | undefined)[]): ReviewFlag[] {
+const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Why a review should wait for approval; empty when it may follow the auto-publish rule.
+ * `storeWords` are the store's own blocked words (Collecting → More options).
+ */
+export function reviewFlags(
+  texts: (string | null | undefined)[],
+  storeWords: readonly string[] = [],
+): ReviewFlag[] {
   const text = texts.filter(Boolean).join("\n");
   const flags: ReviewFlag[] = [];
   if ((text.match(LINK) ?? []).length > 1) flags.push("links");
   if (WORDS.test(text) || WORDS.test(unswap(text))) flags.push("language");
+  const own = storeWords.map((w) => w.trim()).filter(Boolean);
+  if (own.length) {
+    const re = new RegExp(
+      `(?<![\\p{L}\\p{N}])(?:${own.map(escape).join("|")})(?![\\p{L}\\p{N}])`,
+      "iu",
+    );
+    if (re.test(text)) flags.push("store_words");
+  }
   return flags;
 }

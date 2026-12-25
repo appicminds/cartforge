@@ -36,7 +36,7 @@ export default function AppStoreDetailPage() {
       {
         onSuccess: (a) => {
           toast.success(`${a.name} installed`);
-          router.push(`/admin/apps/${a.key}`);
+          router.push(`/admin/apps/${a.key}?welcome=1`);
         },
         onError: (e) => toast.error(e.message),
       },

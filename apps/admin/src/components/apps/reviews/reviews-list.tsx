@@ -36,9 +36,16 @@ type Tab = ReviewStatus | "all";
 const TAB_ORDER: Tab[] = ["published", "pending", "hidden", "spam", "all"];
 const PAGE_SIZES = [10, 25, 50];
 
-type Filters = Pick<ReviewListParams, "rating" | "verified" | "has_media" | "featured"> & {
+type Filters = Pick<
+  ReviewListParams,
+  "rating" | "verified" | "has_media" | "featured" | "reported"
+> & {
   sort: ReviewListQuery["sort"];
+  /** Written in the last N days. */
+  days?: number;
 };
+const daysAgo = (n: number) =>
+  new Date(Date.now() - (n - 1) * 86_400_000).toISOString().slice(0, 10);
 const NO_FILTERS: Filters = { sort: "newest" };
 
 /** Apps → Reviews → Reviews: the moderation list. */
@@ -68,12 +75,14 @@ export function ReviewsList() {
   }, [counts, tab]);
   const activeTab: Tab = tab ?? "published";
 
+  const { days, ...rest } = filters;
   const params: ReviewListParams = {
     status: activeTab,
     page,
     page_size: pageSize,
     q: q || undefined,
-    ...filters,
+    from: days ? daysAgo(days) : undefined,
+    ...rest,
   };
   const list = useReviews(params, { enabled: tab !== null });
   const rows = list.data?.data ?? [];
@@ -100,9 +109,14 @@ export function ReviewsList() {
   // Sorting isn't filtering: an empty tab sorted differently is still just empty.
   const filtered =
     Boolean(q) ||
-    [filters.rating, filters.verified, filters.has_media, filters.featured].some(
-      (v) => v !== undefined,
-    );
+    [
+      filters.rating,
+      filters.verified,
+      filters.has_media,
+      filters.featured,
+      filters.reported,
+      filters.days,
+    ].some((v) => v !== undefined);
   const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : undefined;
 
   const runBulk = async (bulk: ReviewBulkInput["action"]) => {
@@ -239,7 +253,9 @@ export function ReviewsList() {
                     ? "media"
                     : filters.featured
                       ? "featured"
-                      : ""
+                      : filters.reported
+                        ? "reported"
+                        : ""
               }
               onChange={(e) => {
                 const v = e.target.value;
@@ -248,13 +264,31 @@ export function ReviewsList() {
                   verified: v === "verified" ? true : undefined,
                   has_media: v === "media" ? true : undefined,
                   featured: v === "featured" ? true : undefined,
+                  reported: v === "reported" ? true : undefined,
                 }));
               }}
             >
               <option value="">All reviews</option>
               <option value="verified">Verified buyers</option>
-              <option value="media">With photos</option>
+              <option value="media">With photos or video</option>
               <option value="featured">Featured</option>
+              <option value="reported">Reported by shoppers</option>
+            </Select>
+            <Select
+              aria-label="Filter by date"
+              className="w-36"
+              value={filters.days ?? ""}
+              onChange={(e) =>
+                setFilters((f) => ({
+                  ...f,
+                  days: e.target.value ? Number(e.target.value) : undefined,
+                }))
+              }
+            >
+              <option value="">Any time</option>
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
+              <option value={90}>Last 90 days</option>
             </Select>
             <Select
               aria-label="Sort reviews"

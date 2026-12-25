@@ -1,4 +1,16 @@
-import { Controller, Get, Param, Query, Req, Res } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  Res,
+} from "@nestjs/common";
 import { ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import {
@@ -6,21 +18,32 @@ import {
   type DetailResponse,
   type StorefrontFeaturedReview,
   type StorefrontProductReviews,
+  type StorefrontReviewVote,
+  type StorefrontStoreReviews,
 } from "@cartforge/types";
 import {
   handleSchema,
+  reviewReportSchema,
   storefrontFeaturedReviewsQuerySchema,
   storefrontReviewsQuerySchema,
+  storefrontStoreReviewsQuerySchema,
+  type ReviewReportInput,
   type StorefrontFeaturedReviewsQuery,
   type StorefrontReviewsQuery,
+  type StorefrontStoreReviewsQuery,
 } from "@cartforge/validation";
 import { Public } from "../auth/decorators";
+import { AppException } from "../common/app-exception";
+import { ApiZodBody } from "../common/openapi";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { StorefrontService } from "../storefront/storefront.service";
 import { ReviewsStorefrontService } from "./reviews-storefront.service";
 
 /** Same caching as the catalog: the storefront's tagged cache is purged on review changes. */
 const CACHE = "public, max-age=0, must-revalidate";
+const NO_STORE = "no-store";
+const uuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Review") });
+const shopperIp = (req: Request) => req.get("x-shopper-ip")?.slice(0, 64) || req.ip || "";
 
 /** Reviews app on the storefront (public; 404 when the app isn't installed). */
 @ApiTags("storefront")
@@ -57,5 +80,51 @@ export class ReviewsStorefrontController {
     const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
     res.setHeader("Cache-Control", CACHE);
     return { data: await this.reviews.featured(store.id, q), request_id: String(req.id) };
+  }
+
+  @Get("reviews")
+  @ApiOperation({
+    summary: "The whole store's published reviews with a store-wide star summary",
+  })
+  async forStore(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Query(new ZodValidationPipe(storefrontStoreReviewsQuerySchema)) q: StorefrontStoreReviewsQuery,
+  ): Promise<StorefrontStoreReviews & { request_id: string }> {
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    res.setHeader("Cache-Control", CACHE);
+    return { ...(await this.reviews.forStore(store.id, q)), request_id: String(req.id) };
+  }
+
+  @Post("reviews/:id/helpful")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "A shopper found a review helpful (once each)" })
+  async helpful(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param("id", uuid) id: string,
+  ): Promise<DetailResponse<StorefrontReviewVote>> {
+    res.setHeader("Cache-Control", NO_STORE);
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    return {
+      data: await this.reviews.helpful(store.id, id, shopperIp(req)),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("reviews/:id/report")
+  @HttpCode(HttpStatus.OK)
+  @ApiZodBody(reviewReportSchema)
+  @ApiOperation({ summary: "A shopper reports a review to the store (once each)" })
+  async report(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param("id", uuid) id: string,
+    @Body(new ZodValidationPipe(reviewReportSchema)) body: ReviewReportInput,
+  ): Promise<DetailResponse<{ reported: true }>> {
+    res.setHeader("Cache-Control", NO_STORE);
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    await this.reviews.report(store.id, id, shopperIp(req), body.reason);
+    return { data: { reported: true }, request_id: String(req.id) };
   }
 }
