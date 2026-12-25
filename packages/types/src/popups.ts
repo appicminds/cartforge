@@ -153,6 +153,11 @@ export interface SignupFormView {
   published_at: string | null;
   created_at: string;
   updated_at: string;
+  /**
+   * Image addresses for the designer's preview: by media id, plus "default" (the store's
+   * first product photo, used when an image layout has no photo chosen).
+   */
+  images: Record<string, string>;
 }
 
 /** A row of the Forms tab: the form and its results in the last 30 days. */
@@ -541,17 +546,14 @@ function discountTemplates(lang: string): SignupTemplate[] {
       description: "In your footer, in the theme's dark colours · no popup",
       form_name: "Footer signup",
       elements: [
-        { id: "heading", type: "heading", text: t(lang, "Stay in the loop") },
+        { id: "heading", type: "heading", text: t(lang, "Get 10% off your first order") },
         {
           id: "text",
           type: "text",
-          text: t(
-            lang,
-            "New arrivals, restocks and members-only offers. One email a week at most.",
-          ),
+          text: t(lang, "Join the list for new arrivals, restocks and members-only offers."),
         },
         { id: "email", type: "email", text: t(lang, "Email address"), required: true },
-        { id: "button", type: "button", text: t(lang, "Subscribe") },
+        { id: "button", type: "button", text: t(lang, "Get my code") },
         {
           id: "consent",
           type: "consent",
@@ -560,7 +562,7 @@ function discountTemplates(lang: string): SignupTemplate[] {
       ],
       success: successSteps(lang),
       teaser: { enabled: false, text: t(lang, "Sign up") },
-      offer: { ...tenPercent, type: "none", value: 0 },
+      offer: tenPercent,
       type: "embedded",
     },
     {

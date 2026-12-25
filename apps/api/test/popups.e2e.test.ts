@@ -56,17 +56,12 @@ describe("popups app", () => {
     await app.close();
   });
 
-  it("is hidden from the App Store and can't be installed until released", async () => {
+  it("is in the App Store for every store and installs", async () => {
     delete process.env.CARTFORGE_PREVIEW_APPS;
-    const list = (await owner.get("/apps").expect(200)).body.data as { key: string }[];
-    expect(list.map((a) => a.key)).not.toContain("popups");
-    await owner.post("/apps/popups/install").expect(404);
-    // Its endpoints answer as for any app that isn't installed.
+    // Before it's installed its endpoints answer as for any app that isn't installed.
     await owner.get("/popups/forms").expect(404);
-
-    process.env.CARTFORGE_PREVIEW_APPS = "popups";
-    const shown = (await owner.get("/apps").expect(200)).body.data as { key: string }[];
-    expect(shown.map((a) => a.key)).toContain("popups");
+    const list = (await owner.get("/apps").expect(200)).body.data as { key: string }[];
+    expect(list.map((a) => a.key)).toContain("popups");
     await owner.post("/apps/popups/install").expect(201);
   });
 

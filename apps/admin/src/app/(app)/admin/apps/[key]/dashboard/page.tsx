@@ -1,11 +1,13 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import { PopupsDashboardView } from "@/components/apps/popups/dashboard";
 import { ReviewsDashboardView } from "@/components/apps/reviews/dashboard";
 
-/** Apps → Reviews → Dashboard. */
+/** Apps → app → Dashboard. */
 export default function AppDashboardPage() {
   const { key } = useParams<{ key: string }>();
-  if (key !== "reviews") return null;
-  return <ReviewsDashboardView />;
+  if (key === "reviews") return <ReviewsDashboardView />;
+  if (key === "popups") return <PopupsDashboardView />;
+  return null;
 }

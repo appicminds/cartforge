@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useApp } from "@/lib/apps";
 import { ReviewsSettingsForm } from "@/components/apps/reviews-settings";
 import { SettingsNav } from "@/components/apps/reviews/settings-nav";
+import { PopupsSettingsForm } from "@/components/apps/popups/popups-settings";
 
 /** Apps → app → Settings. Each app brings its own form. */
 export default function AppSettingsPage() {
@@ -17,5 +18,6 @@ export default function AppSettingsPage() {
         <ReviewsSettingsForm key={app.installed_at} app={app} />
       </div>
     );
+  if (app.key === "popups") return <PopupsSettingsForm key={app.installed_at} app={app} />;
   return null;
 }

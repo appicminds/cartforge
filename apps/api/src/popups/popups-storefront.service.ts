@@ -20,7 +20,7 @@ import { API_ENV, type ApiEnv } from "../config/env";
 import { ExtensionsService } from "../extensions/extensions.service";
 import { Mailer } from "../mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
-import { mediaUrls } from "../media/media.mapper";
+import { formImages } from "./popups-images";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { RedisService } from "../redis/redis.service";
@@ -107,17 +107,11 @@ export class PopupsStorefrontService {
       if (v.design.media_id) mediaIds.add(v.design.media_id);
       for (const e of [...v.elements, ...v.success]) if (e.media_id) mediaIds.add(e.media_id);
     }
-    const assets = mediaIds.size
-      ? await this.prisma.mediaAsset.findMany({
-          where: { id: { in: [...mediaIds] }, store_id: storeId },
-          include: { derivatives: true },
-        })
-      : [];
-    const url = new Map(assets.map((a) => [a.id, mediaUrls(a).large_url ?? mediaUrls(a).url]));
+    const url = await formImages(this.prisma, storeId, mediaIds);
     const el = (e: SignupElement) => {
       const { media_id, ...rest } = e;
       return e.type === "image"
-        ? { ...rest, image_url: (media_id && url.get(media_id)) || null }
+        ? { ...rest, image_url: (media_id && url.get(media_id)) || url.get("default") || null }
         : rest;
     };
     const now = Date.now();
@@ -129,7 +123,10 @@ export class PopupsStorefrontService {
       return {
         id: v.id,
         type: v.type,
-        design: { ...design, image_url: (media_id && url.get(media_id)) || null },
+        design: {
+          ...design,
+          image_url: (media_id && url.get(media_id)) || url.get("default") || null,
+        },
         elements: v.elements.map(el),
         success: v.success.map(el),
         teaser: v.teaser,

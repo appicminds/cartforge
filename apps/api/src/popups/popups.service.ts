@@ -34,6 +34,7 @@ import { AppException } from "../common/app-exception";
 import { ExtensionsService } from "../extensions/extensions.service";
 import { toCsv } from "../imports/csv";
 import { PrismaService } from "../prisma/prisma.service";
+import { formImages } from "./popups-images";
 
 export interface PopupsActor {
   store_id: string;
@@ -57,7 +58,7 @@ function parsed<T>(
   return r.success ? (r.data as T) : fallback;
 }
 
-export function formView(f: SignupForm): SignupFormView {
+export function formView(f: SignupForm): Omit<SignupFormView, "images"> {
   const tpl = signupTemplate("classic_split");
   return {
     id: f.id,
@@ -155,7 +156,19 @@ export class PopupsService {
   }
 
   async get(storeId: string, id: string): Promise<SignupFormView> {
-    return formView(await this.find(storeId, id));
+    return this.view(await this.find(storeId, id));
+  }
+
+  /** The admin view: the form and the addresses of its images. */
+  private async view(f: SignupForm): Promise<SignupFormView> {
+    const v = formView(f);
+    const ids = [v.design.media_id, ...[...v.elements, ...v.success].map((e) => e.media_id)];
+    const images = await formImages(
+      this.prisma,
+      f.store_id,
+      ids.filter((x): x is string => Boolean(x)),
+    );
+    return { ...v, images: Object.fromEntries(images) };
   }
 
   /** A new draft from a template, or Start from scratch ("blank"). */
@@ -186,7 +199,7 @@ export class PopupsService {
       });
       return f;
     });
-    return formView(form);
+    return this.view(form);
   }
 
   async update(
@@ -214,7 +227,7 @@ export class PopupsService {
       await this.record(tx, "popups.form_updated", id, actor, { fields: Object.keys(input) });
       return f;
     });
-    return formView(form);
+    return this.view(form);
   }
 
   async duplicate(id: string, actor: PopupsActor): Promise<SignupFormView> {
@@ -239,7 +252,7 @@ export class PopupsService {
       await this.record(tx, "popups.form_duplicated", f.id, actor, { from: id });
       return f;
     });
-    return formView(form);
+    return this.view(form);
   }
 
   /**
@@ -278,7 +291,7 @@ export class PopupsService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
-    return formView(form);
+    return this.view(form);
   }
 
   /** Deletes the form; its signups (consent records) stay, without the form. */

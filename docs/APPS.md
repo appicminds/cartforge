@@ -816,11 +816,10 @@ show the change and a sparkline (Mobbin references: Amplitude, Plausible, Mailch
 Uninstall: forms stop at once; 30 days later the forms and stats are deleted. Signups stay
 with the customers, since they are consent records.
 
-### 7.6 Not released yet
+### 7.6 Released
 
-`released: false` in the catalog: Popups is hidden from the App Store and can't be
-installed, except on servers that list it in `CARTFORGE_PREVIEW_APPS=popups` (tests, local
-runs, a staging server). It is released when steps 1 to 6 are done.
+`released: true` in the catalog since steps 1 to 6 were done: every store can install Popups
+from the App Store. `CARTFORGE_PREVIEW_APPS` stays for the next unreleased app.
 
 ### 7.8 Storefront API and signup (step 2)
 
@@ -863,9 +862,60 @@ a real-looking store, with two stills beside it (`public/apps/<key>/`: `preview.
 `poster.jpg` and the stills). Merchants who ask for less motion see the poster instead. App
 Store cards use the poster. Re-record when the storefront look changes.
 
+### 7.10 Admin screens (step 3)
+
+Apps → Popups has four tabs: Dashboard, Forms, Subscribers, Settings.
+
+- **Forms** lists every form with its status, views, signups and signup rate, an on/off switch
+  and a menu (Edit, Turn on or off, Duplicate, Delete). Turning on past the plan limit shows
+  the `FORMS_ON_LIMIT` message in place.
+- **Create a form** (`forms/new`): pick the goal (discount code or emails only), then a
+  template or Start from scratch. The form is made as a draft and the designer opens.
+  `?layout=footer_form` preselects that template (Getting started links to it).
+- **Designer** (`forms/<id>`): settings on the left (name, how it shows, layout; the signup
+  and after-signup elements, reordered with arrows, words edited in the store's language,
+  email field and button can't be removed; offer; look from the live theme's colour schemes,
+  photo from Files or the first product's photo, phone sheet, closed-tab teaser; when it
+  shows; who sees it), the preview on the right. Leaving with unsaved changes asks first.
+- **Preview**: the real storefront home page in a frame, `?popup_preview=1`. The designer
+  posts `{source:"cf-popups-designer", form, step, phone, consent_text}`; the storefront
+  answers `{source:"cf-popups-preview", type:"ready"}` and draws the form with its own code
+  and the published theme, so the preview is exactly what shoppers see. Nothing is saved or
+  sent from it. Computer and Phone, Signup and After signup toggles.
+- **Subscribers**: search, filter by form, code and whether it was used, marketing status,
+  CSV export (`/popups/subscribers.csv`, same filters).
+- **Settings**: welcome email, confirm email (where expected, always, never), daily list of
+  new subscribers, consent words, hide forms from signed-in subscribers, default wait days.
+
+### 7.11 Storefront forms (step 4)
+
+All in `apps/storefront/src/components/popups/`, drawn only with theme tokens (`bg-surface`,
+`text-ink`, `bg-accent`, `.sf-button`, `.sf-field`, `font-heading`, `--sf-box-radius`,
+`.sf-scheme-<id>`), never ShopsYard's look.
+
+- Popup (centred, or a bottom sheet on phones), slide-in card (bottom right), top bar, and
+  the footer form, which sits in a slot above the footer on every page (no theme section
+  needed). At most one popup or slide-in, one bar and one footer form at a time.
+- Never on cart, checkout, orders, account or the confirm page.
+- Triggers: seconds on the page, scroll percent, exit intent (pointer to the tab bar; on
+  phones a quick scroll back up after reading), pages in the visit; no trigger shows at once.
+  Closing waits `wait_days` (kept in localStorage `sfp:`), signing up hides the form for good.
+- Escape closes; focus moves to the email field and back on close; the dialog is labelled
+  by its heading. The countdown shows days, hours, minutes and seconds to the offer's end.
+- After signup: the code with Copy and its use-by date, or "Check your email" when the shopper
+  must confirm first; `/pages/confirm-email?token=` asks before confirming, then shows the code.
+- Images: an image element or a photo layout without a chosen image uses the store's first
+  product photo (`images.default`), so a new form looks finished.
+
+### 7.12 Dashboard (step 5)
+
+The Reviews dashboard style: greeting and 30 days, 90 days or custom; Getting started (pick a
+template, set the offer, turn on a form, footer form, welcome email); **At a glance**
+(`KpiStrip`, shared in `components/apps/kpi-strip.tsx`): form views, new subscribers, signup
+rate (change in points), codes used and sales from codes, each with the change against the
+period before and a daily chart; forms that are on, best first; new subscribers this week;
+forms on now against the plan limit; shortcuts.
+
 ### 7.7 Next steps
 
-~~2 storefront API and signup~~ (done, §7.8) · 3 admin
-screens (Forms, template gallery and designer with live desktop and mobile preview,
-Subscribers, Settings) · 4 storefront forms (popup, slide-in, bar, teaser, success, footer
-block, mobile sheet) · 5 built-in places and the Dashboard · 6 hardening and release.
+All six steps are done. Next app: Wishlist and Back in stock.
