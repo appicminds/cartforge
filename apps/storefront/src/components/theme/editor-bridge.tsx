@@ -154,6 +154,8 @@ export function EditorBridge() {
           ),
         );
       if (m.type === "select") {
+        // Remembered for sections that appear later (a new popup shows after the save).
+        document.documentElement.dataset.cfSelected = m.section ?? "";
         document.querySelectorAll(".cf-selected").forEach((x) => x.classList.remove("cf-selected"));
         if (!m.section) return;
         const sec = document.querySelector(`[data-cf-section="${CSS.escape(m.section)}"]`);

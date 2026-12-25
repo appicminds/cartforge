@@ -135,6 +135,17 @@ describe("coming soon", () => {
     expect(rows[0]).toMatchObject({ accepts_marketing: true, tags: ["coming-soon"] });
   });
 
+  it("the theme popup's signups are tagged popup; existing customers keep their tags", async () => {
+    await sfPost("/subscribe", { email: "fan@example.com", source: "popup" }).expect(204);
+    await sfPost("/subscribe", { email: "new@example.com", source: "popup" }).expect(204);
+    await sfPost("/subscribe", { email: "x@example.com", source: "other" }).expect(422);
+    const rows = await prisma.customer.findMany({
+      where: { store_id: storeId, email: { in: ["fan@example.com", "new@example.com"] } },
+      orderBy: { email: "asc" },
+    });
+    expect(rows.map((r) => r.tags)).toEqual([["coming-soon", "popup"], ["popup"]]);
+  });
+
   it("only staff who may change settings can turn it off", async () => {
     const off = (await owner.put("/store/coming-soon", { enabled: false }).expect(200)).body.data
       .coming_soon;

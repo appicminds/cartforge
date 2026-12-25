@@ -71,10 +71,11 @@ export class StoreAccessService {
   }
 
   /**
-   * "Notify me": the email joins the store's customers as a marketing subscriber, tagged
-   * "coming-soon". Existing customers are only opted in; nothing else about them changes.
+   * "Notify me" (coming-soon page) and the theme's popup: the email joins the store's
+   * customers as a marketing subscriber, tagged with where it came from ("coming-soon",
+   * "popup"). Existing customers are only opted in and tagged; nothing else changes.
    */
-  async subscribe(storeId: string, email: string): Promise<void> {
+  async subscribe(storeId: string, email: string, tag = "coming-soon"): Promise<void> {
     const e = email.trim().toLowerCase();
     const existing = await this.prisma.customer.findUnique({
       where: { store_id_email: { store_id: storeId, email: e } },
@@ -85,16 +86,14 @@ export class StoreAccessService {
         where: { id: existing.id },
         data: {
           accepts_marketing: true,
-          tags: existing.tags.includes("coming-soon")
-            ? existing.tags
-            : [...existing.tags, "coming-soon"],
+          tags: existing.tags.includes(tag) ? existing.tags : [...existing.tags, tag],
         },
       });
       return;
     }
     await this.prisma.customer
       .create({
-        data: { store_id: storeId, email: e, accepts_marketing: true, tags: ["coming-soon"] },
+        data: { store_id: storeId, email: e, accepts_marketing: true, tags: [tag] },
       })
       // Two signups at once: the other one won; that's the same outcome.
       .catch((err: unknown) => {

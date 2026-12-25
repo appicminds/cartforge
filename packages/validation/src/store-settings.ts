@@ -101,4 +101,8 @@ export const storefrontAccessSchema = z
   .strict();
 
 /** Storefront: "Notify me" email signup (coming-soon page). */
-export const storefrontSubscribeSchema = z.object({ email: emailSchema }).strict();
+/** Where a storefront signup came from; it becomes the customer's tag. */
+export const SUBSCRIBE_SOURCES = ["coming-soon", "popup"] as const;
+export const storefrontSubscribeSchema = z
+  .object({ email: emailSchema, source: z.enum(SUBSCRIBE_SOURCES).default("coming-soon") })
+  .strict();

@@ -19,6 +19,7 @@ import { CustomSection, EmbedSection } from "./custom";
 import { FooterSection } from "./footer";
 import { BannerSlider, ImageGrid, ImageOnlyBanner } from "./images";
 import { AnnouncementBar, HeaderSection } from "./header";
+import { PopupSection } from "./popup";
 import {
   CategoryList,
   CollectionList,
@@ -72,6 +73,7 @@ const COMPONENTS: Record<string, (p: Props) => ReactNode | Promise<ReactNode>> =
   video: Video,
   spacer: Spacer,
   announcement_bar: AnnouncementBar,
+  popup: PopupSection,
   footer: FooterSection,
   // Apps: rendered only while the app is installed (see `shown`).
   product_reviews: ProductReviewsSection,

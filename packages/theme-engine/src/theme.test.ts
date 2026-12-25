@@ -181,6 +181,8 @@ describe("theme engine", () => {
     expect(canAddTo(by("product_recommendations"), { template: "home" })).toBe(false);
     expect(canAddTo(by("main_product"), { template: "product" })).toBe(false);
     expect(canAddTo(by("announcement_bar"), { group: "header" })).toBe(true);
+    expect(canAddTo(by("popup"), { group: "header" })).toBe(true);
+    expect(canAddTo(by("popup"), { template: "home" })).toBe(false);
   });
 });
 

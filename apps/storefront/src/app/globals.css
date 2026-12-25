@@ -277,3 +277,22 @@ body:has([data-sticky-buy][data-open="true"]) {
     padding-bottom: 5rem;
   }
 }
+
+/* Theme popup (components/theme/popup-dialog.tsx). */
+.sf-popup::backdrop {
+  background: rgb(0 0 0 / var(--popup-overlay, 0.5));
+}
+.sf-popup[open] {
+  animation: sf-popup-in 0.25s ease-out;
+}
+@keyframes sf-popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-popup[open] {
+    animation: none;
+  }
+}

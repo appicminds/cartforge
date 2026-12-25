@@ -132,12 +132,41 @@ A full-screen editor with three panels:
 
 | Group          | Sections                                                                                                                    |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Header         | Announcement bar (rotating messages), Header (logo, menu, centered or left layout, sticky, search)                          |
+| Header         | Announcement bar (rotating messages), Popup (discount code or email signup, below), Header (logo, menu, layout, search)     |
 | Footer         | Footer (store information, menu columns, text, social icons, country selector, copyright)                                   |
 | Banners        | Image banner (image, mobile image, overlay, content position, heading / text / buttons), Slideshow, Text banner             |
 | Products       | Featured collection, Featured products, New arrivals, Collection list, Category list, Related products (product pages)      |
 | Text           | Rich text, Image with text, Multicolumn, Icons with text (e.g. "Cash on delivery"), Testimonials, Collapsible content (FAQ) |
 | Media / layout | Video (YouTube or Vimeo), Spacer                                                                                            |
+
+### Popup
+
+**Add section → Header → Popup** (one per theme). It's in the header group, so it can show on
+every page. While it's selected in the editor the preview shows it open, so every change is
+visible at once; shoppers never see it in the editor's frame or the theme library picture.
+
+- **Popup type**:
+  - **Show a discount code**: the code with a Copy button and an optional button (e.g. "Shop
+    now" → `/products`).
+  - **Email signup**: an email box and button, a note under the form and an optional privacy
+    policy link, then a thank-you message.
+  - **Email signup, then show the code**: the same form; the code appears only after the
+    signup. It isn't in the page beforehand: the storefront sends it back from
+    `POST /api/popup/subscribe`. (It is still part of the theme, so treat it as a
+    welcome code, not a secret.)
+- **Layout**: image on the left, image on the right (the image is hidden on phones), or
+  centered with an icon.
+- **Texts**: small heading, heading and size, text, form button label, email box text,
+  thank-you heading and text. `{{ store.name }}` works.
+- **When to show**: after a delay (0–60 s), after scrolling half the page, or when the
+  shopper is about to leave (mouse leaves the top of the window; on phones it uses the
+  delay). Every page or the home page only; phones on or off; once per visit; after closing,
+  not again for 1–30 days; never again after signing up (remembered on the shopper's device).
+- **Style**: color scheme and how much the page behind is darkened.
+- **Signups** become customers with email marketing on and the tag `popup` (existing customers
+  are only opted in and tagged), through `POST /storefront/subscribe` `{ email, source: "popup" }`,
+  rate limited per shopper IP like the coming-soon form.
+- Create the code under **Discounts** first: the popup only shows it.
 
 ## Pages and navigation
 

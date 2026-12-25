@@ -68,15 +68,19 @@ export class StoreAccessController {
   @Post("subscribe")
   @HttpCode(204)
   @ApiZodBody(storefrontSubscribeSchema)
-  @ApiOperation({ summary: "Notify me: add the email to the store's marketing subscribers" })
+  @ApiOperation({
+    summary:
+      'Coming-soon "Notify me" or the theme popup: add the email to the store\'s marketing subscribers',
+  })
   async subscribe(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-    @Body(new ZodValidationPipe(storefrontSubscribeSchema)) body: { email: string },
+    @Body(new ZodValidationPipe(storefrontSubscribeSchema))
+    body: { email: string; source: "coming-soon" | "popup" },
   ): Promise<void> {
     res.setHeader("Cache-Control", NO_STORE);
     const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`subscribe:${store.id}:${shopperIp(req)}`, 20, 600);
-    await this.access.subscribe(store.id, body.email);
+    await this.access.subscribe(store.id, body.email, body.source);
   }
 }

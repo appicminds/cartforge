@@ -353,6 +353,9 @@ export function ThemeEditor({
       if (m?.source !== "cf-preview") return;
       if (m.type === "ready") {
         post({ type: "inspect", on: inspect });
+        // A reloaded preview lost the highlight; a new popup also opens only while selected.
+        if (sel?.kind === "section" || sel?.kind === "block")
+          post({ type: "select", section: sel.id, block: sel.kind === "block" ? sel.block : null });
         const t = m.path ? templateForPath(m.path) : null;
         if (t) {
           setTemplate(t);
@@ -376,7 +379,7 @@ export function ThemeEditor({
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
-  }, [data, template, alt, inspect, post]);
+  }, [data, template, alt, inspect, post, sel]);
 
   useEffect(() => post({ type: "inspect", on: inspect }), [inspect, post]);
   useEffect(() => {
