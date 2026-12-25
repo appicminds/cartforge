@@ -776,14 +776,15 @@ works with either goal: the template sets only the look, the goal sets the offer
 words (`GET /popups/templates?goal=discount|signup`). Changing the goal later is only
 changing the offer.
 
-Five layouts: `classic_split`, `offset_frame`, `product_breakout`, `colour_panel` (the
-product owner's four references) and `blank` (Start from scratch). A form is an ordered list
+Nine layouts: the product owner's four references (`classic_split`, `offset_frame`,
+`product_breakout`, `colour_panel`), four more (`slide_in_card`: a slide-in that shows at
+40% scroll; `top_bar`: a bar at the top; `footer_form`: the footer block, no popup;
+`exit_countdown`: on exit intent, with a countdown) and `blank` (Start from scratch). Each
+template sets its form type and when it shows. A form is an ordered list
 of **elements** (eyebrow, heading, text, image, email, first name, phone, birthday, consent,
 button, decline link, divider, spacer); a template is only a preset list. The signup step
-must have exactly one email field and a button. More templates are added as presets
-(`signupTemplates()` in `@cartforge/types`), with no data change. Suggested next
-(mockups shown 2026-12-25, not built): Slide-in, Top bar, Footer form, Exit offer with a
-countdown.
+must have exactly one email field and a button. More templates are added as presets (`signupTemplates()` in `@cartforge/types`), with no
+data change.
 
 ### 7.3 Data
 
@@ -854,6 +855,13 @@ Public, with `X-Store-Id`, 404 while the app isn't installed:
   order for a one-time code, the subscriber's own for a shared one.
 
 Migration `20261225120000_popups_signup_fields` adds nullable columns only.
+
+### 7.9 App Store previews
+
+Each app's listing shows a 12-second muted video that loops, recorded from the app's look on
+a real-looking store, with two stills beside it (`public/apps/<key>/`: `preview.mp4`,
+`poster.jpg` and the stills). Merchants who ask for less motion see the poster instead. App
+Store cards use the poster. Re-record when the storefront look changes.
 
 ### 7.7 Next steps
 

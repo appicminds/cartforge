@@ -120,7 +120,8 @@ export const signupFormCreateSchema = z
     layout: z.enum(SIGNUP_LAYOUTS),
     /** What it is for; any layout works with any goal. */
     goal: z.enum(SIGNUP_GOALS).default("discount"),
-    type: z.enum(SIGNUP_FORM_TYPES).default("popup"),
+    /** Defaults to the template's (popup, slide-in, bar or footer). */
+    type: z.enum(SIGNUP_FORM_TYPES).optional(),
     name: z.string().trim().min(1).max(120).optional(),
   })
   .strict();

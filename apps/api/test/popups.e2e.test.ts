@@ -70,7 +70,7 @@ describe("popups app", () => {
     await owner.post("/apps/popups/install").expect(201);
   });
 
-  it("offers the four templates and Start from scratch", async () => {
+  it("offers the eight templates and Start from scratch", async () => {
     const t = (await owner.get("/popups/templates").expect(200)).body.data as {
       layout: string;
       name: string;
@@ -80,6 +80,10 @@ describe("popups app", () => {
       "offset_frame",
       "product_breakout",
       "colour_panel",
+      "slide_in_card",
+      "top_bar",
+      "footer_form",
+      "exit_countdown",
       "blank",
     ]);
     expect(t.at(-1)?.name).toBe("Start from scratch");
@@ -104,7 +108,7 @@ describe("popups app", () => {
       offer: { type: string };
       elements: { id: string; text?: Record<string, string> }[];
     }[];
-    expect(news).toHaveLength(5);
+    expect(news).toHaveLength(9);
     expect(news.every((x) => x.offer.type === "none")).toBe(true);
     const split = news.find((x) => x.layout === "classic_split")!;
     expect(split.elements.find((e) => e.id === "heading")?.text?.en).toBe("Join our newsletter");
@@ -118,6 +122,25 @@ describe("popups app", () => {
     ).body.data;
     expect(withCode.offer.type).toBe("free_shipping");
     await owner.get("/popups/templates?goal=other").expect(422);
+  });
+
+  it("makes each template's kind of form: slide-in, bar, footer, exit offer", async () => {
+    const kinds = {
+      slide_in_card: "slide_in",
+      top_bar: "bar",
+      footer_form: "embedded",
+      exit_countdown: "popup",
+    } as const;
+    for (const [layout, type] of Object.entries(kinds)) {
+      const f = (await owner.post("/popups/forms", { layout }).expect(201)).body.data;
+      expect(f.type).toBe(type);
+      if (layout === "exit_countdown") {
+        expect(f.trigger).toMatchObject({ exit_intent: true, delay_seconds: null });
+        expect(f.elements.map((e: { type: string }) => e.type)).toContain("countdown");
+      }
+      if (layout === "slide_in_card") expect(f.trigger.scroll_percent).toBe(40);
+      await owner.delete(`/popups/forms/${f.id}`).expect(204);
+    }
   });
 
   it("builds a form from scratch with the merchant's own elements", async () => {

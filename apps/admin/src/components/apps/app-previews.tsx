@@ -105,22 +105,84 @@ function ReviewsPhotos() {
   );
 }
 
-type Tile = { key: string; label: string; node: React.ReactNode };
+/**
+ * A preview is a short muted video that loops (with a still for its first frame and for
+ * people who ask for less motion) or a still. Files live in public/apps/<key>/; they are
+ * recorded from the app's real storefront look (docs/APPS.md §7.9).
+ */
+type Tile = {
+  key: string;
+  label: string;
+  video?: string;
+  image: string;
+  /** The older drawn preview, kept for apps without recordings yet. */
+  node?: React.ReactNode;
+};
 
 const PREVIEWS: Record<string, Tile[]> = {
   reviews: [
     {
       key: "page",
-      label: "Star ratings and reviews on a product page",
+      label: "Star ratings, photo reviews and the review request email on a store",
+      video: "/apps/reviews/preview.mp4",
+      image: "/apps/reviews/poster.jpg",
       node: <ReviewsProductPage />,
     },
-    { key: "email", label: "A review request email", node: <ReviewsEmail /> },
-    { key: "photos", label: "Photo and video reviews", node: <ReviewsPhotos /> },
+    {
+      key: "email",
+      label: "A review request email",
+      image: "/apps/reviews/email.jpg",
+      node: <ReviewsEmail />,
+    },
+    {
+      key: "photos",
+      label: "Photo reviews from verified buyers",
+      image: "/apps/reviews/photos.jpg",
+      node: <ReviewsPhotos />,
+    },
+  ],
+  popups: [
+    {
+      key: "popup",
+      label: "A signup popup in the store's theme, from email to code",
+      video: "/apps/popups/preview.mp4",
+      image: "/apps/popups/poster.jpg",
+    },
+    { key: "code", label: "Each subscriber's one-time code", image: "/apps/popups/code.jpg" },
+    { key: "slide-in", label: "A slide-in in another theme", image: "/apps/popups/slide-in.jpg" },
   ],
 };
 
 export function appPreviews(key: string): Tile[] {
   return PREVIEWS[key] ?? [];
+}
+
+/** A tile's picture: the looping video, or its still when motion is reduced. */
+function Media({ tile, main }: { tile: Tile; main?: boolean }) {
+  if (main && tile.video)
+    return (
+      <>
+        <video
+          className="hidden size-full object-cover motion-safe:block"
+          src={tile.video}
+          poster={tile.image}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          aria-label={tile.label}
+        />
+        <img
+          className="size-full object-cover motion-safe:hidden"
+          src={tile.image}
+          alt={tile.label}
+        />
+      </>
+    );
+  return (
+    <img className="size-full object-cover" src={tile.image} alt={tile.label} loading="lazy" />
+  );
 }
 
 /** The listing gallery: one large tile and up to two small ones beside it. */
@@ -131,17 +193,17 @@ export function AppGallery({ appKey }: { appKey: string }) {
     <ul aria-label="Previews" className="grid gap-3 sm:grid-cols-[3fr_1fr] sm:grid-rows-2">
       <li
         aria-label={main.label}
-        className="h-72 overflow-hidden rounded-2xl border border-border sm:row-span-2 sm:h-auto sm:min-h-80"
+        className="aspect-video overflow-hidden rounded-2xl border border-border bg-[#f6f5f3] sm:row-span-2"
       >
-        {main.node}
+        <Media tile={main} main />
       </li>
       {rest.slice(0, 2).map((t) => (
         <li
           key={t.key}
           aria-label={t.label}
-          className="hidden h-40 overflow-hidden rounded-2xl border border-border sm:block"
+          className="hidden overflow-hidden rounded-2xl border border-border bg-[#f6f5f3] sm:block"
         >
-          {t.node}
+          <Media tile={t} />
         </li>
       ))}
     </ul>
@@ -153,9 +215,7 @@ export function AppCardPreview({ appKey }: { appKey: string }) {
   const main = appPreviews(appKey)[0];
   return (
     <span aria-hidden className="block h-40 overflow-hidden border-b border-border bg-[#f6f5f3]">
-      {main && (
-        <span className="block h-[16rem] w-[160%] origin-top-left scale-[0.625]">{main.node}</span>
-      )}
+      {main && <img className="size-full object-cover" src={main.image} alt="" loading="lazy" />}
     </span>
   );
 }

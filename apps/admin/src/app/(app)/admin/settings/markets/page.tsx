@@ -279,8 +279,8 @@ function MarketDialog({
             <legend className="px-1 text-sm font-semibold">Prices</legend>
             {sameCurrency ? (
               <p className="text-sm text-fg-muted">
-                Same currency as the store: prices stay as you set them (adjustment and rounding
-                still apply).
+                This market pays in {store}, like your store, so nothing is converted. Your prices
+                are used as they are, plus the adjustment and rounding below.
               </p>
             ) : (
               <>
@@ -339,7 +339,7 @@ function MarketDialog({
               <Field
                 label="Price adjustment (%)"
                 error={e.adjustment_bps}
-                hint="e.g. 10 to cover shipping and fees abroad."
+                hint={`Raises every price here by this much: 10 makes ${formatMoney(100000, store)} into ${formatMoney(110000, store)}. A minus lowers them; 0 is no change.`}
               >
                 {({ id, describedBy, invalid }) => (
                   <Input

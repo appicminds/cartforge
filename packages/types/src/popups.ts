@@ -29,6 +29,10 @@ export const SIGNUP_LAYOUTS = [
   "offset_frame",
   "product_breakout",
   "colour_panel",
+  "slide_in_card",
+  "top_bar",
+  "footer_form",
+  "exit_countdown",
   "blank",
 ] as const;
 export type SignupLayout = (typeof SIGNUP_LAYOUTS)[number];
@@ -341,6 +345,10 @@ export interface SignupTemplate {
   success: SignupElement[];
   teaser: SignupTeaser;
   offer: SignupOffer;
+  /** How it shows: popup unless the template says otherwise. */
+  type: SignupFormType;
+  /** When it shows, where it differs from the default (8 seconds in). */
+  trigger?: Partial<SignupTrigger>;
 }
 
 const t = (lang: string, text: string): LocalizedText => ({ [lang]: text });
@@ -429,6 +437,7 @@ function discountTemplates(lang: string): SignupTemplate[] {
       success: successSteps(lang),
       teaser,
       offer: tenPercent,
+      type: "popup",
     },
     {
       layout: "offset_frame",
@@ -450,6 +459,7 @@ function discountTemplates(lang: string): SignupTemplate[] {
       success: successSteps(lang),
       teaser,
       offer: tenPercent,
+      type: "popup",
     },
     {
       layout: "product_breakout",
@@ -466,6 +476,7 @@ function discountTemplates(lang: string): SignupTemplate[] {
       success: successSteps(lang),
       teaser,
       offer: tenPercent,
+      type: "popup",
     },
     {
       layout: "colour_panel",
@@ -487,6 +498,90 @@ function discountTemplates(lang: string): SignupTemplate[] {
       success: successSteps(lang),
       teaser,
       offer: tenPercent,
+      type: "popup",
+    },
+    {
+      layout: "slide_in_card",
+      name: "Slide-in",
+      description: "Small card in the corner · doesn't cover the page",
+      form_name: "Free shipping slide-in",
+      elements: [
+        { id: "image", type: "image", media_id: null },
+        { id: "eyebrow", type: "eyebrow", text: t(lang, "New here?") },
+        { id: "heading", type: "heading", text: t(lang, "Free shipping on your first order") },
+        { id: "text", type: "text", text: t(lang, "Join the list and we'll send your code.") },
+        { id: "email", type: "email", text: t(lang, "Email address"), required: true },
+        { id: "button", type: "button", text: t(lang, "Join") },
+      ],
+      success: successSteps(lang),
+      teaser: { enabled: false, text: t(lang, "Free shipping") },
+      offer: { ...tenPercent, type: "free_shipping", value: 0 },
+      type: "slide_in",
+      trigger: { delay_seconds: null, scroll_percent: 40 },
+    },
+    {
+      layout: "top_bar",
+      name: "Top bar",
+      description: "Thin bar at the top in your button colour",
+      form_name: "Signup bar",
+      elements: [
+        { id: "heading", type: "heading", text: t(lang, "Get 10% off your first order") },
+        { id: "email", type: "email", text: t(lang, "Your email"), required: true },
+        { id: "button", type: "button", text: t(lang, "Get code") },
+      ],
+      success: successSteps(lang),
+      teaser: { enabled: false, text: t(lang, "Get 10% off") },
+      offer: tenPercent,
+      type: "bar",
+      trigger: { delay_seconds: 0 },
+    },
+    {
+      layout: "footer_form",
+      name: "Footer form",
+      description: "In your footer, in the theme's dark colours · no popup",
+      form_name: "Footer signup",
+      elements: [
+        { id: "heading", type: "heading", text: t(lang, "Stay in the loop") },
+        {
+          id: "text",
+          type: "text",
+          text: t(
+            lang,
+            "New arrivals, restocks and members-only offers. One email a week at most.",
+          ),
+        },
+        { id: "email", type: "email", text: t(lang, "Email address"), required: true },
+        { id: "button", type: "button", text: t(lang, "Subscribe") },
+        {
+          id: "consent",
+          type: "consent",
+          text: t(lang, "By subscribing you agree to our Privacy Policy."),
+        },
+      ],
+      success: successSteps(lang),
+      teaser: { enabled: false, text: t(lang, "Sign up") },
+      offer: { ...tenPercent, type: "none", value: 0 },
+      type: "embedded",
+    },
+    {
+      layout: "exit_countdown",
+      name: "Exit offer",
+      description: "When a visitor is leaving · countdown to your offer's end",
+      form_name: "Exit offer",
+      elements: [
+        { id: "eyebrow", type: "eyebrow", text: t(lang, "Before you go") },
+        { id: "heading", type: "heading", text: t(lang, "Free shipping") },
+        { id: "text", type: "text", text: t(lang, "on every order until our sale ends") },
+        { id: "countdown", type: "countdown" },
+        { id: "email", type: "email", text: t(lang, "Email address"), required: true },
+        { id: "button", type: "button", text: t(lang, "Send me the code") },
+        { id: "decline", type: "decline", text: t(lang, "No thanks") },
+      ],
+      success: successSteps(lang),
+      teaser: { enabled: false, text: t(lang, "Free shipping") },
+      offer: { ...tenPercent, type: "free_shipping", value: 0 },
+      type: "popup",
+      trigger: { delay_seconds: null, exit_intent: true },
     },
     {
       layout: "blank",
@@ -503,6 +598,7 @@ function discountTemplates(lang: string): SignupTemplate[] {
       ],
       teaser: { enabled: false, text: t(lang, "Sign up") },
       offer: { ...tenPercent, type: "none", value: 0 },
+      type: "popup",
     },
   ];
 }
