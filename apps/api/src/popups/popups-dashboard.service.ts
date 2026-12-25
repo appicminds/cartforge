@@ -56,9 +56,16 @@ export class PopupsDashboardService {
       // Orders that used a code given by a form, by the day they were placed.
       this.prisma.$queryRaw<DayRow[]>`
         SELECT (o.placed_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n, SUM(o.total_minor) AS m
-        FROM form_signups s JOIN orders o ON o.id = s.code_order_id
-        WHERE s.store_id = ${storeId}::uuid AND o.store_id = ${storeId}::uuid
+        FROM orders o
+        WHERE o.store_id = ${storeId}::uuid
           AND o.placed_at >= ${prevFrom} AND o.placed_at < ${q.to}
+          AND EXISTS (
+            -- A one-time code counts whoever used it; a shared code only for the subscriber.
+            SELECT 1 FROM form_signups s
+            JOIN discounts dc ON dc.id = s.discount_id
+            JOIN discount_redemptions r ON r.discount_id = dc.id AND r.order_id = o.id
+            WHERE s.store_id = ${storeId}::uuid
+              AND (dc.usage_limit = 1 OR r.email = s.email))
         GROUP BY 1`,
       this.prisma.formSignup.count({
         where: { store_id: storeId, code: { not: null }, created_at: { gte: q.from, lt: q.to } },

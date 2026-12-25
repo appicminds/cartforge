@@ -48,6 +48,7 @@ export const SIGNUP_ELEMENT_TYPES = [
   "decline",
   "divider",
   "spacer",
+  "countdown",
 ] as const;
 export type SignupElementType = (typeof SIGNUP_ELEMENT_TYPES)[number];
 
@@ -84,6 +85,11 @@ export interface SignupOffer {
   /** Days a code works after it is given; null = no end. */
   expires_days: number | null;
   min_subtotal_minor: number | null;
+  /**
+   * When the offer ends for everyone (ISO time); null = it doesn't. A countdown element
+   * counts to it in days, hours, minutes and seconds, and the form stops showing after it.
+   */
+  ends_at: string | null;
 }
 
 export interface SignupTrigger {
@@ -196,6 +202,51 @@ export function signupFormsOnLimit(plan: string | null | undefined): number {
   return (plan && SIGNUP_FORMS_ON_LIMIT[plan]) || SIGNUP_FORMS_ON_LIMIT_DEFAULT;
 }
 
+// ───────────── Storefront ─────────────
+
+/**
+ * A form as the storefront gets it: what to draw and when to show it. Never the
+ * shared code (shoppers get it only after signing up) or anything about subscribers.
+ */
+export interface StorefrontSignupForm {
+  id: string;
+  type: SignupFormType;
+  design: Omit<SignupDesign, "media_id"> & { image_url: string | null };
+  /** Image elements carry image_url in place of media_id. */
+  elements: (Omit<SignupElement, "media_id"> & { image_url?: string | null })[];
+  success: (Omit<SignupElement, "media_id"> & { image_url?: string | null })[];
+  teaser: SignupTeaser;
+  offer: Pick<SignupOffer, "type" | "value" | "min_subtotal_minor">;
+  trigger: SignupTrigger;
+  target: Omit<SignupTarget, "market_ids">;
+  /** Days to wait before showing it again to someone who closed it. */
+  wait_days: number;
+  /** When the offer ends, for a countdown; null when it doesn't. */
+  ends_at: string | null;
+}
+
+export interface StorefrontSignupForms {
+  forms: StorefrontSignupForm[];
+  /** The store's consent words, with {store} filled in. */
+  consent_text: string;
+  /** Hide forms from this shopper: signed in and already subscribed. */
+  subscribed: boolean;
+}
+
+/**
+ * subscribed: on the list (code given when the form has an offer);
+ * confirm_email: double opt-in, a confirm link was emailed and the code follows;
+ * already: this email is already on the list (no second code).
+ */
+export type StorefrontSignupStatus = "subscribed" | "confirm_email" | "already";
+
+export interface StorefrontSignupResult {
+  status: StorefrontSignupStatus;
+  code: string | null;
+  /** When the code stops working; null when it doesn't. */
+  code_ends_at: string | null;
+}
+
 export const POPUPS_ERROR_CODES = {
   /** Turning a form on would go over the plan's forms-on limit. */
   FORMS_ON_LIMIT: "FORMS_ON_LIMIT",
@@ -300,6 +351,7 @@ const tenPercent: SignupOffer = {
   codes: "unique",
   shared_code: null,
   expires_days: 14,
+  ends_at: null,
   min_subtotal_minor: null,
 };
 

@@ -2328,26 +2328,33 @@ model SignupForm {
 
 /// One subscriber's signup: one per email per store (no second code for the same email).
 model FormSignup {
-  id            String    @id @default(uuid()) @db.Uuid
-  store_id      String    @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
+  store_id        String    @db.Uuid
   /// null once the form is deleted: the signup and its consent record stay.
-  form_id       String?   @db.Uuid
-  customer_id   String?   @db.Uuid
+  form_id         String?   @db.Uuid
+  customer_id     String?   @db.Uuid
   /// Lower-cased.
-  email         String    @db.VarChar(254)
+  email           String    @db.VarChar(254)
   /// The exact consent words the shopper saw.
-  consent_text  String    @db.VarChar(600)
-  consented_at  DateTime  @default(now()) @db.Timestamptz(3)
+  consent_text    String    @db.VarChar(600)
+  consented_at    DateTime  @default(now()) @db.Timestamptz(3)
   /// Double opt-in: when they confirmed; null when not confirmed or not asked.
-  confirmed_at  DateTime? @db.Timestamptz(3)
+  confirmed_at    DateTime? @db.Timestamptz(3)
+  first_name      String?   @db.VarChar(100)
+  phone           String?   @db.VarChar(30)
+  birthday        DateTime? @db.Date
+  /// Double opt-in: when the last confirm email went (one resend an hour at most).
+  confirm_sent_at DateTime? @db.Timestamptz(3)
   /// The code they were given; null for forms with no offer.
-  code          String?   @db.VarChar(40)
+  code            String?   @db.VarChar(40)
+  /// The discount behind the code (a one-time discount, or the form's shared one).
+  discount_id     String?   @db.Uuid
   /// The order that used the code.
-  code_order_id String?   @db.Uuid
-  market_id     String?   @db.Uuid
+  code_order_id   String?   @db.Uuid
+  market_id       String?   @db.Uuid
   /// sha256 of the IP and a server secret; never the raw IP.
-  ip_hash       String?   @db.Char(64)
-  created_at    DateTime  @default(now()) @db.Timestamptz(3)
+  ip_hash         String?   @db.Char(64)
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
 
   store    Store       @relation(fields: [store_id], references: [id], onDelete: Cascade)
   form     SignupForm? @relation(fields: [form_id], references: [id], onDelete: SetNull)

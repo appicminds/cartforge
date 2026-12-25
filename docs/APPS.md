@@ -821,9 +821,43 @@ with the customers, since they are consent records.
 installed, except on servers that list it in `CARTFORGE_PREVIEW_APPS=popups` (tests, local
 runs, a staging server). It is released when steps 1 to 6 are done.
 
+### 7.8 Storefront API and signup (step 2)
+
+Public, with `X-Store-Id`, 404 while the app isn't installed:
+
+- `GET /storefront/popups/forms`: the forms that are on, with image addresses, the offer
+  (never a shared code), trigger, pages, devices and the store's consent words. Not cached,
+  since a signed-in customer who already gets marketing emails sees none (setting
+  "hide from subscribed").
+- `POST /storefront/popups/forms/:id/events` `{event: view|close}`: counted once per shopper
+  per form per day (hashed IP in Redis).
+- `POST /storefront/popups/forms/:id/signup`: checks what the form asks for (required name,
+  phone, birthday; the consent box when there is one), stores the exact consent words, a
+  hashed IP and the page. One signup per email per store: signing up again gives
+  `already` and no second code. Bots (the hidden `website` field, or under 1.5 s on the
+  form) get a normal answer and nothing is stored. 10 signups an hour per IP.
+- Codes come from Discounts: **one-time** (`WELCOME-XXXXXXXX`, one use, once per customer,
+  ends after the offer's days) or the form's **shared** code (its discount is made the
+  first time, or the merchant's own discount with that code is used). Percent, an amount
+  off (minimum order optional) or free shipping.
+- **Double opt-in** (setting): always, never, or where it is the norm (DE, AT, CH, LU, from
+  the storefront's `X-Shopper-Country`). The shopper gets a confirm link
+  (`/pages/confirm-email?token=…`, signed, nothing stored) and only then marketing consent
+  on the customer and the code; signing up again resends it at most once an hour.
+  `POST /storefront/popups/confirm {token}` confirms; confirming twice shows the same code.
+- Confirmed signups set `accepts_marketing` on the customer (made if new; empty name and
+  phone filled in) and send the **welcome email** (setting) with the code and its terms.
+- **Countdown**: an offer can have a real end time (`offer.ends_at`); the `countdown`
+  element counts to it in days, hours, minutes and seconds, the same for every shopper, and
+  the form stops showing after it. No timers that restart per visit.
+- The Dashboard's codes used and sales count orders that redeemed a form's code: anyone's
+  order for a one-time code, the subscriber's own for a shared one.
+
+Migration `20261225120000_popups_signup_fields` adds nullable columns only.
+
 ### 7.7 Next steps
 
-2 storefront API and signup (codes from Discounts, double opt-in, welcome email) · 3 admin
+~~2 storefront API and signup~~ (done, §7.8) · 3 admin
 screens (Forms, template gallery and designer with live desktop and mobile preview,
 Subscribers, Settings) · 4 storefront forms (popup, slide-in, bar, teaser, success, footer
 block, mobile sheet) · 5 built-in places and the Dashboard · 6 hardening and release.

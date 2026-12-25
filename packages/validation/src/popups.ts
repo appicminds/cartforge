@@ -57,6 +57,8 @@ export const signupOfferSchema = z
       .default(null),
     expires_days: z.number().int().min(1).max(365).nullable().default(14),
     min_subtotal_minor: z.number().int().min(1).max(100_000_000).nullable().default(null),
+    /** When the offer ends for everyone: the countdown counts to it and the form stops. */
+    ends_at: z.string().datetime({ offset: true }).nullable().default(null),
   })
   .strict()
   .superRefine((o, ctx) => {
@@ -187,3 +189,37 @@ export const signupTemplatesQuerySchema = z
   .object({ goal: z.enum(SIGNUP_GOALS).default("discount") })
   .strict();
 export type SignupTemplatesQuery = z.infer<typeof signupTemplatesQuerySchema>;
+
+/** A shopper signing up on the storefront. `website` is a hidden field only bots fill. */
+export const storefrontSignupSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email("Enter a valid email address").max(254),
+    first_name: z.string().trim().max(100).optional(),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9 ()-]{6,30}$/, "Enter a valid phone number")
+      .optional()
+      .or(z.literal("")),
+    birthday: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+      .optional()
+      .or(z.literal("")),
+    consent: z.boolean().default(false),
+    website: z.string().max(200).default(""),
+    elapsed_ms: z.number().int().min(0).optional(),
+    /** The page they signed up on, for the merchant's reports. */
+    page: z.string().max(500).optional(),
+  })
+  .strict();
+export type StorefrontSignupInput = z.infer<typeof storefrontSignupSchema>;
+
+export const storefrontSignupConfirmSchema = z
+  .object({ token: z.string().min(10).max(100) })
+  .strict();
+export type StorefrontSignupConfirmInput = z.infer<typeof storefrontSignupConfirmSchema>;
+
+/** A form was seen or closed (counted once per shopper per day). */
+export const storefrontSignupEventSchema = z.object({ event: z.enum(["view", "close"]) }).strict();
+export type StorefrontSignupEventInput = z.infer<typeof storefrontSignupEventSchema>;
