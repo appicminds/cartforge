@@ -748,3 +748,82 @@ Tests: API `reviews-storefront.e2e` (filters and counts), storefront `review-fil
 7. **Integrations**: only the Google Shopping feed in phase 2.
 8. **Video limits**: 60 seconds, 100 MB, one video per review.
 9. **Sample reviews**: in admin previews only, labelled; never on the storefront.
+
+## 7. The Popups app
+
+Signup forms that turn visitors into email subscribers. PRD: "Popups and email signup: PRD"
+(approved 2026-12-25), mockups approved the same day (a 22-screen walkthrough from install
+to uninstall, and four reference designs drawn in the Foundry, Noor and Bazaar themes).
+
+### 7.1 Rules that apply to every ShopsYard app from now on
+
+- **Shoppers see the store's theme, never ShopsYard.** Everything on the storefront takes
+  the published theme's fonts, colours, button shape, corners and heading case. A form only
+  picks a layout, one of the theme's colour schemes and an image. Changing the theme
+  restyles every form.
+- **One dashboard style.** Every app's Dashboard uses the Reviews layout and parts: the app
+  header card, the tab menu on top (active tab: orange underline only), the greeting with
+  date buttons, the Getting started checklist (same card, steps, Skip and Hide), At a
+  glance, the right-hand cards and Shortcuts.
+- **Mobile from the start.** Each storefront piece has its phone design; every screen gets
+  the 375 px pass.
+
+### 7.2 Goal, templates and Start from scratch
+
+Making a form starts with its **goal**: _Give a discount code_ (one-time code: % off, an
+amount off or free shipping) or _Collect emails only_ (newsletter, no code). Any template
+works with either goal: the template sets only the look, the goal sets the offer and the
+words (`GET /popups/templates?goal=discount|signup`). Changing the goal later is only
+changing the offer.
+
+Five layouts: `classic_split`, `offset_frame`, `product_breakout`, `colour_panel` (the
+product owner's four references) and `blank` (Start from scratch). A form is an ordered list
+of **elements** (eyebrow, heading, text, image, email, first name, phone, birthday, consent,
+button, decline link, divider, spacer); a template is only a preset list. The signup step
+must have exactly one email field and a button. More templates are added as presets
+(`signupTemplates()` in `@cartforge/types`), with no data change. Suggested next
+(mockups shown 2026-12-25, not built): Slide-in, Top bar, Footer form, Exit offer with a
+countdown.
+
+### 7.3 Data
+
+`signup_forms` (one per form: type, status draft/on/off, design, elements, success
+elements, teaser, offer, trigger, target, wait days), `form_signups` (one per email per
+store: consent words, times, code, the order that used it, hashed IP; kept when the form is
+deleted), `form_daily_stats` (views, closes and signups per form per day). Migration
+`20261225100000_popups` only adds tables and grants `popups.manage` to owners and admins.
+
+### 7.4 Plans: forms on at once
+
+Making forms and collecting subscribers is unlimited. Forms turned on at once:
+**Trial 1, Starter 5, Growth 10, Scale 20** (`SIGNUP_FORMS_ON_LIMIT`). Turning one more on
+answers 409 `FORMS_ON_LIMIT` with what to do (turn one off or upgrade).
+
+### 7.5 Admin API (step 1)
+
+`/api/v1/popups/…`, only while installed: `GET dashboard`, `GET templates`,
+`GET|POST forms`, `GET|PATCH|DELETE forms/:id`, `POST forms/:id/status`,
+`POST forms/:id/duplicate`, `GET subscribers`, `GET subscribers.csv`. Reads need
+`store.read` (subscribers: `customers.read`); changes need `popups.manage`. Settings
+(welcome email, double opt-in, consent words, hide from subscribed customers, default wait,
+staff digest, checklist state) go through `PATCH /apps/popups/settings`.
+
+The Dashboard returns each At a glance metric (views, signups, signup rate, codes used,
+sales from codes) with the value of the period before it and a value per day, so the tiles
+show the change and a sparkline (Mobbin references: Amplitude, Plausible, Mailchimp).
+
+Uninstall: forms stop at once; 30 days later the forms and stats are deleted. Signups stay
+with the customers, since they are consent records.
+
+### 7.6 Not released yet
+
+`released: false` in the catalog: Popups is hidden from the App Store and can't be
+installed, except on servers that list it in `CARTFORGE_PREVIEW_APPS=popups` (tests, local
+runs, a staging server). It is released when steps 1 to 6 are done.
+
+### 7.7 Next steps
+
+2 storefront API and signup (codes from Discounts, double opt-in, welcome email) · 3 admin
+screens (Forms, template gallery and designer with live desktop and mobile preview,
+Subscribers, Settings) · 4 storefront forms (popup, slide-in, bar, teaser, success, footer
+block, mobile sheet) · 5 built-in places and the Dashboard · 6 hardening and release.

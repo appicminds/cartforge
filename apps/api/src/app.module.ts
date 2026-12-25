@@ -31,6 +31,7 @@ import { StorefrontModule } from "./storefront/storefront.module";
 import { RedisModule } from "./redis/redis.service";
 import { StoresModule } from "./stores/stores.module";
 import { ExtensionsModule } from "./extensions/extensions.module";
+import { PopupsModule } from "./popups/popups.module";
 import { ReviewsModule } from "./reviews/reviews.module";
 
 @Module({
@@ -67,6 +68,7 @@ import { ReviewsModule } from "./reviews/reviews.module";
     CommerceModule,
     ExtensionsModule,
     ReviewsModule,
+    PopupsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],
 })

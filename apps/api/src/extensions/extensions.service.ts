@@ -6,6 +6,7 @@ import {
   APP_DATA_RETENTION_DAYS,
   APP_ERROR_CODES,
   findApp,
+  isAppAvailable,
   type AppDefinition,
   type AppKey,
   type StoreAppDetail,
@@ -58,13 +59,17 @@ export class ExtensionsService {
   /** The catalog entry, or 404 for an unknown key. */
   definition(key: string): AppDefinition {
     const app = findApp(key);
-    if (!app) throw AppException.notFound("App");
+    if (!app || !isAppAvailable(app, process.env.CARTFORGE_PREVIEW_APPS))
+      throw AppException.notFound("App");
     return app;
   }
 
   async list(storeId: string): Promise<StoreAppView[]> {
     const rows = await this.prisma.storeApp.findMany({ where: { store_id: storeId } });
-    return APP_CATALOG.map((app) =>
+    const available = APP_CATALOG.filter((app) =>
+      isAppAvailable(app, process.env.CARTFORGE_PREVIEW_APPS),
+    );
+    return available.map((app) =>
       this.view(
         app,
         rows.find((r) => r.app_key === app.key),

@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Blocks, MoreHorizontal, Star, Store, Trash2, type LucideIcon } from "lucide-react";
+import { Blocks, Mail, MoreHorizontal, Star, Store, Trash2, type LucideIcon } from "lucide-react";
 import { PERMISSIONS, type AppKey, type StoreAppDetail } from "@cartforge/types";
 import { cn, ConfirmDialog, Menu, useToast } from "@cartforge/ui";
 import { useAppAction } from "@/lib/apps";
 import { useSession } from "@/lib/session";
 
 /** Each app's icon. Apps without one get the generic blocks icon. */
-const APP_ICONS: Partial<Record<AppKey, LucideIcon>> = { reviews: Star };
+const APP_ICONS: Partial<Record<AppKey, LucideIcon>> = { reviews: Star, popups: Mail };
 
 export function appIcon(key: string): LucideIcon {
   return APP_ICONS[key as AppKey] ?? Blocks;

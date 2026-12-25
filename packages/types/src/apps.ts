@@ -6,7 +6,7 @@
  * install state lives in `store_apps`.
  */
 
-export const APP_KEYS = ["reviews"] as const;
+export const APP_KEYS = ["reviews", "popups"] as const;
 export type AppKey = (typeof APP_KEYS)[number];
 
 export function isAppKey(value: string): value is AppKey {
@@ -39,6 +39,11 @@ export interface AppDefinition {
   pricing: string;
   /** Tabs inside the app (Apps → app). The first one is the app's home. */
   tabs: { key: string; label: string }[];
+  /**
+   * false while the app is being built: hidden from the App Store and not installable,
+   * except where the server lists it in CARTFORGE_PREVIEW_APPS (tests, local runs).
+   */
+  released: boolean;
 }
 
 export const APP_CATALOG: readonly AppDefinition[] = [
@@ -69,8 +74,51 @@ export const APP_CATALOG: readonly AppDefinition[] = [
       { key: "questions", label: "Questions" },
       { key: "settings", label: "Settings" },
     ],
+    released: true,
+  },
+  {
+    key: "popups",
+    name: "Popups",
+    tagline: "Turn visitors into email subscribers with popups that match your theme.",
+    description:
+      "Show a welcome offer, a slide-in when visitors are leaving or a signup form in your footer. Each new subscriber gets a one-time code, and you see the sales it brings.",
+    category: "marketing",
+    features: [
+      "Popup, slide-in, bar and footer form",
+      "Uses your theme's fonts, colours and buttons",
+      "A one-time discount code for each subscriber",
+      "Show by time, scroll or when a visitor is leaving",
+      "Subscribers are saved as customers with consent",
+      "See signups and sales from each form",
+    ],
+    access: [
+      "Adds customers when shoppers sign up",
+      "Creates discount codes for your offers",
+      "Shows forms and a signup block on your storefront",
+    ],
+    pricing: "Free",
+    tabs: [
+      { key: "dashboard", label: "Dashboard" },
+      { key: "forms", label: "Forms" },
+      { key: "subscribers", label: "Subscribers" },
+      { key: "settings", label: "Settings" },
+    ],
+    released: false,
   },
 ];
+
+/** Keys of unreleased apps that this server offers anyway (comma-separated env list). */
+export function previewAppKeys(env: string | undefined): string[] {
+  return (env ?? "")
+    .split(",")
+    .map((k) => k.trim())
+    .filter(Boolean);
+}
+
+/** True when the app shows in the App Store and can be installed on this server. */
+export function isAppAvailable(app: AppDefinition, previewEnv: string | undefined): boolean {
+  return app.released || previewAppKeys(previewEnv).includes(app.key);
+}
 
 export function findApp(key: string): AppDefinition | undefined {
   return APP_CATALOG.find((a) => a.key === key);

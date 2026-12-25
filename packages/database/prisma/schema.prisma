@@ -210,6 +210,8 @@ model Store {
   collections         Collection[]
   tags                ProductTag[]
   review_highlights   ReviewHighlight[]
+  signup_forms        SignupForm[]
+  form_signups        FormSignup[]
 
   @@map("stores")
 }
@@ -1398,6 +1400,7 @@ model Customer {
   sessions  CustomerSession[]
   tokens    CustomerToken[]
   orders    Order[]
+  signups   FormSignup[]
 
   @@unique([store_id, email])
   @@index([store_id, created_at])
@@ -2279,6 +2282,97 @@ model ReviewHighlight {
   @@unique([review_id, text])
   @@index([store_id, product_id, created_at(sort: Desc)])
   @@map("review_highlights")
+}
+
+// ───────────────────────────── Popups app (docs/APPS.md §7) ─────────────────────────────
+
+/// One signup form (popup, slide-in, bar or footer form). Its look comes from the theme.
+model SignupForm {
+  id           String    @id @default(uuid()) @db.Uuid
+  store_id     String    @db.Uuid
+  name         String    @db.VarChar(120)
+  /// popup | slide_in | bar | embedded
+  type         String    @default("popup") @db.VarChar(12)
+  /// draft | on | off
+  status       String    @default("draft") @db.VarChar(8)
+  /// {layout, scheme, media_id, mobile}
+  design       Json
+  /// The signup step's elements, top to bottom.
+  elements     Json      @default("[]")
+  /// The success step's elements.
+  success      Json      @default("[]")
+  /// {enabled, text}
+  teaser       Json      @default("{}")
+  /// {type, value, codes, shared_code, expires_days, min_subtotal_minor}
+  offer        Json      @default("{}")
+  /// {delay_seconds, scroll_percent, exit_intent, page_views}
+  trigger      Json      @default("{}")
+  /// {visitors, pages, urls, market_ids, devices}
+  target       Json      @default("{}")
+  wait_days    Int       @default(7)
+  /// The discount the form's codes come from (made when it is first turned on with an offer).
+  discount_id  String?   @db.Uuid
+  published_at DateTime? @db.Timestamptz(3)
+  created_by   String?   @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at   DateTime  @updatedAt @db.Timestamptz(3)
+
+  store   Store           @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  signups FormSignup[]
+  stats   FormDailyStat[]
+
+  @@index([store_id, status])
+  @@index([store_id, created_at(sort: Desc)])
+  @@map("signup_forms")
+}
+
+/// One subscriber's signup: one per email per store (no second code for the same email).
+model FormSignup {
+  id            String    @id @default(uuid()) @db.Uuid
+  store_id      String    @db.Uuid
+  /// null once the form is deleted: the signup and its consent record stay.
+  form_id       String?   @db.Uuid
+  customer_id   String?   @db.Uuid
+  /// Lower-cased.
+  email         String    @db.VarChar(254)
+  /// The exact consent words the shopper saw.
+  consent_text  String    @db.VarChar(600)
+  consented_at  DateTime  @default(now()) @db.Timestamptz(3)
+  /// Double opt-in: when they confirmed; null when not confirmed or not asked.
+  confirmed_at  DateTime? @db.Timestamptz(3)
+  /// The code they were given; null for forms with no offer.
+  code          String?   @db.VarChar(40)
+  /// The order that used the code.
+  code_order_id String?   @db.Uuid
+  market_id     String?   @db.Uuid
+  /// sha256 of the IP and a server secret; never the raw IP.
+  ip_hash       String?   @db.Char(64)
+  created_at    DateTime  @default(now()) @db.Timestamptz(3)
+
+  store    Store       @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  form     SignupForm? @relation(fields: [form_id], references: [id], onDelete: SetNull)
+  customer Customer?   @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, email])
+  @@index([store_id, created_at(sort: Desc)])
+  @@index([form_id, created_at])
+  @@map("form_signups")
+}
+
+/// Views, closes and signups per form per day (UTC), for the Forms tab and the Dashboard.
+model FormDailyStat {
+  form_id  String   @db.Uuid
+  store_id String   @db.Uuid
+  day      DateTime @db.Date
+  views    Int      @default(0)
+  closes   Int      @default(0)
+  signups  Int      @default(0)
+
+  form SignupForm @relation(fields: [form_id], references: [id], onDelete: Cascade)
+
+  @@id([form_id, day])
+  @@index([store_id, day])
+  @@map("form_daily_stats")
 }
 
 /// The store's colour library (like Shopify's colour entries): one entry per colour name,
