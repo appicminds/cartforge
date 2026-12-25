@@ -58,6 +58,7 @@ export function WriteReviews({
                       <img
                         src={p.image_url}
                         alt=""
+                        loading="lazy"
                         className="size-16 shrink-0 rounded-[var(--sf-box-radius)] border border-line object-cover"
                       />
                     ) : (
