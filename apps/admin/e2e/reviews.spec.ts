@@ -267,8 +267,9 @@ test.describe("reviews", () => {
       await expect(
         page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }),
       ).toBeVisible();
+      // At a glance: the shared strip, one tab per figure, each opening its daily chart.
       const tiles = page.getByRole("region", { name: "At a glance" });
-      await expect(tiles.getByRole("listitem")).toHaveCount(5);
+      await expect(tiles.getByRole("tab")).toHaveCount(5);
       for (const t of [
         "Requests sent",
         "Response rate",
@@ -277,6 +278,13 @@ test.describe("reviews", () => {
         "Sales from review emails",
       ])
         await expect(tiles).toContainText(t);
+      await expect(tiles.getByRole("tab", { name: /Reviews collected/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await tiles.getByRole("tab", { name: /Requests sent/ }).click();
+      await expect(tiles.getByRole("img", { name: /^Review requests sent per day/ })).toBeVisible();
+      await expect(page.getByRole("complementary").getByText("New reviews")).toBeVisible();
       const aside = page.getByRole("complementary", { name: "Rating, emails and shortcuts" });
       await expect(aside).toContainText("Average rating");
       await expect(
