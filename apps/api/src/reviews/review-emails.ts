@@ -7,6 +7,7 @@ import {
 } from "@cartforge/types";
 import type { ReviewsSettings } from "@cartforge/validation";
 import { formatMoney } from "../common/money";
+import { fillWords } from "../mail/fill-words";
 import { renderEmail, type EmailBrand, type EmailContent, type EmailItem } from "../mail/layout";
 
 /**
@@ -57,20 +58,7 @@ export function reviewEmailView(key: ReviewEmailKey, s: Pick<ReviewsSettings, "e
 export const allReviewEmailViews = (s: Pick<ReviewsSettings, "emails">) =>
   REVIEW_EMAIL_KEYS.map((k) => reviewEmailView(k, s));
 
-/**
- * Fills {placeholders}. Unknown ones are left as typed, so a typo shows in the preview.
- * A missing first name reads "there" ("Hi there,").
- */
-export function fillWords(text: string, vars: Record<string, string | undefined>): string {
-  return text
-    .replace(/\{(\w+)\}/g, (all, k: string) => {
-      if (k === "first_name") return vars.first_name?.trim() || "there";
-      const v = vars[k];
-      return v === undefined ? all : v;
-    })
-    .replace(/[ \t]{2,}/g, " ")
-    .trim();
-}
+export { fillWords };
 
 export interface Rendered {
   subject: string;

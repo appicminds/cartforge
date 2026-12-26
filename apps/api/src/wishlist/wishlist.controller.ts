@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -16,23 +17,28 @@ import {
   PERMISSIONS,
   type DetailResponse,
   type WishlistDashboard,
+  type WishlistEmailPreview,
   type WishlistRequestView,
   type WishlistWantedProduct,
 } from "@cartforge/types";
 import {
   wishlistDashboardQuerySchema,
+  wishlistEmailDraftSchema,
   wishlistRequestsQuerySchema,
   wishlistWantedQuerySchema,
   type WishlistDashboardQuery,
+  type WishlistEmailDraft,
   type WishlistRequestsQuery,
   type WishlistWantedQuery,
 } from "@cartforge/validation";
-import { CurrentStore, RequirePermissions } from "../auth/decorators";
+import { CurrentAuth, CurrentStore, RequirePermissions } from "../auth/decorators";
 import { AppException } from "../common/app-exception";
-import type { StoreContext } from "../common/request-context";
+import { ApiZodBody } from "../common/openapi";
+import type { AuthContext, StoreContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { RequiresApp } from "../extensions/requires-app";
 import { WishlistDashboardService } from "./wishlist-dashboard.service";
+import { WishlistEmailEditorService } from "./wishlist-email-editor.service";
 import { WishlistService } from "./wishlist.service";
 
 const productUuid = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Product") });
@@ -47,6 +53,7 @@ export class WishlistController {
   constructor(
     private readonly wishlist: WishlistService,
     private readonly dashboard: WishlistDashboardService,
+    private readonly emailEditor: WishlistEmailEditorService,
   ) {}
 
   @Get("dashboard")
@@ -116,5 +123,41 @@ export class WishlistController {
     );
     res.setHeader("Cache-Control", "private, no-store");
     res.send(csv);
+  }
+
+  @Post("emails/preview")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiOperation({ summary: "Emails: preview one email's unsaved words with sample content" })
+  @ApiZodBody(wishlistEmailDraftSchema)
+  async previewEmail(
+    @CurrentStore() store: StoreContext,
+    @Body(new ZodValidationPipe(wishlistEmailDraftSchema)) body: WishlistEmailDraft,
+    @Req() req: Request,
+  ): Promise<DetailResponse<WishlistEmailPreview>> {
+    const { kind, ...draft } = body;
+    return {
+      data: await this.emailEditor.preview(store.store_id, kind, draft),
+      request_id: String(req.id),
+    };
+  }
+
+  @Post("emails/test")
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PERMISSIONS.APPS_MANAGE)
+  @ApiOperation({ summary: "Emails: send the unsaved email, with sample content, to yourself" })
+  @ApiZodBody(wishlistEmailDraftSchema)
+  async testEmail(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentStore() store: StoreContext,
+    @Body(new ZodValidationPipe(wishlistEmailDraftSchema)) body: WishlistEmailDraft,
+    @Req() req: Request,
+  ): Promise<DetailResponse<{ to: string }>> {
+    const { kind, ...draft } = body;
+    const actor = { store_id: store.store_id, user_id: auth.user_id, request_id: String(req.id) };
+    return {
+      data: await this.emailEditor.test(actor, kind, draft, auth.email),
+      request_id: String(req.id),
+    };
   }
 }

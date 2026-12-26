@@ -190,7 +190,7 @@ export class WishlistEmailsService {
         continue;
       }
       items = items.slice(0, MAX_ITEMS);
-      if (await this.send(storeId, store, brand, email, kind, items)) {
+      if (await this.send(storeId, store, brand, email, kind, items, s.emails)) {
         result[kind] += 1;
         left -= 1;
       }
@@ -225,6 +225,7 @@ export class WishlistEmailsService {
     email: string,
     kind: WishlistAutoEmail,
     items: Due[],
+    emails: WishlistSettings["emails"],
   ): Promise<boolean> {
     const token = randomBytes(16).toString("hex");
     const single = items.length === 1 && kind !== "reminder";
@@ -260,21 +261,26 @@ export class WishlistEmailsService {
       },
     });
     const money = (m: number | bigint) => formatMoney(BigInt(m), store.currency);
-    const mail = wishlistEmail(kind, brand, {
-      storeName: store.name,
-      firstName: items[0]!.item.first_name,
-      items: items.map((d) => ({
-        title: d.item.title,
-        variant: d.variant,
-        price: money(d.price),
-        ...(kind === "price_drop" && { was: money(d.item.saved_price_minor) }),
-        ...(kind === "low_stock" && d.left !== null && { left: d.left }),
-        image: pics.get(d.item.id),
-      })),
-      link: click,
-      unsubscribe,
-      pixel: pixel ?? undefined,
-    });
+    const mail = wishlistEmail(
+      kind,
+      brand,
+      {
+        storeName: store.name,
+        firstName: items[0]!.item.first_name,
+        items: items.map((d) => ({
+          title: d.item.title,
+          variant: d.variant,
+          price: money(d.price),
+          ...(kind === "price_drop" && { was: money(d.item.saved_price_minor) }),
+          ...(kind === "low_stock" && d.left !== null && { left: d.left }),
+          image: pics.get(d.item.id),
+        })),
+        link: click,
+        unsubscribe,
+        pixel: pixel ?? undefined,
+      },
+      emails,
+    );
     await this.mailer.send({
       to: email,
       subject: mail.subject,

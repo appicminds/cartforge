@@ -35,6 +35,102 @@ export const WISHLIST_EMAIL_KINDS = [
 ] as const;
 export type WishlistEmailKind = (typeof WISHLIST_EMAIL_KINDS)[number];
 
+/** The words a merchant can change in each email (Apps → Wishlist → Emails). */
+export interface WishlistEmailWords {
+  subject: string;
+  heading: string;
+  body: string;
+  button: string;
+}
+
+export interface WishlistEmailDef {
+  key: WishlistEmailKind;
+  name: string;
+  /** The settings switch that turns it on or off. */
+  toggle: "back_in_stock_email" | "price_drop_email" | "low_stock_email" | "reminder_email";
+  /** Words in curly braces that are filled in, e.g. {product}. */
+  placeholders: string[];
+  /**
+   * The default words, as they read for one item. With several items in one email the
+   * default words change to fit ("Price drop on 3 items you saved"); the merchant's own
+   * words are used as written, with {product} reading "Dress and 2 more".
+   */
+  defaults: WishlistEmailWords;
+}
+
+export const WISHLIST_EMAIL_PLACEHOLDER_LABELS: Record<string, string> = {
+  first_name: "Shopper's first name",
+  store: "Your store's name",
+  product: "Product name",
+  variant: "Size or option",
+  item: "Product with its size",
+  price: "Today's price",
+  was: "Price when saved",
+  left: "Units left",
+  count: "Number of items",
+};
+
+export const WISHLIST_EMAILS: readonly WishlistEmailDef[] = [
+  {
+    key: "back_in_stock",
+    name: "Back in stock",
+    toggle: "back_in_stock_email",
+    placeholders: ["product", "variant", "item", "price", "store"],
+    defaults: {
+      subject: "Back in stock: {product}",
+      heading: "It's back in stock",
+      body: "Good news: {item} is available again at {store}. Stock can be limited, so order soon if you'd like it.",
+      button: "Shop now",
+    },
+  },
+  {
+    key: "price_drop",
+    name: "Price drop",
+    toggle: "price_drop_email",
+    placeholders: ["first_name", "product", "variant", "item", "price", "was", "count", "store"],
+    defaults: {
+      subject: "Price drop: {product} is now {price}",
+      heading: "A price dropped on your wishlist",
+      body: "Hi {first_name}, {item} you saved at {store} costs less now.",
+      button: "See the new price",
+    },
+  },
+  {
+    key: "low_stock",
+    name: "Low stock",
+    toggle: "low_stock_email",
+    placeholders: ["first_name", "product", "variant", "item", "price", "left", "count", "store"],
+    defaults: {
+      subject: "Only a few left: {product}",
+      heading: "Almost gone",
+      body: "Hi {first_name}, {item} you saved at {store} is nearly sold out. Order soon if you'd still like it.",
+      button: "Shop before it's gone",
+    },
+  },
+  {
+    key: "reminder",
+    name: "Wishlist reminder",
+    toggle: "reminder_email",
+    placeholders: ["first_name", "product", "variant", "item", "price", "count", "store"],
+    defaults: {
+      subject: "Still thinking it over? Your wishlist at {store}",
+      heading: "Your wishlist is waiting",
+      body: "Hi {first_name}, you saved {item} at {store}. It's still available whenever you're ready.",
+      button: "View my wishlist",
+    },
+  },
+];
+
+export function wishlistEmailDef(key: WishlistEmailKind): WishlistEmailDef {
+  return WISHLIST_EMAILS.find((e) => e.key === key)!;
+}
+
+/** The editor's preview: rendered with sample content, never a real shopper's. */
+export interface WishlistEmailPreview {
+  subject: string;
+  html: string;
+}
+
 // ───────────── Getting started ─────────────
 
 export const WISHLIST_SETUP_STEPS = [

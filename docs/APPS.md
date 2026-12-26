@@ -965,3 +965,28 @@ on Vercel. Each run, per store with the app installed:
 switch applies; the button and an open pixel go through the tracking links; when stock is
 short, `batch_per_unit` shoppers per unit are emailed, first asked first, and the next batch
 waits a day. The admin's "Email waiting shoppers now" skips the switch and the wait.
+
+### 8.6 Emails tab (admin)
+
+Apps → Wishlist → Emails (`apps/admin/src/components/apps/wishlist/emails.tsx`), in the same
+look as Reviews → Settings → Emails: both are built from
+`apps/admin/src/components/apps/email-editor-parts.tsx` (the word fields with "Insert"
+placeholders, and the preview).
+
+- **Left:** the four emails (`WISHLIST_EMAILS` in `@cartforge/types`), each with its on/off
+  switch (`back_in_stock_email`, `price_drop_email`, `low_stock_email`, `reminder_email`) and
+  when it goes out, with the store's numbers (`price_drop_percent`, `low_stock_at`,
+  `reminder_days`). **Middle:** Subject, Heading, Text and Button of the selected email; for
+  Back in stock also `batch_per_unit`. **Right:** a live preview in the store's look.
+- **Words:** saved in `settings.emails.<kind>` through `PATCH /apps/wishlist/settings`; only
+  what differs from the default is kept, so an untouched email reads exactly as before
+  (default words change to fit several items; the merchant's own words are used as written,
+  with `{product}` reading "Dress and 2 more"). Placeholders: `{first_name}`, `{store}`,
+  `{product}`, `{variant}`, `{item}`, `{price}`, `{was}`, `{left}`, `{count}`. Real sends
+  (`wishlistEmail`, `backInStockEmail` in `wishlist-emails.ts`) and the preview use the same
+  composers. Saving a change to the switches ticks the "emails" Getting started step.
+- **Preview:** `POST /wishlist/emails/preview` (`{ kind, subject?, heading?, body?, button? }`,
+  `APPS_MANAGE`) renders the draft with a made-up shopper and the store's newest product; never
+  a real shopper's details.
+- **Test:** `POST /wishlist/emails/test` sends the draft with "[Test]" in the subject to the
+  signed-in staff member (10 an hour per store) and ticks the "test_email" step.

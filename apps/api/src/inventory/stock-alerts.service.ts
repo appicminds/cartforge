@@ -2,12 +2,13 @@ import { randomBytes } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import type { StockAlertView } from "@cartforge/types";
 import { readAppSettings, type WishlistSettings } from "@cartforge/validation";
-import { renderEmail } from "../mail/layout";
+import { formatMoney } from "../common/money";
 import { Mailer } from "../mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
-import { variantStock } from "../wishlist/wishlist-stock";
+import { backInStockEmail } from "../wishlist/wishlist-emails";
+import { variantLabel, variantStock } from "../wishlist/wishlist-stock";
 
 /** Storefront visits sweep for restocked variants at most this often per store. */
 const SWEEP_MS = 5 * 60_000;
@@ -132,11 +133,15 @@ export class StockAlertsService {
   async notifyVariant(storeId: string, variantId: string, force = false): Promise<number> {
     const variant = await this.prisma.productVariant.findUnique({
       where: { id: variantId },
-      select: { title: true, product: { select: { id: true, title: true, handle: true } } },
+      select: {
+        title: true,
+        price_minor: true,
+        product: { select: { id: true, title: true, handle: true } },
+      },
     });
     const store = await this.prisma.store.findUnique({
       where: { id: storeId },
-      select: { name: true, contact_email: true },
+      select: { name: true, contact_email: true, currency: true },
     });
     if (!variant || !store) return 0;
     const app = await this.prisma.storeApp.findFirst({
@@ -183,10 +188,8 @@ export class StockAlertsService {
         storeId,
         `/products/${variant.product.handle}?variant=${variantId}`,
       )) ?? undefined;
-    const name =
-      variant.title && variant.title !== "Default"
-        ? `${variant.product.title} — ${variant.title}`
-        : variant.product.title;
+    const price =
+      variant.price_minor === null ? "" : formatMoney(variant.price_minor, store.currency);
     const brand = await this.brands.of(storeId, store.name);
     for (const a of claimed) {
       // Logged for the Wishlist app's dashboard and daily email cap.
@@ -207,24 +210,27 @@ export class StockAlertsService {
             this.domains.storefrontLink(storeId, `/wishlist/t/o/${token}`),
           ])
         : [null, null];
+      // The merchant's words from Apps → Wishlist → Emails, when the app is installed.
+      const mail = backInStockEmail(
+        brand,
+        {
+          storeName: store.name,
+          product: variant.product.title,
+          variant: variantLabel(variant.title),
+          price,
+          link: link ? (click ?? link) : undefined,
+          pixel: pixel ?? undefined,
+        },
+        wl?.emails,
+      );
       await this.mailer.send({
         to: a.email,
-        subject: `Back in stock: ${variant.product.title}`,
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
         replyTo: store.contact_email ?? undefined,
         fromName: store.name,
         storeId,
-        ...renderEmail({
-          brand,
-          preheader: `${name} is available again.`,
-          heading: "It's back in stock",
-          paragraphs: [
-            `Good news: ${name} is available again at ${store.name}. Stock can be limited, so order soon if you'd like it.`,
-          ],
-          button: link ? { label: "Shop now", url: click ?? link } : undefined,
-          pixel: pixel ?? undefined,
-          footer:
-            "You asked us to email you when this item was back. We won't email you about it again.",
-        }),
       });
     }
     return claimed.length;

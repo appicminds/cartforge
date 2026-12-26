@@ -4,8 +4,10 @@ import {
   REVIEW_EMAIL_KEYS,
   REVIEW_NAME_FORMATS,
   REVIEW_STAR_ICONS,
+  WISHLIST_EMAIL_KINDS,
   type AppKey,
   type ReviewEmailKey,
+  type WishlistEmailKind,
 } from "@cartforge/types";
 
 /** One email's changes from its default words (docs/APPS.md §6.2). Missing = the default. */
@@ -28,6 +30,33 @@ const reviewEmailsSchema = z
     },
   )
   .strict();
+
+/** One Wishlist email's changes from its default words. Missing = the default. */
+export const wishlistEmailOverrideSchema = z
+  .object({
+    subject: z.string().trim().min(1).max(150).optional(),
+    heading: z.string().trim().min(1).max(120).optional(),
+    body: z.string().trim().min(1).max(2000).optional(),
+    button: z.string().trim().min(1).max(40).optional(),
+  })
+  .strict();
+export type WishlistEmailOverride = z.infer<typeof wishlistEmailOverrideSchema>;
+
+const wishlistEmailsSchema = z
+  .object(
+    Object.fromEntries(
+      WISHLIST_EMAIL_KINDS.map((k) => [k, wishlistEmailOverrideSchema.optional()]),
+    ) as {
+      [K in WishlistEmailKind]: z.ZodOptional<typeof wishlistEmailOverrideSchema>;
+    },
+  )
+  .strict();
+
+/** Apps → Wishlist → Emails: preview or test-send unsaved words of one email. */
+export const wishlistEmailDraftSchema = wishlistEmailOverrideSchema
+  .extend({ kind: z.enum(WISHLIST_EMAIL_KINDS) })
+  .strict();
+export type WishlistEmailDraft = z.infer<typeof wishlistEmailDraftSchema>;
 
 /**
  * Reviews app settings (docs/APPS.md §3.1). Every field has a default, so `parse({})`
@@ -198,6 +227,8 @@ export const wishlistSettingsSchema = z
     reminder_days: z.number().int().min(1).max(60).default(7),
     /** When stock is short, waiting shoppers emailed per unit in stock, first asked first. */
     batch_per_unit: z.number().int().min(1).max(1000).default(50),
+    /** The merchant's words for each email; only what differs from the default is kept. */
+    emails: wishlistEmailsSchema.default({}),
 
     // ── Getting started (Dashboard) ──
     setup_done: z.array(z.string().max(40)).max(20).default([]),

@@ -4,9 +4,11 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import type {
   DetailResponse,
   WishlistDashboard,
+  WishlistEmailPreview,
   WishlistRequestView,
   WishlistWantedProduct,
 } from "@cartforge/types";
+import type { WishlistEmailDraft } from "@cartforge/validation";
 import { apiRequest } from "./api-client";
 import { storeKey, useSession } from "./session";
 
@@ -88,4 +90,38 @@ export function useRefreshWishlist() {
   const storeId = useStoreId();
   const qc = useQueryClient();
   return () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "wishlist") });
+}
+
+/** Emails tab: the draft words of one email, rendered with sample content. */
+export function useWishlistEmailPreview(draft: WishlistEmailDraft) {
+  const storeId = useStoreId();
+  return useQuery<WishlistEmailPreview>({
+    queryKey: storeKey(storeId, "wishlist", "email-preview", JSON.stringify(draft)),
+    enabled: Boolean(storeId),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<WishlistEmailPreview>>("/wishlist/emails/preview", {
+        storeId,
+        signal,
+        method: "POST",
+        body: draft,
+      }).then((r) => r.data),
+  });
+}
+
+/** "Send me a test": the draft, with sample content, to the signed-in staff member. */
+export function useWishlistEmailTest() {
+  const storeId = useStoreId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (draft: WishlistEmailDraft) =>
+      apiRequest<DetailResponse<{ to: string }>>("/wishlist/emails/test", {
+        storeId,
+        method: "POST",
+        body: draft,
+      }).then((r) => r.data),
+    // The test ticks a Getting started step, kept in the app's settings.
+    onSuccess: () => void qc.invalidateQueries({ queryKey: storeKey(storeId, "apps") }),
+  });
 }

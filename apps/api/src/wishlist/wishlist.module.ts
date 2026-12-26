@@ -6,6 +6,7 @@ import { InventoryModule } from "../inventory/inventory.module";
 import { StorefrontModule } from "../storefront/storefront.module";
 import { WishlistController } from "./wishlist.controller";
 import { WishlistCronController } from "./wishlist-cron.controller";
+import { WishlistEmailEditorService } from "./wishlist-email-editor.service";
 import { WishlistEmailsService } from "./wishlist-emails.service";
 import { WishlistDashboardService } from "./wishlist-dashboard.service";
 import { WishlistService } from "./wishlist.service";
@@ -21,6 +22,7 @@ import { WishlistStorefrontService } from "./wishlist-storefront.service";
     WishlistDashboardService,
     WishlistStorefrontService,
     WishlistEmailsService,
+    WishlistEmailEditorService,
   ],
   exports: [WishlistService, WishlistEmailsService],
 })

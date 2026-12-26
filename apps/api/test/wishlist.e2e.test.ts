@@ -547,6 +547,83 @@ describe("wishlist app", () => {
     await owner.patch("/apps/wishlist/settings", { batch_per_unit: 50 }).expect(200);
   });
 
+  // ── Step 6: the Emails tab ──
+
+  it("previews unsaved words with sample content, escaped, in the store's look", async () => {
+    const p = (
+      await owner
+        .post("/wishlist/emails/preview", {
+          kind: "price_drop",
+          subject: "{product} is {price} now at {store}",
+          heading: "Cheaper <b>now</b>",
+          body: "Hi {first_name}, {item} was {was}. {typo}",
+        })
+        .expect(200)
+    ).body.data;
+    expect(p.subject).toContain(` now at Wishlist shop ${RUN}`);
+    expect(p.html).toContain("Cheaper &lt;b&gt;now&lt;/b&gt;");
+    expect(p.html).toContain("Hi Ayesha, ");
+    expect(p.html).toContain("{typo}");
+    expect(p.html).toContain(`>Wishlist shop ${RUN}</div>`);
+    // A sample shopper only: never a real shopper's details.
+    for (const real of [amy, zara, "dan-", "fay-"]) expect(p.html).not.toContain(real);
+    const back = (
+      await owner.post("/wishlist/emails/preview", { kind: "back_in_stock" }).expect(200)
+    ).body.data;
+    expect(back.subject).toMatch(/^Back in stock: /);
+    expect(back.html).toContain("It&#39;s back in stock");
+    await owner.post("/wishlist/emails/preview", { kind: "nope" }).expect(422);
+    await owner.post("/wishlist/emails/preview", { kind: "reminder", body: "" }).expect(422);
+  });
+
+  it("sends a test to the signed-in staff member and ticks the Getting started step", async () => {
+    const mailer = app.get(Mailer);
+    // Development only logs emails, so the test says so plainly.
+    await owner.post("/wishlist/emails/test", { kind: "low_stock" }).expect(409);
+    const enabled = vi.spyOn(mailer, "enabled", "get").mockReturnValue(true);
+    vi.mocked(mailer.send).mockResolvedValueOnce(true);
+    try {
+      const r = (
+        await owner
+          .post("/wishlist/emails/test", { kind: "low_stock", subject: "Hurry: {product}" })
+          .expect(200)
+      ).body.data;
+      expect(r.to).toBe("other@cartforge.test");
+      const last = mails().at(-1)!;
+      expect(last.to).toBe("other@cartforge.test");
+      expect(last.subject).toMatch(/^\[Test\] Hurry: /);
+    } finally {
+      enabled.mockRestore();
+    }
+    const d = (await owner.get("/wishlist/dashboard").expect(200)).body.data;
+    expect(d.setup.steps.find((s: { key: string }) => s.key === "test_email").state).toBe("done");
+  });
+
+  it("the merchant's own words reach a real price-drop email", async () => {
+    await owner
+      .patch("/apps/wishlist/settings", {
+        emails: {
+          price_drop: {
+            subject: "Cheaper now: {product}",
+            body: "Good news {first_name}: {item} is now {price}, was {was}.",
+            button: "Grab it",
+          },
+        },
+      })
+      .expect(200);
+    await owner.patch("/apps/wishlist/settings", { emails: { nope: {} } }).expect(422);
+    const gia = await saver("gia", true, [{ product: dress.id, saved: 30000 }]);
+    expect((await run()).price_drop).toBeGreaterThanOrEqual(1);
+    const mail = mails().find((m) => m.to === gia)!;
+    expect(mail.subject).toBe(`Cheaper now: Black linen dress ${RUN}`);
+    expect(mail.text).toContain(`Good news gia: Black linen dress ${RUN} is now `);
+    expect(mail.text).toMatch(/, was PKR\s30,000\./);
+    expect(mail.html).toContain("Grab it");
+    // Words not changed keep the default.
+    expect(mail.html).toContain("A price dropped on your wishlist");
+    await owner.patch("/apps/wishlist/settings", { emails: {} }).expect(200);
+  });
+
   it("purges the store's wishlists after uninstall", async () => {
     const before = await prisma.wishlist.count({ where: { store_id: storeId } });
     expect(before).toBeGreaterThan(0);
