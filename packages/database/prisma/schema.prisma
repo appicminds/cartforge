@@ -468,6 +468,12 @@ model MediaAsset {
   deleted_at        DateTime?   @db.Timestamptz(3)
   /// "library": uploaded by staff, listed in Content → Files · "review": a customer's review photo, kept out of the library.
   origin            String      @default("library") @db.VarChar(20)
+  /// Videos only: background compression. Claimed by one worker at a time; done or failed.
+  compress_claimed_at DateTime? @db.Timestamptz(3)
+  compressed_at       DateTime? @db.Timestamptz(3)
+  compress_failed_at  DateTime? @db.Timestamptz(3)
+  /// Videos only: the size as uploaded, before compression.
+  original_size_bytes Int?
 
   store         Store             @relation(fields: [store_id], references: [id], onDelete: Cascade)
   derivatives   MediaDerivative[]

@@ -15,7 +15,7 @@ Images are built by GitHub Actions (`.github/workflows/images.yml`) and publishe
 | `admin`      | Website, sign-up and the merchant admin                                       |
 | `api`        | REST API; uploaded images live in the `storage` volume                        |
 | `storefront` | All stores, found by host name                                                |
-| `scheduler`  | Starts and ends scheduled sales every 15 minutes                              |
+| `scheduler`  | Timed jobs: scheduled sales, video compression (every 5 minutes), app emails  |
 | `postgres`   | Database (`pgdata` volume)                                                    |
 | `redis`      | Sessions, rate limits                                                         |
 | `backup`     | Nightly `pg_dump` plus the secrets file, kept 14 days in the `backups` volume |

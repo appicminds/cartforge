@@ -45,7 +45,8 @@ RUN build() { pnpm turbo run build \
   && rm -rf apps/admin/.next/cache apps/storefront/.next/cache
 
 FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+# ffmpeg: uploaded videos are compressed in the background (apps/api/src/media/video-compressor.ts).
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ffmpeg \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
