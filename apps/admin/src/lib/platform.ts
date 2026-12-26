@@ -4,6 +4,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import type {
   CreatedStore,
   DetailResponse,
+  DomainCheckView,
+  DomainConnectView,
   ListResponse,
   PlatformConfig,
   PlatformStoreRow,
@@ -57,6 +59,39 @@ export function useDomains() {
     enabled: Boolean(storeId),
     queryFn: ({ signal }) =>
       apiRequest<{ data: StoreDomainView[] }>("/domains", { storeId, signal }).then((r) => r.data),
+  });
+}
+
+/** Before connecting: is the domain registered (else where to buy it), and who runs its DNS. */
+export function useDomainCheck(hostname: string) {
+  const storeId = useStoreId();
+  const valid = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(hostname);
+  return useQuery({
+    queryKey: storeKey(storeId, "domains", "check", hostname),
+    enabled: Boolean(storeId) && valid,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<DomainCheckView>>(
+        `/domains/check?hostname=${encodeURIComponent(hostname)}`,
+        { storeId, signal },
+      ).then((r) => r.data),
+  });
+}
+
+/** One-click DNS setup at the domain's DNS provider (Domain Connect), when it offers it. */
+export function useDomainConnect(id: string, enabled: boolean) {
+  const storeId = useStoreId();
+  return useQuery({
+    queryKey: storeKey(storeId, "domains", id, "connect"),
+    enabled: Boolean(storeId) && enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: ({ signal }) =>
+      apiRequest<DetailResponse<DomainConnectView>>(`/domains/${id}/connect`, {
+        storeId,
+        signal,
+      }).then((r) => r.data),
   });
 }
 

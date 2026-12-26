@@ -2,6 +2,8 @@ import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import type { StoreDomain } from "@cartforge/database";
 import {
   PLATFORM_ERROR_CODES,
+  type DomainCheckView,
+  type DomainConnectView,
   type EmailDomainRecord,
   type ResolvedStore,
   type StoreDomainEmail,
@@ -18,6 +20,7 @@ import {
   type DnsResolver,
   type DomainProvider,
 } from "./domain-provider";
+import { DomainConnect, type DomainConnectService } from "./domain-connect";
 import { verificationToken } from "./provisioning.service";
 
 export interface DomainActor {
@@ -91,6 +94,7 @@ export class DomainsService {
     @Inject(DOMAIN_PROVIDER) private readonly provider: DomainProvider,
     @Inject(DNS_RESOLVER) private readonly dns: DnsResolver,
     private readonly emailDomains: StoreEmailDomainService,
+    private readonly domainConnect: DomainConnect,
   ) {}
 
   private cnameTarget(): string | null {
@@ -186,8 +190,42 @@ export class DomainsService {
       status: d.status,
       is_primary: d.is_primary,
       verified_at: d.verified_at?.toISOString() ?? null,
+      created_at: d.created_at.toISOString(),
       last_error: d.last_error,
     };
+  }
+
+  /**
+   * For a domain being set up, what DNS answers today for each website record, so the page shows
+   * only what's still missing or wrong ("Current value → Update to"), like Shopify does.
+   */
+  private async withCurrent(v: StoreDomainView): Promise<StoreDomainView> {
+    if (v.kind !== "custom" || v.status !== "pending") return v;
+    const norm = (x: string) => x.replace(/\.$/, "").toLowerCase();
+    const ask = async (r: StoreDomainView["dns"][number]): Promise<string[] | null> => {
+      try {
+        if (r.type === "TXT") return (await this.dns.resolveTxt(r.name)).map((p) => p.join(""));
+        if (r.type === "A" && this.dns.resolve4) return await this.dns.resolve4(r.name);
+        if (r.type === "CNAME" && this.dns.resolveCname) return await this.dns.resolveCname(r.name);
+        return null;
+      } catch (err) {
+        const code = (err as { code?: string }).code;
+        return code === "ENOTFOUND" || code === "ENODATA" ? [] : null;
+      }
+    };
+    const dns = await Promise.all(
+      v.dns.map(async (r) => {
+        if (r.group !== "website") return r;
+        const current = await ask(r);
+        if (current === null) return r;
+        const ok =
+          r.type === "TXT"
+            ? current.includes(r.value)
+            : current.length === 1 && norm(current[0]!) === norm(r.value);
+        return { ...r, current, ok };
+      }),
+    );
+    return { ...v, dns };
   }
 
   async list(storeId: string): Promise<StoreDomainView[]> {
@@ -201,7 +239,7 @@ export class DomainsService {
       rows.map(async (d) => {
         const key = emailDomainFor(d.hostname);
         if (!mail.has(key)) mail.set(key, this.emailFor(d, "sync"));
-        return this.toView(d, d.kind === "custom" ? await mail.get(key)! : null);
+        return this.withCurrent(this.toView(d, d.kind === "custom" ? await mail.get(key)! : null));
       }),
     );
   }
@@ -249,7 +287,80 @@ export class DomainsService {
       return d;
     });
     // The email records go in the same trip to the DNS provider as the website's.
-    return this.toView(created, await this.emailFor(created, "sync"));
+    return this.withCurrent(this.toView(created, await this.emailFor(created, "sync")));
+  }
+
+  /**
+   * One-click setup: the merchant's DNS provider adds the records after they approve there. For
+   * brand.com and www.brand.com (both get the store); deeper hostnames are set up by hand.
+   */
+  async connectLink(id: string, storeId: string): Promise<DomainConnectView> {
+    const d = await this.prisma.storeDomain.findFirst({ where: { id, store_id: storeId } });
+    if (!d) throw notFound();
+    const none = { available: false, provider: null, url: null, covers_email: false };
+    if (d.kind !== "custom") return none;
+    const zone = zoneOf(d.hostname);
+    const [ns, link] = await Promise.all([
+      this.domainConnect.nameservers(zone),
+      this.oneClick(d, zone),
+    ]);
+    return { ...link, managed_by: ns.name, dns_url: ns.url };
+  }
+
+  /** Before connecting: whether the domain is registered (and where to buy it if not). */
+  async check(hostname: string): Promise<DomainCheckView> {
+    return this.domainConnect.check(hostname, zoneOf(hostname));
+  }
+
+  private async oneClick(d: StoreDomain, zone: string): Promise<DomainConnectView> {
+    const none = { available: false, provider: null, url: null, covers_email: false };
+    if (!this.domainConnect.enabled) return none;
+    if (d.hostname !== zone && d.hostname !== `www.${zone}`) return none;
+
+    const ip = this.env.PLATFORM_IP;
+    const target = this.cnameTarget();
+    const website =
+      d.status === "pending" && ip && target
+        ? {
+            ip,
+            target,
+            verifyhost: hostIn(`${TXT_PREFIX}.${d.hostname}`, zone),
+            verify: `${TXT_VALUE}=${d.verification_token}`,
+          }
+        : null;
+
+    // The email template has fixed names (Resend's): used only when the records match it.
+    const view = this.toView(d, await this.emailFor(d, "sync"));
+    const mail = view.dns.filter((r) => r.group === "dkim" || r.group === "sending");
+    const find = (type: string, host: string) =>
+      mail.find((r) => r.type === type && r.host === host);
+    const dkim = find("TXT", "resend._domainkey");
+    const mx = find("MX", "send");
+    const spf = find("TXT", "send");
+    const rsend = find("CNAME", "rsend");
+    const email =
+      mail.some((r) => r.status !== "verified") &&
+      mail.length === 4 &&
+      dkim &&
+      spf &&
+      rsend &&
+      mx?.priority === 10
+        ? { dkim: dkim.value, mx: mx.value, spf: spf.value, rsend: rsend.value }
+        : null;
+
+    const options: { service: DomainConnectService; params: Record<string, string> }[] = [];
+    if (website && email)
+      options.push({ service: "website-email", params: { ...website, ...email } });
+    if (website) options.push({ service: "website", params: website });
+    else if (email) options.push({ service: "email", params: email });
+    if (options.length === 0) return none;
+    const admin = (this.env.ADMIN_URL ?? this.env.ADMIN_ORIGIN[0]!).replace(/\/+$/, "");
+    return this.domainConnect.link({
+      zone,
+      options,
+      redirectUri: `${admin}/admin/settings/domains/${d.id}?domain_connect=1`,
+      state: d.id,
+    });
   }
 
   async verify(id: string, actor: DomainActor): Promise<StoreDomainView> {

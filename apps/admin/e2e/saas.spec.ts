@@ -89,25 +89,37 @@ test("a merchant connects a custom domain", async ({ page }) => {
     .getByRole("link", { name: "Domains" })
     .click();
   await expect(page.getByRole("heading", { level: 1, name: "Domains" })).toBeVisible();
-  await expect(page.getByText("Platform address")).toBeVisible();
-  await page.getByRole("textbox", { name: "Domain" }).fill("lumen.shops.localhost");
-  await page.getByRole("button", { name: "Add domain" }).click();
+  const list = page.getByRole("table", { name: "Your domains" });
+  await expect(list).toContainText(".shops.localhost"); // the platform address
+  await scan(page, "domains");
+
+  // "Connect existing domain": the platform's own hosts are refused.
+  await page.getByRole("button", { name: "Connect existing domain" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect existing domain" });
+  const field = dialog.getByRole("textbox", { name: "Domain" });
+  await field.fill("lumen.shops.localhost");
+  await dialog.getByRole("button", { name: "Next" }).click();
   await expect(
-    page.getByText(/managed by the platform|not one on shops\.localhost/).first(),
+    dialog.getByText(/managed by the platform|not one on shops\.localhost/).first(),
   ).toBeVisible();
 
   const host = `shop-${RUN}.example.com`.toLowerCase();
-  await page.getByRole("textbox", { name: "Domain" }).fill(`https://${host}/`);
-  await page.getByRole("button", { name: "Add domain" }).click();
-  await expect(page.getByText(host, { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Waiting for DNS")).toBeVisible();
+  await field.fill(`https://${host}/`);
+  await dialog.getByRole("button", { name: "Next" }).click();
+  // Its own page, with only what's left to do.
+  await expect(page).toHaveURL(/\/admin\/settings\/domains\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(host);
+  await expect(page.getByText("Needs setup").first()).toBeVisible();
   // Names as DNS providers ask for them: without the zone (example.com).
-  const table = page.getByRole("table", { name: `Website records for ${host}` });
+  const table = page.getByRole("table", { name: `Records to update for ${host}` });
   await expect(table).toContainText(`_shopsyard-verify.${host.replace(/\.example\.com$/, "")}`);
-  await scan(page, "domains");
+  await scan(page, "domain setup");
   // No DNS record exists, so verification explains what's missing.
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await page.getByRole("button", { name: "I updated DNS records" }).click();
   await expect(page.getByText(/couldn't find the TXT record/).first()).toBeVisible();
+
+  await page.getByRole("link", { name: "Back to domains" }).click();
+  await expect(list.getByRole("link", { name: host })).toBeVisible();
 });
 
 test("platform admins see every store and can suspend one", async ({ page, browser }) => {

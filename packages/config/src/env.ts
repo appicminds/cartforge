@@ -99,6 +99,16 @@ export const apiEnvSchema = z
     VERCEL_API_TOKEN: z.string().optional(),
     VERCEL_STOREFRONT_PROJECT: z.string().optional(),
     VERCEL_TEAM_ID: z.string().optional(),
+    /**
+     * Domain Connect (one-click DNS setup at GoDaddy, Cloudflare, IONOS…): the RSA private key
+     * that signs requests, as one line (base64 PKCS#8 DER, or PEM with \n). Its public key is
+     * published at <DOMAIN_CONNECT_KEY_HOST>.<PLATFORM_DOMAIN>. See docs/DOMAIN-CONNECT.md.
+     */
+    DOMAIN_CONNECT_PRIVATE_KEY: z.string().optional(),
+    DOMAIN_CONNECT_KEY_HOST: z
+      .string()
+      .regex(/^[a-z0-9_-]+$/i)
+      .default("_dck1"),
 
     // ── Markets: live exchange rates ──
     /** "none": merchants set their own rates · "openexchangerates": daily live rates. */

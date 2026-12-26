@@ -19,9 +19,19 @@ export const DNS_RESOLVER = Symbol("DNS_RESOLVER");
 
 export interface DnsResolver {
   resolveTxt(name: string): Promise<string[][]>;
+  /** For showing a record's current value; test fakes may leave these out. */
+  resolve4?(name: string): Promise<string[]>;
+  resolveCname?(name: string): Promise<string[]>;
+  /** Nameservers: who runs a zone's DNS, and whether it's registered at all. */
+  resolveNs?(name: string): Promise<string[]>;
 }
 
-export const systemDns: DnsResolver = { resolveTxt: (name) => dns.resolveTxt(name) };
+export const systemDns: DnsResolver = {
+  resolveTxt: (name) => dns.resolveTxt(name),
+  resolve4: (name) => dns.resolve4(name),
+  resolveCname: (name) => dns.resolveCname(name),
+  resolveNs: (name) => dns.resolveNs(name),
+};
 
 const noop: DomainProvider = {
   name: "none",

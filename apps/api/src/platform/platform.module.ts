@@ -1,5 +1,6 @@
 import { Global, Module } from "@nestjs/common";
 import { API_ENV, type ApiEnv } from "../config/env";
+import { DOMAIN_CONNECT_HTTP, DomainConnect, systemDomainConnectHttp } from "./domain-connect";
 import { DNS_RESOLVER, DOMAIN_PROVIDER, domainProviderFor, systemDns } from "./domain-provider";
 import { DomainsService } from "./domains.service";
 import {
@@ -30,6 +31,8 @@ import { StoreProvisioningService } from "./provisioning.service";
       useFactory: (env: ApiEnv) => domainProviderFor(env),
     },
     { provide: DNS_RESOLVER, useValue: systemDns },
+    { provide: DOMAIN_CONNECT_HTTP, useValue: systemDomainConnectHttp },
+    DomainConnect,
   ],
   exports: [StoreProvisioningService, DomainsService],
 })
