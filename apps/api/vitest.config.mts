@@ -7,6 +7,14 @@ export default defineConfig({
   test: {
     globalSetup: ["./test/global-setup.ts"],
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
+    server: {
+      deps: {
+        // Load @cartforge/server-kit with Node's own require, as in production. Inlined, its
+        // CommonJS files would be loaded twice (by Vite and by their own require calls), giving
+        // two copies of each DI token (API_ENV, PrismaService…) and breaking Nest's DI.
+        external: [/\/packages\/server-kit\/dist\//],
+      },
+    },
     fileParallelism: false,
     testTimeout: 20_000,
     hookTimeout: 60_000,
