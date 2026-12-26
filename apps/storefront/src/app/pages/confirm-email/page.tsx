@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { storefront } from "@/lib/api";
-import { ConfirmEmail } from "@/components/popups/confirm-email";
+import { ConfirmEmail } from "@/components/popups";
 
 export const metadata: Metadata = {
   title: "Confirm your email",

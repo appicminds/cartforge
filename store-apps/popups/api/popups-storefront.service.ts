@@ -15,13 +15,17 @@ import type {
 } from "@cartforge/validation";
 import { AppException } from "@cartforge/server-kit/errors";
 import { formatMoney } from "@cartforge/server-kit/money";
-import { CustomerAccountsService } from "../commerce/customers/customer-accounts.service";
 import { API_ENV, type ApiEnv } from "@cartforge/server-kit/config";
 import { ExtensionsService } from "@cartforge/server-kit/extensions";
 import { Mailer } from "@cartforge/server-kit/mail/mailer";
-import { StoreBrand } from "../mail/store-brand";
+import { StoreBrand } from "@cartforge/server-kit/mail/store-brand";
 import { formImages } from "./popups-images";
-import { DomainsService } from "../platform/domains.service";
+import {
+  CUSTOMER_SESSIONS,
+  STOREFRONT_LINKS,
+  type CustomerSessions,
+  type StorefrontLinks,
+} from "@cartforge/server-kit/host";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { RedisService } from "@cartforge/server-kit/redis";
 import { confirmEmail, offerLabel, welcomeEmail } from "./popups-emails";
@@ -57,10 +61,10 @@ export class PopupsStorefrontService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly extensions: ExtensionsService,
-    private readonly accounts: CustomerAccountsService,
+    @Inject(CUSTOMER_SESSIONS) private readonly accounts: CustomerSessions,
     private readonly mailer: Mailer,
     private readonly brands: StoreBrand,
-    private readonly domains: DomainsService,
+    @Inject(STOREFRONT_LINKS) private readonly domains: StorefrontLinks,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 

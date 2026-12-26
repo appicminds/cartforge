@@ -33,7 +33,7 @@ import { ApiError } from "@/lib/api-client";
 import { useDebounced } from "@/lib/use-debounced";
 import { useFormAction, useSignupForms, type FormListParams } from "@/lib/popups";
 import { useSession } from "@/lib/session";
-import { LayoutThumb } from "./layout-thumb";
+import { LayoutThumb } from "@shopsyard-app/popups/admin";
 
 const BASE = "/admin/apps/popups/forms";
 const STATUS_TABS = [

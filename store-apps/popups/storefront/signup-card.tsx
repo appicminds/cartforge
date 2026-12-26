@@ -8,7 +8,7 @@ import type {
   StorefrontSignupForm,
   StorefrontSignupResult,
 } from "@cartforge/types";
-import type { SignupAnswer, SignupInput } from "@/app/actions/popups";
+import type { SignupAnswer, SignupInput } from "./types";
 
 /**
  * One signup form, drawn only with the theme's own look: its fonts, colour schemes,

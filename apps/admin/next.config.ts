@@ -12,7 +12,7 @@ const STOREFRONT_ORIGIN = process.env.STOREFRONT_ORIGIN?.replace(/\/+$/, "");
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  transpilePackages: ["@cartforge/ui"],
+  transpilePackages: ["@cartforge/ui", "@shopsyard-app/popups"],
   // Same-origin API: the browser only ever talks to the admin origin, so the
   // session cookie stays first-party and CSRF checks stay simple. In production
   // Caddy does this routing; the rewrite covers development and `next start`.

@@ -891,7 +891,7 @@ Apps → Popups has four tabs: Dashboard, Forms, Subscribers, Settings.
 
 ### 7.11 Storefront forms (step 4)
 
-All in `apps/storefront/src/components/popups/`, drawn only with theme tokens (`bg-surface`,
+All in `store-apps/popups/storefront/`, drawn only with theme tokens (`bg-surface`,
 `text-ink`, `bg-accent`, `.sf-button`, `.sf-field`, `font-heading`, `--sf-box-radius`,
 `.sf-scheme-<id>`), never ShopsYard's look.
 

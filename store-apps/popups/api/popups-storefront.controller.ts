@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -31,7 +32,7 @@ import { RateLimitService } from "@cartforge/server-kit/rate-limit";
 import { AppException } from "@cartforge/server-kit/errors";
 import { ApiZodBody } from "@cartforge/server-kit/openapi";
 import { ZodValidationPipe } from "@cartforge/server-kit/zod-validation";
-import { StorefrontService } from "../storefront/storefront.service";
+import { STOREFRONT_STORES, type StorefrontStores } from "@cartforge/server-kit/host";
 import { PopupsStorefrontService } from "./popups-storefront.service";
 
 const NO_STORE = "no-store";
@@ -50,7 +51,7 @@ const country = (req: Request) => {
 @Controller("storefront/popups")
 export class PopupsStorefrontController {
   constructor(
-    private readonly storefront: StorefrontService,
+    @Inject(STOREFRONT_STORES) private readonly storefront: StorefrontStores,
     private readonly popups: PopupsStorefrontService,
     private readonly limits: RateLimitService,
   ) {}

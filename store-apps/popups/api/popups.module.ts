@@ -1,18 +1,21 @@
 import { Module, type OnModuleInit } from "@nestjs/common";
-import { AuthModule } from "../auth/auth.module";
-import { CommerceModule } from "../commerce/commerce.module";
 import { ExtensionsService } from "@cartforge/server-kit/extensions";
+import { RateLimitService } from "@cartforge/server-kit/rate-limit";
 import { PopupsController } from "./popups.controller";
 import { PopupsDashboardService } from "./popups-dashboard.service";
 import { PopupsService } from "./popups.service";
 import { PopupsStorefrontController } from "./popups-storefront.controller";
 import { PopupsStorefrontService } from "./popups-storefront.service";
 
-/** The Popups app (docs/APPS.md §7). */
+/**
+ * The Popups app (docs/APPS.md §7). Main-system services come from the host: the
+ * global modules (database, Redis, mail, app installs) and the tokens in
+ * `@cartforge/server-kit/host`, which the API provides.
+ */
 @Module({
-  imports: [AuthModule, CommerceModule],
   controllers: [PopupsController, PopupsStorefrontController],
-  providers: [PopupsService, PopupsDashboardService, PopupsStorefrontService],
+  // RateLimitService keeps no state of its own (the counters are in Redis).
+  providers: [PopupsService, PopupsDashboardService, PopupsStorefrontService, RateLimitService],
   exports: [PopupsService],
 })
 export class PopupsModule implements OnModuleInit {

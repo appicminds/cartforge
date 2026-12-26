@@ -13,7 +13,7 @@ import {
 } from "@cartforge/types";
 import { Alert, Button, Card, cn, Skeleton, useToast } from "@cartforge/ui";
 import { useFormAction, useSignupTemplates } from "@/lib/popups";
-import { LayoutThumb } from "./layout-thumb";
+import { LayoutThumb } from "@shopsyard-app/popups/admin";
 
 const BASE = "/admin/apps/popups/forms";
 

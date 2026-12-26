@@ -2,7 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient } from "@cartforge/database";
-import { PopupsStorefrontService } from "../src/popups/popups-storefront.service";
+import { PopupsStorefrontService } from "@shopsyard-app/popups/api";
 import { api, createTestApp, login, RUN } from "./app";
 import { TEST_ENV } from "./test-env";
 

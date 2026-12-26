@@ -1,6 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "store-apps/*"
 onlyBuiltDependencies:
   - "@prisma/client"
   - "@prisma/engines"

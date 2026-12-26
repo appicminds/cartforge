@@ -34,6 +34,8 @@ export default tseslint.config(
       "apps/admin/**/*.{ts,tsx}",
       "apps/storefront/**/*.{ts,tsx}",
       "packages/ui/**/*.{ts,tsx}",
+      "store-apps/*/admin/**/*.{ts,tsx}",
+      "store-apps/*/storefront/**/*.{ts,tsx}",
     ],
     plugins: { "react-hooks": reactHooks },
     rules: {
@@ -42,7 +44,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["apps/api/**/*.ts", "packages/server-kit/**/*.ts"],
+    files: ["apps/api/**/*.ts", "packages/server-kit/**/*.ts", "store-apps/*/api/**/*.ts"],
     rules: {
       // NestJS DI relies on runtime class references in constructor params.
       "@typescript-eslint/consistent-type-imports": "off",

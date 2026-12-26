@@ -47,7 +47,7 @@ import { ApiZodBody } from "@cartforge/server-kit/openapi";
 import type { AuthContext, StoreContext } from "@cartforge/server-kit/request-context";
 import { ZodValidationPipe } from "@cartforge/server-kit/zod-validation";
 import { RequiresApp } from "@cartforge/server-kit/requires-app";
-import { InvalidatesStorefront } from "../storefront/revalidation";
+import { InvalidatesStorefront } from "@cartforge/server-kit/revalidation";
 import { PopupsDashboardService } from "./popups-dashboard.service";
 import { PopupsService, type PopupsActor } from "./popups.service";
 

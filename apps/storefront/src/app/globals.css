@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Store apps ship their storefront parts from their own folders (store-apps/*). */
+@source "../../../../store-apps/popups/storefront";
 
 /* Theme settings arrive as --sf-* custom properties (compiled by @cartforge/theme-engine). */
 @theme inline {

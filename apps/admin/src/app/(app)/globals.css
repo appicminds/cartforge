@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@cartforge/ui/tokens.css";
 @source "../../../../../packages/ui/src";
+@source "../../../../../store-apps/popups/admin";
 
 @layer base {
   html {
