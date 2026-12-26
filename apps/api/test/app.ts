@@ -3,6 +3,7 @@ import { Test } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { SEED_PASSWORD } from "@cartforge/database/seed";
+import type { AppMode } from "../src/app-split/app-mode";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/bootstrap";
 import { RedisService } from "../src/redis/redis.service";
@@ -11,11 +12,15 @@ import { applyTestEnv } from "./test-env";
 // Env is read when the app module is instantiated, not at import time.
 applyTestEnv();
 
-/** `overrides`: swap providers (e.g. a fake DNS resolver) for one test file. */
+/**
+ * `overrides`: swap providers (e.g. a fake DNS resolver) for one test file.
+ * `mode`: how the API runs (default `all`: every app, as in dev); see app-split/app-mode.ts.
+ */
 export async function createTestApp(
   overrides: { provide: unknown; useValue: unknown }[] = [],
+  mode?: AppMode,
 ): Promise<INestApplication> {
-  let builder = Test.createTestingModule({ imports: [AppModule] });
+  let builder = Test.createTestingModule({ imports: [AppModule.register(mode)] });
   for (const o of overrides) builder = builder.overrideProvider(o.provide).useValue(o.useValue);
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false, rawBody: true });
