@@ -28,6 +28,19 @@ must look and work the same way. Nothing gets its own one-off version.
    done.
 4. **Shoppers see the store's theme, never ShopsYard** (docs/APPS.md §7.1).
 
+## Every new app: count its running cost
+
+Every plan for a new app has a "Running cost to ShopsYard" part: what new servers or services
+it needs, and what one store costs each month on each plan (trial, starter, growth, scale) if it
+uses its whole allowance. Use real prices from the provider's own pricing page (email goes
+through Resend). Plan prices are decided together at the end, once all the apps are planned, so
+write down the cost and don't change prices for one app alone.
+
+## Show first, then build
+
+When the owner says "show me first", show the mockups or the plan and wait for approval
+before writing any code.
+
 ## Going live: the non-negotiable rules
 
 The full list and the reasons are in **[docs/RELEASE-CHECKS.md](docs/RELEASE-CHECKS.md)**. Read it
