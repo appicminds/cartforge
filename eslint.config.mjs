@@ -42,7 +42,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["apps/api/**/*.ts"],
+    files: ["apps/api/**/*.ts", "packages/server-kit/**/*.ts"],
     rules: {
       // NestJS DI relies on runtime class references in constructor params.
       "@typescript-eslint/consistent-type-imports": "off",

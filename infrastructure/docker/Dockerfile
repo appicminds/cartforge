@@ -22,6 +22,7 @@ COPY packages/checkout-engine/package.json packages/checkout-engine/
 COPY packages/config/package.json packages/config/
 COPY packages/database/package.json packages/database/
 COPY packages/database/prisma packages/database/prisma
+COPY packages/server-kit/package.json packages/server-kit/
 COPY packages/theme-engine/package.json packages/theme-engine/
 COPY packages/types/package.json packages/types/
 COPY packages/ui/package.json packages/ui/

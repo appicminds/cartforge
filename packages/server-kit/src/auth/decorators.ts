@@ -1,7 +1,7 @@
 import { SetMetadata, createParamDecorator, type ExecutionContext } from "@nestjs/common";
 import type { Request } from "express";
 import type { Permission } from "@cartforge/types";
-import type { AuthContext, StoreContext } from "../common/request-context";
+import type { AuthContext, StoreContext } from "../common/request-context.js";
 
 export const IS_PUBLIC = "cf:isPublic";
 export const REQUIRED_PERMISSIONS = "cf:permissions";

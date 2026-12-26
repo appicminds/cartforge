@@ -1,7 +1,7 @@
 import { type PipeTransform } from "@nestjs/common";
 import type { ZodType, z } from "zod";
 import type { FieldError } from "@cartforge/types";
-import { AppException } from "./app-exception";
+import { AppException } from "./app-exception.js";
 
 export function zodIssuesToFields(issues: z.core.$ZodIssue[]): FieldError[] {
   return issues.map((i) => ({

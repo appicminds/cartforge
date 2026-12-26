@@ -1,0 +1,129 @@
+{
+  "name": "@cartforge/server-kit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared server parts (database, Redis, errors, auth decorators, mail, storage, app installs) used by the API and by the store apps.",
+  "exports": {
+    "./audit": {
+      "types": "./dist/audit/audit.service.d.ts",
+      "default": "./dist/audit/audit.service.js"
+    },
+    "./auth": {
+      "types": "./dist/auth/decorators.d.ts",
+      "default": "./dist/auth/decorators.js"
+    },
+    "./rate-limit": {
+      "types": "./dist/auth/rate-limit.service.d.ts",
+      "default": "./dist/auth/rate-limit.service.js"
+    },
+    "./config": {
+      "types": "./dist/config/env.d.ts",
+      "default": "./dist/config/env.js"
+    },
+    "./csv": {
+      "types": "./dist/imports/csv.d.ts",
+      "default": "./dist/imports/csv.js"
+    },
+    "./errors": {
+      "types": "./dist/common/app-exception.d.ts",
+      "default": "./dist/common/app-exception.js"
+    },
+    "./extensions": {
+      "types": "./dist/extensions/extensions.service.d.ts",
+      "default": "./dist/extensions/extensions.service.js"
+    },
+    "./requires-app": {
+      "types": "./dist/extensions/requires-app.d.ts",
+      "default": "./dist/extensions/requires-app.js"
+    },
+    "./mail/email-domains": {
+      "types": "./dist/mail/email-domains.d.ts",
+      "default": "./dist/mail/email-domains.js"
+    },
+    "./mail/fill-words": {
+      "types": "./dist/mail/fill-words.d.ts",
+      "default": "./dist/mail/fill-words.js"
+    },
+    "./mail/layout": {
+      "types": "./dist/mail/layout.d.ts",
+      "default": "./dist/mail/layout.js"
+    },
+    "./mail/mailer": {
+      "types": "./dist/mail/mailer.d.ts",
+      "default": "./dist/mail/mailer.js"
+    },
+    "./media-mapper": {
+      "types": "./dist/media/media.mapper.d.ts",
+      "default": "./dist/media/media.mapper.js"
+    },
+    "./money": {
+      "types": "./dist/common/money.d.ts",
+      "default": "./dist/common/money.js"
+    },
+    "./openapi": {
+      "types": "./dist/common/openapi.d.ts",
+      "default": "./dist/common/openapi.js"
+    },
+    "./outbox": {
+      "types": "./dist/common/outbox.service.d.ts",
+      "default": "./dist/common/outbox.service.js"
+    },
+    "./prisma": {
+      "types": "./dist/prisma/prisma.service.d.ts",
+      "default": "./dist/prisma/prisma.service.js"
+    },
+    "./redis": {
+      "types": "./dist/redis/redis.service.d.ts",
+      "default": "./dist/redis/redis.service.js"
+    },
+    "./request-context": {
+      "types": "./dist/common/request-context.d.ts",
+      "default": "./dist/common/request-context.js"
+    },
+    "./storage": {
+      "types": "./dist/storage/storage.driver.d.ts",
+      "default": "./dist/storage/storage.driver.js"
+    },
+    "./zod-validation": {
+      "types": "./dist/common/zod-validation.pipe.d.ts",
+      "default": "./dist/common/zod-validation.pipe.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@cartforge/checkout-engine": "workspace:*",
+    "@cartforge/config": "workspace:*",
+    "@cartforge/database": "workspace:*",
+    "@cartforge/types": "workspace:*",
+    "@cartforge/validation": "workspace:*",
+    "ioredis": "5.8.2",
+    "zod": "4.1.12"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "11.1.9",
+    "@nestjs/core": "11.1.9",
+    "@nestjs/swagger": "11.2.3",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@nestjs/common": "11.1.9",
+    "@nestjs/core": "11.1.9",
+    "@nestjs/platform-express": "11.1.9",
+    "@nestjs/swagger": "11.2.3",
+    "@types/express": "5.0.5",
+    "@types/node": "22.19.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "vitest": "3.2.4"
+  }
+}

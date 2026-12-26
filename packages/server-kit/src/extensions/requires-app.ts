@@ -9,7 +9,7 @@ import {
 import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
 import type { AppKey } from "@cartforge/types";
-import { ExtensionsService } from "./extensions.service";
+import { ExtensionsService } from "./extensions.service.js";
 
 const REQUIRED_APP = "cf:requiredApp";
 

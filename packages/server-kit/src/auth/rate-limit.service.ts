@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { ERROR_CODES } from "@cartforge/types";
-import { AppException } from "../common/app-exception";
-import { RedisService } from "../redis/redis.service";
+import { AppException } from "../common/app-exception.js";
+import { RedisService } from "../redis/redis.service.js";
 
 /** Fixed-window limiter backed by Redis (PRD §23 rate limiting on login). */
 @Injectable()

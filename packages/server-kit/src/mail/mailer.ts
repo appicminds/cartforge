@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { API_ENV, type ApiEnv } from "../config/env";
-import { PrismaService } from "../prisma/prisma.service";
-import { storeSenderAddress } from "./email-domains";
+import { API_ENV, type ApiEnv } from "../config/env.js";
+import { PrismaService } from "../prisma/prisma.service.js";
+import { storeSenderAddress } from "./email-domains.js";
 
 export interface Email {
   to: string;

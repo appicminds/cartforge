@@ -7,7 +7,7 @@ import {
   type OnModuleInit,
 } from "@nestjs/common";
 import { PrismaClient } from "@cartforge/database";
-import { API_ENV, type ApiEnv } from "../config/env";
+import { API_ENV, type ApiEnv } from "../config/env.js";
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {

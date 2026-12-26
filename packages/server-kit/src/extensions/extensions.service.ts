@@ -13,10 +13,10 @@ import {
   type StoreAppView,
 } from "@cartforge/types";
 import { APP_SETTINGS_SCHEMAS, readAppSettings } from "@cartforge/validation";
-import { AuditService } from "../audit/audit.service";
-import { AppException } from "../common/app-exception";
-import { OutboxService } from "../common/outbox.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { AuditService } from "../audit/audit.service.js";
+import { AppException } from "../common/app-exception.js";
+import { OutboxService } from "../common/outbox.service.js";
+import { PrismaService } from "../prisma/prisma.service.js";
 
 export interface ExtensionActor {
   store_id: string;

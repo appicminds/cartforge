@@ -1,6 +1,6 @@
 import { Global, Injectable, Logger, Module } from "@nestjs/common";
 import type { Prisma } from "@cartforge/database";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "../prisma/prisma.service.js";
 
 export interface AuditEntry {
   action: string;

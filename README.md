@@ -21,6 +21,8 @@ apps/
 packages/
   config/      Zod-validated environment loading
   database/    Prisma schema, migrations, client, dev seed
+  server-kit/  Shared server parts (database, Redis, errors, auth decorators, mail, storage,
+               app installs) used by the API and the store apps
   theme-engine/ Theme settings + section schemas, default theme, CSS compiler
   types/       Shared contracts: permissions, roles, API envelopes
   ui/          Design tokens + React component library

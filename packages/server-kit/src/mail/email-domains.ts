@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { EmailDomainRecord } from "@cartforge/types";
-import { AppException } from "../common/app-exception";
-import { API_ENV, type ApiEnv } from "../config/env";
+import { AppException } from "../common/app-exception.js";
+import { API_ENV, type ApiEnv } from "../config/env.js";
 
 /** Mailbox providers whose addresses no store can send as (nobody can verify gmail.com). */
 const FREE_MAIL =
