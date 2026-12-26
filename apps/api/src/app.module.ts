@@ -32,6 +32,7 @@ import { RedisModule } from "./redis/redis.service";
 import { StoresModule } from "./stores/stores.module";
 import { ExtensionsModule } from "./extensions/extensions.module";
 import { PopupsModule } from "./popups/popups.module";
+import { WishlistModule } from "./wishlist/wishlist.module";
 import { ReviewsModule } from "./reviews/reviews.module";
 
 @Module({
@@ -69,6 +70,7 @@ import { ReviewsModule } from "./reviews/reviews.module";
     ExtensionsModule,
     ReviewsModule,
     PopupsModule,
+    WishlistModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],
 })

@@ -1,0 +1,353 @@
+import type { INestApplication } from "@nestjs/common";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createPrismaClient } from "@cartforge/database";
+import { WishlistService } from "../src/wishlist/wishlist.service";
+import { api, createTestApp, login, RUN } from "./app";
+import { TEST_ENV } from "./test-env";
+
+/** Wishlist and Back in stock, step 1 (docs/APPS.md §8): data, admin and storefront API. */
+describe("wishlist app", () => {
+  let app: INestApplication;
+  let edition: string | undefined;
+  let preview: string | undefined;
+  let owner: ReturnType<typeof api>;
+  let storeId = "";
+  let ip = 0;
+  let dress: { id: string; variants: { id: string; title: string }[] };
+  let coat: { id: string; variants: { id: string; title: string }[] };
+  const prisma = createPrismaClient(TEST_ENV.DATABASE_URL);
+  const http = () => request(app.getHttpServer());
+  const guestKey = `guest_${RUN}_${"k".repeat(24)}`.slice(0, 48);
+  const otherKey = `other_${RUN}_${"q".repeat(24)}`.slice(0, 48);
+  const shop = (method: "get" | "post" | "delete", path: string, key: string | null = guestKey) => {
+    const agent = http();
+    const r = agent[method](`/api/v1/storefront/wishlist${path}`)
+      .set("X-Store-Id", storeId)
+      .set("X-Shopper-Ip", `198.51.100.${(ip += 1) % 250}`);
+    return key ? r.set("X-Wishlist-Key", key) : r;
+  };
+  const size = (p: typeof dress, s: string) => p.variants.find((v) => v.title.endsWith(s))!;
+
+  async function product(title: string, stock: Record<string, number>, price = 5000) {
+    const p = (
+      await owner.post("/products", { title, status: "active", price_minor: price }).expect(201)
+    ).body.data;
+    await owner
+      .put(`/products/${p.id}/options`, {
+        options: [{ name: "Size", values: Object.keys(stock) }],
+        confirm_removals: true,
+      })
+      .expect(200);
+    const detail = (await owner.get(`/products/${p.id}`).expect(200)).body.data;
+    await owner
+      .patch(`/products/${p.id}/variants`, {
+        variant_ids: detail.variants.map((v: { id: string }) => v.id),
+        set: { price_minor: price, inventory_tracking: true },
+      })
+      .expect(200);
+    for (const v of detail.variants as { id: string; title: string }[]) {
+      const qty = stock[v.title] ?? 0;
+      if (qty)
+        await owner
+          .post("/inventory/adjustments", {
+            variant_id: v.id,
+            mode: "set",
+            quantity: qty,
+            reason: "received",
+          })
+          .expect(201);
+    }
+    return { id: p.id as string, variants: detail.variants as { id: string; title: string }[] };
+  }
+
+  beforeAll(async () => {
+    edition = process.env.CARTFORGE_EDITION;
+    preview = process.env.CARTFORGE_PREVIEW_APPS;
+    process.env.CARTFORGE_EDITION = "saas";
+    process.env.CARTFORGE_PREVIEW_APPS = "wishlist";
+    app = await createTestApp();
+    const merchant = await login(app, "other@cartforge.test");
+    storeId = (
+      await http()
+        .post("/api/v1/stores")
+        .set("Cookie", merchant.cookies)
+        .set("X-CSRF-Token", merchant.csrf)
+        .send({ store_name: `Wishlist shop ${RUN}`, currency: "PKR" })
+        .expect(201)
+    ).body.data.store_id;
+    await prisma.store.update({ where: { id: storeId }, data: { status: "active" } });
+    owner = api(app, merchant, storeId);
+    dress = await product(`Black linen dress ${RUN}`, { S: 4, M: 0, L: 2 }, 8000);
+    coat = await product(`Wool overcoat ${RUN}`, { S: 2, M: 1 }, 20000);
+  });
+
+  afterAll(async () => {
+    if (edition === undefined) delete process.env.CARTFORGE_EDITION;
+    else process.env.CARTFORGE_EDITION = edition;
+    if (preview === undefined) delete process.env.CARTFORGE_PREVIEW_APPS;
+    else process.env.CARTFORGE_PREVIEW_APPS = preview;
+    await prisma.$disconnect();
+    await app.close();
+  });
+
+  it("does nothing until the app is installed", async () => {
+    await shop("get", "/config").expect(404);
+    await shop("post", "/items").send({ product_id: dress.id }).expect(404);
+    await owner.get("/wishlist/dashboard").expect(404);
+    await owner.post("/apps/wishlist/install").expect(201);
+    const cfg = (await shop("get", "/config").expect(200)).body.data;
+    expect(cfg).toMatchObject({
+      enabled: true,
+      card_heart: true,
+      one_tap_notify: true,
+      guests: true,
+      show_count: false,
+    });
+    expect(cfg.consent_text).toContain(`Wishlist shop ${RUN}`);
+  });
+
+  it("lets a guest save, see and remove products, keyed by their browser", async () => {
+    await shop("get", "", null).expect(422);
+    await shop("get", "", "short").expect(422);
+    const empty = await shop("get", "").expect(200);
+    expect(empty.headers["cache-control"]).toBe("no-store");
+    expect(empty.body.data).toMatchObject({ items: [], product_ids: [], signed_in: false });
+
+    await shop("post", "/items")
+      .send({ product_id: dress.id, variant_id: size(dress, "S").id })
+      .expect(200);
+    await shop("post", "/items").send({ product_id: dress.id }).expect(200); // again: no change
+    const list = (await shop("post", "/items").send({ product_id: coat.id }).expect(200)).body.data;
+    expect(list.product_ids).toEqual([coat.id, dress.id]);
+    const item = list.items.find((i: { product_id: string }) => i.product_id === dress.id);
+    expect(item).toMatchObject({ saved_price_minor: 8000, available: true, label: null });
+    // The key is stored hashed, never as sent.
+    const row = await prisma.wishlist.findFirst({
+      where: { store_id: storeId, customer_id: null },
+    });
+    expect(row?.guest_key_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(row?.guest_key_hash).not.toContain(guestKey);
+
+    // Someone else's browser sees their own (empty) list.
+    expect((await shop("get", "", otherKey).expect(200)).body.data.items).toEqual([]);
+
+    const removed = (await shop("delete", `/items/${coat.id}`).expect(200)).body.data;
+    expect(removed.product_ids).toEqual([dress.id]);
+    await shop("post", "/items")
+      .send({ product_id: "00000000-0000-4000-8000-00000000ffff" })
+      .expect(404);
+  });
+
+  it("labels a price drop against the price when saved", async () => {
+    const detail = (await owner.get(`/products/${dress.id}`).expect(200)).body.data;
+    await owner
+      .patch(`/products/${dress.id}/variants`, {
+        variant_ids: detail.variants.map((v: { id: string }) => v.id),
+        set: { price_minor: 6000 },
+      })
+      .expect(200);
+    const item = (await shop("get", "").expect(200)).body.data.items[0];
+    expect(item).toMatchObject({
+      price_minor: 6000,
+      saved_price_minor: 8000,
+      label: "price_dropped",
+    });
+  });
+
+  it("shares a read-only list that never says whose it is", async () => {
+    const token = (await shop("post", "/share").expect(200)).body.data.share_token;
+    expect(token).toMatch(/^[A-Za-z0-9_-]{16,32}$/);
+    expect((await shop("post", "/share").expect(200)).body.data.share_token).toBe(token);
+    const shared = await shop("get", `/shared/${token}`, null).expect(200);
+    expect(shared.body.data.items.map((i: { product_id: string }) => i.product_id)).toEqual([
+      dress.id,
+    ]);
+    const text = JSON.stringify(shared.body);
+    for (const leak of ["email", "customer", "guest", "wishlist_id", "share_token"])
+      expect(text).not.toContain(leak);
+    await shop("get", "/shared/nope-not-a-real-token", null).expect(404);
+    await owner.patch("/apps/wishlist/settings", { share: false }).expect(200);
+    await shop("get", `/shared/${token}`, null).expect(404);
+    await owner.patch("/apps/wishlist/settings", { share: true }).expect(200);
+  });
+
+  let customerToken = "";
+  const zara = `zara-${RUN}@example.com`;
+
+  it("one-tap Notify me for a signed-in shopper uses their account email", async () => {
+    customerToken = (
+      await http()
+        .post("/api/v1/storefront/account/register")
+        .set("X-Store-Id", storeId)
+        .send({ email: zara, password: "Correct-horse-9", first_name: "Zara", last_name: "Ali" })
+        .expect(200)
+    ).body.data.token;
+    const res = await shop("post", "/notify", null)
+      .set("X-Customer-Token", customerToken)
+      .send({ variant_id: size(dress, "M").id, add_to_wishlist: true })
+      .expect(200);
+    expect(res.body.data).toEqual({ email_hint: "z•••@example.com", added_to_wishlist: true });
+    const alert = await prisma.stockAlert.findFirst({ where: { store_id: storeId, email: zara } });
+    expect(alert?.customer_id).not.toBeNull();
+    const mine = (await shop("get", "", null).set("X-Customer-Token", customerToken).expect(200))
+      .body.data;
+    expect(mine).toMatchObject({ signed_in: true, product_ids: [dress.id] });
+    // Saved after the price fell, so no "price dropped" for this shopper.
+    expect(mine.items[0]).toMatchObject({
+      saved_price_minor: 6000,
+      label: "sold_out",
+      available: false,
+      variant_title: "M",
+    });
+  });
+
+  it("a guest types their email once; bots get nothing saved", async () => {
+    await shop("post", "/notify", otherKey)
+      .send({ variant_id: size(dress, "M").id })
+      .expect(422);
+    const res = await shop("post", "/notify", otherKey)
+      .send({
+        variant_id: size(dress, "M").id,
+        email: `Guest-${RUN}@Example.com`,
+        add_to_wishlist: true,
+        marketing: true,
+      })
+      .expect(200);
+    expect(res.body.data.added_to_wishlist).toBe(true);
+    const guest = await prisma.customer.findFirst({
+      where: { store_id: storeId, email: `guest-${RUN}@example.com` },
+    });
+    expect(guest?.accepts_marketing).toBe(true);
+    await shop("post", "/notify", otherKey)
+      .send({ variant_id: size(dress, "M").id, email: `bot-${RUN}@example.com`, website: "x" })
+      .expect(200);
+    expect(
+      await prisma.stockAlert.count({
+        where: { store_id: storeId, email: `bot-${RUN}@example.com` },
+      }),
+    ).toBe(0);
+  });
+
+  it("joins the guest list to the account on sign-in", async () => {
+    await shop("post", "/items", otherKey).send({ product_id: coat.id }).expect(200);
+    await shop("post", "/merge", otherKey).expect(401);
+    const merged = (
+      await shop("post", "/merge", otherKey).set("X-Customer-Token", customerToken).expect(200)
+    ).body.data;
+    expect(merged.product_ids.sort()).toEqual([coat.id, dress.id].sort());
+    expect((await shop("get", "", otherKey).expect(200)).body.data.items).toEqual([]);
+  });
+
+  it("Most wanted ranks by saves and waiting, and won't email while sold out", async () => {
+    const wanted = (await owner.get("/wishlist/most-wanted").expect(200)).body.data;
+    expect(wanted[0]).toMatchObject({
+      product_id: dress.id,
+      saves: 2,
+      waiting: 2,
+      stock: "sold_out",
+      sold_out_variants: ["M"],
+      variant_title: "M",
+    });
+    expect((await owner.get("/wishlist/most-wanted?filter=low").expect(200)).body.data).toEqual([
+      expect.objectContaining({ product_id: coat.id, stock: "low", available: 3 }),
+    ]);
+    expect(
+      (await owner.get(`/wishlist/most-wanted?q=${encodeURIComponent("overcoat")}`).expect(200))
+        .body.data,
+    ).toHaveLength(1);
+    await owner.post(`/wishlist/most-wanted/${dress.id}/notify`).expect(409);
+  });
+
+  it("lists requests for the admin and exports them as CSV", async () => {
+    const res = (await owner.get("/wishlist/requests").expect(200)).body;
+    expect(res).toMatchObject({ total: 2, waiting: 2, sent: 0 });
+    const signedIn = res.data.find((r: { email: string }) => r.email === zara);
+    expect(signedIn).toMatchObject({
+      signed_in: true,
+      variant_title: "M",
+      notified_at: null,
+      ordered: false,
+    });
+    const csv = await owner.get("/wishlist/requests.csv").expect(200);
+    expect(csv.headers["content-type"]).toContain("text/csv");
+    expect(csv.text.split("\n")[0]).toBe(
+      "Email,Signed in,Product,Size,Asked,Emailed,Clicked,Ordered",
+    );
+    expect(csv.text).toContain(`${zara},Yes,Black linen dress ${RUN},M,`);
+  });
+
+  it("emails waiting shoppers once the size is back, and logs it for the dashboard", async () => {
+    await owner
+      .post("/inventory/adjustments", {
+        variant_id: size(dress, "M").id,
+        mode: "set",
+        quantity: 5,
+        reason: "received",
+      })
+      .expect(201);
+    // The automatic sweep may beat us to it; either way everyone is emailed once.
+    let sent = 0;
+    const now = await owner.post(`/wishlist/most-wanted/${dress.id}/notify`);
+    if (now.status === 200) sent = now.body.data.sent;
+    else expect(now.status).toBe(409);
+    const logged = () =>
+      prisma.wishlistEmail.count({ where: { store_id: storeId, kind: "back_in_stock" } });
+    for (let i = 0; i < 30; i++) {
+      if ((await logged()) === 2) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(sent).toBeLessThanOrEqual(2);
+    expect(await prisma.stockAlert.count({ where: { store_id: storeId, notified_at: null } })).toBe(
+      0,
+    );
+    expect(
+      await prisma.wishlistEmail.count({ where: { store_id: storeId, kind: "back_in_stock" } }),
+    ).toBe(2);
+    const mine = (await shop("get", "", null).set("X-Customer-Token", customerToken).expect(200))
+      .body.data;
+    expect(mine.items.find((i: { product_id: string }) => i.product_id === dress.id).label).toBe(
+      "back_in_stock",
+    );
+  });
+
+  it("dashboard: metrics, usage against the plan, most wanted and checklist", async () => {
+    const d = (await owner.get("/wishlist/dashboard").expect(200)).body.data;
+    expect(d.metrics.saves.value).toBe(3);
+    expect(d.metrics.requests.value).toBe(2);
+    expect(d.metrics.emails_sent.value).toBe(2);
+    expect(d.metrics.saves.previous).toBeNull(); // nothing before this period
+    expect(d.metrics.saves.daily).toHaveLength(30);
+    expect(d.week).toHaveLength(7);
+    expect(d.week[6]).toBe(3);
+    // Back-in-stock emails don't count against the allowance.
+    expect(d.usage).toMatchObject({ used: 0, allowance: expect.any(Number) });
+    expect(d.most_wanted[0].product_id).toBe(dress.id);
+    expect(d.setup.steps.map((s: { key: string; state: string }) => [s.key, s.state])).toEqual([
+      ["heart", "done"],
+      ["look", "todo"],
+      ["emails", "todo"],
+      ["test_email", "todo"],
+    ]);
+  });
+
+  it("guests can be switched off: then only signed-in shoppers save", async () => {
+    await owner.patch("/apps/wishlist/settings", { guests: false }).expect(200);
+    await shop("post", "/items").send({ product_id: coat.id }).expect(401);
+    await shop("post", "/items", null)
+      .set("X-Customer-Token", customerToken)
+      .send({ product_id: coat.id })
+      .expect(200);
+    await owner.patch("/apps/wishlist/settings", { guests: true }).expect(200);
+  });
+
+  it("purges the store's wishlists after uninstall", async () => {
+    const before = await prisma.wishlist.count({ where: { store_id: storeId } });
+    expect(before).toBeGreaterThan(0);
+    const service = app.get(WishlistService);
+    await prisma.$transaction((tx) => service.purgeStore(tx, storeId));
+    expect(await prisma.wishlist.count({ where: { store_id: storeId } })).toBe(0);
+    expect(await prisma.wishlistItem.count({ where: { store_id: storeId } })).toBe(0);
+    expect(await prisma.wishlistEmail.count({ where: { store_id: storeId } })).toBe(0);
+  });
+});

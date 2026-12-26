@@ -306,6 +306,44 @@ export class StorefrontService {
     };
   }
 
+  /**
+   * Active products by id, in the order given, priced for the market: the same cards as
+   * collection pages (Wishlist page, shared lists). Missing or hidden products are left out.
+   */
+  async byIds(
+    storeId: string,
+    market: ResolvedMarket,
+    ids: string[],
+  ): Promise<StorefrontProduct[]> {
+    if (!ids.length) return [];
+    const rows = await this.prisma.product.findMany({
+      where: {
+        id: { in: ids },
+        store_id: storeId,
+        status: "active",
+        deleted_at: null,
+        ...(market.id && !market.is_primary
+          ? { NOT: { hidden_market_ids: { has: market.id } } }
+          : {}),
+      },
+      include: PRODUCT_INCLUDE,
+    });
+    if (!rows.length) return [];
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const cats = await this.visibleCategories(storeId);
+    const ratings = await this.showsRatings(storeId);
+    const ordered = ids.filter((id) => byId.has(id));
+    return this.withLabels(
+      storeId,
+      await this.inMarket(
+        ordered.map((id) =>
+          this.toPublic(byId.get(id)!, market.pricing.store_currency, cats, ratings),
+        ),
+        market,
+      ),
+    );
+  }
+
   /** Product by handle; a renamed published product resolves via its redirect. */
   async byHandle(
     storeId: string,

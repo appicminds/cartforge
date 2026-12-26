@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import type { StockAlertView } from "@cartforge/types";
 import { renderEmail } from "../mail/layout";
@@ -24,8 +25,16 @@ export class StockAlertsService {
     private readonly domains: DomainsService,
   ) {}
 
-  /** Saves a shopper's request; repeat requests for the same variant are merged. */
-  async request(storeId: string, variantId: string, email: string): Promise<boolean> {
+  /**
+   * Saves a shopper's request; repeat requests for the same variant are merged.
+   * `customerId`: a signed-in shopper (Wishlist app's one-tap Notify me).
+   */
+  async request(
+    storeId: string,
+    variantId: string,
+    email: string,
+    customerId?: string | null,
+  ): Promise<boolean> {
     const variant = await this.prisma.productVariant.findFirst({
       where: {
         id: variantId,
@@ -42,8 +51,17 @@ export class StockAlertsService {
     if (pending >= MAX_PER_VARIANT) return true;
     await this.prisma.stockAlert.upsert({
       where: { variant_id_email: { variant_id: variantId, email: email.toLowerCase() } },
-      create: { store_id: storeId, variant_id: variantId, email: email.toLowerCase() },
-      update: { notified_at: null, created_at: new Date() },
+      create: {
+        store_id: storeId,
+        variant_id: variantId,
+        email: email.toLowerCase(),
+        customer_id: customerId ?? null,
+      },
+      update: {
+        notified_at: null,
+        created_at: new Date(),
+        ...(customerId ? { customer_id: customerId } : {}),
+      },
     });
     return true;
   }
@@ -92,7 +110,7 @@ export class StockAlertsService {
                       AND loc.status = 'active' AND loc.fulfills_online_orders
                     WHERE l.variant_id = v.id) > 0)`;
       let sent = 0;
-      for (const { variant_id } of ready) sent += await this.notify(storeId, variant_id);
+      for (const { variant_id } of ready) sent += await this.notifyVariant(storeId, variant_id);
       return sent;
     } catch (err) {
       this.log.error(`Back-in-stock sweep failed: ${(err as Error).message}`);
@@ -100,10 +118,11 @@ export class StockAlertsService {
     }
   }
 
-  private async notify(storeId: string, variantId: string): Promise<number> {
+  /** Emails everyone waiting for this variant, once each. Call only when it is buyable. */
+  async notifyVariant(storeId: string, variantId: string): Promise<number> {
     const variant = await this.prisma.productVariant.findUnique({
       where: { id: variantId },
-      select: { title: true, product: { select: { title: true, handle: true } } },
+      select: { title: true, product: { select: { id: true, title: true, handle: true } } },
     });
     const store = await this.prisma.store.findUnique({
       where: { id: storeId },
@@ -127,6 +146,16 @@ export class StockAlertsService {
         : variant.product.title;
     const brand = await this.brands.of(storeId, store.name);
     for (const a of claimed) {
+      // Logged for the Wishlist app's dashboard and daily email cap.
+      await this.prisma.wishlistEmail.create({
+        data: {
+          store_id: storeId,
+          kind: "back_in_stock",
+          email: a.email,
+          product_id: variant.product.id,
+          token: randomBytes(16).toString("hex"),
+        },
+      });
       await this.mailer.send({
         to: a.email,
         subject: `Back in stock: ${variant.product.title}`,

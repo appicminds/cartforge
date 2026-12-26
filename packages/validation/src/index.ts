@@ -21,3 +21,4 @@ export * from "./store-settings.js";
 export * from "./apps.js";
 export * from "./reviews.js";
 export * from "./popups.js";
+export * from "./wishlist.js";
