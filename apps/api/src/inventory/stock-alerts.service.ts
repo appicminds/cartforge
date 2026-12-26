@@ -1,14 +1,18 @@
 import { randomBytes } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import type { StockAlertView } from "@cartforge/types";
+import { readAppSettings, type WishlistSettings } from "@cartforge/validation";
 import { renderEmail } from "../mail/layout";
 import { Mailer } from "../mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { variantStock } from "../wishlist/wishlist-stock";
 
 /** Storefront visits sweep for restocked variants at most this often per store. */
 const SWEEP_MS = 5 * 60_000;
+/** With the Wishlist app, the next batch for a short-stocked variant waits this long. */
+const BATCH_GAP_MS = 86_400_000;
 /** Requests kept per variant at most (guards against filling the table). */
 const MAX_PER_VARIANT = 2000;
 
@@ -118,8 +122,14 @@ export class StockAlertsService {
     }
   }
 
-  /** Emails everyone waiting for this variant, once each. Call only when it is buyable. */
-  async notifyVariant(storeId: string, variantId: string): Promise<number> {
+  /**
+   * Emails everyone waiting for this variant, once each. Call only when it is buyable.
+   * With the Wishlist app installed: its "Back in stock" switch applies, and when stock
+   * is short only `batch_per_unit` shoppers per unit are emailed, first asked first; the
+   * rest wait a day for the next batch. `force` (the admin's "Email waiting shoppers
+   * now") skips the switch and the wait, not the batch size.
+   */
+  async notifyVariant(storeId: string, variantId: string, force = false): Promise<number> {
     const variant = await this.prisma.productVariant.findUnique({
       where: { id: variantId },
       select: { title: true, product: { select: { id: true, title: true, handle: true } } },
@@ -129,10 +139,43 @@ export class StockAlertsService {
       select: { name: true, contact_email: true },
     });
     if (!variant || !store) return 0;
+    const app = await this.prisma.storeApp.findFirst({
+      where: { store_id: storeId, app_key: "wishlist", status: "installed" },
+      select: { settings: true },
+    });
+    const wl = app ? (readAppSettings("wishlist", app.settings) as WishlistSettings) : null;
+    if (wl && !wl.back_in_stock_email && !force) return 0;
+    let limit = MAX_PER_VARIANT;
+    if (wl) {
+      const units = (await variantStock(this.prisma, storeId, [variant.product.id])).find(
+        (v) => v.id === variantId,
+      )?.available;
+      if (units !== null && units !== undefined) {
+        limit = Math.min(limit, units * wl.batch_per_unit);
+        if (!limit) return 0;
+        if (!force) {
+          const recent = await this.prisma.stockAlert.count({
+            where: {
+              variant_id: variantId,
+              notified_at: { gt: new Date(Date.now() - BATCH_GAP_MS) },
+            },
+          });
+          const waiting = await this.prisma.stockAlert.count({
+            where: { variant_id: variantId, notified_at: null },
+          });
+          if (recent && waiting > limit) return 0;
+        }
+      }
+    }
     // Claimed before sending, so two sweeps never email the same person twice.
     const claimed = await this.prisma.$queryRaw<{ id: string; email: string }[]>`
       UPDATE stock_alerts SET notified_at = now()
-      WHERE variant_id = ${variantId}::uuid AND notified_at IS NULL
+      WHERE id IN (
+        SELECT id FROM stock_alerts
+        WHERE variant_id = ${variantId}::uuid AND notified_at IS NULL
+        ORDER BY created_at ASC, id ASC
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED)
       RETURNING id, email`;
     if (!claimed.length) return 0;
     const link =
@@ -147,15 +190,23 @@ export class StockAlertsService {
     const brand = await this.brands.of(storeId, store.name);
     for (const a of claimed) {
       // Logged for the Wishlist app's dashboard and daily email cap.
+      const token = randomBytes(16).toString("hex");
       await this.prisma.wishlistEmail.create({
         data: {
           store_id: storeId,
           kind: "back_in_stock",
           email: a.email,
           product_id: variant.product.id,
-          token: randomBytes(16).toString("hex"),
+          token,
         },
       });
+      // With the app, the button and an open pixel go through the store's tracking links.
+      const [click, pixel] = wl
+        ? await Promise.all([
+            this.domains.storefrontLink(storeId, `/wishlist/t/c/${token}`),
+            this.domains.storefrontLink(storeId, `/wishlist/t/o/${token}`),
+          ])
+        : [null, null];
       await this.mailer.send({
         to: a.email,
         subject: `Back in stock: ${variant.product.title}`,
@@ -169,7 +220,8 @@ export class StockAlertsService {
           paragraphs: [
             `Good news: ${name} is available again at ${store.name}. Stock can be limited, so order soon if you'd like it.`,
           ],
-          button: link ? { label: "Shop now", url: link } : undefined,
+          button: link ? { label: "Shop now", url: click ?? link } : undefined,
+          pixel: pixel ?? undefined,
           footer:
             "You asked us to email you when this item was back. We won't email you about it again.",
         }),

@@ -171,50 +171,51 @@ model Store {
   created_at              DateTime    @default(now()) @db.Timestamptz(3)
   updated_at              DateTime    @updatedAt @db.Timestamptz(3)
 
-  domains             StoreDomain[]
-  roles               Role[]
-  memberships         StoreMembership[]
-  invitations         StoreInvitation[]
-  payment_accounts    PaymentAccount[]
-  customers           Customer[]
-  audit_logs          AuditLog[]
-  products            Product[]
-  markets             Market[]
-  discounts           Discount[]
-  sales               Sale[]
-  themes              Theme[]
-  menus               Menu[]
-  pages               Page[]
-  blogs               Blog[]
-  saved_sections      SavedSection[]
-  addon_groups        AddonGroup[]
-  labels              Label[]
-  colors              StoreColor[]
-  import_jobs         ImportJob[]
-  stock_alerts        StockAlert[]
-  apps                StoreApp[]
-  reviews             Review[]
-  product_questions   ProductQuestion[]
-  review_requests     ReviewRequest[]
-  review_unsubscribes ReviewUnsubscribe[]
-  review_votes        ReviewVote[]
-  review_reports      ReviewReport[]
-  review_attributes   ReviewAttribute[]
-  review_answers      ReviewAttributeValue[]
-  review_email_events ReviewEmailEvent[]
-  articles            Article[]
-  variants            ProductVariant[]
-  media               MediaAsset[]
-  inventory_locations InventoryLocation[]
-  categories          Category[]
-  collections         Collection[]
-  tags                ProductTag[]
-  review_highlights   ReviewHighlight[]
-  signup_forms        SignupForm[]
-  form_signups        FormSignup[]
-  wishlists           Wishlist[]
-  wishlist_items      WishlistItem[]
-  wishlist_emails     WishlistEmail[]
+  domains               StoreDomain[]
+  roles                 Role[]
+  memberships           StoreMembership[]
+  invitations           StoreInvitation[]
+  payment_accounts      PaymentAccount[]
+  customers             Customer[]
+  audit_logs            AuditLog[]
+  products              Product[]
+  markets               Market[]
+  discounts             Discount[]
+  sales                 Sale[]
+  themes                Theme[]
+  menus                 Menu[]
+  pages                 Page[]
+  blogs                 Blog[]
+  saved_sections        SavedSection[]
+  addon_groups          AddonGroup[]
+  labels                Label[]
+  colors                StoreColor[]
+  import_jobs           ImportJob[]
+  stock_alerts          StockAlert[]
+  apps                  StoreApp[]
+  reviews               Review[]
+  product_questions     ProductQuestion[]
+  review_requests       ReviewRequest[]
+  review_unsubscribes   ReviewUnsubscribe[]
+  review_votes          ReviewVote[]
+  review_reports        ReviewReport[]
+  review_attributes     ReviewAttribute[]
+  review_answers        ReviewAttributeValue[]
+  review_email_events   ReviewEmailEvent[]
+  articles              Article[]
+  variants              ProductVariant[]
+  media                 MediaAsset[]
+  inventory_locations   InventoryLocation[]
+  categories            Category[]
+  collections           Collection[]
+  tags                  ProductTag[]
+  review_highlights     ReviewHighlight[]
+  signup_forms          SignupForm[]
+  form_signups          FormSignup[]
+  wishlists             Wishlist[]
+  wishlist_items        WishlistItem[]
+  wishlist_emails       WishlistEmail[]
+  wishlist_unsubscribes WishlistUnsubscribe[]
 
   @@map("stores")
 }
@@ -2480,4 +2481,18 @@ model WishlistEmail {
   @@index([store_id, sent_at])
   @@index([store_id, email, sent_at])
   @@map("wishlist_emails")
+}
+
+/// Shoppers who asked for no more price-drop, low-stock or reminder emails from a store.
+model WishlistUnsubscribe {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  /// Lower-cased.
+  email      String   @db.VarChar(254)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, email])
+  @@map("wishlist_unsubscribes")
 }

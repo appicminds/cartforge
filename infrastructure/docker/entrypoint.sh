@@ -112,8 +112,8 @@ case "$role" in
 
   scheduler)
     load_env
-    # Scheduled jobs: sales every 15 minutes, review-request emails hourly,
-    # and the data of apps uninstalled 30+ days ago once a day.
+    # Scheduled jobs: sales every 15 minutes, review-request and wishlist emails
+    # hourly, and the data of apps uninstalled 30+ days ago once a day.
     as_node node -e '
       const run = (job) => async () => {
         try {
@@ -131,6 +131,7 @@ case "$role" in
       };
       every("sales", 15);
       every("reviews", 60);
+      every("wishlist", 60);
       every("apps", 24 * 60);
     '
     ;;

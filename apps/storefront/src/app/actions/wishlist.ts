@@ -192,3 +192,28 @@ export async function mergeGuestWishlist(): Promise<void> {
     // The guest list stays in this browser; it can join next time.
   }
 }
+
+// ───────────── Wishlist emails: unsubscribe ─────────────
+
+const EMAIL_TOKEN = /^[a-f0-9]{32}$/;
+
+/** The unsubscribe page: already out (true), not yet (false), or an unknown link (null). */
+export async function wishlistUnsubscribed(token: string): Promise<boolean | null> {
+  if (!EMAIL_TOKEN.test(token)) return null;
+  try {
+    const res = await call(`/unsubscribe/${token}`, { method: "GET" });
+    return (await data<{ unsubscribed: boolean }>(res))?.unsubscribed ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** "Unsubscribe from wishlist emails" (a button, so link scanners can't trigger it). */
+export async function unsubscribeWishlist(token: string): Promise<{ ok: boolean }> {
+  if (!EMAIL_TOKEN.test(token)) return { ok: false };
+  try {
+    return { ok: (await call(`/unsubscribe/${token}`, { method: "POST" })).status === 204 };
+  } catch {
+    return { ok: false };
+  }
+}

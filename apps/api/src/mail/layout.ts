@@ -7,7 +7,8 @@
 
 export interface EmailItem {
   title: string;
-  quantity: number;
+  /** Left out on emails about saved items, which have no quantity. */
+  quantity?: number;
   /** Shopper choices, already joined ("Sheila: Standard"). */
   detail?: string;
   /** Already formatted ("PKR 4,799"); omitted on emails that don't show prices. */
@@ -105,7 +106,7 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
                     }</td>`
                   : ""
               }
-              <td style="padding:12px 0;border-bottom:1px solid ${LINE};font:15px/1.5 ${FONT};color:${INK};vertical-align:top">${esc(i.title)}${i.detail ? `<br><span style="color:${MUTED};font-size:13px">${esc(i.detail)}</span>` : ""}<br><span style="color:${MUTED};font-size:13px">Qty ${i.quantity}</span></td>
+              <td style="padding:12px 0;border-bottom:1px solid ${LINE};font:15px/1.5 ${FONT};color:${INK};vertical-align:top">${esc(i.title)}${i.detail ? `<br><span style="color:${MUTED};font-size:13px">${esc(i.detail)}</span>` : ""}${i.quantity === undefined ? "" : `<br><span style="color:${MUTED};font-size:13px">Qty ${i.quantity}</span>`}</td>
               <td align="right" style="padding:12px 0;border-bottom:1px solid ${LINE};font:15px/1.5 ${FONT};color:${INK};white-space:nowrap;vertical-align:top">${i.amount ? esc(i.amount) : ""}</td>
             </tr>`,
           )
@@ -188,7 +189,7 @@ ${c.pixel ? `<img src="${esc(c.pixel)}" width="1" height="1" alt="" style="displ
     ...(c.paragraphs ?? []).flatMap((s) => [s, ""]),
     ...(c.items ?? []).map(
       (i) =>
-        `${i.quantity} × ${i.title}${i.detail ? ` (${i.detail})` : ""}${i.amount ? ` — ${i.amount}` : ""}`,
+        `${i.quantity === undefined ? "" : `${i.quantity} × `}${i.title}${i.detail ? ` (${i.detail})` : ""}${i.amount ? ` — ${i.amount}` : ""}`,
     ),
     ...(c.items?.length ? [""] : []),
     ...(c.totals ?? []).map(([l, v]) => `${l}: ${v}`),

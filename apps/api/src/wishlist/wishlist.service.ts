@@ -221,7 +221,7 @@ export class WishlistService {
           : "It's still sold out. Add stock first.",
       );
     let sent = 0;
-    for (const v of ready) sent += await this.alerts.notifyVariant(storeId, v.id);
+    for (const v of ready) sent += await this.alerts.notifyVariant(storeId, v.id, true);
     return { sent };
   }
 
@@ -230,6 +230,7 @@ export class WishlistService {
     await tx.wishlistItem.deleteMany({ where: { store_id: storeId } });
     await tx.wishlist.deleteMany({ where: { store_id: storeId } });
     await tx.wishlistEmail.deleteMany({ where: { store_id: storeId } });
+    // Unsubscribes are kept, so a reinstall never emails someone who said no.
   }
 
   private async withOutcome(

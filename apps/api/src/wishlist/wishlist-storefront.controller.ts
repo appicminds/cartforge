@@ -24,8 +24,11 @@ import {
 import {
   storefrontNotifySchema,
   storefrontWishlistAddSchema,
+  storefrontWishlistEmailEventSchema,
+  wishlistEmailTokenSchema,
   type StorefrontNotifyInput,
   type StorefrontWishlistAddInput,
+  type StorefrontWishlistEmailEventInput,
 } from "@cartforge/validation";
 import { Public } from "../auth/decorators";
 import { RateLimitService } from "../auth/rate-limit.service";
@@ -33,6 +36,7 @@ import { AppException } from "../common/app-exception";
 import { ApiZodBody } from "../common/openapi";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { StorefrontService } from "../storefront/storefront.service";
+import { WishlistEmailsService } from "./wishlist-emails.service";
 import { WishlistStorefrontService, type WishlistShopper } from "./wishlist-storefront.service";
 
 const NO_STORE = "no-store";
@@ -60,6 +64,7 @@ export class WishlistStorefrontController {
     private readonly storefront: StorefrontService,
     private readonly wishlist: WishlistStorefrontService,
     private readonly limits: RateLimitService,
+    private readonly emails: WishlistEmailsService,
   ) {}
 
   @Get("config")
@@ -192,5 +197,60 @@ export class WishlistStorefrontController {
       data: await this.wishlist.notify(store.id, market, shopper(req), body),
       request_id: String(req.id),
     };
+  }
+  // ── Wishlist emails: open and click tracking, unsubscribe. These work after an
+  // uninstall too, so a shopper can always unsubscribe. ──
+
+  @Post("email-events")
+  @HttpCode(HttpStatus.OK)
+  @ApiZodBody(storefrontWishlistEmailEventSchema)
+  @ApiOperation({ summary: "A Wishlist email was opened or clicked; a click says where to go" })
+  async emailEvent(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodValidationPipe(storefrontWishlistEmailEventSchema))
+    body: StorefrontWishlistEmailEventInput,
+  ): Promise<DetailResponse<{ path: string }>> {
+    res.setHeader("Cache-Control", NO_STORE);
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    await this.limits.hit(`wishlist-email-event:${store.id}:${shopperIp(req)}`, 300, 3600);
+    const found = await this.emails.event(store.id, body.token, body.kind);
+    if (!found) throw AppException.notFound("Email");
+    return { data: found, request_id: String(req.id) };
+  }
+
+  @Get("unsubscribe/:token")
+  @ApiOperation({ summary: "Whether this Wishlist email's address is already unsubscribed" })
+  async unsubscribed(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param("token") token: string,
+  ): Promise<DetailResponse<{ unsubscribed: boolean }>> {
+    res.setHeader("Cache-Control", NO_STORE);
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    await this.limits.hit(`wishlist-unsub:${store.id}:${shopperIp(req)}`, 60, 3600);
+    const state = wishlistEmailTokenSchema.safeParse(token).success
+      ? await this.emails.unsubscribed(store.id, token)
+      : null;
+    if (state === null) throw AppException.notFound("Email");
+    return { data: { unsubscribed: state }, request_id: String(req.id) };
+  }
+
+  @Post("unsubscribe/:token")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: "No more price-drop, low-stock or reminder emails to this address" })
+  async unsubscribe(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param("token") token: string,
+  ): Promise<void> {
+    res.setHeader("Cache-Control", NO_STORE);
+    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    await this.limits.hit(`wishlist-unsub:${store.id}:${shopperIp(req)}`, 60, 3600);
+    if (
+      !wishlistEmailTokenSchema.safeParse(token).success ||
+      !(await this.emails.unsubscribe(store.id, token))
+    )
+      throw AppException.notFound("Email");
   }
 }

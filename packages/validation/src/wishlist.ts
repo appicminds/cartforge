@@ -52,3 +52,15 @@ export const storefrontNotifySchema = z
   })
   .strict();
 export type StorefrontNotifyInput = z.infer<typeof storefrontNotifySchema>;
+
+/** The id in a Wishlist email's links (open pixel, button, unsubscribe). */
+export const wishlistEmailTokenSchema = z.string().regex(/^[a-f0-9]{32}$/);
+
+/** The storefront reports an open or a click of a Wishlist email. */
+export const storefrontWishlistEmailEventSchema = z
+  .object({
+    token: wishlistEmailTokenSchema,
+    kind: z.enum(["open", "click"]),
+  })
+  .strict();
+export type StorefrontWishlistEmailEventInput = z.infer<typeof storefrontWishlistEmailEventSchema>;

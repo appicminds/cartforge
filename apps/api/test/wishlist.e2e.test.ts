@@ -1,7 +1,11 @@
+import { randomBytes } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createPrismaClient } from "@cartforge/database";
+import { StockAlertsService } from "../src/inventory/stock-alerts.service";
+import { Mailer } from "../src/mail/mailer";
+import { WishlistEmailsService } from "../src/wishlist/wishlist-emails.service";
 import { WishlistService } from "../src/wishlist/wishlist.service";
 import { api, createTestApp, login, RUN } from "./app";
 import { TEST_ENV } from "./test-env";
@@ -339,6 +343,208 @@ describe("wishlist app", () => {
       .send({ product_id: coat.id })
       .expect(200);
     await owner.patch("/apps/wishlist/settings", { guests: true }).expect(200);
+  });
+
+  // ── Step 3: the app's own emails ──
+
+  const DAY = 86_400_000;
+  /** A signed-up shopper with saved items, made straight in the database. */
+  async function saver(
+    name: string,
+    accepts: boolean,
+    items: { product: string; saved: number; daysAgo?: number; variant?: string }[],
+  ) {
+    const email = `${name}-${RUN}@example.com`;
+    const c = await prisma.customer.create({
+      data: { store_id: storeId, email, first_name: name, accepts_marketing: accepts },
+    });
+    const w = await prisma.wishlist.create({ data: { store_id: storeId, customer_id: c.id } });
+    for (const i of items)
+      await prisma.wishlistItem.create({
+        data: {
+          store_id: storeId,
+          wishlist_id: w.id,
+          product_id: i.product,
+          variant_id: i.variant ?? null,
+          saved_price_minor: BigInt(i.saved),
+          created_at: new Date(Date.now() - (i.daysAgo ?? 0) * DAY),
+        },
+      });
+    return email;
+  }
+  const mails = () => vi.mocked(app.get(Mailer).send).mock.calls.map((c) => c[0]);
+  const run = (at = new Date()) => app.get(WishlistEmailsService).run(at, storeId);
+  let amy = "";
+
+  it("price drop: one email to a shopper who said yes, in the store's branding, once", async () => {
+    vi.spyOn(app.get(Mailer), "send");
+    amy = await saver("amy", true, [{ product: dress.id, saved: 8000 }]);
+    const ben = await saver("ben", false, [{ product: dress.id, saved: 8000 }]);
+    const r = await run();
+    expect(r).toMatchObject({ price_drop: 1, low_stock: 0, reminder: 0, waiting: 0 });
+    const sent = mails().filter((m) => m.to === amy);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ fromName: `Wishlist shop ${RUN}`, storeId });
+    expect(sent[0]!.subject).toContain(`Black linen dress ${RUN}`);
+    expect(sent[0]!.text).toContain("Was ");
+    // The store's name and colours lead; only the shared footer line names the platform.
+    expect(sent[0]!.html).toContain(`>Wishlist shop ${RUN}</div>`);
+    expect(sent[0]!.html.match(/ShopsYard/g) ?? []).toHaveLength(1);
+    expect(sent[0]!.html).toMatch(/\/wishlist\/unsubscribe\/[a-f0-9]{32}/);
+    expect(sent[0]!.headers?.["List-Unsubscribe"]).toMatch(/\/wishlist\/unsubscribe\//);
+    // Never anyone else's address in it.
+    expect(sent[0]!.html).not.toContain(ben);
+    expect(mails().some((m) => m.to === ben)).toBe(false);
+    const row = await prisma.wishlistEmail.findFirst({ where: { store_id: storeId, email: amy } });
+    expect(row).toMatchObject({ kind: "price_drop", product_id: dress.id });
+    // Again: nothing new.
+    expect((await run()).price_drop).toBe(0);
+  });
+
+  it("one email a day: the reminder waits until tomorrow, and skips what was bought", async () => {
+    await owner
+      .patch("/apps/wishlist/settings", { reminder_email: true, reminder_days: 7 })
+      .expect(200);
+    const w = await prisma.wishlist.findFirst({
+      where: { store_id: storeId, customer: { email: amy } },
+    });
+    await prisma.wishlistItem.create({
+      data: {
+        store_id: storeId,
+        wishlist_id: w!.id,
+        product_id: coat.id,
+        saved_price_minor: 20000n,
+        created_at: new Date(Date.now() - 10 * DAY),
+      },
+    });
+    expect((await run()).reminder).toBe(0); // amy had one today
+    const tomorrow = new Date(Date.now() + 25 * 3_600_000);
+    expect((await run(tomorrow)).reminder).toBe(1);
+    const last = mails()
+      .filter((m) => m.to === amy)
+      .at(-1)!;
+    expect(last.subject).toContain("Still thinking it over");
+    await owner.patch("/apps/wishlist/settings", { reminder_email: false }).expect(200);
+  });
+
+  it("low stock: emails savers when only a few are left", async () => {
+    await owner
+      .patch("/apps/wishlist/settings", { low_stock_email: true, low_stock_at: 3 })
+      .expect(200);
+    const dan = await saver("dan", true, [{ product: coat.id, saved: 20000 }]);
+    const r = await run();
+    expect(r.low_stock).toBe(1);
+    const mail = mails().find((m) => m.to === dan)!;
+    expect(mail.subject).toContain("Only a few left");
+    expect(mail.text).toContain("Only 3 left");
+    await owner.patch("/apps/wishlist/settings", { low_stock_email: false }).expect(200);
+  });
+
+  it("records opens and clicks; a click opens the product", async () => {
+    const row = await prisma.wishlistEmail.findFirst({
+      where: { store_id: storeId, email: amy, kind: "price_drop" },
+    });
+    const event = (token: string, kind: string) =>
+      http()
+        .post("/api/v1/storefront/wishlist/email-events")
+        .set("X-Store-Id", storeId)
+        .send({ token, kind });
+    await event(row!.token, "open").expect(200);
+    const click = await event(row!.token, "click").expect(200);
+    const handle = (await owner.get(`/products/${dress.id}`).expect(200)).body.data.handle;
+    expect(click.body.data).toEqual({ path: `/products/${handle}` });
+    const after = await prisma.wishlistEmail.findUnique({ where: { id: row!.id } });
+    expect(after?.opened_at).not.toBeNull();
+    expect(after?.clicked_at).not.toBeNull();
+    await event("0".repeat(32), "click").expect(404);
+    await event("not-a-token", "click").expect(422);
+  });
+
+  it("unsubscribe: asks first, then no more wishlist emails to that address", async () => {
+    const row = await prisma.wishlistEmail.findFirst({ where: { store_id: storeId, email: amy } });
+    const path = `/api/v1/storefront/wishlist/unsubscribe/${row!.token}`;
+    const get = () => http().get(path).set("X-Store-Id", storeId);
+    expect((await get().expect(200)).body.data).toEqual({ unsubscribed: false });
+    await http().post(path).set("X-Store-Id", storeId).expect(204);
+    expect((await get().expect(200)).body.data).toEqual({ unsubscribed: true });
+    await http()
+      .get(`/api/v1/storefront/wishlist/unsubscribe/${"f".repeat(32)}`)
+      .set("X-Store-Id", storeId)
+      .expect(404);
+    // A new price drop for amy: nothing goes out.
+    await prisma.wishlistItem.updateMany({
+      where: { store_id: storeId, wishlist: { customer: { email: amy } } },
+      data: { price_emailed_at: null, saved_price_minor: 30000n },
+    });
+    const before = mails().filter((m) => m.to === amy).length;
+    await run(new Date(Date.now() + 50 * 3_600_000));
+    expect(mails().filter((m) => m.to === amy)).toHaveLength(before);
+  });
+
+  it("never goes over the monthly allowance: what's due waits", async () => {
+    const usage = (await owner.get("/wishlist/dashboard").expect(200)).body.data.usage;
+    const fill = usage.allowance - usage.used;
+    await prisma.wishlistEmail.createMany({
+      data: Array.from({ length: fill }, (_, i) => ({
+        store_id: storeId,
+        kind: "price_drop",
+        email: `filler-${i}-${RUN}@example.com`,
+        token: randomBytes(16).toString("hex"),
+      })),
+    });
+    const fay = await saver("fay", true, [{ product: dress.id, saved: 8000 }]);
+    const held = await run();
+    expect(held).toMatchObject({ price_drop: 0, waiting: 1 });
+    expect(mails().some((m) => m.to === fay)).toBe(false);
+    const item = await prisma.wishlistItem.findFirst({
+      where: { store_id: storeId, wishlist: { customer: { email: fay } } },
+    });
+    expect(item?.price_emailed_at).toBeNull();
+    await prisma.wishlistEmail.deleteMany({
+      where: { store_id: storeId, email: { startsWith: "filler-" } },
+    });
+    expect((await run()).price_drop).toBe(1);
+    expect(mails().some((m) => m.to === fay)).toBe(true);
+  });
+
+  it("back in stock: short stock goes out in batches, first asked first", async () => {
+    await owner.patch("/apps/wishlist/settings", { batch_per_unit: 1 }).expect(200);
+    const hat = await product(`Straw hat ${RUN}`, { S: 0 });
+    const v = size(hat, "S").id;
+    for (const n of [1, 2, 3])
+      await prisma.stockAlert.create({
+        data: {
+          store_id: storeId,
+          variant_id: v,
+          email: `hat${n}-${RUN}@example.com`,
+          created_at: new Date(Date.now() - (10 - n) * 60_000),
+        },
+      });
+    await owner
+      .post("/inventory/adjustments", {
+        variant_id: v,
+        mode: "set",
+        quantity: 1,
+        reason: "received",
+      })
+      .expect(201);
+    const alerts = app.get(StockAlertsService);
+    const notified = () =>
+      prisma.stockAlert.findMany({
+        where: { variant_id: v, notified_at: { not: null } },
+        select: { email: true },
+      });
+    // The automatic sweep after the stock change usually sends the first batch.
+    for (let i = 0; i < 20 && !(await notified()).length; i++)
+      await new Promise((r) => setTimeout(r, 100));
+    if (!(await notified()).length) await alerts.notifyVariant(storeId, v);
+    expect((await notified()).map((a) => a.email)).toEqual([`hat1-${RUN}@example.com`]);
+    // The next batch waits a day…
+    expect(await alerts.notifyVariant(storeId, v)).toBe(0);
+    // …unless the merchant sends now.
+    expect(await alerts.notifyVariant(storeId, v, true)).toBe(1);
+    expect(await notified()).toHaveLength(2);
+    await owner.patch("/apps/wishlist/settings", { batch_per_unit: 50 }).expect(200);
   });
 
   it("purges the store's wishlists after uninstall", async () => {

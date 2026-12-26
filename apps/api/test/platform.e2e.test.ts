@@ -80,6 +80,7 @@ describe("platform", () => {
       "post /api/v1/wishlist/most-wanted/{productId}/notify",
       "post /api/v1/storefront/wishlist/merge",
       "post /api/v1/storefront/wishlist/share",
+      "post /api/v1/storefront/wishlist/unsubscribe/{token}",
     ]);
     const missing: string[] = [];
     for (const [path, ops] of Object.entries(
