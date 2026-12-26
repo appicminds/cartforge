@@ -1,5 +1,6 @@
 "use server";
 
+import { mergeGuestWishlist } from "./wishlist";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
@@ -49,6 +50,7 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
       done: true,
     };
   await rememberCustomer(r.data.token);
+  await mergeGuestWishlist();
   redirect(safeNext(str(fd, "next")));
 }
 
@@ -56,6 +58,7 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const r = await account.login(str(fd, "email"), String(fd.get("password") ?? ""));
   if (!r.ok) return failure(r);
   await rememberCustomer(r.data.token);
+  await mergeGuestWishlist();
   redirect(safeNext(str(fd, "next")));
 }
 
@@ -79,6 +82,7 @@ export async function resetPassword(_: FormState, fd: FormData): Promise<FormSta
   const r = await account.reset(str(fd, "token"), String(fd.get("password") ?? ""));
   if (!r.ok) return failure(r);
   await rememberCustomer(r.data.token);
+  await mergeGuestWishlist();
   redirect("/account");
 }
 

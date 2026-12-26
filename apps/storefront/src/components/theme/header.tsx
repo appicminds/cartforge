@@ -3,6 +3,7 @@ import type { StorefrontMenuItem } from "@cartforge/types";
 import Link from "next/link";
 import { AnnouncementRotator } from "./announcement";
 import { CartLink } from "./cart-link";
+import { WishlistLink } from "../wishlist/wishlist";
 import {
   DesktopSearch,
   MenuSearch,
@@ -228,6 +229,7 @@ export function HeaderSection({
               </div>
             )}
             <AccountLink className={mobileCenter ? "hidden lg:flex" : "flex"} />
+            <WishlistLink />
             <CartLink count={cartCount} />
           </div>
         </div>
