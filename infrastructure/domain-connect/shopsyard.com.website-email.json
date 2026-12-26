@@ -2,60 +2,72 @@
   "providerId": "shopsyard.com",
   "providerName": "ShopsYard",
   "serviceId": "website-email",
-  "serviceName": "ShopsYard store and store emails",
+  "serviceName": "ShopsYard store and emails",
   "version": 1,
   "description": "Connects your domain to your ShopsYard online store, with www, and lets the store send its emails from your domain. Your own inbox (MX on the domain) is not changed.",
-  "variableDescription": "%ip%: the ShopsYard server's IPv4 address; %target%: the ShopsYard host for www (stores.shopsyard.com); %verifyhost%: _shopsyard-verify, or _shopsyard-verify.www; %verify%: shopsyard-verify=<token for this store>; %dkim%: the DKIM public key for the domain; %mx%: the bounce server (feedback-smtp.<region>.amazonses.com); %spf%: the SPF record for the send subdomain; %rsend%: the return-path host",
+  "variableDescription": "%ip%: the ShopsYard server's IPv4 address; %target%: the ShopsYard host for www (stores.shopsyard.com); %verify%: the store's domain verification token. Groups: site (A and www), verify-apex (when the store uses example.com), verify-www (when it uses www.example.com); email group: %dkimkey%: the domain's DKIM public key; %region%: the sending region (e.g. us-east-1); %rsend%: the return-path host of the email service",
   "syncBlock": false,
   "sharedProviderName": false,
   "sharedServiceName": false,
   "syncPubKeyDomain": "shopsyard.com",
   "syncRedirectDomain": "shopsyard.com",
-  "warnPhishing": true,
   "hostRequired": false,
   "records": [
     {
+      "groupId": "site",
       "type": "A",
       "host": "@",
       "pointsTo": "%ip%",
       "ttl": 3600
     },
     {
+      "groupId": "site",
       "type": "CNAME",
       "host": "www",
       "pointsTo": "%target%",
       "ttl": 3600
     },
     {
+      "groupId": "verify-apex",
       "type": "TXT",
-      "host": "%verifyhost%",
-      "data": "%verify%",
+      "host": "_shopsyard-verify",
+      "data": "shopsyard-verify=%verify%",
       "ttl": 3600,
       "txtConflictMatchingMode": "All"
     },
     {
+      "groupId": "verify-www",
+      "type": "TXT",
+      "host": "_shopsyard-verify.www",
+      "data": "shopsyard-verify=%verify%",
+      "ttl": 3600,
+      "txtConflictMatchingMode": "All"
+    },
+    {
+      "groupId": "email",
       "type": "TXT",
       "host": "resend._domainkey",
-      "data": "%dkim%",
+      "data": "p=%dkimkey%",
       "ttl": 3600,
       "txtConflictMatchingMode": "All"
     },
     {
+      "groupId": "email",
       "type": "MX",
       "host": "send",
-      "pointsTo": "%mx%",
+      "pointsTo": "feedback-smtp.%region%.amazonses.com",
       "priority": 10,
       "ttl": 3600
     },
     {
-      "type": "TXT",
+      "groupId": "email",
+      "type": "SPFM",
       "host": "send",
-      "data": "%spf%",
-      "ttl": 3600,
-      "txtConflictMatchingMode": "Prefix",
-      "txtConflictMatchingPrefix": "v=spf1"
+      "spfRules": "include:amazonses.com",
+      "ttl": 3600
     },
     {
+      "groupId": "email",
       "type": "CNAME",
       "host": "rsend",
       "pointsTo": "%rsend%",

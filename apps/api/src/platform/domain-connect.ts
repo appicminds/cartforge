@@ -207,7 +207,12 @@ export class DomainConnect {
   async link(input: {
     zone: string;
     /** Templates in order of preference, each with its variables: the first the provider has. */
-    options: { service: DomainConnectService; params: Record<string, string> }[];
+    options: {
+      service: DomainConnectService;
+      params: Record<string, string>;
+      /** The template's record groups to apply (`groupId`); all of them when left out. */
+      groups?: string[];
+    }[];
     redirectUri: string;
     state: string;
   }): Promise<DomainConnectView> {
@@ -227,6 +232,7 @@ export class DomainConnect {
     const query = new URLSearchParams({
       domain: input.zone,
       ...chosen.params,
+      ...(chosen.groups?.length && { groupId: chosen.groups.join(",") }),
       redirect_uri: input.redirectUri,
       state: input.state,
     }).toString();

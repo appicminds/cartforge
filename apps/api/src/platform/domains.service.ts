@@ -317,41 +317,51 @@ export class DomainsService {
     if (!this.domainConnect.enabled) return none;
     if (d.hostname !== zone && d.hostname !== `www.${zone}`) return none;
 
+    // The templates (infrastructure/domain-connect) fix every name and the fixed part of each
+    // value; only what differs per store or per server goes in as a variable.
     const ip = this.env.PLATFORM_IP;
     const target = this.cnameTarget();
     const website =
       d.status === "pending" && ip && target
         ? {
-            ip,
-            target,
-            verifyhost: hostIn(`${TXT_PREFIX}.${d.hostname}`, zone),
-            verify: `${TXT_VALUE}=${d.verification_token}`,
+            params: { ip, target, verify: d.verification_token },
+            groups: ["site", d.hostname === zone ? "verify-apex" : "verify-www"],
           }
         : null;
 
-    // The email template has fixed names (Resend's): used only when the records match it.
+    // Resend's records, when they are exactly what the email template writes.
     const view = this.toView(d, await this.emailFor(d, "sync"));
     const mail = view.dns.filter((r) => r.group === "dkim" || r.group === "sending");
     const find = (type: string, host: string) =>
       mail.find((r) => r.type === type && r.host === host);
-    const dkim = find("TXT", "resend._domainkey");
+    const dkimkey = find("TXT", "resend._domainkey")?.value.match(/^p=([A-Za-z0-9+/=]+)$/)?.[1];
     const mx = find("MX", "send");
+    const region = mx?.value.match(/^feedback-smtp\.([a-z0-9-]+)\.amazonses\.com$/)?.[1];
     const spf = find("TXT", "send");
     const rsend = find("CNAME", "rsend");
     const email =
       mail.some((r) => r.status !== "verified") &&
       mail.length === 4 &&
-      dkim &&
-      spf &&
-      rsend &&
-      mx?.priority === 10
-        ? { dkim: dkim.value, mx: mx.value, spf: spf.value, rsend: rsend.value }
+      dkimkey &&
+      region &&
+      mx?.priority === 10 &&
+      spf?.value.split(/\s+/).includes("include:amazonses.com") &&
+      rsend
+        ? { dkimkey, region, rsend: rsend.value }
         : null;
 
-    const options: { service: DomainConnectService; params: Record<string, string> }[] = [];
+    const options: {
+      service: DomainConnectService;
+      params: Record<string, string>;
+      groups?: string[];
+    }[] = [];
     if (website && email)
-      options.push({ service: "website-email", params: { ...website, ...email } });
-    if (website) options.push({ service: "website", params: website });
+      options.push({
+        service: "website-email",
+        params: { ...website.params, ...email },
+        groups: [...website.groups, "email"],
+      });
+    if (website) options.push({ service: "website", ...website });
     else if (email) options.push({ service: "email", params: email });
     if (options.length === 0) return none;
     const admin = (this.env.ADMIN_URL ?? this.env.ADMIN_ORIGIN[0]!).replace(/\/+$/, "");
