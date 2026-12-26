@@ -131,8 +131,10 @@ function AppRow({ app }: { app: StoreAppView }) {
       >
         <AppIcon appKey={app.key} size="md" />
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="font-semibold text-fg">{app.name}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-semibold text-fg" title={app.name}>
+              {app.name}
+            </span>
             {app.installed && (
               <Badge tone="success">
                 <Check aria-hidden className="size-3" /> Installed
