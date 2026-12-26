@@ -117,7 +117,7 @@ Decisions and deviations:
   The PRD asks for async generation; there is no worker on the Vercel demo. `media_assets.status` exists
   so a worker job can take over later (Sprint 5 or Next 10) without schema changes.
 - **Vercel Blob driver** added alongside local and S3 drivers (`STORAGE_DRIVER`). Vercel caps request
-  bodies at 4.5 MB, so `MEDIA_MAX_BYTES=4194304` there; self-hosted default is 10 MB.
+  bodies at 4.5 MB, so `MEDIA_MAX_BYTES=4194304` there; self-hosted default is 25 MB (stored images are shrunk to 2560 px and re-compressed).
 - **Primary image = first image** in the admin UI (the API still accepts `primary_media_id`).
 - Originals are re-encoded on upload: strips EXIF/GPS and trailing payloads. SVG is not accepted (PRD §10).
 - Catalog Manager and Content Designer roles gained `media.delete` (PRD §3 lists media for both).
