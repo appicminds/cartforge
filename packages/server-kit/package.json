@@ -12,10 +12,6 @@
       "types": "./dist/auth/decorators.d.ts",
       "default": "./dist/auth/decorators.js"
     },
-    "./rate-limit": {
-      "types": "./dist/auth/rate-limit.service.d.ts",
-      "default": "./dist/auth/rate-limit.service.js"
-    },
     "./config": {
       "types": "./dist/config/env.d.ts",
       "default": "./dist/config/env.js"
@@ -32,9 +28,9 @@
       "types": "./dist/extensions/extensions.service.d.ts",
       "default": "./dist/extensions/extensions.service.js"
     },
-    "./requires-app": {
-      "types": "./dist/extensions/requires-app.d.ts",
-      "default": "./dist/extensions/requires-app.js"
+    "./host": {
+      "types": "./dist/host/host-services.d.ts",
+      "default": "./dist/host/host-services.js"
     },
     "./mail/email-domains": {
       "types": "./dist/mail/email-domains.d.ts",
@@ -51,6 +47,10 @@
     "./mail/mailer": {
       "types": "./dist/mail/mailer.d.ts",
       "default": "./dist/mail/mailer.js"
+    },
+    "./mail/store-brand": {
+      "types": "./dist/mail/store-brand.d.ts",
+      "default": "./dist/mail/store-brand.js"
     },
     "./media-mapper": {
       "types": "./dist/media/media.mapper.d.ts",
@@ -72,6 +72,10 @@
       "types": "./dist/prisma/prisma.service.d.ts",
       "default": "./dist/prisma/prisma.service.js"
     },
+    "./rate-limit": {
+      "types": "./dist/auth/rate-limit.service.d.ts",
+      "default": "./dist/auth/rate-limit.service.js"
+    },
     "./redis": {
       "types": "./dist/redis/redis.service.d.ts",
       "default": "./dist/redis/redis.service.js"
@@ -79,6 +83,14 @@
     "./request-context": {
       "types": "./dist/common/request-context.d.ts",
       "default": "./dist/common/request-context.js"
+    },
+    "./requires-app": {
+      "types": "./dist/extensions/requires-app.d.ts",
+      "default": "./dist/extensions/requires-app.js"
+    },
+    "./revalidation": {
+      "types": "./dist/storefront/revalidation.d.ts",
+      "default": "./dist/storefront/revalidation.js"
     },
     "./storage": {
       "types": "./dist/storage/storage.driver.d.ts",

@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import type { StorefrontSignupForms, StorefrontSignupResult } from "@cartforge/types";
+import type { SignupAnswer, SignupInput } from "@shopsyard-app/popups/storefront";
 import { customerToken } from "@/lib/commerce";
 import { config, site } from "@/lib/config";
 
@@ -58,22 +59,6 @@ export async function signupFormEvent(formId: string, event: "view" | "close"): 
   } catch {
     // Stats only.
   }
-}
-
-export type SignupAnswer =
-  | { ok: true; result: StorefrontSignupResult }
-  | { ok: false; message: string; fields?: Record<string, string> };
-
-export interface SignupInput {
-  email: string;
-  first_name?: string;
-  phone?: string;
-  birthday?: string;
-  consent?: boolean;
-  /** The hidden field only bots fill. */
-  website?: string;
-  elapsed_ms: number;
-  page: string;
 }
 
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : undefined);

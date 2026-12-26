@@ -13,7 +13,7 @@ import { site } from "@/lib/config";
 import { checkoutTrust, getTheme } from "@/lib/theme";
 import { CartDrawer } from "@/components/cart-drawer";
 import { reviewStyleCss } from "@/lib/review-style";
-import { SignupForms } from "@/components/popups/popups";
+import { SignupForms } from "@/components/popups";
 import { WishlistProvider } from "@/components/wishlist/wishlist";
 import { loadWishlistState } from "@/app/actions/wishlist";
 import "./globals.css";

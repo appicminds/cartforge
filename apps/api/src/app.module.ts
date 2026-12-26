@@ -31,7 +31,8 @@ import { StorefrontModule } from "./storefront/storefront.module";
 import { RedisModule } from "./redis/redis.service";
 import { StoresModule } from "./stores/stores.module";
 import { ExtensionsModule } from "./extensions/extensions.module";
-import { PopupsModule } from "./popups/popups.module";
+import { AppHostModule } from "./extensions/app-host.module";
+import { PopupsModule } from "@shopsyard-app/popups/api";
 import { WishlistModule } from "./wishlist/wishlist.module";
 import { ReviewsModule } from "./reviews/reviews.module";
 
@@ -68,6 +69,7 @@ import { ReviewsModule } from "./reviews/reviews.module";
     OnlineStoreModule,
     CommerceModule,
     ExtensionsModule,
+    AppHostModule,
     ReviewsModule,
     PopupsModule,
     WishlistModule,

@@ -3,9 +3,18 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { StorefrontSignupResult } from "@cartforge/types";
-import { confirmSignup } from "@/app/actions/popups";
+import type { ConfirmSignup } from "./types";
 
-export function ConfirmEmail({ token, storeName }: { token: string; storeName: string }) {
+export function ConfirmEmail({
+  token,
+  storeName,
+  confirmSignup,
+}: {
+  token: string;
+  storeName: string;
+  /** The storefront app's server action. */
+  confirmSignup: ConfirmSignup;
+}) {
   const [state, setState] = useState<"ask" | "pending" | "bad" | StorefrontSignupResult>(
     token ? "ask" : "bad",
   );

@@ -27,6 +27,7 @@ COPY packages/theme-engine/package.json packages/theme-engine/
 COPY packages/types/package.json packages/types/
 COPY packages/ui/package.json packages/ui/
 COPY packages/validation/package.json packages/validation/
+COPY store-apps/popups/package.json store-apps/popups/
 RUN pnpm install --frozen-lockfile
 
 COPY . .

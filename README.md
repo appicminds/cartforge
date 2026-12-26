@@ -27,6 +27,9 @@ packages/
   types/       Shared contracts: permissions, roles, API envelopes
   ui/          Design tokens + React component library
   validation/  Shared Zod schemas (admin + API)
+store-apps/    One folder per store app (@shopsyard-app/<name>), each with its API module
+               (api/), admin parts (admin/) and storefront parts (storefront/)
+  popups/      Popups: signup forms, subscribers, welcome codes
 docs/          Plan and task breakdown
 ```
 

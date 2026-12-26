@@ -1,15 +1,15 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type {
   StorefrontSignupForm,
   StorefrontSignupForms,
   StorefrontSignupResult,
 } from "@cartforge/types";
-import { loadSignupForms, signUp, signupFormEvent } from "@/app/actions/popups";
 import { SignupCard, Teaser, pickText, type Step } from "./signup-card";
+import type { PopupsActions } from "./types";
 
 /**
  * Popups app on the storefront: loads the forms that are on for this shopper, shows each
@@ -88,7 +88,33 @@ const closedRecently = (f: StorefrontSignupForm) => {
   return at > 0 && Date.now() - at < f.wait_days * 86_400_000;
 };
 
-export function SignupForms({ lang, storeName }: { lang: string; storeName: string }) {
+/** The storefront app's server actions, for the forms below. */
+const Actions = createContext<PopupsActions | null>(null);
+const useActions = (): PopupsActions => {
+  const actions = useContext(Actions);
+  if (!actions) throw new Error("SignupForms: actions missing");
+  return actions;
+};
+
+export function SignupForms({
+  lang,
+  storeName,
+  actions,
+}: {
+  lang: string;
+  storeName: string;
+  /** The storefront app's server actions (they call the API). */
+  actions: PopupsActions;
+}) {
+  return (
+    <Actions.Provider value={actions}>
+      <Forms lang={lang} storeName={storeName} />
+    </Actions.Provider>
+  );
+}
+
+function Forms({ lang, storeName }: { lang: string; storeName: string }) {
+  const { loadSignupForms } = useActions();
   const path = usePathname();
   const [data, setData] = useState<StorefrontSignupForms | null>(null);
   const [preview, setPreview] = useState<{
@@ -148,7 +174,7 @@ export function SignupForms({ lang, storeName }: { lang: string; storeName: stri
     return () => {
       live = false;
     };
-  }, []);
+  }, [loadSignupForms]);
 
   // Pages seen this visit.
   useEffect(() => {
@@ -226,14 +252,13 @@ interface FormProps {
   phone: boolean;
 }
 
-const submitter = (id: string) => (input: Parameters<typeof signUp>[1]) => signUp(id, input);
-
 function joined(result: StorefrontSignupResult) {
   if (result.status !== "confirm_email") store.set("joined", "1");
 }
 
 /** A footer form: always on the page. */
 function Inline(p: FormProps) {
+  const { signUp, signupFormEvent } = useActions();
   const [step, setStep] = useState<Step>({ kind: "form" });
   const seen = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -249,13 +274,13 @@ function Inline(p: FormProps) {
     });
     io.observe(el);
     return () => io.disconnect();
-  }, [p.form.id]);
+  }, [p.form.id, signupFormEvent]);
   return (
     <div ref={ref}>
       <SignupCard
         {...p}
         step={step}
-        onSubmit={submitter(p.form.id)}
+        onSubmit={(input) => signUp(p.form.id, input)}
         onDone={(r) => {
           joined(r);
           setStep({ kind: "done", result: r });
@@ -269,6 +294,7 @@ function Inline(p: FormProps) {
 /** A popup, slide-in or bar: waits for its trigger, then shows until closed. */
 function Triggered(p: FormProps) {
   const { form } = p;
+  const { signUp, signupFormEvent } = useActions();
   const [open, setOpen] = useState(false);
   const [teaser, setTeaser] = useState(false);
   const [step, setStep] = useState<Step>({ kind: "form" });
@@ -281,7 +307,7 @@ function Triggered(p: FormProps) {
     returnFocus.current = document.activeElement as HTMLElement | null;
     setOpen(true);
     void signupFormEvent(form.id, "view");
-  }, [form.id]);
+  }, [form.id, signupFormEvent]);
 
   useEffect(() => {
     if (store.get("joined") && form.type !== "bar") return;
@@ -340,7 +366,7 @@ function Triggered(p: FormProps) {
       if (form.teaser.enabled) setTeaser(true);
     } else setTeaser(false);
     returnFocus.current?.focus?.();
-  }, [form, step.kind]);
+  }, [form, step.kind, signupFormEvent]);
 
   // Escape closes; a popup takes focus on its first field.
   useEffect(() => {
@@ -377,7 +403,7 @@ function Triggered(p: FormProps) {
     <SignupCard
       {...p}
       step={step}
-      onSubmit={submitter(form.id)}
+      onSubmit={(input) => signUp(form.id, input)}
       onDone={(r) => {
         joined(r);
         setStep({ kind: "done", result: r });

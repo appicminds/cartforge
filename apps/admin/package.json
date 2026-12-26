@@ -17,6 +17,7 @@
     "@cartforge/ui": "workspace:*",
     "@cartforge/validation": "workspace:*",
     "@hookform/resolvers": "5.2.2",
+    "@shopsyard-app/popups": "workspace:*",
     "@tanstack/react-query": "5.90.10",
     "@tiptap/pm": "3.32.1",
     "@tiptap/react": "3.32.1",
