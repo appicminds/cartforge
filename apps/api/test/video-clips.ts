@@ -21,6 +21,8 @@ export function makeClip(width: number, height: number, seconds = 2): Buffer {
       "lavfi",
       "-i",
       `sine=frequency=440:duration=${seconds}`,
+      "-metadata",
+      `comment=${Math.random().toString(36).slice(2)}`,
       "-c:v",
       "libx264",
       "-crf",

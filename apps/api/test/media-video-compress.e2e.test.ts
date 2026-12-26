@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import sharp from "sharp";
@@ -95,7 +95,7 @@ describe("background video compression", () => {
     const junk = Buffer.concat([
       Buffer.from([0, 0, 0, 0x18]),
       Buffer.from("ftypmp42", "latin1"),
-      Buffer.alloc(4096, 7),
+      randomBytes(4096), // unique each run, so it is never matched to an earlier upload
     ]);
     const id = await upload(junk);
     await app.get(VideoCompressorService).drain(60_000);
