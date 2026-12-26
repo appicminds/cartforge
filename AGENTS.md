@@ -7,6 +7,27 @@ ShopsYard (repository `cartforge`) is a live, multi-store commerce platform. Rea
 stores run on what the `production` branch builds. A mistake that reaches it takes every store
 down. See `README.md` for the layout and `docs/PLAN.md` for decisions.
 
+## Before you start anything: one uniform (یکساں) look
+
+Top of the checklist for every task, before any design or code. Every part of ShopsYard
+must look and work the same way. Nothing gets its own one-off version.
+
+1. **Reuse the shared parts; don't make new ones.** App dashboards are built only from
+   `apps/admin/src/components/apps/`:
+   - `dashboard-parts.tsx`: greeting and date range (`PeriodHeader`), the "this week" card
+     (`WeekCard`) and `Shortcut`
+   - `kpi-strip.tsx`: the At a glance strip, with the change from the period before, a
+     trend line and a daily chart
+   - `reviews/getting-started.tsx`: the Getting started checklist (`SetupChecklist`)
+   - the app header card and the tab menu (active tab: orange underline only)
+2. **Change the shared part.** If a screen needs something different, change the shared
+   part so every app gets it, then check each app that uses it. If Popups gets a better card,
+   Reviews gets it too.
+3. **Compare before you show.** Put the new screen side by side with an existing one (for
+   example the Reviews and Popups dashboards) and fix every difference before you call it
+   done.
+4. **Shoppers see the store's theme, never ShopsYard** (docs/APPS.md §7.1).
+
 ## Going live: the non-negotiable rules
 
 The full list and the reasons are in **[docs/RELEASE-CHECKS.md](docs/RELEASE-CHECKS.md)**. Read it

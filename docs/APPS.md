@@ -761,10 +761,12 @@ to uninstall, and four reference designs drawn in the Foundry, Noor and Bazaar t
   the published theme's fonts, colours, button shape, corners and heading case. A form only
   picks a layout, one of the theme's colour schemes and an image. Changing the theme
   restyles every form.
-- **One dashboard style.** Every app's Dashboard uses the Reviews layout and parts: the app
-  header card, the tab menu on top (active tab: orange underline only), the greeting with
-  date buttons, the Getting started checklist (same card, steps, Skip and Hide), At a
-  glance, the right-hand cards and Shortcuts.
+- **One uniform look (top priority, see AGENTS.md).** Every app's Dashboard is built only
+  from the shared parts: the app header card, the tab menu on top (active tab: orange
+  underline only), `PeriodHeader`, `SetupChecklist`, `KpiStrip` (At a glance), `WeekCard`
+  and `Shortcut`. A change goes into the shared part so every app gets it; never a one-off
+  copy. Put a new screen side by side with an existing one and fix every difference before
+  it's done.
 - **Mobile from the start.** Each storefront piece has its phone design; every screen gets
   the 375 px pass.
 
