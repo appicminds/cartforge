@@ -27,11 +27,27 @@ up by hand.
 
 Provider ID **`shopsyard.com`**. The templates are in `infrastructure/domain-connect/`:
 
-| Service         | Records                                                                          |
-| --------------- | -------------------------------------------------------------------------------- |
-| `website`       | `A @` → server IP, `CNAME www` → `stores.shopsyard.com`, `TXT _shopsyard-verify` |
-| `email`         | `TXT resend._domainkey`, `MX send` (10), `TXT send` (SPF), `CNAME rsend`         |
-| `website-email` | both of the above, in one approval                                               |
+| Service         | Records                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `website`       | `A @` → `%ip%`, `CNAME www` → `%target%`, `TXT _shopsyard-verify` (or `_shopsyard-verify.www`) = `shopsyard-verify=%verify%` |
+| `email`         | `TXT resend._domainkey` = `p=%dkimkey%`, `MX send` → `feedback-smtp.%region%.amazonses.com` (10), `SPFM send`, `CNAME rsend` |
+| `website-email` | both of the above, in one approval                                                                                           |
+
+Names and the fixed part of each value are in the template; only what differs per store or server
+is a variable, as the Templates repository's quality rules ask. The website records come in groups
+(`site`, `verify-apex`, `verify-www`, and `email` in `website-email`); the link names the groups to
+apply (`groupId`), so `www.brand.com` gets its own verification record. SPF is an `SPFM` record,
+which providers merge with any SPF already on `send`.
+
+Check a template with the Templates repository's linter before submitting it:
+
+```bash
+go install github.com/Domain-Connect/dc-template-linter@latest
+```
+
+```bash
+dc-template-linter -merge-or-fail infrastructure/domain-connect/shopsyard.com.website.json
+```
 
 The merchant's own inbox is never touched: no MX on the domain itself. The email template is used
 only when Resend's records for the domain have exactly those names; otherwise the website template

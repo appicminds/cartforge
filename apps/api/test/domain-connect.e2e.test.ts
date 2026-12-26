@@ -139,7 +139,10 @@ describe("domain connect", () => {
     supported.clear();
     supported.add("website-email").add("website");
     const d = await add(zone);
-    const verify = d.dns.find((r) => r.name === `_shopsyard-verify.${zone}`)!.value;
+    const txt = d.dns.find((r) => r.name === `_shopsyard-verify.${zone}`)!.value;
+    // The template writes "shopsyard-verify=%verify%": only the token is sent.
+    const verify = txt.replace(/^shopsyard-verify=/, "");
+    expect(verify).not.toBe(txt);
 
     const c = await connect(d.id);
     expect(c).toMatchObject({ available: true, provider: "Example DNS", covers_email: true });
@@ -151,12 +154,14 @@ describe("domain connect", () => {
     expect(p.get("domain")).toBe(zone);
     expect(p.get("ip")).toBe("203.0.113.10");
     expect(p.get("target")).toBe(`stores.shops-${RUN}.test`);
-    expect(p.get("verifyhost")).toBe("_shopsyard-verify");
     expect(p.get("verify")).toBe(verify);
-    expect(p.get("dkim")).toBe("p=MIGfKEY");
-    expect(p.get("mx")).toBe("feedback-smtp.us-east-1.amazonses.com");
-    expect(p.get("spf")).toBe("v=spf1 include:amazonses.com ~all");
+    // The records for brand.com (not www.brand.com), and the email ones.
+    expect(p.get("groupId")).toBe("site,verify-apex,email");
+    // The fixed parts ("p=", "feedback-smtp.….amazonses.com", the SPF rule) are the template's.
+    expect(p.get("dkimkey")).toBe("MIGfKEY");
+    expect(p.get("region")).toBe("us-east-1");
     expect(p.get("rsend")).toBe("send.forge.rmta.net");
+    for (const old of ["verifyhost", "dkim", "mx", "spf"]) expect(p.has(old)).toBe(false);
     expect(p.get("redirect_uri")).toBe(
       `http://localhost:3000/admin/settings/domains/${d.id}?domain_connect=1`,
     );
@@ -185,7 +190,14 @@ describe("domain connect", () => {
     const p = new URL(c.url).searchParams;
     expect(c.url).toContain("/services/website/apply?");
     expect(p.get("ip")).toBe("203.0.113.10");
-    expect(p.has("dkim")).toBe(false);
+    expect(p.get("groupId")).toBe("site,verify-apex");
+    expect(p.has("dkimkey")).toBe(false);
+
+    // www.brand.com: its verification record is the template's verify-www group.
+    const www = await add(`www.${zone}`);
+    expect(new URL((await connect(www.id)).url).searchParams.get("groupId")).toBe(
+      "site,verify-www",
+    );
 
     supported.clear();
     expect(await connect(d.id)).toMatchObject({
