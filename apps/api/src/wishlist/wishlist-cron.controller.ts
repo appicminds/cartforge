@@ -2,9 +2,9 @@ import { timingSafeEqual } from "node:crypto";
 import { Controller, Get, Inject, Req } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
-import { Public } from "../auth/decorators";
-import { AppException } from "../common/app-exception";
-import { API_ENV, type ApiEnv } from "../config/env";
+import { Public } from "@cartforge/server-kit/auth";
+import { AppException } from "@cartforge/server-kit/errors";
+import { API_ENV, type ApiEnv } from "@cartforge/server-kit/config";
 import { WishlistEmailsService, type WishlistCronResult } from "./wishlist-emails.service";
 
 /** Sends due price-drop, low-stock and reminder emails (Bearer `CRON_SECRET`; hourly or daily). */

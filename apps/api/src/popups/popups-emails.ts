@@ -1,4 +1,4 @@
-import { renderEmail, type EmailBrand } from "../mail/layout";
+import { renderEmail, type EmailBrand } from "@cartforge/server-kit/mail/layout";
 
 export interface Rendered {
   subject: string;

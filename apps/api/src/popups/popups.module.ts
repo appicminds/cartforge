@@ -1,7 +1,7 @@
 import { Module, type OnModuleInit } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { CommerceModule } from "../commerce/commerce.module";
-import { ExtensionsService } from "../extensions/extensions.service";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
 import { PopupsController } from "./popups.controller";
 import { PopupsDashboardService } from "./popups-dashboard.service";
 import { PopupsService } from "./popups.service";

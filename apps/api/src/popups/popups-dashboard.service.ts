@@ -9,8 +9,8 @@ import {
   type SignupFormType,
 } from "@cartforge/types";
 import type { PopupsDashboardQuery, PopupsSettings } from "@cartforge/validation";
-import { ExtensionsService } from "../extensions/extensions.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 
 const DAY_MS = 86_400_000;
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);

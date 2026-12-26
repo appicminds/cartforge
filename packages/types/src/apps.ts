@@ -107,7 +107,7 @@ export const APP_CATALOG: readonly AppDefinition[] = [
   },
   {
     key: "wishlist",
-    name: "Wishlist and Back in stock",
+    name: "Wishlist & Notify me",
     tagline:
       "Let shoppers save products and get an email when they're back, cheaper or nearly gone.",
     description:

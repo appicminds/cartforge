@@ -11,10 +11,10 @@ import type {
   ReviewsSettings,
   StorefrontHighlightsQuery,
 } from "@cartforge/validation";
-import { AuditService } from "../audit/audit.service";
-import { AppException } from "../common/app-exception";
-import { ExtensionsService } from "../extensions/extensions.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { AuditService } from "@cartforge/server-kit/audit";
+import { AppException } from "@cartforge/server-kit/errors";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { ReviewsService, type ReviewActor } from "./reviews.service";
 
 /** Spaces and line breaks don't matter when matching a highlight to its review. */

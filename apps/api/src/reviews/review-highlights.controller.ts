@@ -26,12 +26,12 @@ import {
   type ReviewHighlightCreateInput,
   type StorefrontHighlightsQuery,
 } from "@cartforge/validation";
-import { CurrentAuth, CurrentStore, Public, RequirePermissions } from "../auth/decorators";
-import { AppException } from "../common/app-exception";
-import { ApiZodBody } from "../common/openapi";
-import type { AuthContext, StoreContext } from "../common/request-context";
-import { ZodValidationPipe } from "../common/zod-validation.pipe";
-import { RequiresApp } from "../extensions/requires-app";
+import { CurrentAuth, CurrentStore, Public, RequirePermissions } from "@cartforge/server-kit/auth";
+import { AppException } from "@cartforge/server-kit/errors";
+import { ApiZodBody } from "@cartforge/server-kit/openapi";
+import type { AuthContext, StoreContext } from "@cartforge/server-kit/request-context";
+import { ZodValidationPipe } from "@cartforge/server-kit/zod-validation";
+import { RequiresApp } from "@cartforge/server-kit/requires-app";
 import { StorefrontService } from "../storefront/storefront.service";
 import { InvalidatesStorefront } from "../storefront/revalidation";
 import { ReviewHighlightsService } from "./review-highlights.service";

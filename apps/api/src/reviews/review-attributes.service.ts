@@ -7,9 +7,9 @@ import {
   type ReviewAttributeOrderInput,
   type ReviewAttributeUpdateInput,
 } from "@cartforge/validation";
-import { AuditService } from "../audit/audit.service";
-import { AppException } from "../common/app-exception";
-import { PrismaService } from "../prisma/prisma.service";
+import { AuditService } from "@cartforge/server-kit/audit";
+import { AppException } from "@cartforge/server-kit/errors";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import type { ReviewActor } from "./reviews.service";
 
 type Tx = Prisma.TransactionClient;

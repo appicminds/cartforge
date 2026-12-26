@@ -8,7 +8,7 @@ import {
   type WishlistSetupStep,
 } from "@cartforge/types";
 import type { WishlistDashboardQuery, WishlistSettings } from "@cartforge/validation";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { WISHLIST_ATTRIBUTION_DAYS, WishlistService } from "./wishlist.service";
 
 const DAY_MS = 86_400_000;

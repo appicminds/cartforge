@@ -2,12 +2,12 @@ import { randomBytes } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import { Prisma } from "@cartforge/database";
 import { readAppSettings, type ReviewsSettings } from "@cartforge/validation";
-import { Mailer } from "../mail/mailer";
+import { Mailer } from "@cartforge/server-kit/mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { reviewEmailBrand } from "./review-brand";
 import { rewardEmail, rewardLabel } from "./review-emails";
 import { DomainsService } from "../platform/domains.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 
 /** One code per address per this many days, however many photo reviews they write. */
 const PER_EMAIL_DAYS = 30;

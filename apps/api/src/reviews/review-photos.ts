@@ -1,6 +1,6 @@
 import type { Prisma } from "@cartforge/database";
 import { REVIEW_MAX_PHOTOS } from "@cartforge/types";
-import { AppException } from "../common/app-exception";
+import { AppException } from "@cartforge/server-kit/errors";
 import type { MediaService, UploadedFile } from "../media/media.service";
 
 /**

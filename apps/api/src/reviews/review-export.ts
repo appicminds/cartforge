@@ -1,5 +1,5 @@
-import { toCsv } from "../imports/csv";
-import type { PrismaService } from "../prisma/prisma.service";
+import { toCsv } from "@cartforge/server-kit/csv";
+import type { PrismaService } from "@cartforge/server-kit/prisma";
 
 /** Column names the review import reads back as they are (see review-import-mapping.ts). */
 export const REVIEW_EXPORT_COLUMNS = [

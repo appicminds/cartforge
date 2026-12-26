@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { API_ENV, type ApiEnv } from "../config/env";
-import { PrismaService } from "../prisma/prisma.service";
+import { API_ENV, type ApiEnv } from "@cartforge/server-kit/config";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { readEmailTrackToken } from "./review-email-tracking";
 import { reviewRequestToken } from "./review-token";
 

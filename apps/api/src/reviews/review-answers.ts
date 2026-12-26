@@ -1,7 +1,7 @@
 import type { Prisma, ReviewAttribute } from "@cartforge/database";
 import type { ReviewAnswer, ReviewAttributeSummary, ReviewQuestion } from "@cartforge/types";
-import { AppException } from "../common/app-exception";
-import type { PrismaService } from "../prisma/prisma.service";
+import { AppException } from "@cartforge/server-kit/errors";
+import type { PrismaService } from "@cartforge/server-kit/prisma";
 
 type Db = Prisma.TransactionClient | PrismaService;
 

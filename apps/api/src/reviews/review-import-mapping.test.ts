@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readTable } from "../imports/csv";
+import { readTable } from "@cartforge/server-kit/csv";
 import {
   handleFromUrl,
   parseRating,

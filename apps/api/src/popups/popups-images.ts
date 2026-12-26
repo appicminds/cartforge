@@ -1,5 +1,5 @@
-import type { PrismaService } from "../prisma/prisma.service";
-import { mediaUrls } from "../media/media.mapper";
+import type { PrismaService } from "@cartforge/server-kit/prisma";
+import { mediaUrls } from "@cartforge/server-kit/media-mapper";
 
 /**
  * Image addresses for a store's forms: each media id asked for, plus "default", the photo

@@ -29,11 +29,11 @@ import {
   type SignupFormUpdateInput,
   type SignupSubscriberListQuery,
 } from "@cartforge/validation";
-import { AuditService } from "../audit/audit.service";
-import { AppException } from "../common/app-exception";
-import { ExtensionsService } from "../extensions/extensions.service";
-import { toCsv } from "../imports/csv";
-import { PrismaService } from "../prisma/prisma.service";
+import { AuditService } from "@cartforge/server-kit/audit";
+import { AppException } from "@cartforge/server-kit/errors";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
+import { toCsv } from "@cartforge/server-kit/csv";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { formImages } from "./popups-images";
 
 export interface PopupsActor {

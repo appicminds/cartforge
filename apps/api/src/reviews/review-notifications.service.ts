@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { readAppSettings, type ReviewsSettings } from "@cartforge/validation";
-import { API_ENV, type ApiEnv } from "../config/env";
-import { Mailer } from "../mail/mailer";
+import { API_ENV, type ApiEnv } from "@cartforge/server-kit/config";
+import { Mailer } from "@cartforge/server-kit/mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { DomainsService } from "../platform/domains.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { reviewEmailBrand } from "./review-brand";
 import {
   newQuestionEmail,

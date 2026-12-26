@@ -1,12 +1,12 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { ERROR_CODES } from "@cartforge/types";
 import { readAppSettings, type ReviewsSettings } from "@cartforge/validation";
-import { AuditService } from "../audit/audit.service";
-import { AppException } from "../common/app-exception";
-import { renderEmail } from "../mail/layout";
-import { Mailer } from "../mail/mailer";
+import { AuditService } from "@cartforge/server-kit/audit";
+import { AppException } from "@cartforge/server-kit/errors";
+import { renderEmail } from "@cartforge/server-kit/mail/layout";
+import { Mailer } from "@cartforge/server-kit/mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { reviewEmailBrand } from "./review-brand";
 import type { ReviewActor } from "./reviews.service";
 

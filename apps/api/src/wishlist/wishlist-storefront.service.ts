@@ -14,12 +14,12 @@ import {
   type StorefrontWishlistAddInput,
   type WishlistSettings,
 } from "@cartforge/validation";
-import { AppException } from "../common/app-exception";
+import { AppException } from "@cartforge/server-kit/errors";
 import { CustomerAccountsService } from "../commerce/customers/customer-accounts.service";
 import type { ResolvedMarket } from "../commerce/markets/markets.service";
-import { ExtensionsService } from "../extensions/extensions.service";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
 import { StockAlertsService } from "../inventory/stock-alerts.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { StorefrontService } from "../storefront/storefront.service";
 import { productPrice, variantLabel, variantStock } from "./wishlist-stock";
 

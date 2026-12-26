@@ -10,10 +10,10 @@ import type {
   WishlistSettings,
   WishlistWantedQuery,
 } from "@cartforge/validation";
-import { AppException } from "../common/app-exception";
-import { ExtensionsService } from "../extensions/extensions.service";
+import { AppException } from "@cartforge/server-kit/errors";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
 import { StockAlertsService } from "../inventory/stock-alerts.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { productAvailable, variantLabel, variantStock } from "./wishlist-stock";
 
 const DAY_MS = 86_400_000;
