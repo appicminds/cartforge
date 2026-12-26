@@ -5,6 +5,7 @@ import { useApp } from "@/lib/apps";
 import { ReviewsSettingsForm } from "@/components/apps/reviews-settings";
 import { SettingsNav } from "@/components/apps/reviews/settings-nav";
 import { PopupsSettingsForm } from "@/components/apps/popups/popups-settings";
+import { WishlistSettingsForm } from "@/components/apps/wishlist/wishlist-settings";
 
 /** Apps → app → Settings. Each app brings its own form. */
 export default function AppSettingsPage() {
@@ -19,5 +20,6 @@ export default function AppSettingsPage() {
       </div>
     );
   if (app.key === "popups") return <PopupsSettingsForm key={app.installed_at} app={app} />;
+  if (app.key === "wishlist") return <WishlistSettingsForm key={app.installed_at} app={app} />;
   return null;
 }
