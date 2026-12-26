@@ -93,13 +93,18 @@ services:
   api:
     <<: *app
     command: ["api"]
+    environment:
+      <<: *app-env
+      # Popups runs in its own container (app-popups): the API passes its routes on to it.
+      EXTERNAL_APPS: popups
+      POPUPS_URL: http://app-popups:4000
     volumes:
       - secrets:/secrets:ro
       - storage:/data/storage
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-    healthcheck:
+    healthcheck: &api-health
       test:
         [
           "CMD",
@@ -111,6 +116,21 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+
+  # The Popups app on its own (APP_ONLY=popups, port 4000): a crash or a slow query in it
+  # can't take the API down. Caddy and the API send it Popups' routes; while it's down they
+  # answer 503 for Popups only. Nothing waits for it.
+  app-popups:
+    <<: *app
+    command: ["app", "popups"]
+    volumes:
+      - secrets:/secrets:ro
+      - storage:/data/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck: *api-health
+    mem_limit: 512m
 
   admin:
     <<: *app
@@ -205,8 +225,8 @@ services:
       - |
         [ "$$EVERY" = 0 ] && { echo "automatic updates off"; exec sleep infinity; }
         dc() { docker compose -p shopsyard "$$@"; }
-        apps="init migrate api admin storefront scheduler caddy"
-        running="api admin storefront scheduler caddy"
+        apps="init migrate api app-popups admin storefront scheduler caddy"
+        running="api app-popups admin storefront scheduler caddy"
         now() { date -u +%FT%TZ; }
         # An update recreates init, which stops postgres and redis (they depend on it); if
         # the update then fails, nothing would start them again. So: start them when down.

@@ -3,6 +3,7 @@
 #   init        create the server's secrets once (kept in the "secrets" volume)
 #   migrate     apply database migrations; promote PLATFORM_ADMIN_EMAIL
 #   api         the REST API (port 4000)
+#   app <key>   one store app on its own, e.g. `app popups` (the API with APP_ONLY=<key>, port 4000)
 #   admin       the website and merchant admin (port 3000)
 #   storefront  every store (port 3100)
 #   scheduler   timed jobs: starts and ends scheduled sales
@@ -94,6 +95,20 @@ case "$role" in
 
   api)
     load_env
+    cd /app/apps/api
+    as_node node dist/main.js
+    ;;
+
+  app)
+    # One store app in its own container (plan: "Running apps apart from the main system").
+    key="${2:-}"
+    if [[ ! "$key" =~ ^[a-z][a-z0-9-]*$ ]]; then
+      echo "Usage: app <key>, e.g. app popups" >&2
+      exit 64
+    fi
+    load_env
+    export APP_ONLY="$key"
+    unset EXTERNAL_APPS
     cd /app/apps/api
     as_node node dist/main.js
     ;;

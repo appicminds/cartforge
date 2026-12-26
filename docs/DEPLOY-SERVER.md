@@ -14,6 +14,7 @@ Images are built by GitHub Actions (`.github/workflows/images.yml`) and publishe
 | `caddy`      | HTTPS on 80/443. `DOMAIN` → admin and API; every other host → storefront      |
 | `admin`      | Website, sign-up and the merchant admin                                       |
 | `api`        | REST API; uploaded images live in the `storage` volume                        |
+| `app-popups` | The Popups app's API on its own (the API passes Popups' requests on to it)    |
 | `storefront` | All stores, found by host name                                                |
 | `scheduler`  | Timed jobs: scheduled sales, video compression (every 5 minutes), app emails  |
 | `postgres`   | Database (`pgdata` volume)                                                    |
@@ -170,6 +171,73 @@ the database). If it did apply, set `finished_at = now()` instead of `rolled_bac
 **Roll back:** set `SHOPSYARD_TAG` to the previous commit's short SHA and redeploy, or revert the
 merge on the live branch.
 
+## Popups in its own container (`app-popups`)
+
+Popups' server code runs in its own container, `app-popups` (same image, `app popups`), so a
+crash or a slow query in Popups can't take down the API. Caddy sends Popups' paths
+(`/api/v1/popups/…`, `/api/v1/storefront/popups/…`) straight to it; the API passes on those
+that reach it (the storefront calls the API). If `app-popups` is down, Popups answers
+`503 APP_UNAVAILABLE` and everything else keeps working. The updater updates and restarts
+`app-popups` like the other containers.
+
+**Turning it on (once, after the merge).** It needs the new `compose.yml` on the server. Until
+then nothing changes: the new images work with the old file exactly as before. First wait
+until the "Server images" run for the merge is green and `https://DOMAIN/api/v1/health`
+shows its commit. Then, on the server:
+
+```bash
+cd /opt/shopsyard && cp compose.yml compose.yml.before-app-popups
+```
+
+Put the new file in place: `infrastructure/docker/compose.yml` from the live branch, pasted
+over `/opt/shopsyard/compose.yml` (or, in Hostinger's Docker Manager: the project → edit the
+YAML → paste → Deploy, which also runs the next step). Then:
+
+```bash
+docker compose -p shopsyard up -d
+```
+
+This starts `app-popups`, restarts `api` with its new settings and recreates the `updater`
+with the new list of containers.
+
+**Check it:**
+
+```bash
+docker compose -p shopsyard ps app-popups api
+```
+
+Both should say `Up … (healthy)` (give `app-popups` up to a minute).
+
+```bash
+docker compose -p shopsyard logs --tail 30 app-popups
+```
+
+It should end with `Nest application successfully started`.
+
+```bash
+docker compose -p shopsyard exec api node -e "fetch('http://app-popups:4000/api/v1/health/ready').then(r=>r.text()).then(console.log)"
+```
+
+It should print `{"status":"ok",…}`. Then open a store's Popups screen in the admin, and a
+storefront with a form on.
+
+**Roll back** (Popups goes back into the API; nothing in the database changes):
+
+```bash
+cd /opt/shopsyard && cp compose.yml.before-app-popups compose.yml
+```
+
+```bash
+docker compose -p shopsyard up -d --remove-orphans
+```
+
+`--remove-orphans` stops and removes `app-popups`. Caddy notices within seconds and sends
+Popups' paths to the API again.
+
+Pinning `SHOPSYARD_TAG` to a commit from before `app-popups` existed needs the old
+`compose.yml` too: older images don't know the `app popups` role, so `app-popups` would keep
+restarting (Popups itself would still work, from the API).
+
 ## Settings added later (email, storage keys)
 
 Extra settings go in `extra.env` in the `secrets` volume, read after the built-in ones. Example,
@@ -214,4 +282,5 @@ sign-ups a week, move DNS to a provider Caddy can use for a wildcard certificate
 | Nothing loads                     | `docker compose ps`; Caddy logs; DNS points at the server                                                                        |
 | Certificate errors on a new store | Caddy logs; `curl https://DOMAIN/api/v1/platform/domains/tls-check?domain=HOST`                                                  |
 | API restarting                    | `api` logs: it lists missing or invalid settings on start                                                                        |
+| Popups says "isn't available"     | `docker compose ps app-popups`; `docker compose logs --tail 40 app-popups`                                                       |
 | Emails not arriving               | `EMAIL_PROVIDER=resend` in `extra.env`; sender domain verified; `docker compose logs api \| grep -i email` shows Resend's reason |
