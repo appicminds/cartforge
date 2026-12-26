@@ -36,6 +36,20 @@ uses its whole allowance. Use real prices from the provider's own pricing page (
 through Resend). Plan prices are decided together at the end, once all the apps are planned, so
 write down the cost and don't change prices for one app alone.
 
+## Build so a second server can be added at any time
+
+ShopsYard will grow from one server to several behind a load balancer (the plan: "Running apps
+apart from the main system", Scaling roadmap). Nothing a store needs may live on only one server:
+
+- **Files go through the storage driver** (`StorageDriver`), never straight to the server's disk.
+- **Sessions, rate limits and locks live in Redis**, never in a server's memory.
+- **Timed jobs run once, whichever server picks them up**: claim the work in the database
+  (`FOR UPDATE SKIP LOCKED`) or take a Redis lock; don't rely on there being one scheduler.
+- **Heavy work runs in the background** (video compression, big imports, bulk emails), one item
+  at a time, at low priority, so it never slows down the stores.
+- **Each app keeps its data to its own tables** and reaches the main system's data through its
+  services or API, so it can later move to its own schema and its own deploy.
+
 ## Show first, then build
 
 When the owner says "show me first", show the mockups or the plan and wait for approval
