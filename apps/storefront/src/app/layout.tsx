@@ -13,6 +13,7 @@ import { site } from "@/lib/config";
 import { checkoutTrust, getTheme } from "@/lib/theme";
 import { CartDrawer } from "@/components/cart-drawer";
 import { reviewStyleCss } from "@/lib/review-style";
+import { SignupForms } from "@/components/popups/popups";
 import "./globals.css";
 
 /**
@@ -149,6 +150,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         )}
         {theme.preview && <EditorBridge />}
+        <StoreChromeOnly>
+          <SignupForms lang={store.locale.split("-")[0]!.toLowerCase()} storeName={store.name} />
+        </StoreChromeOnly>
         <HeaderSwitch
           store={<GroupSections group="header" cartCount={cartCount} />}
           checkout={<CheckoutHeader variant="checkout" />}
@@ -158,6 +162,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {children}
         </main>
         <StoreChromeOnly>
+          <div id="sfp-footer-slot" />
           <GroupSections group="footer" />
           {theme.data.settings.cart_type === "drawer" && (
             <CartDrawer locale={store.locale} trust={checkoutTrust(theme)} />

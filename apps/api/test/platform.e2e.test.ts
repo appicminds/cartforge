@@ -76,6 +76,7 @@ describe("platform", () => {
       "post /api/v1/reviews/requests/{id}/cancel",
       "post /api/v1/storefront/reviews/{id}/helpful",
       "post /api/v1/reviews/widgets/{key}",
+      "post /api/v1/popups/forms/{id}/duplicate",
     ]);
     const missing: string[] = [];
     for (const [path, ops] of Object.entries(

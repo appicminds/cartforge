@@ -133,9 +133,42 @@ export const reviewsSettingsSchema = z
 
 export type ReviewsSettings = z.infer<typeof reviewsSettingsSchema>;
 
+/** Popups app settings (docs/APPS.md §7.5): the Settings tab. Design always follows the theme. */
+export const popupsSettingsSchema = z
+  .object({
+    /** Email sent right after signup (or after confirming), with the code. */
+    welcome_email: z.boolean().default(true),
+    /** Shoppers confirm their email first: in markets that need it, everywhere, or nowhere. */
+    double_opt_in: z.enum(["required_markets", "always", "never"]).default("required_markets"),
+    /** Words under the button; {store} becomes the store's name. */
+    consent_text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(400)
+      .default(
+        "By subscribing you agree to get marketing emails from {store}. Unsubscribe any time.",
+      ),
+    /** Signed-in customers who already get marketing emails never see a form. */
+    hide_from_subscribed: z.boolean().default(true),
+    /** Default wait after a close for new forms (each form can change it). */
+    default_wait_days: z.number().int().min(0).max(365).default(7),
+    /** A daily email to staff with the day's new subscribers. */
+    new_subscriber_digest: z.boolean().default(false),
+
+    // ── Getting started (Dashboard) ──
+    setup_done: z.array(z.string().max(40)).max(20).default([]),
+    setup_skipped: z.array(z.string().max(40)).max(20).default([]),
+    setup_hidden: z.boolean().default(false),
+  })
+  .strict();
+
+export type PopupsSettings = z.infer<typeof popupsSettingsSchema>;
+
 /** Each app's settings schema. A new app adds its entry here. */
 export const APP_SETTINGS_SCHEMAS = {
   reviews: reviewsSettingsSchema,
+  popups: popupsSettingsSchema,
 } as const satisfies Record<AppKey, z.ZodTypeAny>;
 
 /**
@@ -155,7 +188,7 @@ export function appSettingsPatchSchema(key: AppKey) {
 
 /** Stored settings with defaults filled in. Unknown or invalid stored values fall back to defaults. */
 export function readAppSettings(key: AppKey, stored: unknown): Record<string, unknown> {
-  const schema = APP_SETTINGS_SCHEMAS[key];
+  const schema = APP_SETTINGS_SCHEMAS[key] as unknown as z.ZodObject<z.ZodRawShape>;
   const base = stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
   const defaults = schema.parse({}) as Record<string, unknown>;
   const out: Record<string, unknown> = { ...defaults };

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import {
   REVIEWS_SETUP_STEPS,
+  type DashboardMetric,
   type ReviewsDashboard,
   type ReviewsSetupStep,
 } from "@cartforge/types";
@@ -10,6 +11,10 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ReviewsService } from "./reviews.service";
 
 type Section = { type?: string; disabled?: boolean };
+type DayRow = { d: Date; n: bigint | number | null; m?: bigint | number | null };
+
+const DAY_MS = 86_400_000;
+const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 type ThemeShape = { templates?: { product?: Section[] } } | null;
 
 /** Apps → Reviews → Dashboard (docs/APPS.md §6, step 8). */
@@ -55,6 +60,7 @@ export class ReviewsDashboardService {
       this.setup(storeId, settings),
       this.emails(storeId, q),
     ]);
+    const { metrics, week } = await this.glance(storeId, q);
     return {
       from: q.from.toISOString(),
       to: q.to.toISOString(),
@@ -73,6 +79,110 @@ export class ReviewsDashboardService {
       },
       stats,
       setup: { hidden: settings.setup_hidden, steps: setup },
+      metrics,
+      week,
+    };
+  }
+
+  /**
+   * At a glance: requests sent, response rate, reviews collected, with photos or video and
+   * sales from review emails, each per day of the period and of the period just before,
+   * counted the same way as the totals above. Also the last 7 days of reviews collected.
+   */
+  private async glance(storeId: string, q: ReviewsDashboardQuery) {
+    const span = q.to.getTime() - q.from.getTime();
+    const days = Math.round(span / DAY_MS);
+    const prevFrom = new Date(q.from.getTime() - span);
+    const today = new Date(dayKey(new Date()) + "T00:00:00Z");
+    const weekFrom = new Date(today.getTime() - 6 * DAY_MS);
+    const weekTo = new Date(today.getTime() + DAY_MS);
+    const rFrom = prevFrom < weekFrom ? prevFrom : weekFrom;
+    const rTo = q.to > weekTo ? q.to : weekTo;
+    const [sent, completed, collected, media, sales, firstReq, firstReview] = await Promise.all([
+      this.prisma.$queryRaw<DayRow[]>`
+        SELECT (sent_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM review_requests
+        WHERE store_id = ${storeId}::uuid AND sent_at >= ${prevFrom} AND sent_at < ${q.to}
+        GROUP BY 1`,
+      this.prisma.$queryRaw<DayRow[]>`
+        SELECT (completed_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM review_requests
+        WHERE store_id = ${storeId}::uuid
+          AND completed_at >= ${prevFrom} AND completed_at < ${q.to}
+        GROUP BY 1`,
+      this.prisma.$queryRaw<DayRow[]>`
+        SELECT (created_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM reviews
+        WHERE store_id = ${storeId}::uuid AND source <> 'import'
+          AND created_at >= ${rFrom} AND created_at < ${rTo}
+        GROUP BY 1`,
+      this.prisma.$queryRaw<DayRow[]>`
+        SELECT (r.created_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM reviews r
+        WHERE r.store_id = ${storeId}::uuid AND r.source <> 'import'
+          AND r.created_at >= ${prevFrom} AND r.created_at < ${q.to}
+          AND EXISTS (SELECT 1 FROM review_media m WHERE m.review_id = r.id)
+        GROUP BY 1`,
+      this.prisma.$queryRaw<DayRow[]>`
+        SELECT (o.placed_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n,
+          sum(GREATEST(COALESCE(o.store_total_minor, o.total_minor) - o.refunded_minor
+            * COALESCE(o.fx_rate, 1), 0))::bigint AS m
+        FROM orders o
+        WHERE o.store_id = ${storeId}::uuid
+          AND o.placed_at >= ${prevFrom} AND o.placed_at < ${q.to}
+          AND o.status NOT IN ('canceled', 'refunded')
+          AND o.email IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM review_email_events e
+            JOIN review_requests r ON r.id = e.request_id
+            WHERE e.store_id = ${storeId}::uuid AND e.kind = 'clicked'
+              AND r.email = lower(o.email)
+              AND e.created_at <= o.placed_at
+              AND e.created_at > o.placed_at - interval '7 days')
+        GROUP BY 1`,
+      this.prisma.reviewRequest.findFirst({
+        where: { store_id: storeId },
+        orderBy: { created_at: "asc" },
+        select: { created_at: true },
+      }),
+      this.prisma.review.findFirst({
+        where: { store_id: storeId, source: { not: "import" } },
+        orderBy: { created_at: "asc" },
+        select: { created_at: true },
+      }),
+    ]);
+    const toMap = (rows: DayRow[], key: "n" | "m" = "n") =>
+      new Map(rows.map((r) => [dayKey(new Date(r.d)), Number(r[key] ?? 0)]));
+    const series = (m: Map<string, number>, from: Date, length = days) =>
+      Array.from({ length }, (_, i) => m.get(dayKey(new Date(from.getTime() + i * DAY_MS))) ?? 0);
+    const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+    // No "before" when the store had no requests or reviews yet when the period began.
+    const first = [firstReq?.created_at, firstReview?.created_at]
+      .filter((d): d is Date => d !== undefined)
+      .sort((a, b) => a.getTime() - b.getTime())[0];
+    const hadPrevious = first ? first < q.from : false;
+    const metric = (m: Map<string, number>): DashboardMetric => {
+      const daily = series(m, q.from);
+      return { value: sum(daily), previous: hadPrevious ? sum(series(m, prevFrom)) : null, daily };
+    };
+    const rate = (num: number, den: number) =>
+      den > 0 ? Math.round(Math.min(1, num / den) * 1000) / 10 : 0;
+    const sentMap = toMap(sent);
+    const doneMap = toMap(completed);
+    const collectedMap = toMap(collected);
+    const s = metric(sentMap);
+    const c = metric(doneMap);
+    return {
+      metrics: {
+        requests_sent: s,
+        response_rate: {
+          value: rate(c.value, s.value),
+          previous: hadPrevious
+            ? rate(sum(series(doneMap, prevFrom)), sum(series(sentMap, prevFrom)))
+            : null,
+          daily: c.daily.map((n, i) => rate(n, s.daily[i] ?? 0)),
+        },
+        collected: metric(collectedMap),
+        with_media: metric(toMap(media)),
+        sales_minor: metric(toMap(sales, "m")),
+      },
+      week: series(collectedMap, weekFrom, 7),
     };
   }
 

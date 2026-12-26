@@ -111,6 +111,17 @@ describe("reviews dashboard and branding", () => {
     expect(d.reviews).toEqual({ collected: 2, with_media: 0, text_only: 2, verified: 0 });
     expect(d.stats.published).toBeGreaterThanOrEqual(1);
 
+    // At a glance: the same totals, a value per day of the period, and the week.
+    const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+    expect(d.metrics.requests_sent.value).toBe(2);
+    expect(d.metrics.requests_sent.daily).toHaveLength(30);
+    expect(sum(d.metrics.requests_sent.daily)).toBe(2);
+    expect(d.metrics.collected.value).toBe(2);
+    expect(d.metrics.with_media.value).toBe(0);
+    expect(d.metrics.response_rate.value).toBe(50);
+    expect(d.metrics.sales_minor.value).toBe(0);
+    expect(d.week).toHaveLength(7);
+
     // 90 days back takes in the older request too.
     const wide = await dashboard(`?from=${day(-89)}&to=${day(0)}`);
     expect(wide.requests.sent).toBe(3);

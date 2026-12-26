@@ -43,6 +43,8 @@ export const PERMISSIONS = {
   APPS_MANAGE: "apps.manage",
   /** Reviews app: publish, hide, reply to, add and delete reviews. */
   REVIEWS_MODERATE: "reviews.moderate",
+  /** Popups app: create, change, turn on and delete signup forms. */
+  POPUPS_MANAGE: "popups.manage",
 
   DEVELOPER_API_KEYS: "developer.api_keys",
   DEVELOPER_WEBHOOKS: "developer.webhooks",
