@@ -354,6 +354,7 @@ export function ProductView({
                           <img
                             src={o.image.url}
                             alt=""
+                            loading="lazy"
                             className="h-10 w-10 shrink-0 rounded object-cover"
                           />
                         )}
@@ -390,6 +391,7 @@ export function ProductView({
                         <img
                           src={o.image.url}
                           alt=""
+                          loading="lazy"
                           className="mb-1 h-12 w-12 rounded object-cover"
                         />
                       )}

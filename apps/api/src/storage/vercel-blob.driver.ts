@@ -4,6 +4,10 @@ import type { DirectUpload, StorageDriver, StoredFileInfo, StoredObject } from "
 
 /** Upload tokens for videos last long enough for a slow connection, and no longer. */
 const TOKEN_TTL_MS = 60 * 60 * 1000;
+/** Calls to Vercel Blob give up after this long, so a slow store can't hang a request. */
+const CALL_TIMEOUT_MS = 15_000;
+/** Moving a whole file (an upload or a full read) can take longer. */
+const TRANSFER_TIMEOUT_MS = 60_000;
 
 /** Vercel Blob (hosted demo on Vercel). Public, immutable, content-addressed objects. */
 export class VercelBlobStorageDriver implements StorageDriver {
@@ -19,6 +23,7 @@ export class VercelBlobStorageDriver implements StorageDriver {
       addRandomSuffix: false,
       allowOverwrite: true, // same key ⇒ same content (checksum-addressed)
       cacheControlMaxAge: 31536000,
+      abortSignal: AbortSignal.timeout(TRANSFER_TIMEOUT_MS),
     });
     return { key, url: blob.url };
   }
@@ -39,7 +44,10 @@ export class VercelBlobStorageDriver implements StorageDriver {
 
   async stat(key: string): Promise<StoredFileInfo | null> {
     try {
-      const b = await head(key, { token: this.token });
+      const b = await head(key, {
+        token: this.token,
+        abortSignal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      });
       return { key, url: b.url, size: b.size, contentType: b.contentType };
     } catch (err) {
       if (err instanceof BlobNotFoundError) return null;
@@ -50,7 +58,10 @@ export class VercelBlobStorageDriver implements StorageDriver {
   async readStart(key: string, bytes: number): Promise<Buffer> {
     const info = await this.stat(key);
     if (!info) return Buffer.alloc(0);
-    const res = await fetch(info.url, { headers: { Range: `bytes=0-${bytes - 1}` } });
+    const res = await fetch(info.url, {
+      headers: { Range: `bytes=0-${bytes - 1}` },
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    });
     if (!res.ok) return Buffer.alloc(0);
     return Buffer.from(await res.arrayBuffer()).subarray(0, bytes);
   }
@@ -58,7 +69,7 @@ export class VercelBlobStorageDriver implements StorageDriver {
   async read(key: string): Promise<Buffer | null> {
     const info = await this.stat(key);
     if (!info) return null;
-    const res = await fetch(info.url);
+    const res = await fetch(info.url, { signal: AbortSignal.timeout(TRANSFER_TIMEOUT_MS) });
     return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
   }
 
@@ -66,7 +77,7 @@ export class VercelBlobStorageDriver implements StorageDriver {
     if (objects.length)
       await del(
         objects.map((o) => o.url),
-        { token: this.token },
+        { token: this.token, abortSignal: AbortSignal.timeout(CALL_TIMEOUT_MS) },
       );
   }
 }

@@ -9,6 +9,11 @@ export const apiEnvSchema = z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),
     DATABASE_URL: z.string().url(),
+    /**
+     * Longest one SQL statement from the API may run before PostgreSQL cancels it, so a stuck
+     * query fails instead of holding a connection forever. 0 turns the limit off.
+     */
+    DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(0).default(60_000),
     REDIS_URL: z.string().url(),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     /**
