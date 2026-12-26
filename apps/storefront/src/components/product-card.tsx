@@ -7,6 +7,7 @@ import { Price } from "./price";
 import { ProductLabels } from "./product-labels";
 import { QuickAdd } from "./quick-add";
 import { Stars, reviewCount } from "./reviews/stars";
+import { WishlistHeart } from "./wishlist/wishlist";
 
 export interface CardOptions {
   show_vendor: boolean;
@@ -150,6 +151,7 @@ export function ProductCard({
             className={`pointer-events-none absolute bottom-3 justify-center ${quick ? "inset-x-12" : "inset-x-2"}`}
           />
         )}
+        <WishlistHeart productId={product.id} title={product.title} place="card" />
         {quick && (
           <QuickAdd
             locale={locale}

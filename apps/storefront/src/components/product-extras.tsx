@@ -8,6 +8,8 @@ import {
 import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import { notifyWhenBack } from "@/app/actions/cart";
+import { notifyMe } from "@/app/actions/wishlist";
+import { useWishlist } from "./wishlist/wishlist";
 import { formatMoney } from "@/lib/money";
 import { Icon } from "./theme/icons";
 
@@ -125,6 +127,7 @@ export function StockNotice({
   lowLabel,
   soldOut,
   notify,
+  productId,
 }: {
   /** Items left in the chosen variant when it's low; null = don't say. */
   lowLeft: number | null;
@@ -133,6 +136,8 @@ export function StockNotice({
   /** Sold-out choices shoppers can ask about (current variant first when it's sold out). */
   soldOut: { id: string; label: string }[];
   notify: boolean;
+  /** For filling the heart when Notify me also saves it (Wishlist app). */
+  productId?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -140,9 +145,38 @@ export function StockNotice({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const id = useId();
+  const wishlist = useWishlist();
+  const [addToList, setAddToList] = useState(true);
+  const [marketing, setMarketing] = useState(false);
+  const [website, setWebsite] = useState("");
   const canNotify = notify && soldOut.length > 0;
   if (lowLeft === null && !canNotify) return null;
   const chosen = soldOut.find((s) => s.id === variant) ?? soldOut[0];
+  // Wishlist app: one tap when signed in, else the email sheet with its options.
+  const app = wishlist?.config;
+  const oneTap = !!app && wishlist!.signedIn && app.one_tap_notify;
+  const send = (email?: string) =>
+    start(async () => {
+      if (!chosen) return;
+      if (!app) {
+        const r = await notifyWhenBack(chosen.id, email ?? "");
+        setMsg({ ok: r.ok, text: r.message });
+        return;
+      }
+      const r = await notifyMe({
+        variant_id: chosen.id,
+        email,
+        add_to_wishlist: app.notify_add_to_wishlist && addToList,
+        marketing: app.notify_consent && marketing,
+        website,
+      });
+      if (!r.ok) return setMsg({ ok: false, text: r.message });
+      if (r.result.added_to_wishlist && productId) wishlist!.markSaved(productId);
+      setMsg({
+        ok: true,
+        text: `We'll email you at ${r.result.email_hint} when ${chosen.label} is back.${r.result.added_to_wishlist ? " It's in your wishlist too." : ""}`,
+      });
+    });
   return (
     <div className="flex flex-col gap-3 text-[13px]" data-testid="stock-notice">
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-live="polite">
@@ -155,29 +189,42 @@ export function StockNotice({
         {canNotify && (
           <span className="text-muted">
             {soldOut.map((s) => s.label).join(", ")} sold out —{" "}
-            <button
-              type="button"
-              className="font-medium text-ink underline underline-offset-4"
-              aria-expanded={open}
-              aria-controls={`${id}-form`}
-              onClick={() => setOpen((o) => !o)}
-            >
-              Notify me when it&apos;s back
-            </button>
+            {oneTap ? (
+              <button
+                type="button"
+                className="font-medium text-ink underline underline-offset-4"
+                data-testid="notify-one-tap"
+                disabled={pending || msg?.ok === true}
+                onClick={() => send()}
+              >
+                {pending ? "Saving…" : `Email me when ${chosen?.label ?? "it"} is back`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="font-medium text-ink underline underline-offset-4"
+                aria-expanded={open}
+                aria-controls={`${id}-form`}
+                onClick={() => setOpen((o) => !o)}
+              >
+                Notify me when it&apos;s back
+              </button>
+            )}
           </span>
         )}
       </p>
-      {canNotify && open && (
+      {oneTap && msg && (
+        <p className={msg.ok ? "text-ink" : "text-error"} role="status" data-testid="notify-result">
+          {msg.text}
+        </p>
+      )}
+      {canNotify && open && !oneTap && (
         <form
           id={`${id}-form`}
           className="flex flex-col gap-2 rounded-[var(--sf-box-radius)] border border-line p-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!chosen) return;
-            start(async () => {
-              const r = await notifyWhenBack(chosen.id, email);
-              setMsg({ ok: r.ok, text: r.message });
-            });
+            send(email);
           }}
         >
           {soldOut.length > 1 && (
@@ -214,8 +261,55 @@ export function StockNotice({
               {pending ? "Saving…" : "Notify me"}
             </button>
           </div>
+          {app && (
+            <>
+              {app.notify_add_to_wishlist && (
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 shrink-0 accent-[var(--sf-accent)]"
+                    checked={addToList}
+                    onChange={(e) => setAddToList(e.target.checked)}
+                  />
+                  Also save it to my wishlist
+                </label>
+              )}
+              {app.notify_consent && (
+                <label className="flex items-start gap-2 text-muted">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 shrink-0 accent-[var(--sf-accent)]"
+                    checked={marketing}
+                    onChange={(e) => setMarketing(e.target.checked)}
+                  />
+                  {app.consent_text}
+                </label>
+              )}
+              {/* Hidden from people; bots fill it. */}
+              <input
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden
+                className="hidden"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+              />
+              <Link
+                href={`/account/login?next=${encodeURIComponent(typeof location === "undefined" ? "/" : location.pathname)}`}
+                className="text-muted underline underline-offset-4"
+              >
+                Sign in to skip typing your email
+              </Link>
+            </>
+          )}
           {msg && (
-            <p className={msg.ok ? "text-ink" : "text-error"} role="status">
+            <p
+              className={msg.ok ? "text-ink" : "text-error"}
+              role="status"
+              data-testid="notify-result"
+            >
               {msg.text}
             </p>
           )}

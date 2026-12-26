@@ -45,6 +45,8 @@ export const PERMISSIONS = {
   REVIEWS_MODERATE: "reviews.moderate",
   /** Popups app: create, change, turn on and delete signup forms. */
   POPUPS_MANAGE: "popups.manage",
+  /** Wishlist app: email waiting shoppers now, and export requests. */
+  WISHLIST_MANAGE: "wishlist.manage",
 
   DEVELOPER_API_KEYS: "developer.api_keys",
   DEVELOPER_WEBHOOKS: "developer.webhooks",

@@ -56,10 +56,22 @@ describe("image processing", () => {
 
   it("rejects oversized dimensions", async () => {
     const huge = await sharp({
-      create: { width: 8001, height: 10, channels: 3, background: "#000" },
+      create: { width: 12001, height: 10, channels: 3, background: "#000" },
     })
       .png()
       .toBuffer();
-    await expect(processImage(huge)).rejects.toThrow(/at most 8000/);
+    await expect(processImage(huge)).rejects.toThrow(/at most 12000/);
+  });
+
+  it("accepts a big photo, then saves it shrunk and compressed", async () => {
+    const big = await sharp({
+      create: { width: 6000, height: 4000, channels: 3, background: "#7c3aed" },
+    })
+      .jpeg({ quality: 100 })
+      .toBuffer();
+    const r = await processImage(big);
+    expect(r.original).toMatchObject({ width: 2560, height: 1707 });
+    expect(r.mime).toBe("image/jpeg");
+    expect(r.original.body.length).toBeLessThan(big.length);
   });
 });

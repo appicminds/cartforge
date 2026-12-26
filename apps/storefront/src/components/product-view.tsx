@@ -38,6 +38,7 @@ import { Gallery, type GalleryOptions } from "./product-gallery";
 import { Icon } from "./theme/icons";
 import { Stars, formatRating, reviewCount } from "./reviews/stars";
 import { ProductLabels } from "./product-labels";
+import { WishlistHeart, useWishlist } from "./wishlist/wishlist";
 
 export type { GalleryOptions };
 
@@ -199,6 +200,29 @@ export function ProductView({
   const [buyEl, setBuyEl] = useState<HTMLDivElement | null>(null);
   const [barOpen, setBarOpen] = useState(false);
   const hasBuyBlock = blocks.some((b) => b.type === "buy_buttons");
+  // Wishlist app: themes without a stock block still get Notify me under the buy button.
+  const wishlist = useWishlist();
+  const lastOption = options[options.length - 1];
+  const notifyFallback =
+    wishlist &&
+    canBuy &&
+    inMarket &&
+    variant &&
+    !available &&
+    !blocks.some((b) => b.type === "stock") ? (
+      <StockNotice
+        lowLeft={null}
+        lowLabel=""
+        soldOut={[
+          {
+            id: variant.id,
+            label: (lastOption && selection[lastOption.name]) || product.title,
+          },
+        ]}
+        notify
+        productId={product.id}
+      />
+    ) : null;
   useEffect(() => {
     if (!stickyBar || !buyEl) return;
     // A scroll check rather than an IntersectionObserver: a fast fling or a jump can pass
@@ -643,7 +667,15 @@ export function ProductView({
         return (
           <>
             {labels}
-            {heading}
+            <div className="flex items-start justify-between gap-3">
+              {heading}
+              <WishlistHeart
+                productId={product.id}
+                variantId={variant?.id}
+                title={product.title}
+                place="product"
+              />
+            </div>
           </>
         );
       }
@@ -903,7 +935,10 @@ export function ProductView({
                   {addLabel}
                 </button>
               </div>
-              <div className="mt-2 flex flex-col gap-4">{feedback}</div>
+              <div className="mt-2 flex flex-col gap-4">
+                {feedback}
+                {notifyFallback}
+              </div>
             </div>
           );
         return (
@@ -942,6 +977,7 @@ export function ProductView({
               )}
             </div>
             {feedback}
+            {notifyFallback}
           </div>
         );
       }
@@ -987,6 +1023,7 @@ export function ProductView({
             lowLabel={lowLabel}
             soldOut={soldOut}
             notify={b.settings.notify !== false && canBuy}
+            productId={product.id}
           />
         );
       }

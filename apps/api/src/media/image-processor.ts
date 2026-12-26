@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { MEDIA_MAX_DIMENSION, type MediaMimeType } from "@cartforge/validation";
+import {
+  MEDIA_MAX_DIMENSION,
+  MEDIA_STORED_MAX_SIDE,
+  type MediaMimeType,
+} from "@cartforge/validation";
 
 export class InvalidImageError extends Error {}
 
@@ -61,8 +65,8 @@ export function checksumOf(buf: Buffer): string {
  * Validates and normalizes an uploaded image:
  * - real type check (magic bytes) and a full decode (rejects corrupt/disguised files),
  * - dimension and pixel limits (decompression-bomb guard),
- * - auto-orients and re-encodes the original, which strips EXIF/GPS and any
- *   trailing payloads,
+ * - auto-orients, shrinks the original to MEDIA_STORED_MAX_SIDE and re-compresses it, which
+ *   also strips EXIF/GPS and any trailing payloads (big uploads are fine: only this is saved),
  * - produces WebP derivatives for responsive display.
  */
 export async function processImage(input: Buffer): Promise<ProcessedImage> {
@@ -85,14 +89,21 @@ export async function processImage(input: Buffer): Promise<ProcessedImage> {
   }
 
   const base = () => sharp(input, { limitInputPixels: limit }).rotate();
+  const stored = () =>
+    base().resize({
+      width: MEDIA_STORED_MAX_SIDE,
+      height: MEDIA_STORED_MAX_SIDE,
+      fit: "inside",
+      withoutEnlargement: true,
+    });
   let original: { data: Buffer; info: sharp.OutputInfo };
   try {
     const pipeline =
       mime === "image/jpeg"
-        ? base().jpeg({ quality: 90, mozjpeg: true })
+        ? stored().jpeg({ quality: 82, mozjpeg: true })
         : mime === "image/png"
-          ? base().png({ compressionLevel: 9 })
-          : base().webp({ quality: 90 });
+          ? stored().png({ compressionLevel: 9 })
+          : stored().webp({ quality: 82 });
     original = await pipeline.toBuffer({ resolveWithObject: true });
   } catch {
     throw new InvalidImageError("This image is damaged or uses an unsupported encoding.");

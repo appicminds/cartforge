@@ -14,6 +14,8 @@ import { checkoutTrust, getTheme } from "@/lib/theme";
 import { CartDrawer } from "@/components/cart-drawer";
 import { reviewStyleCss } from "@/lib/review-style";
 import { SignupForms } from "@/components/popups/popups";
+import { WishlistProvider } from "@/components/wishlist/wishlist";
+import { loadWishlistState } from "@/app/actions/wishlist";
 import "./globals.css";
 
 /**
@@ -83,11 +85,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </html>
     );
   }
-  const [store, jar, preview, theme] = await Promise.all([
+  const [store, jar, preview, theme, wishlist] = await Promise.all([
     storefront.store(),
     cookies(),
     previewing(),
     getTheme(),
+    loadWishlistState(),
   ]);
   const cartCount = Math.max(0, Number.parseInt(jar.get(CART_COUNT_COOKIE)?.value ?? "0", 10) || 0);
   const h = await headers();
@@ -150,24 +153,26 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         )}
         {theme.preview && <EditorBridge />}
-        <StoreChromeOnly>
-          <SignupForms lang={store.locale.split("-")[0]!.toLowerCase()} storeName={store.name} />
-        </StoreChromeOnly>
-        <HeaderSwitch
-          store={<GroupSections group="header" cartCount={cartCount} />}
-          checkout={<CheckoutHeader variant="checkout" />}
-          order={<CheckoutHeader variant="order" />}
-        />
-        <main id="main" className="flex-1">
-          {children}
-        </main>
-        <StoreChromeOnly>
-          <div id="sfp-footer-slot" />
-          <GroupSections group="footer" />
-          {theme.data.settings.cart_type === "drawer" && (
-            <CartDrawer locale={store.locale} trust={checkoutTrust(theme)} />
-          )}
-        </StoreChromeOnly>
+        <WishlistProvider state={wishlist}>
+          <StoreChromeOnly>
+            <SignupForms lang={store.locale.split("-")[0]!.toLowerCase()} storeName={store.name} />
+          </StoreChromeOnly>
+          <HeaderSwitch
+            store={<GroupSections group="header" cartCount={cartCount} />}
+            checkout={<CheckoutHeader variant="checkout" />}
+            order={<CheckoutHeader variant="order" />}
+          />
+          <main id="main" className="flex-1">
+            {children}
+          </main>
+          <StoreChromeOnly>
+            <div id="sfp-footer-slot" />
+            <GroupSections group="footer" />
+            {theme.data.settings.cart_type === "drawer" && (
+              <CartDrawer locale={store.locale} trust={checkoutTrust(theme)} />
+            )}
+          </StoreChromeOnly>
+        </WishlistProvider>
       </body>
     </html>
   );

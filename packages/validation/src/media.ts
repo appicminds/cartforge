@@ -5,9 +5,18 @@ import { paginationQuerySchema } from "./common.js";
 export const MEDIA_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export type MediaMimeType = (typeof MEDIA_MIME_TYPES)[number];
 export const MEDIA_ACCEPT = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
-export const MEDIA_MAX_DIMENSION = 8000;
+/** Largest image accepted on upload, per side (a 48 MP phone photo is 8064 × 6048). */
+export const MEDIA_MAX_DIMENSION = 12000;
+/**
+ * Longest side of the stored original. Bigger uploads are accepted, then shrunk to this and
+ * re-compressed before they are saved, so large photos cost no more to store or serve.
+ */
+export const MEDIA_STORED_MAX_SIDE = 2560;
 
-/** Product videos (MP4/WebM, plus MOV straight from iPhones). Played as-is: no transcoding. */
+/**
+ * Product videos (MP4/WebM, plus MOV straight from iPhones). Kept as uploaded at first, then
+ * compressed in the background to an MP4 of at most 1080p (apps/api/src/media/video-compressor.ts).
+ */
 export const MEDIA_VIDEO_MIME_TYPES = ["video/mp4", "video/webm", "video/quicktime"] as const;
 export type MediaVideoMimeType = (typeof MEDIA_VIDEO_MIME_TYPES)[number];
 export const MEDIA_VIDEO_ACCEPT = ".mp4,.m4v,.webm,.mov,video/mp4,video/webm,video/quicktime";

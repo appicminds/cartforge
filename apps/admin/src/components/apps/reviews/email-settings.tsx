@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { Monitor, Smartphone } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Mail } from "lucide-react";
 import {
   PERMISSIONS,
   REVIEW_EMAIL_PLACEHOLDER_LABELS,
@@ -22,15 +22,17 @@ import {
   Card,
   CardBody,
   CardHeader,
-  cn,
   ConfirmDialog,
-  Field,
-  Input,
   Skeleton,
-  Textarea,
   useToast,
 } from "@cartforge/ui";
 import { Toggle } from "@/components/toggle";
+import {
+  EMAIL_WORD_KEYS,
+  EmailPreview,
+  emailWordErrors,
+  EmailWordsFields,
+} from "@/components/apps/email-editor-parts";
 import { useAppAction } from "@/lib/apps";
 import {
   useRefreshReviews,
@@ -41,20 +43,13 @@ import {
 import { useSession } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-guard";
 
-const LIMITS: Record<keyof ReviewEmailWords, number> = {
-  subject: 150,
-  heading: 120,
-  body: 2000,
-  button: 40,
-};
-
 type Draft = { words: ReviewEmailWords; blocks: Record<string, boolean> };
 
 /** Only what differs from the default is saved, so later default wording still applies. */
 function toOverride(key: ReviewEmailKey, d: Draft): ReviewEmailOverride {
   const def = reviewEmailDef(key).defaults;
   const o: ReviewEmailOverride = {};
-  for (const k of Object.keys(LIMITS) as (keyof ReviewEmailWords)[]) {
+  for (const k of EMAIL_WORD_KEYS) {
     const v = d.words[k].trim();
     if (v && v !== def[k]) o[k] = v;
   }
@@ -137,7 +132,6 @@ function EmailEditor({ app, view }: { app: StoreAppDetail; view: ReviewEmailView
   const saved: Draft = { words: view.words, blocks: view.blocks };
   const [d, setD] = useState<Draft>(saved);
   const [resetting, setResetting] = useState(false);
-  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const dirty = JSON.stringify(d) !== JSON.stringify(saved);
   useUnsavedChangesGuard(dirty);
 
@@ -149,31 +143,7 @@ function EmailEditor({ app, view }: { app: StoreAppDetail; view: ReviewEmailView
   }, [d]);
   const preview = useReviewEmailPreview(view.key, toOverride(view.key, shown));
 
-  const errors: Partial<Record<keyof ReviewEmailWords, string>> = {};
-  for (const k of Object.keys(LIMITS) as (keyof ReviewEmailWords)[]) {
-    if (!d.words[k].trim()) errors[k] = "Can't be empty";
-    else if (d.words[k].length > LIMITS[k]) errors[k] = `Up to ${LIMITS[k]} characters`;
-  }
-  const invalid = Object.keys(errors).length > 0;
-
-  // Placeholders go into the field last typed in.
-  const refs = useRef<
-    Partial<Record<keyof ReviewEmailWords, HTMLInputElement | HTMLTextAreaElement>>
-  >({});
-  const last = useRef<keyof ReviewEmailWords>("body");
-  const insert = (name: string) => {
-    const k = last.current;
-    const el = refs.current[k];
-    const v = d.words[k];
-    const at = el?.selectionStart ?? v.length;
-    const end = el?.selectionEnd ?? at;
-    const token = `{${name}}`;
-    setD((x) => ({ ...x, words: { ...x.words, [k]: v.slice(0, at) + token + v.slice(end) } }));
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(at + token.length, at + token.length);
-    });
-  };
+  const invalid = Object.keys(emailWordErrors(d.words)).length > 0;
 
   const settings = app.settings as ReviewsSettings;
   const save = (override: ReviewEmailOverride | null, done: string, after?: () => void) => {
@@ -192,35 +162,6 @@ function EmailEditor({ app, view }: { app: StoreAppDetail; view: ReviewEmailView
       },
     );
   };
-
-  const field = (k: keyof ReviewEmailWords, label: string, long = false) => (
-    <Field label={label} error={errors[k]}>
-      {({ id, describedBy }) =>
-        long ? (
-          <Textarea
-            id={id}
-            ref={(el) => void (refs.current[k] = el ?? undefined)}
-            aria-describedby={describedBy}
-            rows={6}
-            value={d.words[k]}
-            invalid={Boolean(errors[k])}
-            onFocus={() => (last.current = k)}
-            onChange={(e) => setD((x) => ({ ...x, words: { ...x.words, [k]: e.target.value } }))}
-          />
-        ) : (
-          <Input
-            id={id}
-            ref={(el) => void (refs.current[k] = el ?? undefined)}
-            aria-describedby={describedBy}
-            value={d.words[k]}
-            invalid={Boolean(errors[k])}
-            onFocus={() => (last.current = k)}
-            onChange={(e) => setD((x) => ({ ...x, words: { ...x.words, [k]: e.target.value } }))}
-          />
-        )
-      }
-    </Field>
-  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -243,6 +184,7 @@ function EmailEditor({ app, view }: { app: StoreAppDetail; view: ReviewEmailView
               })
             }
           >
+            <Mail aria-hidden className="size-4" />
             {test.isPending ? "Sending…" : "Send me a test"}
           </Button>
           {canEdit && (
@@ -266,27 +208,14 @@ function EmailEditor({ app, view }: { app: StoreAppDetail; view: ReviewEmailView
           <legend className="sr-only">Words and parts of the email</legend>
           <Card>
             <CardBody className="flex flex-col gap-4">
-              {field("subject", "Subject")}
-              {field("heading", "Heading")}
-              {field("body", "Text", true)}
-              {field("button", "Button")}
-              <div>
-                <p className="mb-1.5 text-sm font-medium text-fg">Insert</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {def.placeholders.map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => insert(p)}
-                      title={`Adds {${p}}`}
-                      className="rounded-full border border-border px-2.5 py-1 text-xs text-fg hover:bg-surface-sunken"
-                    >
-                      <span className="sr-only">Insert </span>
-                      {REVIEW_EMAIL_PLACEHOLDER_LABELS[p] ?? p}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <EmailWordsFields
+                words={d.words}
+                onChange={(words) => setD((x) => ({ ...x, words }))}
+                placeholders={def.placeholders.map((p) => ({
+                  key: p,
+                  label: REVIEW_EMAIL_PLACEHOLDER_LABELS[p] ?? p,
+                }))}
+              />
             </CardBody>
           </Card>
           {def.blocks.length > 0 && (
@@ -311,53 +240,13 @@ function EmailEditor({ app, view }: { app: StoreAppDetail; view: ReviewEmailView
           )}
         </fieldset>
 
-        <section aria-label="Preview" className="flex min-w-0 flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 truncate text-sm text-fg">
-              <span className="text-fg-muted">Subject: </span>
-              <span data-testid="preview-subject">{preview.data?.subject ?? "…"}</span>
-            </p>
-            <div role="group" aria-label="Preview size" className="flex gap-1">
-              {(
-                [
-                  ["desktop", Monitor, "Desktop"],
-                  ["mobile", Smartphone, "Mobile"],
-                ] as const
-              ).map(([k, Icon, label]) => (
-                <Button
-                  key={k}
-                  size="sm"
-                  variant={device === k ? "secondary" : "ghost"}
-                  aria-pressed={device === k}
-                  onClick={() => setDevice(k)}
-                >
-                  <Icon aria-hidden className="size-4" />
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="rounded-xl border border-border bg-surface-sunken p-3">
-            {preview.data ? (
-              <iframe
-                title={`Preview of the ${def.name} email`}
-                sandbox=""
-                srcDoc={preview.data.html}
-                className={cn(
-                  "mx-auto block h-[640px] rounded-lg border-0 bg-white transition-[width]",
-                  device === "mobile" ? "w-[375px] max-w-full" : "w-full",
-                )}
-              />
-            ) : preview.isError ? (
-              <p className="p-6 text-sm text-danger">{preview.error.message}</p>
-            ) : (
-              <Skeleton className="h-[640px] w-full" />
-            )}
-          </div>
-          <p className="text-xs text-fg-muted">
-            The preview uses a sample customer and order. Customers see their own.
-          </p>
-        </section>
+        <EmailPreview
+          name={def.name}
+          subject={preview.data?.subject}
+          html={preview.data?.html}
+          error={preview.isError ? preview.error.message : undefined}
+          note="The preview uses a sample customer and order. Customers see their own."
+        />
       </div>
 
       <ConfirmDialog

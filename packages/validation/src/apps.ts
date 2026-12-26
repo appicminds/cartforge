@@ -4,8 +4,10 @@ import {
   REVIEW_EMAIL_KEYS,
   REVIEW_NAME_FORMATS,
   REVIEW_STAR_ICONS,
+  WISHLIST_EMAIL_KINDS,
   type AppKey,
   type ReviewEmailKey,
+  type WishlistEmailKind,
 } from "@cartforge/types";
 
 /** One email's changes from its default words (docs/APPS.md §6.2). Missing = the default. */
@@ -28,6 +30,33 @@ const reviewEmailsSchema = z
     },
   )
   .strict();
+
+/** One Wishlist email's changes from its default words. Missing = the default. */
+export const wishlistEmailOverrideSchema = z
+  .object({
+    subject: z.string().trim().min(1).max(150).optional(),
+    heading: z.string().trim().min(1).max(120).optional(),
+    body: z.string().trim().min(1).max(2000).optional(),
+    button: z.string().trim().min(1).max(40).optional(),
+  })
+  .strict();
+export type WishlistEmailOverride = z.infer<typeof wishlistEmailOverrideSchema>;
+
+const wishlistEmailsSchema = z
+  .object(
+    Object.fromEntries(
+      WISHLIST_EMAIL_KINDS.map((k) => [k, wishlistEmailOverrideSchema.optional()]),
+    ) as {
+      [K in WishlistEmailKind]: z.ZodOptional<typeof wishlistEmailOverrideSchema>;
+    },
+  )
+  .strict();
+
+/** Apps → Wishlist → Emails: preview or test-send unsaved words of one email. */
+export const wishlistEmailDraftSchema = wishlistEmailOverrideSchema
+  .extend({ kind: z.enum(WISHLIST_EMAIL_KINDS) })
+  .strict();
+export type WishlistEmailDraft = z.infer<typeof wishlistEmailDraftSchema>;
 
 /**
  * Reviews app settings (docs/APPS.md §3.1). Every field has a default, so `parse({})`
@@ -165,10 +194,56 @@ export const popupsSettingsSchema = z
 
 export type PopupsSettings = z.infer<typeof popupsSettingsSchema>;
 
+/** Wishlist and Back in stock settings (docs/APPS.md §8.5). The look always follows the theme. */
+export const wishlistSettingsSchema = z
+  .object({
+    // ── Heart ──
+    card_heart: z.boolean().default(true),
+    card_corner: z
+      .enum(["top_right", "top_left", "bottom_right", "bottom_left"])
+      .default("top_right"),
+    product_heart: z.boolean().default(true),
+    header_heart: z.boolean().default(true),
+    icon: z.enum(["heart", "bookmark", "star"]).default("heart"),
+    // ── Wishlist ──
+    /** Guests save to their browser; the list joins their account when they sign in. */
+    guests: z.boolean().default(true),
+    share: z.boolean().default(true),
+    /** "128 people saved this": a number only, never who. */
+    show_count: z.boolean().default(false),
+    // ── Notify me ──
+    one_tap_notify: z.boolean().default(true),
+    notify_consent: z.boolean().default(true),
+    notify_add_to_wishlist: z.boolean().default(true),
+    // ── Emails ──
+    back_in_stock_email: z.boolean().default(true),
+    price_drop_email: z.boolean().default(true),
+    low_stock_email: z.boolean().default(false),
+    reminder_email: z.boolean().default(false),
+    /** Price drop against the price when saved, in percent. */
+    price_drop_percent: z.number().int().min(1).max(90).default(10),
+    /** Units left for the low-stock email. */
+    low_stock_at: z.number().int().min(1).max(50).default(3),
+    reminder_days: z.number().int().min(1).max(60).default(7),
+    /** When stock is short, waiting shoppers emailed per unit in stock, first asked first. */
+    batch_per_unit: z.number().int().min(1).max(1000).default(50),
+    /** The merchant's words for each email; only what differs from the default is kept. */
+    emails: wishlistEmailsSchema.default({}),
+
+    // ── Getting started (Dashboard) ──
+    setup_done: z.array(z.string().max(40)).max(20).default([]),
+    setup_skipped: z.array(z.string().max(40)).max(20).default([]),
+    setup_hidden: z.boolean().default(false),
+  })
+  .strict();
+
+export type WishlistSettings = z.infer<typeof wishlistSettingsSchema>;
+
 /** Each app's settings schema. A new app adds its entry here. */
 export const APP_SETTINGS_SCHEMAS = {
   reviews: reviewsSettingsSchema,
   popups: popupsSettingsSchema,
+  wishlist: wishlistSettingsSchema,
 } as const satisfies Record<AppKey, z.ZodTypeAny>;
 
 /**

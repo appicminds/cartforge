@@ -6,7 +6,7 @@
  * install state lives in `store_apps`.
  */
 
-export const APP_KEYS = ["reviews", "popups"] as const;
+export const APP_KEYS = ["reviews", "popups", "wishlist"] as const;
 export type AppKey = (typeof APP_KEYS)[number];
 
 export function isAppKey(value: string): value is AppKey {
@@ -104,6 +104,37 @@ export const APP_CATALOG: readonly AppDefinition[] = [
       { key: "settings", label: "Settings" },
     ],
     released: true,
+  },
+  {
+    key: "wishlist",
+    name: "Wishlist and Back in stock",
+    tagline:
+      "Let shoppers save products and get an email when they're back, cheaper or nearly gone.",
+    description:
+      "A heart on every product saves it for later, with or without an account. Shoppers get an email when a sold-out size is back, when a saved item's price drops, or when it is nearly gone, and you see what to restock first.",
+    category: "marketing",
+    features: [
+      "A heart on product cards, the product page and the header",
+      "A wishlist page that guests can use and shoppers can share",
+      "Notify me on sold-out sizes, in one tap for signed-in shoppers",
+      "Back-in-stock, price-drop, low-stock and reminder emails",
+      "Uses your theme's fonts, colours and buttons",
+      "Most wanted: what to restock first, and the sales it brings",
+    ],
+    access: [
+      "Reads products, stock and prices to know when to email",
+      "Sends emails to shoppers from your store's address",
+      "Adds hearts and a wishlist page to your storefront",
+    ],
+    pricing: "Free",
+    tabs: [
+      { key: "dashboard", label: "Dashboard" },
+      { key: "most-wanted", label: "Most wanted" },
+      { key: "requests", label: "Requests" },
+      { key: "emails", label: "Emails" },
+      { key: "settings", label: "Settings" },
+    ],
+    released: false,
   },
 ];
 

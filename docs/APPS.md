@@ -925,3 +925,68 @@ sales from review emails, and new reviews this week.
 ### 7.7 Next steps
 
 All six steps are done. Next app: Wishlist and Back in stock.
+
+## 8. The Wishlist and Back in stock app
+
+Plan: the "Wishlist and Back in stock: research and development plan" doc. Steps 1 (data and
+API) and 2 (storefront hearts, wishlist page, share link, one-tap Notify me) are built.
+
+### 8.3 Emails (step 3)
+
+`WishlistEmailsService` (`apps/api/src/wishlist/wishlist-emails.service.ts`), run by
+`GET /internal/cron/wishlist` (Bearer `CRON_SECRET`): hourly on the server's scheduler, daily
+on Vercel. Each run, per store with the app installed:
+
+- **Who:** saved items of signed-in customers, and of guests who typed their email in Notify
+  me, but only when that address said yes to the store's emails (`customers.accepts_marketing`)
+  and isn't in `wishlist_unsubscribes`.
+- **What:** price drop (today's price at least `price_drop_percent` under the price when saved),
+  low stock (`low_stock_at` units or fewer left, sold out excluded), reminder (`reminder_days`
+  after saving, skipped if ordered since). Each item gets each kind once
+  (`price_emailed_at`, `low_emailed_at`, `reminded_at`). Sold-out items get none of these:
+  back in stock covers them.
+- **One email a day:** a shopper with any Wishlist email in the last 24 hours (back in stock
+  included) waits. One email holds up to 4 items of one kind: price drop first, then low
+  stock, then the reminder.
+- **Allowance:** price drop, low stock and reminder count against `WISHLIST_EMAIL_ALLOWANCE`
+  for the store's plan; at the limit, nothing more goes out and what's due waits until the 1st
+  (`waiting` in the cron's answer). Back in stock is unlimited.
+- **Look:** the shared email layout in the store's branding (`StoreBrand`), from the store's
+  name and reply-to address; product pictures from `StoreBrand.itemImages`.
+- **Links:** every email row has a random 32-hex `token`. The button goes to
+  `/wishlist/t/c/<token>` and an open pixel to `/wishlist/t/o/<token>` on the store's site;
+  the storefront reports them to `POST /storefront/wishlist/email-events`, which stamps
+  `opened_at` / `clicked_at` and answers the product page (one-item email) or `/wishlist`.
+  `/wishlist/unsubscribe/<token>` asks first (a button), then
+  `POST /storefront/wishlist/unsubscribe/<token>`; the email also carries `List-Unsubscribe`.
+  Unsubscribes stop these three emails, not back in stock, and are kept after an uninstall.
+
+**Back in stock with the app** (`StockAlertsService.notifyVariant`): the app's Back in stock
+switch applies; the button and an open pixel go through the tracking links; when stock is
+short, `batch_per_unit` shoppers per unit are emailed, first asked first, and the next batch
+waits a day. The admin's "Email waiting shoppers now" skips the switch and the wait.
+
+### 8.6 Emails tab (admin)
+
+Apps → Wishlist → Emails (`apps/admin/src/components/apps/wishlist/emails.tsx`), in the same
+look as Reviews → Settings → Emails: both are built from
+`apps/admin/src/components/apps/email-editor-parts.tsx` (the word fields with "Insert"
+placeholders, and the preview).
+
+- **Left:** the four emails (`WISHLIST_EMAILS` in `@cartforge/types`), each with its on/off
+  switch (`back_in_stock_email`, `price_drop_email`, `low_stock_email`, `reminder_email`) and
+  when it goes out, with the store's numbers (`price_drop_percent`, `low_stock_at`,
+  `reminder_days`). **Middle:** Subject, Heading, Text and Button of the selected email; for
+  Back in stock also `batch_per_unit`. **Right:** a live preview in the store's look.
+- **Words:** saved in `settings.emails.<kind>` through `PATCH /apps/wishlist/settings`; only
+  what differs from the default is kept, so an untouched email reads exactly as before
+  (default words change to fit several items; the merchant's own words are used as written,
+  with `{product}` reading "Dress and 2 more"). Placeholders: `{first_name}`, `{store}`,
+  `{product}`, `{variant}`, `{item}`, `{price}`, `{was}`, `{left}`, `{count}`. Real sends
+  (`wishlistEmail`, `backInStockEmail` in `wishlist-emails.ts`) and the preview use the same
+  composers. Saving a change to the switches ticks the "emails" Getting started step.
+- **Preview:** `POST /wishlist/emails/preview` (`{ kind, subject?, heading?, body?, button? }`,
+  `APPS_MANAGE`) renders the draft with a made-up shopper and the store's newest product; never
+  a real shopper's details.
+- **Test:** `POST /wishlist/emails/test` sends the draft with "[Test]" in the subject to the
+  signed-in staff member (10 an hour per store) and ticks the "test_email" step.
