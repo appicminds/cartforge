@@ -1,7 +1,12 @@
 import { wishlistEmailDef, type WishlistEmailKind } from "@cartforge/types";
 import type { WishlistEmailOverride, WishlistSettings } from "@cartforge/validation";
-import { fillWords } from "../mail/fill-words";
-import { renderEmail, type EmailBrand, type EmailContent, type EmailItem } from "../mail/layout";
+import { fillWords } from "@cartforge/server-kit/mail/fill-words";
+import {
+  renderEmail,
+  type EmailBrand,
+  type EmailContent,
+  type EmailItem,
+} from "@cartforge/server-kit/mail/layout";
 
 /**
  * The Wishlist app's emails (docs/APPS.md §8), in the store's own branding (never

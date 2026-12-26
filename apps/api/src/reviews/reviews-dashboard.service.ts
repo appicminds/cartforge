@@ -6,8 +6,8 @@ import {
   type ReviewsSetupStep,
 } from "@cartforge/types";
 import type { ReviewsDashboardQuery, ReviewsSettings } from "@cartforge/validation";
-import { ExtensionsService } from "../extensions/extensions.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { ReviewsService } from "./reviews.service";
 
 type Section = { type?: string; disabled?: boolean };

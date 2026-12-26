@@ -13,17 +13,17 @@ import type {
   StorefrontSignupEventInput,
   StorefrontSignupInput,
 } from "@cartforge/validation";
-import { AppException } from "../common/app-exception";
-import { formatMoney } from "../common/money";
+import { AppException } from "@cartforge/server-kit/errors";
+import { formatMoney } from "@cartforge/server-kit/money";
 import { CustomerAccountsService } from "../commerce/customers/customer-accounts.service";
-import { API_ENV, type ApiEnv } from "../config/env";
-import { ExtensionsService } from "../extensions/extensions.service";
-import { Mailer } from "../mail/mailer";
+import { API_ENV, type ApiEnv } from "@cartforge/server-kit/config";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
+import { Mailer } from "@cartforge/server-kit/mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { formImages } from "./popups-images";
 import { DomainsService } from "../platform/domains.service";
-import { PrismaService } from "../prisma/prisma.service";
-import { RedisService } from "../redis/redis.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
+import { RedisService } from "@cartforge/server-kit/redis";
 import { confirmEmail, offerLabel, welcomeEmail } from "./popups-emails";
 import { formView } from "./popups.service";
 

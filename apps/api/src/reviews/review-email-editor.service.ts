@@ -5,13 +5,13 @@ import {
   type ReviewEmailView,
 } from "@cartforge/types";
 import type { ReviewEmailOverride, ReviewsSettings } from "@cartforge/validation";
-import { RateLimitService } from "../auth/rate-limit.service";
-import { AppException } from "../common/app-exception";
-import { ExtensionsService } from "../extensions/extensions.service";
-import { Mailer } from "../mail/mailer";
+import { RateLimitService } from "@cartforge/server-kit/rate-limit";
+import { AppException } from "@cartforge/server-kit/errors";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
+import { Mailer } from "@cartforge/server-kit/mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { DomainsService } from "../platform/domains.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { reviewEmailBrand } from "./review-brand";
 import {
   allReviewEmailViews,

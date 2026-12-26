@@ -1,9 +1,9 @@
 import { Injectable, type OnModuleInit } from "@nestjs/common";
-import { ExtensionsService } from "../extensions/extensions.service";
-import type { CsvTable } from "../imports/csv";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
+import type { CsvTable } from "@cartforge/server-kit/csv";
 import { ImportsService, type ImportHandler, type ImportOutcome } from "../imports/imports.service";
 import type { ImportIssue, ParsedImport } from "../imports/mapping";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { parseReviews, type ReviewDraft } from "./review-import-mapping";
 import { setReviewPhotos } from "./review-photos";
 import { ReviewsService } from "./reviews.service";

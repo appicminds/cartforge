@@ -10,9 +10,9 @@ import {
   type ThemeData,
 } from "@cartforge/theme-engine";
 import { ERROR_CODES, type ReviewWidgetsView } from "@cartforge/types";
-import { AuditService } from "../audit/audit.service";
-import { AppException } from "../common/app-exception";
-import { PrismaService } from "../prisma/prisma.service";
+import { AuditService } from "@cartforge/server-kit/audit";
+import { AppException } from "@cartforge/server-kit/errors";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import type { ReviewActor } from "./reviews.service";
 
 const json = (d: ThemeData) => d as unknown as Prisma.InputJsonValue;

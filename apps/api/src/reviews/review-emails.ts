@@ -6,9 +6,14 @@ import {
   type ReviewEmailWords,
 } from "@cartforge/types";
 import type { ReviewsSettings } from "@cartforge/validation";
-import { formatMoney } from "../common/money";
-import { fillWords } from "../mail/fill-words";
-import { renderEmail, type EmailBrand, type EmailContent, type EmailItem } from "../mail/layout";
+import { formatMoney } from "@cartforge/server-kit/money";
+import { fillWords } from "@cartforge/server-kit/mail/fill-words";
+import {
+  renderEmail,
+  type EmailBrand,
+  type EmailContent,
+  type EmailItem,
+} from "@cartforge/server-kit/mail/layout";
 
 /**
  * The Reviews app's emails (docs/APPS.md §6.2): one design each, built from the words and

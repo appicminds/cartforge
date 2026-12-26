@@ -1,14 +1,14 @@
 import { Injectable } from "@nestjs/common";
 import type { WishlistEmailKind, WishlistEmailPreview } from "@cartforge/types";
 import type { WishlistEmailOverride, WishlistSettings } from "@cartforge/validation";
-import { RateLimitService } from "../auth/rate-limit.service";
-import { AppException } from "../common/app-exception";
-import { formatMoney } from "../common/money";
-import { ExtensionsService, type ExtensionActor } from "../extensions/extensions.service";
-import { Mailer } from "../mail/mailer";
+import { RateLimitService } from "@cartforge/server-kit/rate-limit";
+import { AppException } from "@cartforge/server-kit/errors";
+import { formatMoney } from "@cartforge/server-kit/money";
+import { ExtensionsService, type ExtensionActor } from "@cartforge/server-kit/extensions";
+import { Mailer } from "@cartforge/server-kit/mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { DomainsService } from "../platform/domains.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { sampleWishlistEmail, type Rendered } from "./wishlist-emails";
 import { variantLabel } from "./wishlist-stock";
 

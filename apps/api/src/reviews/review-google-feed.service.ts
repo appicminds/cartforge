@@ -2,10 +2,10 @@ import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@cartforge/database";
 import { reviewerName, type ReviewGoogleFeedView } from "@cartforge/types";
 import type { ReviewsSettings } from "@cartforge/validation";
-import { AppException } from "../common/app-exception";
-import { ExtensionsService } from "../extensions/extensions.service";
+import { AppException } from "@cartforge/server-kit/errors";
+import { ExtensionsService } from "@cartforge/server-kit/extensions";
 import { DomainsService } from "../platform/domains.service";
-import { PrismaService } from "../prisma/prisma.service";
+import { PrismaService } from "@cartforge/server-kit/prisma";
 import { googleReviewFeed, type FeedReview } from "./review-google-feed";
 
 /** The public feed's path on the storefront (apps/storefront/src/app/reviews/google-shopping.xml). */

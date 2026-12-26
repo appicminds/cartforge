@@ -1,5 +1,5 @@
 import { REVIEW_MAX_PHOTOS, type ImportFormat } from "@cartforge/types";
-import type { CsvTable } from "../imports/csv";
+import type { CsvTable } from "@cartforge/server-kit/csv";
 import {
   columnsReport,
   countryCode,

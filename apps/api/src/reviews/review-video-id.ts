@@ -1,7 +1,7 @@
 import type { Prisma } from "@cartforge/database";
-import { AppException } from "../common/app-exception";
-import type { PrismaService } from "../prisma/prisma.service";
-import type { RedisService } from "../redis/redis.service";
+import { AppException } from "@cartforge/server-kit/errors";
+import type { PrismaService } from "@cartforge/server-kit/prisma";
+import type { RedisService } from "@cartforge/server-kit/redis";
 
 /** How long an uploaded video waits for its review (the daily sweep removes it after). */
 const UNUSED_MS = 86_400_000;

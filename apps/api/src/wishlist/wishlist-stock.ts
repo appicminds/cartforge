@@ -1,5 +1,5 @@
 import { Prisma } from "@cartforge/database";
-import type { PrismaService } from "../prisma/prisma.service";
+import type { PrismaService } from "@cartforge/server-kit/prisma";
 
 /** A variant's price and what can be sold now (null = not tracked, always available). */
 export interface VariantStock {
