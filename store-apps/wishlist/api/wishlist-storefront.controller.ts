@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -35,7 +36,12 @@ import { RateLimitService } from "@cartforge/server-kit/rate-limit";
 import { AppException } from "@cartforge/server-kit/errors";
 import { ApiZodBody } from "@cartforge/server-kit/openapi";
 import { ZodValidationPipe } from "@cartforge/server-kit/zod-validation";
-import { StorefrontService } from "../storefront/storefront.service";
+import {
+  STOREFRONT_CATALOG,
+  STOREFRONT_STORES,
+  type StorefrontCatalog,
+  type StorefrontStores,
+} from "@cartforge/server-kit/host";
 import { WishlistEmailsService } from "./wishlist-emails.service";
 import { WishlistStorefrontService, type WishlistShopper } from "./wishlist-storefront.service";
 
@@ -61,7 +67,8 @@ const shopper = (req: Request): WishlistShopper => ({
 @Controller("storefront/wishlist")
 export class WishlistStorefrontController {
   constructor(
-    private readonly storefront: StorefrontService,
+    @Inject(STOREFRONT_STORES) private readonly stores: StorefrontStores,
+    @Inject(STOREFRONT_CATALOG) private readonly catalog: StorefrontCatalog,
     private readonly wishlist: WishlistStorefrontService,
     private readonly limits: RateLimitService,
     private readonly emails: WishlistEmailsService,
@@ -74,7 +81,7 @@ export class WishlistStorefrontController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<DetailResponse<StorefrontWishlistConfig>> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     return { data: await this.wishlist.config(store.id), request_id: String(req.id) };
   }
 
@@ -85,9 +92,9 @@ export class WishlistStorefrontController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<DetailResponse<StorefrontWishlist>> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`wishlist-read:${store.id}:${shopperIp(req)}`, 300, 3600);
-    const market = await this.storefront.market(store.id, marketParam(req));
+    const market = await this.catalog.market(store.id, marketParam(req));
     return {
       data: await this.wishlist.get(store.id, market, shopper(req)),
       request_id: String(req.id),
@@ -104,9 +111,9 @@ export class WishlistStorefrontController {
     @Body(new ZodValidationPipe(storefrontWishlistAddSchema)) body: StorefrontWishlistAddInput,
   ): Promise<DetailResponse<StorefrontWishlist>> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`wishlist-write:${store.id}:${shopperIp(req)}`, 120, 3600);
-    const market = await this.storefront.market(store.id, marketParam(req));
+    const market = await this.catalog.market(store.id, marketParam(req));
     return {
       data: await this.wishlist.add(store.id, market, shopper(req), body),
       request_id: String(req.id),
@@ -121,9 +128,9 @@ export class WishlistStorefrontController {
     @Param("productId", productUuid) productId: string,
   ): Promise<DetailResponse<StorefrontWishlist>> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`wishlist-write:${store.id}:${shopperIp(req)}`, 120, 3600);
-    const market = await this.storefront.market(store.id, marketParam(req));
+    const market = await this.catalog.market(store.id, marketParam(req));
     return {
       data: await this.wishlist.remove(store.id, market, shopper(req), productId),
       request_id: String(req.id),
@@ -138,9 +145,9 @@ export class WishlistStorefrontController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<DetailResponse<StorefrontWishlist>> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`wishlist-write:${store.id}:${shopperIp(req)}`, 120, 3600);
-    const market = await this.storefront.market(store.id, marketParam(req));
+    const market = await this.catalog.market(store.id, marketParam(req));
     return {
       data: await this.wishlist.merge(store.id, market, shopper(req)),
       request_id: String(req.id),
@@ -155,7 +162,7 @@ export class WishlistStorefrontController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<DetailResponse<{ share_token: string }>> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`wishlist-write:${store.id}:${shopperIp(req)}`, 120, 3600);
     return { data: await this.wishlist.share(store.id, shopper(req)), request_id: String(req.id) };
   }
@@ -168,10 +175,10 @@ export class WishlistStorefrontController {
     @Param("token") token: string,
   ): Promise<DetailResponse<StorefrontSharedWishlist>> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`wishlist-shared:${store.id}:${shopperIp(req)}`, 120, 3600);
     if (!/^[A-Za-z0-9_-]{16,32}$/.test(token)) throw AppException.notFound("Wishlist");
-    const market = await this.storefront.market(store.id, marketParam(req));
+    const market = await this.catalog.market(store.id, marketParam(req));
     return {
       data: await this.wishlist.shared(store.id, market, token),
       request_id: String(req.id),
@@ -190,9 +197,9 @@ export class WishlistStorefrontController {
     @Body(new ZodValidationPipe(storefrontNotifySchema)) body: StorefrontNotifyInput,
   ): Promise<DetailResponse<StorefrontNotifyResult>> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`wishlist-notify:${store.id}:${shopperIp(req)}`, 20, 3600);
-    const market = await this.storefront.market(store.id, marketParam(req));
+    const market = await this.catalog.market(store.id, marketParam(req));
     return {
       data: await this.wishlist.notify(store.id, market, shopper(req), body),
       request_id: String(req.id),
@@ -212,7 +219,7 @@ export class WishlistStorefrontController {
     body: StorefrontWishlistEmailEventInput,
   ): Promise<DetailResponse<{ path: string }>> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`wishlist-email-event:${store.id}:${shopperIp(req)}`, 300, 3600);
     const found = await this.emails.event(store.id, body.token, body.kind);
     if (!found) throw AppException.notFound("Email");
@@ -227,7 +234,7 @@ export class WishlistStorefrontController {
     @Param("token") token: string,
   ): Promise<DetailResponse<{ unsubscribed: boolean }>> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`wishlist-unsub:${store.id}:${shopperIp(req)}`, 60, 3600);
     const state = wishlistEmailTokenSchema.safeParse(token).success
       ? await this.emails.unsubscribed(store.id, token)
@@ -245,7 +252,7 @@ export class WishlistStorefrontController {
     @Param("token") token: string,
   ): Promise<void> {
     res.setHeader("Cache-Control", NO_STORE);
-    const store = await this.storefront.assertStore(req.get(HEADERS.STORE_ID));
+    const store = await this.stores.assertStore(req.get(HEADERS.STORE_ID));
     await this.limits.hit(`wishlist-unsub:${store.id}:${shopperIp(req)}`, 60, 3600);
     if (
       !wishlistEmailTokenSchema.safeParse(token).success ||

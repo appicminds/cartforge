@@ -9,19 +9,20 @@ Images are built by GitHub Actions (`.github/workflows/images.yml`) and publishe
 
 ## What runs
 
-| Container    | Job                                                                           |
-| ------------ | ----------------------------------------------------------------------------- |
-| `caddy`      | HTTPS on 80/443. `DOMAIN` → admin and API; every other host → storefront      |
-| `admin`      | Website, sign-up and the merchant admin                                       |
-| `api`        | REST API; uploaded images live in the `storage` volume                        |
-| `app-popups` | The Popups app's API on its own (the API passes Popups' requests on to it)    |
-| `storefront` | All stores, found by host name                                                |
-| `scheduler`  | Timed jobs: scheduled sales, video compression (every 5 minutes), app emails  |
-| `postgres`   | Database (`pgdata` volume)                                                    |
-| `redis`      | Sessions, rate limits                                                         |
-| `backup`     | Nightly `pg_dump` plus the secrets file, kept 14 days in the `backups` volume |
-| `init`       | First start only: creates the server's secrets in the `secrets` volume        |
-| `migrate`    | Every start: database migrations; promotes `PLATFORM_ADMIN_EMAIL`             |
+| Container      | Job                                                                           |
+| -------------- | ----------------------------------------------------------------------------- |
+| `caddy`        | HTTPS on 80/443. `DOMAIN` → admin and API; every other host → storefront      |
+| `admin`        | Website, sign-up and the merchant admin                                       |
+| `api`          | REST API; uploaded images live in the `storage` volume                        |
+| `app-popups`   | The Popups app's API on its own (the API passes Popups' requests on to it)    |
+| `app-wishlist` | The Wishlist app's API on its own, the same way                               |
+| `storefront`   | All stores, found by host name                                                |
+| `scheduler`    | Timed jobs: scheduled sales, video compression (every 5 minutes), app emails  |
+| `postgres`     | Database (`pgdata` volume)                                                    |
+| `redis`        | Sessions, rate limits                                                         |
+| `backup`       | Nightly `pg_dump` plus the secrets file, kept 14 days in the `backups` volume |
+| `init`         | First start only: creates the server's secrets in the `secrets` volume        |
+| `migrate`      | Every start: database migrations; promotes `PLATFORM_ADMIN_EMAIL`             |
 
 Secrets (`SESSION_SECRET`, `APP_ENCRYPTION_KEY`, the database password…) are generated **on the
 server** the first time and never leave it, except in the backups. **Never change
@@ -261,7 +262,9 @@ when a file it uses changed since the commit its `live` image was built from
 
 An image that isn't rebuilt gets the commit's tag on its live image, so every commit has every
 image and `SHOPSYARD_TAG=<commit>` still works. The server check reads the main API's
-`/api/v1/health`: `commit` for the main image and `apps.popups.commit` for Popups.
+`/api/v1/health`: `commit` for the main image and `apps.<key>.commit` for each app
+(`apps.popups.commit`, `apps.wishlist.commit`). The apps with their own image are listed once,
+in `STORE_APPS` at the top of `.github/workflows/images.yml`.
 
 **Turning it on (once, after the merge).** Same as before: copy the new `compose.yml` out of
 the API container once the release is live (it only changes `app-popups`' `image:` line).
@@ -285,6 +288,42 @@ cp compose.yml.new compose.yml && docker compose -p shopsyard up -d
 Then `docker compose -p shopsyard ps app-popups` should show the `shopsyard-app-popups` image
 and `(healthy)`. Until this is done, `app-popups` keeps running the main image: it still works,
 but a Popups-only release won't reach it and the server check for it goes red.
+
+## Wishlist in its own container (`app-wishlist`)
+
+Wishlist runs apart the same way as Popups: its own container `app-wishlist`, its own image
+`ghcr.io/appicminds/shopsyard-app-wishlist`, and the API passes its routes (`/wishlist/*`,
+`/storefront/wishlist/*`) on to it. Its timed emails and the clean-up after an uninstall stay in
+the main API (the scheduler calls it), and so do back-in-stock emails (inventory sends them).
+The image table above holds for every app: a change to `store-apps/wishlist/api/` rebuilds and
+restarts only `app-wishlist`. The server check reads `apps.wishlist.commit`.
+
+**Turning it on (once, after the merge).** Copy the new `compose.yml` out of the API container
+once the release is live, as above. The new file sets `EXTERNAL_APPS: popups,wishlist` on the
+API and adds `app-wishlist`. Until then, Wishlist keeps running inside the main API and works,
+but a release that changes only Wishlist's server code won't reach it (the server check warns).
+
+```bash
+cd /opt/shopsyard && cp compose.yml compose.yml.before-app-wishlist
+```
+
+```bash
+docker compose -p shopsyard exec -T api cat /app/infrastructure/docker/compose.yml > compose.yml.new
+```
+
+```bash
+docker compose -p shopsyard -f compose.yml.new config --quiet && grep -c shopsyard-app-wishlist compose.yml.new
+```
+
+```bash
+cp compose.yml.new compose.yml && docker compose -p shopsyard up -d
+```
+
+Then `docker compose -p shopsyard ps app-wishlist api` should show both `(healthy)`. To undo:
+
+```bash
+cd /opt/shopsyard && cp compose.yml.before-app-wishlist compose.yml && docker compose -p shopsyard up -d --remove-orphans
+```
 
 ## Settings added later (email, storage keys)
 
@@ -331,4 +370,5 @@ sign-ups a week, move DNS to a provider Caddy can use for a wildcard certificate
 | Certificate errors on a new store | Caddy logs; `curl https://DOMAIN/api/v1/platform/domains/tls-check?domain=HOST`                                                  |
 | API restarting                    | `api` logs: it lists missing or invalid settings on start                                                                        |
 | Popups says "isn't available"     | `docker compose ps app-popups`; `docker compose logs --tail 40 app-popups`                                                       |
+| Wishlist says "isn't available"   | `docker compose ps app-wishlist`; `docker compose logs --tail 40 app-wishlist`                                                   |
 | Emails not arriving               | `EMAIL_PROVIDER=resend` in `extra.env`; sender domain verified; `docker compose logs api \| grep -i email` shows Resend's reason |

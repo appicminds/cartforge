@@ -21,7 +21,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   assetPrefix: "/sf-static",
   // Store apps ship their storefront parts as TypeScript source (store-apps/*).
-  transpilePackages: ["@shopsyard-app/popups"],
+  transpilePackages: ["@shopsyard-app/popups", "@shopsyard-app/wishlist"],
   experimental: {
     // Review photos (up to 5, resized in the browser first) go through a server action.
     serverActions: { bodySizeLimit: "26mb" },

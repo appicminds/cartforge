@@ -2,16 +2,19 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { unsubscribeWishlist } from "@/app/actions/wishlist";
+import type { UnsubscribeWishlistAction } from "./types";
 
 export function UnsubscribeWishlist({
   token,
   storeName,
   already,
+  unsubscribe,
 }: {
   token: string;
   storeName: string;
   already: boolean;
+  /** The storefront's server action. */
+  unsubscribe: UnsubscribeWishlistAction;
 }) {
   const [done, setDone] = useState(already);
   const [failed, setFailed] = useState(false);
@@ -46,7 +49,7 @@ export function UnsubscribeWishlist({
             aria-busy={pending}
             onClick={() =>
               start(async () => {
-                const r = await unsubscribeWishlist(token);
+                const r = await unsubscribe(token);
                 setFailed(!r.ok);
                 if (r.ok) setDone(true);
               })

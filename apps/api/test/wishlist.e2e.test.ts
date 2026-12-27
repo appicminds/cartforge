@@ -5,8 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createPrismaClient } from "@cartforge/database";
 import { StockAlertsService } from "../src/inventory/stock-alerts.service";
 import { Mailer } from "../src/mail/mailer";
-import { WishlistEmailsService } from "../src/wishlist/wishlist-emails.service";
-import { WishlistService } from "../src/wishlist/wishlist.service";
+import { WishlistEmailsService, WishlistService } from "@shopsyard-app/wishlist/api";
 import { api, createTestApp, login, RUN } from "./app";
 import { TEST_ENV } from "./test-env";
 

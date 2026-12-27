@@ -3,8 +3,8 @@
 import type { StorefrontWishlistItem } from "@cartforge/types";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { shareWishlist } from "@/app/actions/wishlist";
-import { formatMoney } from "@/lib/money";
+import { formatMinorUnits as formatMoney } from "@cartforge/checkout-engine";
+import type { ShareWishlistAction } from "./types";
 import { useWishlist } from "./wishlist";
 
 const LABEL: Record<NonNullable<StorefrontWishlistItem["label"]>, string> = {
@@ -117,7 +117,7 @@ export function WishlistGrid({
 }
 
 /** "Share list": copies a read-only link (products only, never who made it). */
-export function ShareButton() {
+export function ShareButton({ share }: { share: ShareWishlistAction }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const [url, setUrl] = useState("");
   const [pending, start] = useTransition();
@@ -131,7 +131,7 @@ export function ShareButton() {
         data-testid="wishlist-share"
         onClick={() =>
           start(async () => {
-            const r = await shareWishlist();
+            const r = await share();
             if (!r.ok) return setState("failed");
             setUrl(r.url);
             try {

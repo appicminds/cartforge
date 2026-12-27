@@ -7,8 +7,8 @@ import { Mailer } from "../mail/mailer";
 import { StoreBrand } from "../mail/store-brand";
 import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "../prisma/prisma.service";
-import { backInStockEmail } from "../wishlist/wishlist-emails";
-import { variantLabel, variantStock } from "../wishlist/wishlist-stock";
+// The back-in-stock email and the stock helpers belong to the Wishlist app (pure functions).
+import { backInStockEmail, variantLabel, variantStock } from "@shopsyard-app/wishlist/api";
 
 /** Storefront visits sweep for restocked variants at most this often per store. */
 const SWEEP_MS = 5 * 60_000;

@@ -8,6 +8,7 @@ import type {
   StorefrontWishlist,
   StorefrontWishlistConfig,
 } from "@cartforge/types";
+import type { WishlistAnswer, WishlistState } from "@shopsyard-app/wishlist/storefront";
 import { customerToken } from "@/lib/commerce";
 import { config, site } from "@/lib/config";
 
@@ -61,13 +62,6 @@ async function data<T>(res: Response): Promise<T | null> {
   return ((await res.json()) as { data: T }).data;
 }
 
-/** What the layout needs: where hearts go and what is saved (null: the app is off). */
-export interface WishlistState {
-  config: StorefrontWishlistConfig;
-  product_ids: string[];
-  signed_in: boolean;
-}
-
 export async function loadWishlistState(): Promise<WishlistState | null> {
   try {
     const cfg = await data<StorefrontWishlistConfig>(await call("/config", { method: "GET" }));
@@ -101,10 +95,6 @@ export async function loadSharedWishlist(token: string): Promise<StorefrontShare
     return null;
   }
 }
-
-export type WishlistAnswer =
-  | { ok: true; product_ids: string[] }
-  | { ok: false; message: string; sign_in?: boolean };
 
 /** The heart: save or remove. Returns what is saved now. */
 export async function setSaved(

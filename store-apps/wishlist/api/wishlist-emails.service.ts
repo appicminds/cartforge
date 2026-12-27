@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Prisma } from "@cartforge/database";
 import { wishlistEmailAllowance } from "@cartforge/types";
 import { readAppSettings, type WishlistSettings } from "@cartforge/validation";
 import { formatMoney } from "@cartforge/server-kit/money";
 import { Mailer } from "@cartforge/server-kit/mail/mailer";
-import { StoreBrand } from "../mail/store-brand";
-import { DomainsService } from "../platform/domains.service";
+import { STOREFRONT_LINKS, type StorefrontLinks } from "@cartforge/server-kit/host";
+import { StoreBrand } from "@cartforge/server-kit/mail/store-brand";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { wishlistEmail, type WishlistAutoEmail } from "./wishlist-emails";
 import { variantLabel, variantStock, type VariantStock } from "./wishlist-stock";
@@ -69,7 +69,7 @@ export class WishlistEmailsService {
     private readonly prisma: PrismaService,
     private readonly mailer: Mailer,
     private readonly brands: StoreBrand,
-    private readonly domains: DomainsService,
+    @Inject(STOREFRONT_LINKS) private readonly domains: StorefrontLinks,
   ) {}
 
   async run(now = new Date(), onlyStoreId?: string): Promise<WishlistCronResult> {

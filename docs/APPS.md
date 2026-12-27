@@ -933,7 +933,7 @@ API) and 2 (storefront hearts, wishlist page, share link, one-tap Notify me) are
 
 ### 8.3 Emails (step 3)
 
-`WishlistEmailsService` (`apps/api/src/wishlist/wishlist-emails.service.ts`), run by
+`WishlistEmailsService` (`store-apps/wishlist/api/wishlist-emails.service.ts`), run by
 `GET /internal/cron/wishlist` (Bearer `CRON_SECRET`): hourly on the server's scheduler, daily
 on Vercel. Each run, per store with the app installed:
 
