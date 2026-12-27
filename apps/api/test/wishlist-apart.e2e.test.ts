@@ -31,12 +31,13 @@ describe("wishlist running apart", () => {
   const direct = () => request(wishlistUrl);
   const key = `apart_${RUN}_${"k".repeat(24)}`.slice(0, 48);
   let ip = 0;
-  const shop = (method: "get" | "post" | "delete", path: string) =>
-    viaMain()
-      [method](`/api/v1/storefront/wishlist${path}`)
+  const shop = (method: "get" | "post" | "delete", path: string) => {
+    const agent = viaMain();
+    return agent[method](`/api/v1/storefront/wishlist${path}`)
       .set("X-Store-Id", storeId)
       .set("X-Shopper-Ip", `198.51.100.${(ip += 1) % 250}`)
       .set("X-Wishlist-Key", key);
+  };
 
   beforeAll(async () => {
     edition = process.env.CARTFORGE_EDITION;
