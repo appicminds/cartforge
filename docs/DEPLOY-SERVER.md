@@ -180,6 +180,13 @@ that reach it (the storefront calls the API). If `app-popups` is down, Popups an
 `503 APP_UNAVAILABLE` and everything else keeps working. The updater updates and restarts
 `app-popups` like the other containers.
 
+**First attempt (27 Dec 2026) failed:** reading `extra.env` overwrote the app's name in the
+start script, so `app-popups` kept crashing (`APP_ONLY: unknown app "CARTFORGE_PREVIEW_APPS"`),
+and the updater, seeing it down, restarted everything while `api` was starting. Both are fixed
+(`scripts/test-entrypoint.sh` checks the first in CI; the updater no longer counts a crashing
+`app-*` container as a reason to restart the site). Wait for the image with the fix before
+trying again.
+
 **Turning it on (once, after the merge).** It needs the new `compose.yml` on the server. Until
 then nothing changes: the new images work with the old file exactly as before. First wait
 until the "Server images" run for the merge is green and `https://DOMAIN/api/v1/health`

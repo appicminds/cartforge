@@ -9,7 +9,8 @@
 #   scheduler   timed jobs: starts and ends scheduled sales
 set -euo pipefail
 
-SECRETS_DIR=/secrets
+SECRETS_DIR="${SHOPSYARD_SECRETS_DIR:-/secrets}"
+APP_DIR="${SHOPSYARD_APP_DIR:-/app}"
 SECRETS="$SECRETS_DIR/secrets.env"
 EXTRA="$SECRETS_DIR/extra.env"
 role="${1:-api}"
@@ -17,6 +18,9 @@ role="${1:-api}"
 as_node() { exec setpriv --reuid=node --regid=node --init-groups "$@"; }
 
 load_env() {
+  # Local, so reading extra.env can't overwrite the caller's variables (it once replaced
+  # `app <key>`'s key with the last setting's name).
+  local line key val
   if [[ ! -f "$SECRETS" ]]; then
     echo "Secrets not found in $SECRETS: the init container must run first." >&2
     exit 1
@@ -101,15 +105,15 @@ case "$role" in
 
   app)
     # One store app in its own container (plan: "Running apps apart from the main system").
-    key="${2:-}"
-    if [[ ! "$key" =~ ^[a-z][a-z0-9-]*$ ]]; then
+    app_key="${2:-}"
+    if [[ ! "$app_key" =~ ^[a-z][a-z0-9-]*$ ]]; then
       echo "Usage: app <key>, e.g. app popups" >&2
       exit 64
     fi
     load_env
-    export APP_ONLY="$key"
+    export APP_ONLY="$app_key"
     unset EXTERNAL_APPS
-    cd /app/apps/api
+    cd "$APP_DIR/apps/api"
     as_node node dist/main.js
     ;;
 

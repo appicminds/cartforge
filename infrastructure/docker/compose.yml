@@ -240,11 +240,15 @@ services:
         }
         # The services whose container isn't running, or doesn't run the newest pulled copy of
         # its own image. (A container that was replaced but never started counts: it's down.)
+        # An app container (app-*) that is down but on the newest image doesn't count: Docker
+        # restarts it on its own, and a crashing app must never make this restart everything.
         stale() {
           for s in $$running; do
             c=$$(dc ps -a -q $$s 2>/dev/null | head -n1)
             [ -n "$$c" ] || continue
-            [ "$$(docker inspect -f '{{.State.Running}}' $$c)" = true ] || { printf '%s ' $$s; continue; }
+            if [ "$$(docker inspect -f '{{.State.Running}}' $$c)" != true ]; then
+              case $$s in app-*) ;; *) printf '%s ' $$s; continue ;; esac
+            fi
             ref=$$(docker inspect -f '{{.Config.Image}}' $$c)
             have=$$(docker inspect -f '{{.Image}}' $$c)
             [ "$$(docker image inspect -f '{{.Id}}' $$ref 2>/dev/null)" = "$$have" ] || printf '%s ' $$s
