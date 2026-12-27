@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import {
   maskEmail,
   type StorefrontNotifyResult,
@@ -15,12 +15,17 @@ import {
   type WishlistSettings,
 } from "@cartforge/validation";
 import { AppException } from "@cartforge/server-kit/errors";
-import { CustomerAccountsService } from "../commerce/customers/customer-accounts.service";
-import type { ResolvedMarket } from "../commerce/markets/markets.service";
 import { ExtensionsService } from "@cartforge/server-kit/extensions";
-import { StockAlertsService } from "../inventory/stock-alerts.service";
 import { PrismaService } from "@cartforge/server-kit/prisma";
-import { StorefrontService } from "../storefront/storefront.service";
+import {
+  CUSTOMER_SESSIONS,
+  STOCK_ALERTS,
+  STOREFRONT_CATALOG,
+  type CustomerSessions,
+  type StockAlerts,
+  type StorefrontCatalog,
+  type StorefrontMarket,
+} from "@cartforge/server-kit/host";
 import { productPrice, variantLabel, variantStock } from "./wishlist-stock";
 
 /** Saved products per list at most (guards against filling the table). */
@@ -43,9 +48,9 @@ export class WishlistStorefrontService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly extensions: ExtensionsService,
-    private readonly accounts: CustomerAccountsService,
-    private readonly storefront: StorefrontService,
-    private readonly alerts: StockAlertsService,
+    @Inject(CUSTOMER_SESSIONS) private readonly accounts: CustomerSessions,
+    @Inject(STOREFRONT_CATALOG) private readonly storefront: StorefrontCatalog,
+    @Inject(STOCK_ALERTS) private readonly alerts: StockAlerts,
   ) {}
 
   /** The app's settings; 404 while it isn't installed, so the theme draws no hearts. */
@@ -80,7 +85,7 @@ export class WishlistStorefrontService {
 
   async get(
     storeId: string,
-    market: ResolvedMarket,
+    market: StorefrontMarket,
     who: WishlistShopper,
   ): Promise<StorefrontWishlist> {
     const s = await this.settings(storeId);
@@ -104,7 +109,7 @@ export class WishlistStorefrontService {
   /** Saves a product (again: no change). Guests need the store to allow guest lists. */
   async add(
     storeId: string,
-    market: ResolvedMarket,
+    market: StorefrontMarket,
     who: WishlistShopper,
     body: StorefrontWishlistAddInput,
   ): Promise<StorefrontWishlist> {
@@ -144,7 +149,7 @@ export class WishlistStorefrontService {
 
   async remove(
     storeId: string,
-    market: ResolvedMarket,
+    market: StorefrontMarket,
     who: WishlistShopper,
     productId: string,
   ): Promise<StorefrontWishlist> {
@@ -160,7 +165,7 @@ export class WishlistStorefrontService {
   /** On sign-in: the guest browser's list joins the customer's, then the guest list goes. */
   async merge(
     storeId: string,
-    market: ResolvedMarket,
+    market: StorefrontMarket,
     who: WishlistShopper,
   ): Promise<StorefrontWishlist> {
     await this.settings(storeId); // 404 while the app isn't installed
@@ -214,7 +219,7 @@ export class WishlistStorefrontService {
   /** A shared list: products only, never who made it. */
   async shared(
     storeId: string,
-    market: ResolvedMarket,
+    market: StorefrontMarket,
     token: string,
   ): Promise<StorefrontSharedWishlist> {
     const s = await this.settings(storeId);
@@ -243,7 +248,7 @@ export class WishlistStorefrontService {
    */
   async notify(
     storeId: string,
-    market: ResolvedMarket,
+    market: StorefrontMarket,
     who: WishlistShopper,
     body: StorefrontNotifyInput,
   ): Promise<StorefrontNotifyResult> {
@@ -339,7 +344,7 @@ export class WishlistStorefrontService {
   /** Saved items as cards with today's price and a label. */
   private async view(
     storeId: string,
-    market: ResolvedMarket,
+    market: StorefrontMarket,
     items: {
       product_id: string;
       variant_id: string | null;

@@ -2,8 +2,8 @@ import type { Type } from "@nestjs/common";
 import { MODULE_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import type { AppKey } from "@cartforge/types";
 import { PopupsDataModule, PopupsModule } from "@shopsyard-app/popups/api";
+import { WishlistDataModule, WishlistModule } from "@shopsyard-app/wishlist/api";
 import { ReviewsModule } from "../reviews/reviews.module";
-import { WishlistModule } from "../wishlist/wishlist.module";
 
 export interface StoreAppModule {
   key: AppKey;
@@ -22,7 +22,7 @@ export interface StoreAppModule {
 export const STORE_APP_MODULES: readonly StoreAppModule[] = [
   { key: "reviews", module: ReviewsModule },
   { key: "popups", module: PopupsModule, apart: { dataModule: PopupsDataModule } },
-  { key: "wishlist", module: WishlistModule },
+  { key: "wishlist", module: WishlistModule, apart: { dataModule: WishlistDataModule } },
 ];
 
 export function findStoreApp(key: string): StoreAppModule | undefined {

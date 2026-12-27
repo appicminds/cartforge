@@ -16,6 +16,7 @@
     "@cartforge/theme-engine": "workspace:*",
     "@cartforge/types": "workspace:*",
     "@shopsyard-app/popups": "workspace:*",
+    "@shopsyard-app/wishlist": "workspace:*",
     "@stripe/stripe-js": "^7.10.0",
     "@vercel/blob": "2.8.2",
     "modern-screenshot": "4.7.0",

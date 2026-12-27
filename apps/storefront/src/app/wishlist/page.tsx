@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { loadWishlist, loadWishlistState } from "@/app/actions/wishlist";
-import { ShareButton, WishlistGrid } from "@/components/wishlist/wishlist-list";
+import { ShareButton, WishlistGrid } from "@/components/wishlist/wishlist";
 import { storefront } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Wishlist", robots: { index: false, follow: false } };

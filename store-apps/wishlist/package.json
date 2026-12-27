@@ -1,0 +1,68 @@
+{
+  "name": "@shopsyard-app/wishlist",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Wishlist & Notify me app: its API module and storefront parts (see README.md).",
+  "exports": {
+    "./api": {
+      "types": "./dist/api/index.d.ts",
+      "default": "./dist/api/index.js"
+    },
+    "./storefront": "./storefront/index.ts"
+  },
+  "files": [
+    "dist",
+    "storefront"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.ui.json --noEmit",
+    "lint": "eslint api storefront"
+  },
+  "dependencies": {
+    "@cartforge/checkout-engine": "workspace:*",
+    "@cartforge/database": "workspace:*",
+    "@cartforge/server-kit": "workspace:*",
+    "@cartforge/types": "workspace:*",
+    "@cartforge/validation": "workspace:*"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "11.1.9",
+    "@nestjs/swagger": "11.2.3",
+    "next": "15.5.29",
+    "react": "19.2.1",
+    "react-dom": "19.2.1"
+  },
+  "peerDependenciesMeta": {
+    "@nestjs/common": {
+      "optional": true
+    },
+    "@nestjs/swagger": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@nestjs/common": "11.1.9",
+    "@nestjs/core": "11.1.9",
+    "@nestjs/swagger": "11.2.3",
+    "@types/express": "5.0.5",
+    "@types/node": "22.19.1",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "next": "15.5.29",
+    "react": "19.2.1",
+    "react-dom": "19.2.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  }
+}

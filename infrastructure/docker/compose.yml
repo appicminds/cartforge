@@ -95,9 +95,11 @@ services:
     command: ["api"]
     environment:
       <<: *app-env
-      # Popups runs in its own container (app-popups): the API passes its routes on to it.
-      EXTERNAL_APPS: popups
+      # Popups and Wishlist run in their own containers (app-popups, app-wishlist): the API
+      # passes their routes on to them.
+      EXTERNAL_APPS: popups,wishlist
       POPUPS_URL: http://app-popups:4000
+      WISHLIST_URL: http://app-wishlist:4000
     volumes:
       - secrets:/secrets:ro
       - storage:/data/storage
@@ -126,6 +128,23 @@ services:
     # so a Popups release restarts only this container (images.yml).
     image: ghcr.io/appicminds/shopsyard-app-popups:${SHOPSYARD_TAG:-live}
     command: ["app", "popups"]
+    volumes:
+      - secrets:/secrets:ro
+      - storage:/data/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck: *api-health
+    mem_limit: 512m
+
+  # The Wishlist app on its own (APP_ONLY=wishlist), the same way. Its timed emails and the
+  # clean-up still run in the main API (WishlistDataModule), which the scheduler calls.
+  app-wishlist:
+    <<: *app
+    # Its own image (API only, with Wishlist): rebuilt only when Wishlist or a part it uses changed,
+    # so a Wishlist release restarts only this container (images.yml).
+    image: ghcr.io/appicminds/shopsyard-app-wishlist:${SHOPSYARD_TAG:-live}
+    command: ["app", "wishlist"]
     volumes:
       - secrets:/secrets:ro
       - storage:/data/storage
@@ -228,8 +247,8 @@ services:
       - |
         [ "$$EVERY" = 0 ] && { echo "automatic updates off"; exec sleep infinity; }
         dc() { docker compose -p shopsyard "$$@"; }
-        apps="init migrate api app-popups admin storefront scheduler caddy"
-        running="api app-popups admin storefront scheduler caddy"
+        apps="init migrate api app-popups app-wishlist admin storefront scheduler caddy"
+        running="api app-popups app-wishlist admin storefront scheduler caddy"
         now() { date -u +%FT%TZ; }
         # An update recreates init, which stops postgres and redis (they depend on it); if
         # the update then fails, nothing would start them again. So: start them when down.

@@ -27,6 +27,9 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io/${{ github.repository_owner }}
+  # The store apps with their own image and container (shopsyard-app-<key>, app-<key>):
+  # also listed in scripts/images-to-build.sh's callers, compose.yml and the Caddyfile.
+  STORE_APPS: popups wishlist
 
 jobs:
   build:
@@ -34,8 +37,8 @@ jobs:
     timeout-minutes: 45
     outputs:
       live: ${{ steps.tags.outputs.live }}
-      app: ${{ steps.what.outputs.app }}
-      popups: ${{ steps.what.outputs.popups }}
+      # The images rebuilt for this commit, e.g. "app popups" (the others are unchanged).
+      built: ${{ steps.what.outputs.built }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,18 +56,23 @@ jobs:
       - name: What to build
         id: what
         # Each image is rebuilt only when a file it uses changed since the commit its "live" image
-        # was built from (scripts/images-to-build.sh), so a change to Popups' server code rebuilds
-        # and restarts only app-popups. An image that isn't rebuilt gets this commit's tags on its
-        # live image, so every commit still has every image (SHOPSYARD_TAG=<commit> works).
+        # was built from (scripts/images-to-build.sh), so a change to one app's server code
+        # rebuilds and restarts only that app's container. An image that isn't rebuilt gets this
+        # commit's tags on its live image, so every commit still has every image
+        # (SHOPSYARD_TAG=<commit> works).
         run: |
           rev() {
             docker buildx imagetools inspect "$REGISTRY/$1:live" --format '{{json .Image}}' 2>/dev/null |
               jq -r 'if has("config") then .config.Labels else ([.[] | .config.Labels | select(. != null)] | first) end
                 | (. // {})["org.opencontainers.image.revision"] // empty' 2>/dev/null || true
           }
-          app_rev=$(rev shopsyard-app); popups_rev=$(rev shopsyard-app-popups)
-          echo "live images: shopsyard-app ${app_rev:-none}, shopsyard-app-popups ${popups_rev:-none}"
-          scripts/images-to-build.sh "$app_rev" "$popups_rev" | tee -a "$GITHUB_OUTPUT"
+          args=("app=$(rev shopsyard-app)")
+          for k in $STORE_APPS; do args+=("$k=$(rev "shopsyard-app-$k")"); done
+          echo "live images: ${args[*]}"
+          out=$(scripts/images-to-build.sh "${args[@]}")
+          echo "$out"
+          echo "$out" >> "$GITHUB_OUTPUT"
+          echo "built=$(echo "$out" | sed -n 's/=true$//p' | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
 
       - name: Tags
         id: tags
@@ -82,7 +90,8 @@ jobs:
           else
             extra="branch-${branch}"; echo "live=false" >> "$GITHUB_OUTPUT"
           fi
-          for img in shopsyard-app shopsyard-app-popups shopsyard-caddy; do
+          echo "extra=$extra" >> "$GITHUB_OUTPUT"
+          for img in shopsyard-app shopsyard-caddy; do
             tags="${REGISTRY}/${img}:${sha}"
             for t in $extra; do tags="$tags,${REGISTRY}/${img}:$t"; done
             echo "${img#shopsyard-}=$tags" >> "$GITHUB_OUTPUT"
@@ -105,35 +114,39 @@ jobs:
           cache-from: type=gha,scope=app
           cache-to: type=gha,mode=max,scope=app
 
-      - name: Popups image
-        if: steps.what.outputs.popups == 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: infrastructure/docker/Dockerfile
-          target: app-popups
-          push: true
-          tags: ${{ steps.tags.outputs.app-popups }}
-          labels: org.opencontainers.image.revision=${{ github.sha }}
-          build-args: |
-            GIT_SHA=${{ github.sha }}
-          cache-from: type=gha,scope=app-popups
-          cache-to: type=gha,mode=max,scope=app-popups
-
-      - name: Tag the images that weren't rebuilt
+      - name: Store app images
+        # One per store app that runs in its own container (STORE_APPS): the Dockerfile's
+        # `app-<key>` target. They share the API-only build stage (and its cache in the
+        # registry), so the second one is quick.
         env:
-          APP: ${{ steps.what.outputs.app }}
-          POPUPS: ${{ steps.what.outputs.popups }}
-          APP_TAGS: ${{ steps.tags.outputs.app }}
-          POPUPS_TAGS: ${{ steps.tags.outputs.app-popups }}
+          BUILT: ${{ steps.what.outputs.built }}
+          EXTRA: ${{ steps.tags.outputs.extra }}
         run: |
-          retag() { # image, tags (comma-separated)
-            args=(); IFS=, read -ra list <<<"$2"; for t in "${list[@]}"; do args+=(-t "$t"); done
-            docker buildx imagetools create "${args[@]}" "$REGISTRY/$1:live"
-            echo "$1: unchanged, tagged from live"
-          }
-          [ "$APP" = true ] || retag shopsyard-app "$APP_TAGS"
-          [ "$POPUPS" = true ] || retag shopsyard-app-popups "$POPUPS_TAGS"
+          sha="${GITHUB_SHA::7}"
+          for k in $STORE_APPS; do
+            img="$REGISTRY/shopsyard-app-$k"
+            tags=(-t "$img:$sha"); for t in $EXTRA; do tags+=(-t "$img:$t"); done
+            if [[ " $BUILT " == *" $k "* ]]; then
+              docker buildx build --push -f infrastructure/docker/Dockerfile --target "app-$k" \
+                "${tags[@]}" --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+                --build-arg "GIT_SHA=$GITHUB_SHA" \
+                --cache-from "type=registry,ref=$REGISTRY/shopsyard-app-store-apps:buildcache" \
+                --cache-to "type=registry,ref=$REGISTRY/shopsyard-app-store-apps:buildcache,mode=max" .
+              echo "shopsyard-app-$k: built"
+            else
+              docker buildx imagetools create "${tags[@]}" "$img:live"
+              echo "shopsyard-app-$k: unchanged, tagged from live"
+            fi
+          done
+
+      - name: Tag the main image if it wasn't rebuilt
+        if: steps.what.outputs.app != 'true'
+        env:
+          TAGS: ${{ steps.tags.outputs.app }}
+        run: |
+          args=(); IFS=, read -ra list <<<"$TAGS"; for t in "${list[@]}"; do args+=(-t "$t"); done
+          docker buildx imagetools create "${args[@]}" "$REGISTRY/shopsyard-app:live"
+          echo "shopsyard-app: unchanged, tagged from live"
 
       - name: Caddy image
         uses: docker/build-push-action@v6
@@ -181,7 +194,7 @@ jobs:
       - name: Move "live" to this commit
         run: |
           sha="${GITHUB_SHA::7}"
-          for img in shopsyard-app shopsyard-app-popups shopsyard-caddy; do
+          for img in shopsyard-app shopsyard-caddy $(printf 'shopsyard-app-%s ' $STORE_APPS); do
             docker buildx imagetools create -t "$REGISTRY/$img:live" -t "$REGISTRY/$img:latest" "$REGISTRY/$img:$sha"
           done
           echo "Released ${sha}: the server's updater installs it within a few minutes."
@@ -200,29 +213,40 @@ jobs:
         env:
           URL: ${{ vars.SERVER_URL || vars.SITE_URL || 'https://shopsyard.com' }}
           WANT: ${{ github.sha }}
-          APP: ${{ needs.build.outputs.app }}
-          POPUPS: ${{ needs.build.outputs.popups }}
+          BUILT: ${{ needs.build.outputs.built }}
         # The main API reports its commit, and that of each app it passes on (apps.<key>.commit).
         # Only the images rebuilt for this commit are checked: the others didn't change.
         run: |
           health="${URL%/}/api/v1/health"
-          if [ "$APP" != true ] && [ "$POPUPS" != true ]; then
+          if [ -z "${BUILT// /}" ]; then
             echo "No image changed in ${WANT::7}: nothing to wait for."
             exit 0
           fi
           for i in $(seq 1 40); do
             body=$(curl -fsS --max-time 10 "$health" || true)
-            api=$(echo "$body" | jq -r '.commit // empty' 2>/dev/null || true)
-            popups=$(echo "$body" | jq -r '.apps.popups.commit // empty' 2>/dev/null || true)
-            ok=1
-            [ "$APP" = true ] && [ "$api" != "$WANT" ] && ok=0
-            [ "$POPUPS" = true ] && [ "$popups" != "$WANT" ] && ok=0
+            ok=1; seen=""
+            for k in $BUILT; do
+              if [ "$k" = app ]; then got=$(echo "$body" | jq -r '.commit // empty' 2>/dev/null || true); name=api
+              else
+                name="app-$k"
+                # An app the server doesn't run apart yet (its compose.yml is older than the app's
+                # container) is still inside the main API: nothing of its own to wait for. Until
+                # that compose.yml is copied, a change to only that app doesn't reach the server.
+                if [ -n "$body" ] && ! echo "$body" | jq -e --arg k "$k" '.apps[$k]' >/dev/null 2>&1; then
+                  [ "$i" = 1 ] && echo "::warning::$name isn't running on the server yet: copy the new compose.yml (docs/DEPLOY-SERVER.md)."
+                  continue
+                fi
+                got=$(echo "$body" | jq -r --arg k "$k" '.apps[$k].commit // empty' 2>/dev/null || true)
+              fi
+              seen="$seen $name ${got::7}"
+              [ "$got" = "$WANT" ] || ok=0
+            done
             if [ "$ok" = 1 ]; then
-              echo "The server at $URL runs ${WANT::7} (api: ${api::7}, app-popups: ${popups::7})."
+              echo "The server at $URL runs ${WANT::7}:$seen."
               exit 0
             fi
-            echo "$(date -u +%T) server runs api ${api:-?}, app-popups ${popups:-?}; waiting…"
+            echo "$(date -u +%T) server runs:${seen}; waiting…"
             sleep 30
           done
-          echo "::error::The server at $URL did not switch to ${WANT::7} within 20 minutes. On the server: cd /opt/shopsyard && docker compose logs --tail 30 updater (if app-popups never moves: its compose.yml may be older than the app-popups image, docs/DEPLOY-SERVER.md)"
+          echo "::error::The server at $URL did not switch to ${WANT::7} within 20 minutes. On the server: cd /opt/shopsyard && docker compose logs --tail 30 updater (if an app-<key> never moves: the server's compose.yml may be older than that app's image, docs/DEPLOY-SERVER.md)"
           exit 1

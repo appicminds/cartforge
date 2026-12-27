@@ -25,6 +25,7 @@
     "@nestjs/platform-express": "11.1.9",
     "@nestjs/swagger": "11.2.3",
     "@shopsyard-app/popups": "workspace:*",
+    "@shopsyard-app/wishlist": "workspace:*",
     "@vercel/blob": "2.8.2",
     "argon2": "0.44.0",
     "cookie-parser": "1.4.7",

@@ -1,32 +1,10 @@
-import { Module, type OnModuleInit } from "@nestjs/common";
-import { ExtensionsService } from "@cartforge/server-kit/extensions";
+import { Module } from "@nestjs/common";
 import { RateLimitService } from "@cartforge/server-kit/rate-limit";
 import { PopupsController } from "./popups.controller";
 import { PopupsDashboardService } from "./popups-dashboard.service";
-import { PopupsService } from "./popups.service";
+import { PopupsDataModule } from "./popups-data.module";
 import { PopupsStorefrontController } from "./popups-storefront.controller";
 import { PopupsStorefrontService } from "./popups-storefront.service";
-
-/**
- * Popups' data, without its routes: the service and its purger. The main API loads only this
- * when Popups runs in its own container (EXTERNAL_APPS=popups), so the daily clean-up of
- * uninstalled apps (which runs in the main API) still deletes Popups' data.
- */
-@Module({
-  providers: [PopupsService],
-  exports: [PopupsService],
-})
-export class PopupsDataModule implements OnModuleInit {
-  constructor(
-    private readonly extensions: ExtensionsService,
-    private readonly popups: PopupsService,
-  ) {}
-
-  /** 30 days after uninstall, the store's forms and their stats are deleted. */
-  onModuleInit(): void {
-    this.extensions.registerPurger("popups", (tx, storeId) => this.popups.purgeStore(tx, storeId));
-  }
-}
 
 /**
  * The Popups app (docs/APPS.md §7). Main-system services come from the host: the

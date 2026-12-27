@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { wishlistUnsubscribed } from "@/app/actions/wishlist";
-import { UnsubscribeWishlist } from "@/components/wishlist/unsubscribe";
+import { UnsubscribeWishlist } from "@/components/wishlist/wishlist";
 import { storefront } from "@/lib/api";
 
 export const metadata: Metadata = {

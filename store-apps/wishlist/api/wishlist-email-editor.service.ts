@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { WishlistEmailKind, WishlistEmailPreview } from "@cartforge/types";
 import type { WishlistEmailOverride, WishlistSettings } from "@cartforge/validation";
 import { RateLimitService } from "@cartforge/server-kit/rate-limit";
@@ -6,8 +6,8 @@ import { AppException } from "@cartforge/server-kit/errors";
 import { formatMoney } from "@cartforge/server-kit/money";
 import { ExtensionsService, type ExtensionActor } from "@cartforge/server-kit/extensions";
 import { Mailer } from "@cartforge/server-kit/mail/mailer";
-import { StoreBrand } from "../mail/store-brand";
-import { DomainsService } from "../platform/domains.service";
+import { STOREFRONT_LINKS, type StorefrontLinks } from "@cartforge/server-kit/host";
+import { StoreBrand } from "@cartforge/server-kit/mail/store-brand";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { sampleWishlistEmail, type Rendered } from "./wishlist-emails";
 import { variantLabel } from "./wishlist-stock";
@@ -23,7 +23,7 @@ export class WishlistEmailEditorService {
     private readonly extensions: ExtensionsService,
     private readonly mailer: Mailer,
     private readonly brands: StoreBrand,
-    private readonly domains: DomainsService,
+    @Inject(STOREFRONT_LINKS) private readonly domains: StorefrontLinks,
     private readonly limits: RateLimitService,
   ) {}
 

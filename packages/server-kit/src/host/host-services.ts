@@ -1,4 +1,4 @@
-import type { StorefrontStore } from "@cartforge/types";
+import type { StorefrontProduct, StorefrontStore } from "@cartforge/types";
 
 /**
  * Main-system services a store app may use without importing the API itself (that
@@ -25,3 +25,32 @@ export interface CustomerSessions {
   resolve(storeId: string, token: string | undefined): Promise<string | null>;
 }
 export const CUSTOMER_SESSIONS = Symbol("CUSTOMER_SESSIONS");
+
+/**
+ * A storefront market as the catalog resolved it (currency, prices, hidden products). Store
+ * apps only pass it back to the catalog, so its shape is the main system's business.
+ */
+export type StorefrontMarket = object & { readonly __storefrontMarket?: never };
+
+/** The storefront catalog: markets, and product cards priced for one. */
+export interface StorefrontCatalog {
+  /** The market a shopper asked for (or the store's primary one). */
+  market(storeId: string, id: string | undefined): Promise<StorefrontMarket>;
+  /** Active products by id, in that order, priced for the market; missing ones left out. */
+  byIds(storeId: string, market: StorefrontMarket, ids: string[]): Promise<StorefrontProduct[]>;
+}
+export const STOREFRONT_CATALOG = Symbol("STOREFRONT_CATALOG");
+
+/** Back-in-stock requests (the main system's inventory sends the emails). */
+export interface StockAlerts {
+  /** Saves a request for a sold-out variant; false if the variant isn't sold out or is gone. */
+  request(
+    storeId: string,
+    variantId: string,
+    email: string,
+    customerId?: string | null,
+  ): Promise<boolean>;
+  /** Emails the variant's waiting shoppers now that it's in stock; returns how many were sent. */
+  notifyVariant(storeId: string, variantId: string, force?: boolean): Promise<number>;
+}
+export const STOCK_ALERTS = Symbol("STOCK_ALERTS");

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma as PrismaNs } from "@cartforge/database";
 import type {
   WishlistRequestView,
@@ -12,7 +12,7 @@ import type {
 } from "@cartforge/validation";
 import { AppException } from "@cartforge/server-kit/errors";
 import { ExtensionsService } from "@cartforge/server-kit/extensions";
-import { StockAlertsService } from "../inventory/stock-alerts.service";
+import { STOCK_ALERTS, type StockAlerts } from "@cartforge/server-kit/host";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { productAvailable, variantLabel, variantStock } from "./wishlist-stock";
 
@@ -26,7 +26,7 @@ export class WishlistService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly extensions: ExtensionsService,
-    private readonly alerts: StockAlertsService,
+    @Inject(STOCK_ALERTS) private readonly alerts: StockAlerts,
   ) {}
 
   async settings(storeId: string): Promise<WishlistSettings> {

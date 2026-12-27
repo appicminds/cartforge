@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { loadSharedWishlist } from "@/app/actions/wishlist";
-import { WishlistGrid } from "@/components/wishlist/wishlist-list";
+import { WishlistGrid } from "@/components/wishlist/wishlist";
 import { storefront } from "@/lib/api";
 
 export const metadata: Metadata = {
