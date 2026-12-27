@@ -4,15 +4,29 @@ import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { Logger } from "nestjs-pino";
+import { ALL_APPS, APP_MODE, type AppMode } from "./app-split/app-mode";
+import { appRouting } from "./app-split/app-routing";
 import type { ApiEnv } from "./config/env";
 import { API_ENV } from "./config/env";
 
 export const API_PREFIX = "api/v1";
 
+/** The mode AppModule.register was given; `all` for a module built without it. */
+function appMode(app: INestApplication): AppMode {
+  try {
+    return app.get<AppMode>(APP_MODE, { strict: false });
+  } catch {
+    return ALL_APPS;
+  }
+}
+
 /** Shared app configuration for main.ts and integration tests. */
 export function configureApp(app: INestApplication): INestApplication {
   const env = app.get<ApiEnv>(API_ENV);
   app.useLogger(app.get(Logger));
+  // First, before anything reads the request: apps that run apart (app-split/app-routing.ts).
+  const routing = appRouting(appMode(app));
+  if (routing) app.use(routing);
   app.setGlobalPrefix(API_PREFIX);
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cookieParser());

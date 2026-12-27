@@ -8,17 +8,15 @@ import { PopupsStorefrontController } from "./popups-storefront.controller";
 import { PopupsStorefrontService } from "./popups-storefront.service";
 
 /**
- * The Popups app (docs/APPS.md §7). Main-system services come from the host: the
- * global modules (database, Redis, mail, app installs) and the tokens in
- * `@cartforge/server-kit/host`, which the API provides.
+ * Popups' data, without its routes: the service and its purger. The main API loads only this
+ * when Popups runs in its own container (EXTERNAL_APPS=popups), so the daily clean-up of
+ * uninstalled apps (which runs in the main API) still deletes Popups' data.
  */
 @Module({
-  controllers: [PopupsController, PopupsStorefrontController],
-  // RateLimitService keeps no state of its own (the counters are in Redis).
-  providers: [PopupsService, PopupsDashboardService, PopupsStorefrontService, RateLimitService],
+  providers: [PopupsService],
   exports: [PopupsService],
 })
-export class PopupsModule implements OnModuleInit {
+export class PopupsDataModule implements OnModuleInit {
   constructor(
     private readonly extensions: ExtensionsService,
     private readonly popups: PopupsService,
@@ -29,3 +27,20 @@ export class PopupsModule implements OnModuleInit {
     this.extensions.registerPurger("popups", (tx, storeId) => this.popups.purgeStore(tx, storeId));
   }
 }
+
+/**
+ * The Popups app (docs/APPS.md §7). Main-system services come from the host: the
+ * global modules (database, Redis, mail, app installs) and the tokens in
+ * `@cartforge/server-kit/host`, which the API provides.
+ *
+ * Its routes are those of the controllers listed here (the API reads them from this list to
+ * forward them when Popups runs apart), so every Popups controller belongs in it.
+ */
+@Module({
+  imports: [PopupsDataModule],
+  controllers: [PopupsController, PopupsStorefrontController],
+  // RateLimitService keeps no state of its own (the counters are in Redis).
+  providers: [PopupsDashboardService, PopupsStorefrontService, RateLimitService],
+  exports: [PopupsDataModule],
+})
+export class PopupsModule {}

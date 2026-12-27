@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { NestFactory } from "@nestjs/core";
+import { appModeFromEnv } from "./app-split/app-mode";
 import { AppModule } from "./app.module";
 import { configureApp } from "./bootstrap";
 
@@ -14,7 +15,10 @@ type Handler = (req: IncomingMessage, res: ServerResponse) => void;
 let ready: Promise<Handler> | undefined;
 
 async function bootstrap(): Promise<Handler> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
+  const app = await NestFactory.create(AppModule.register(appModeFromEnv()), {
+    bufferLogs: true,
+    rawBody: true,
+  });
   configureApp(app);
   await app.init();
   return app.getHttpAdapter().getInstance() as Handler;

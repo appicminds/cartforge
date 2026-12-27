@@ -29,7 +29,8 @@ packages/
   validation/  Shared Zod schemas (admin + API)
 store-apps/    One folder per store app (@shopsyard-app/<name>), each with its API module
                (api/), admin parts (admin/) and storefront parts (storefront/)
-  popups/      Popups: signup forms, subscribers, welcome codes
+  popups/      Popups: signup forms, subscribers, welcome codes. On the server it runs in its
+               own container (`app-popups`; apps/api/src/app-split/, docs/DEPLOY-SERVER.md)
 docs/          Plan and task breakdown
 ```
 

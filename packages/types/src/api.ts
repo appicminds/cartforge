@@ -49,6 +49,8 @@ export const ERROR_CODES = {
   INVALID_MFA_CODE: "INVALID_MFA_CODE",
   MFA_STATE: "MFA_STATE",
   INTERNAL_ERROR: "INTERNAL_ERROR",
+  /** An app that runs in its own container didn't answer (it is down or too slow). */
+  APP_UNAVAILABLE: "APP_UNAVAILABLE",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

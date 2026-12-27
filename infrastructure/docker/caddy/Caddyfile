@@ -22,8 +22,28 @@
 	}
 }
 
+# A store app that runs in its own container (compose.yml: app-popups). Its routes go straight
+# to it, and to the API when it can't be reached: the API passes them on itself, or (with a
+# compose.yml from before app-popups, where the API still has Popups) answers them. A request
+# is only ever sent to the API instead after app-popups refused or couldn't be dialled, so
+# nothing runs twice.
+(app_upstream) {
+	reverse_proxy {args[0]} api:4000 {
+		lb_policy first
+		lb_retries 1
+		fail_duration 30s
+		health_uri /api/v1/health/ready
+		health_interval 10s
+		health_timeout 3s
+	}
+}
+
 {$DOMAIN} {
 	import common
+	@popups path /api/v1/popups /api/v1/popups/* /api/v1/storefront/popups /api/v1/storefront/popups/*
+	handle @popups {
+		import app_upstream app-popups:4000
+	}
 	handle /api/* {
 		reverse_proxy api:4000
 	}

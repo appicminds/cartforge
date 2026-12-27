@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { type DynamicModule, Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { LoggerModule } from "nestjs-pino";
 import { AuditModule } from "./audit/audit.service";
@@ -32,9 +32,7 @@ import { RedisModule } from "./redis/redis.service";
 import { StoresModule } from "./stores/stores.module";
 import { ExtensionsModule } from "./extensions/extensions.module";
 import { AppHostModule } from "./extensions/app-host.module";
-import { PopupsModule } from "@shopsyard-app/popups/api";
-import { WishlistModule } from "./wishlist/wishlist.module";
-import { ReviewsModule } from "./reviews/reviews.module";
+import { ALL_APPS, APP_MODE, appModulesFor, type AppMode } from "./app-split/app-mode";
 
 @Module({
   imports: [
@@ -70,10 +68,20 @@ import { ReviewsModule } from "./reviews/reviews.module";
     CommerceModule,
     ExtensionsModule,
     AppHostModule,
-    ReviewsModule,
-    PopupsModule,
-    WishlistModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],
 })
-export class AppModule {}
+export class AppModule {
+  /**
+   * The main system plus the store apps for this mode (`appModeFromEnv`: APP_ONLY,
+   * EXTERNAL_APPS). The default, `all`, loads every app, as before the apps ran apart.
+   * The apps are listed in `app-split/store-app-modules.ts`.
+   */
+  static register(mode: AppMode = ALL_APPS): DynamicModule {
+    return {
+      module: AppModule,
+      imports: appModulesFor(mode),
+      providers: [{ provide: APP_MODE, useValue: mode }],
+    };
+  }
+}
