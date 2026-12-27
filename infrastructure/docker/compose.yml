@@ -122,6 +122,9 @@ services:
   # answer 503 for Popups only. Nothing waits for it.
   app-popups:
     <<: *app
+    # Its own image (API only, with Popups): rebuilt only when Popups or a part it uses changed,
+    # so a Popups release restarts only this container (images.yml).
+    image: ghcr.io/appicminds/shopsyard-app-popups:${SHOPSYARD_TAG:-live}
     command: ["app", "popups"]
     volumes:
       - secrets:/secrets:ro

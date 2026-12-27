@@ -34,8 +34,13 @@ jobs:
     timeout-minutes: 45
     outputs:
       live: ${{ steps.tags.outputs.live }}
+      app: ${{ steps.what.outputs.app }}
+      popups: ${{ steps.what.outputs.popups }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The whole history: what changed is worked out against each live image's commit.
+          fetch-depth: 0
 
       - uses: docker/setup-buildx-action@v3
 
@@ -44,6 +49,22 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: What to build
+        id: what
+        # Each image is rebuilt only when a file it uses changed since the commit its "live" image
+        # was built from (scripts/images-to-build.sh), so a change to Popups' server code rebuilds
+        # and restarts only app-popups. An image that isn't rebuilt gets this commit's tags on its
+        # live image, so every commit still has every image (SHOPSYARD_TAG=<commit> works).
+        run: |
+          rev() {
+            docker buildx imagetools inspect "$REGISTRY/$1:live" --format '{{json .Image}}' 2>/dev/null |
+              jq -r 'if has("config") then .config.Labels else ([.[] | .config.Labels | select(. != null)] | first) end
+                | (. // {})["org.opencontainers.image.revision"] // empty' 2>/dev/null || true
+          }
+          app_rev=$(rev shopsyard-app); popups_rev=$(rev shopsyard-app-popups)
+          echo "live images: shopsyard-app ${app_rev:-none}, shopsyard-app-popups ${popups_rev:-none}"
+          scripts/images-to-build.sh "$app_rev" "$popups_rev" | tee -a "$GITHUB_OUTPUT"
 
       - name: Tags
         id: tags
@@ -61,16 +82,19 @@ jobs:
           else
             extra="branch-${branch}"; echo "live=false" >> "$GITHUB_OUTPUT"
           fi
-          app="${REGISTRY}/shopsyard-app:${sha}"; caddy="${REGISTRY}/shopsyard-caddy:${sha}"
-          for t in $extra; do app="$app,${REGISTRY}/shopsyard-app:$t"; caddy="$caddy,${REGISTRY}/shopsyard-caddy:$t"; done
-          echo "app=$app" >> "$GITHUB_OUTPUT"
-          echo "caddy=$caddy" >> "$GITHUB_OUTPUT"
+          for img in shopsyard-app shopsyard-app-popups shopsyard-caddy; do
+            tags="${REGISTRY}/${img}:${sha}"
+            for t in $extra; do tags="$tags,${REGISTRY}/${img}:$t"; done
+            echo "${img#shopsyard-}=$tags" >> "$GITHUB_OUTPUT"
+          done
 
       - name: App image
+        if: steps.what.outputs.app == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
           file: infrastructure/docker/Dockerfile
+          target: app
           push: true
           tags: ${{ steps.tags.outputs.app }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
@@ -80,6 +104,36 @@ jobs:
             NEXT_PUBLIC_LICENSE_URL=${{ vars.LICENSE_URL }}
           cache-from: type=gha,scope=app
           cache-to: type=gha,mode=max,scope=app
+
+      - name: Popups image
+        if: steps.what.outputs.popups == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/Dockerfile
+          target: app-popups
+          push: true
+          tags: ${{ steps.tags.outputs.app-popups }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+          cache-from: type=gha,scope=app-popups
+          cache-to: type=gha,mode=max,scope=app-popups
+
+      - name: Tag the images that weren't rebuilt
+        env:
+          APP: ${{ steps.what.outputs.app }}
+          POPUPS: ${{ steps.what.outputs.popups }}
+          APP_TAGS: ${{ steps.tags.outputs.app }}
+          POPUPS_TAGS: ${{ steps.tags.outputs.app-popups }}
+        run: |
+          retag() { # image, tags (comma-separated)
+            args=(); IFS=, read -ra list <<<"$2"; for t in "${list[@]}"; do args+=(-t "$t"); done
+            docker buildx imagetools create "${args[@]}" "$REGISTRY/$1:live"
+            echo "$1: unchanged, tagged from live"
+          }
+          [ "$APP" = true ] || retag shopsyard-app "$APP_TAGS"
+          [ "$POPUPS" = true ] || retag shopsyard-app-popups "$POPUPS_TAGS"
 
       - name: Caddy image
         uses: docker/build-push-action@v6
@@ -127,7 +181,7 @@ jobs:
       - name: Move "live" to this commit
         run: |
           sha="${GITHUB_SHA::7}"
-          for img in shopsyard-app shopsyard-caddy; do
+          for img in shopsyard-app shopsyard-app-popups shopsyard-caddy; do
             docker buildx imagetools create -t "$REGISTRY/$img:live" -t "$REGISTRY/$img:latest" "$REGISTRY/$img:$sha"
           done
           echo "Released ${sha}: the server's updater installs it within a few minutes."
@@ -146,16 +200,29 @@ jobs:
         env:
           URL: ${{ vars.SERVER_URL || vars.SITE_URL || 'https://shopsyard.com' }}
           WANT: ${{ github.sha }}
+          APP: ${{ needs.build.outputs.app }}
+          POPUPS: ${{ needs.build.outputs.popups }}
+        # The main API reports its commit, and that of each app it passes on (apps.<key>.commit).
+        # Only the images rebuilt for this commit are checked: the others didn't change.
         run: |
           health="${URL%/}/api/v1/health"
+          if [ "$APP" != true ] && [ "$POPUPS" != true ]; then
+            echo "No image changed in ${WANT::7}: nothing to wait for."
+            exit 0
+          fi
           for i in $(seq 1 40); do
-            got=$(curl -fsS --max-time 10 "$health" | sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p' || true)
-            if [ "$got" = "$WANT" ]; then
-              echo "The server at $URL runs ${WANT::7}."
+            body=$(curl -fsS --max-time 10 "$health" || true)
+            api=$(echo "$body" | jq -r '.commit // empty' 2>/dev/null || true)
+            popups=$(echo "$body" | jq -r '.apps.popups.commit // empty' 2>/dev/null || true)
+            ok=1
+            [ "$APP" = true ] && [ "$api" != "$WANT" ] && ok=0
+            [ "$POPUPS" = true ] && [ "$popups" != "$WANT" ] && ok=0
+            if [ "$ok" = 1 ]; then
+              echo "The server at $URL runs ${WANT::7} (api: ${api::7}, app-popups: ${popups::7})."
               exit 0
             fi
-            echo "$(date -u +%T) server runs ${got:-an older version}; waiting…"
+            echo "$(date -u +%T) server runs api ${api:-?}, app-popups ${popups:-?}; waiting…"
             sleep 30
           done
-          echo "::error::The server at $URL did not switch to ${WANT::7} within 20 minutes. On the server: cd /opt/shopsyard && docker compose logs --tail 30 updater"
+          echo "::error::The server at $URL did not switch to ${WANT::7} within 20 minutes. On the server: cd /opt/shopsyard && docker compose logs --tail 30 updater (if app-popups never moves: its compose.yml may be older than the app-popups image, docs/DEPLOY-SERVER.md)"
           exit 1

@@ -1,10 +1,15 @@
-# ShopsYard application image: the API, the admin (website + merchant admin)
-# and the storefront, built once. infrastructure/docker/compose.yml runs each
-# part as its own container from this image (see entrypoint.sh for the roles).
+# ShopsYard images, built from one file:
+#   (default)          shopsyard-app: the API, the admin (website + merchant admin) and the
+#                      storefront. compose.yml runs each part as its own container from it
+#                      (see entrypoint.sh for the roles).
+#   --target app-popups  shopsyard-app-popups: the Popups app on its own (API only, no admin,
+#                      storefront or ffmpeg). Rebuilt only when something it uses changed
+#                      (images.yml), so a Popups change restarts only app-popups.
 #
 #   docker build -f infrastructure/docker/Dockerfile -t shopsyard-app .
+#   docker build -f infrastructure/docker/Dockerfile --target app-popups -t shopsyard-app-popups .
 
-FROM node:22-bookworm-slim AS build
+FROM node:22-bookworm-slim AS deps
 # Prisma reads the OpenSSL version from the openssl command to pick its engines.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl \
   && rm -rf /var/lib/apt/lists/*
@@ -30,6 +35,12 @@ COPY packages/validation/package.json packages/validation/
 COPY store-apps/popups/package.json store-apps/popups/
 RUN pnpm install --frozen-lockfile
 
+# The API alone, for an app's own image: the admin and storefront are neither built nor kept.
+FROM deps AS build-api
+COPY . .
+RUN pnpm turbo run build --filter=@cartforge/api && rm -rf apps/admin apps/storefront
+
+FROM deps AS build
 COPY . .
 # Next.js fixes these at build time: the website's address, where its /api
 # rewrites go (the compose service name) and which admin may frame the store
@@ -46,19 +57,31 @@ RUN build() { pnpm turbo run build \
   && (build || (echo "Build failed; retrying once" && sleep 20 && build)) \
   && rm -rf apps/admin/.next/cache apps/storefront/.next/cache
 
-FROM node:22-bookworm-slim
-# ffmpeg: uploaded videos are compressed in the background (apps/api/src/media/video-compressor.ts).
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ffmpeg \
+FROM node:22-bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
-COPY --from=build /app /app
 COPY infrastructure/docker/entrypoint.sh /usr/local/bin/shopsyard
 RUN chmod +x /usr/local/bin/shopsyard && mkdir -p /data/storage && chown -R node:node /data
+ENTRYPOINT ["/usr/local/bin/shopsyard"]
+
+FROM runtime AS app-popups
+COPY --from=build-api /app /app
+ARG GIT_SHA=
+ENV SHOPSYARD_COMMIT=$GIT_SHA
+LABEL org.opencontainers.image.revision=$GIT_SHA
+CMD ["app", "popups"]
+
+# The default image (last, so a plain `docker build` makes it).
+FROM runtime AS app
+# ffmpeg: uploaded videos are compressed in the background (apps/api/src/media/video-compressor.ts).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app /app
 # The commit this image was built from: /api/v1/health reports it, so anyone can see what's live.
 ARG GIT_SHA=
 ENV SHOPSYARD_COMMIT=$GIT_SHA
 LABEL org.opencontainers.image.revision=$GIT_SHA
 # compose runs it with `init: true`, so signals and child processes are handled.
-ENTRYPOINT ["/usr/local/bin/shopsyard"]
 CMD ["api"]

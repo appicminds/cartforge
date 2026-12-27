@@ -245,6 +245,47 @@ Pinning `SHOPSYARD_TAG` to a commit from before `app-popups` existed needs the o
 `compose.yml` too: older images don't know the `app popups` role, so `app-popups` would keep
 restarting (Popups itself would still work, from the API).
 
+### Popups' own image (`shopsyard-app-popups`)
+
+`app-popups` runs its own image, `ghcr.io/appicminds/shopsyard-app-popups`: the API alone with
+Popups, without the admin, the storefront or ffmpeg. "Server images" rebuilds each image only
+when a file it uses changed since the commit its `live` image was built from
+(`scripts/images-to-build.sh`, tested in CI):
+
+| Change                                                                  | Rebuilt      | Restarted on the server     |
+| ----------------------------------------------------------------------- | ------------ | --------------------------- |
+| Popups' server code (`store-apps/popups/api/`)                          | Popups image | `app-popups` only           |
+| Popups' data module, its index, or a `@Controller(...)` path            | both         | everything                  |
+| Admin, storefront, Popups' screens, another app, Caddyfile, compose.yml | main image   | everything but `app-popups` |
+| The main API, a shared package, the Dockerfile, the lockfile            | both         | everything                  |
+
+An image that isn't rebuilt gets the commit's tag on its live image, so every commit has every
+image and `SHOPSYARD_TAG=<commit>` still works. The server check reads the main API's
+`/api/v1/health`: `commit` for the main image and `apps.popups.commit` for Popups.
+
+**Turning it on (once, after the merge).** Same as before: copy the new `compose.yml` out of
+the API container once the release is live (it only changes `app-popups`' `image:` line).
+
+```bash
+cd /opt/shopsyard && cp compose.yml compose.yml.before-popups-image
+```
+
+```bash
+docker compose -p shopsyard exec -T api cat /app/infrastructure/docker/compose.yml > compose.yml.new
+```
+
+```bash
+docker compose -p shopsyard -f compose.yml.new config --quiet && grep -c shopsyard-app-popups compose.yml.new
+```
+
+```bash
+cp compose.yml.new compose.yml && docker compose -p shopsyard up -d
+```
+
+Then `docker compose -p shopsyard ps app-popups` should show the `shopsyard-app-popups` image
+and `(healthy)`. Until this is done, `app-popups` keeps running the main image: it still works,
+but a Popups-only release won't reach it and the server check for it goes red.
+
 ## Settings added later (email, storage keys)
 
 Extra settings go in `extra.env` in the `secrets` volume, read after the built-in ones. Example,

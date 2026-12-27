@@ -1,9 +1,11 @@
 import { Controller, Get, HttpStatus, Module, Res } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
 import { Public } from "../auth/decorators";
 import { PrismaService } from "../prisma/prisma.service";
 import { RedisService } from "../redis/redis.service";
+import { ALL_APPS, APP_MODE, type AppMode, type ExternalApp } from "../app-split/app-mode";
 
 type Check = { status: "ok" | "error"; latency_ms: number };
 
@@ -20,24 +22,73 @@ async function timed(fn: () => Promise<unknown>): Promise<Check> {
   }
 }
 
+/** What the main API last heard from an app running in its own container. */
+type AppHealth = { status: "ok" | "down"; commit: string | null };
+
+const APP_HEALTH_TIMEOUT_MS = 1_500;
+
+async function fetchAppHealth(app: ExternalApp): Promise<AppHealth> {
+  try {
+    const res = await fetch(`${app.url}/api/v1/health`, {
+      signal: AbortSignal.timeout(APP_HEALTH_TIMEOUT_MS),
+    });
+    if (!res.ok) return { status: "down", commit: null };
+    const body = (await res.json()) as { commit?: unknown };
+    return { status: "ok", commit: typeof body.commit === "string" ? body.commit : null };
+  } catch {
+    return { status: "down", commit: null };
+  }
+}
+
 @ApiTags("health")
 @Controller("health")
 export class HealthController {
+  private appHealth: Promise<Record<string, AppHealth>> | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  private mode(): AppMode {
+    try {
+      return this.moduleRef.get<AppMode>(APP_MODE, { strict: false });
+    } catch {
+      return ALL_APPS;
+    }
+  }
+
+  /**
+   * The apps this API passes on to their own containers, each with the commit its image was
+   * built from: an app's image is only rebuilt when the app changed, so the server check
+   * (images.yml) reads the app's commit here. Calls at the same time share one round of
+   * asking, so a burst of health checks can't flood the apps; an app that doesn't answer in
+   * 1.5 s reads "down".
+   */
+  private externalApps(external: ExternalApp[]): Promise<Record<string, AppHealth>> {
+    this.appHealth ??= Promise.all(
+      external.map(async (a) => [a.key, await fetchAppHealth(a)] as const),
+    )
+      .then((pairs) => Object.fromEntries(pairs) as Record<string, AppHealth>)
+      .finally(() => {
+        this.appHealth = null;
+      });
+    return this.appHealth;
+  }
 
   @Public()
   @Get()
   @ApiOperation({ summary: "Liveness: the API process is up." })
-  live() {
+  async live() {
+    const mode = this.mode();
     return {
       status: "ok",
-      service: "api",
+      service: mode.kind === "only" ? `app-${mode.key}` : "api",
       version: process.env.npm_package_version ?? "0.0.0",
       // The commit the running server image was built from (set when the image is built).
       commit: process.env.SHOPSYARD_COMMIT || null,
+      ...(mode.kind === "main" ? { apps: await this.externalApps(mode.external) } : {}),
     };
   }
 

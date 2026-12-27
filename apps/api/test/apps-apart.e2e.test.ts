@@ -150,9 +150,18 @@ describe("popups running apart", () => {
     expect(csv.text).toContain(`apart-${RUN}@example.com`);
   });
 
+  it("lists the app and the commit it runs in the main API's health", async () => {
+    // Both test servers run this checkout: no image, so no commit.
+    const res = await viaMain().get("/api/v1/health").expect(200);
+    expect(res.body.service).toBe("api");
+    expect(res.body.apps).toEqual({ popups: { status: "ok", commit: null } });
+  });
+
   it("keeps the main system and other apps in the main API only", async () => {
     // The app's container answers only its own routes and /health.
-    await direct().get("/api/v1/health").expect(200);
+    const own = await direct().get("/api/v1/health").expect(200);
+    expect(own.body.service).toBe("app-popups");
+    expect(own.body.apps).toBeUndefined();
     await direct()
       .get("/api/v1/popups/forms")
       .set("Cookie", merchant.cookies)
@@ -214,6 +223,8 @@ describe("popups running apart", () => {
       expect(res.body.request_id).toBeTruthy();
     }
     await viaMain().get("/api/v1/health/ready").expect(200);
+    const health = await viaMain().get("/api/v1/health").expect(200);
+    expect(health.body.apps.popups).toEqual({ status: "down", commit: null });
     await viaMain().get("/api/v1/auth/me").set("Cookie", merchant.cookies).expect(200);
     await owner.get("/reviews").expect(200);
     await owner.get("/apps").expect(200);
