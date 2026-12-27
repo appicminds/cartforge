@@ -55,6 +55,8 @@ jobs:
       - run: pnpm format:check
       - name: Check the container start script
         run: scripts/test-entrypoint.sh
+      - name: Check which images a change rebuilds
+        run: scripts/test-images-to-build.sh
       - run: pnpm build
       - run: pnpm lint
       - run: pnpm typecheck
