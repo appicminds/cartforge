@@ -1,3 +1,10 @@
+import {
+  MEDIA_UPLOADS,
+  STOREFRONT_LINKS,
+  type MediaUploads,
+  type StorefrontLinks,
+  type UploadedFile,
+} from "@cartforge/server-kit/host";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Prisma, type ReviewStatus } from "@cartforge/database";
 import {
@@ -20,14 +27,12 @@ import { AppException } from "@cartforge/server-kit/errors";
 import { OutboxService } from "@cartforge/server-kit/outbox";
 import { API_ENV, type ApiEnv } from "@cartforge/server-kit/config";
 import { Mailer } from "@cartforge/server-kit/mail/mailer";
-import { StoreBrand } from "../mail/store-brand";
+import { StoreBrand } from "@cartforge/server-kit/mail/store-brand";
 import { reviewEmailBrand } from "./review-brand";
 import { emailTrackToken } from "./review-email-tracking";
 import { requestEmail, rewardLine } from "./review-emails";
 import { mediaUrls } from "@cartforge/server-kit/media-mapper";
-import { MediaService, type UploadedFile } from "../media/media.service";
 import { ExtensionsService, type ExtensionActor } from "@cartforge/server-kit/extensions";
-import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { RedisService } from "@cartforge/server-kit/redis";
 import { allowanceLevel, allowanceMonth, allowanceResetsAt } from "./review-allowance";
@@ -172,8 +177,8 @@ export class ReviewRequestsService {
     private readonly redis: RedisService,
     private readonly mailer: Mailer,
     private readonly brands: StoreBrand,
-    private readonly domains: DomainsService,
-    private readonly media: MediaService,
+    @Inject(STOREFRONT_LINKS) private readonly domains: StorefrontLinks,
+    @Inject(MEDIA_UPLOADS) private readonly media: MediaUploads,
     private readonly reviews: ReviewsService,
     private readonly outbox: OutboxService,
     private readonly rewards: ReviewRewardsService,

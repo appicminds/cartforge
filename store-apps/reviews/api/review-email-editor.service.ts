@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { STOREFRONT_LINKS, type StorefrontLinks } from "@cartforge/server-kit/host";
+import { Injectable, Inject } from "@nestjs/common";
 import {
   type ReviewEmailKey,
   type ReviewEmailPreview,
@@ -9,8 +10,7 @@ import { RateLimitService } from "@cartforge/server-kit/rate-limit";
 import { AppException } from "@cartforge/server-kit/errors";
 import { ExtensionsService } from "@cartforge/server-kit/extensions";
 import { Mailer } from "@cartforge/server-kit/mail/mailer";
-import { StoreBrand } from "../mail/store-brand";
-import { DomainsService } from "../platform/domains.service";
+import { StoreBrand } from "@cartforge/server-kit/mail/store-brand";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { reviewEmailBrand } from "./review-brand";
 import {
@@ -31,7 +31,7 @@ export class ReviewEmailEditorService {
     private readonly extensions: ExtensionsService,
     private readonly mailer: Mailer,
     private readonly brands: StoreBrand,
-    private readonly domains: DomainsService,
+    @Inject(STOREFRONT_LINKS) private readonly domains: StorefrontLinks,
     private readonly limits: RateLimitService,
   ) {}
 

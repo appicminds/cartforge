@@ -31,6 +31,8 @@ store-apps/    One folder per store app (@shopsyard-app/<name>), each with its A
                (api/), admin parts (admin/) and storefront parts (storefront/)
   popups/      Popups: signup forms, subscribers, welcome codes. On the server it runs in its
                own container (`app-popups`; apps/api/src/app-split/, docs/DEPLOY-SERVER.md)
+  reviews/     Reviews: ratings, review requests, photos and videos, questions, widgets, CSV
+               import, the Google feed. Its own container on the server (`app-reviews`)
   wishlist/    Wishlist & Notify me: hearts, lists, back-in-stock requests, its emails. On the
                server it runs in its own container (`app-wishlist`), like Popups
 docs/          Plan and task breakdown

@@ -3,7 +3,7 @@
 #                      storefront. compose.yml runs each part as its own container from it
 #                      (see entrypoint.sh for the roles).
 #   --target app-<key>   shopsyard-app-<key>: one store app on its own (API only, no admin,
-#                      storefront or ffmpeg): app-popups, app-wishlist. Rebuilt only when
+#                      storefront or ffmpeg): app-popups, app-wishlist, app-reviews. Rebuilt only when
 #                      something it uses changed (images.yml), so a change to one app
 #                      restarts only that app's container.
 #
@@ -35,6 +35,7 @@ COPY packages/ui/package.json packages/ui/
 COPY packages/validation/package.json packages/validation/
 COPY store-apps/popups/package.json store-apps/popups/
 COPY store-apps/wishlist/package.json store-apps/wishlist/
+COPY store-apps/reviews/package.json store-apps/reviews/
 RUN pnpm install --frozen-lockfile
 
 # The API alone, for an app's own image: the admin and storefront are neither built nor kept.
@@ -81,6 +82,13 @@ ARG GIT_SHA=
 ENV SHOPSYARD_COMMIT=$GIT_SHA
 LABEL org.opencontainers.image.revision=$GIT_SHA
 CMD ["app", "wishlist"]
+
+FROM runtime AS app-reviews
+COPY --from=build-api /app /app
+ARG GIT_SHA=
+ENV SHOPSYARD_COMMIT=$GIT_SHA
+LABEL org.opencontainers.image.revision=$GIT_SHA
+CMD ["app", "reviews"]
 
 # The default image (last, so a plain `docker build` makes it).
 FROM runtime AS app

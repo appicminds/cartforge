@@ -67,7 +67,7 @@ import { ApiZodBody } from "@cartforge/server-kit/openapi";
 import type { AuthContext, StoreContext } from "@cartforge/server-kit/request-context";
 import { ZodValidationPipe } from "@cartforge/server-kit/zod-validation";
 import { RequiresApp } from "@cartforge/server-kit/requires-app";
-import { InvalidatesStorefront } from "../storefront/revalidation";
+import { InvalidatesStorefront } from "@cartforge/server-kit/revalidation";
 import type { ReviewActor } from "./reviews.service";
 import { ReviewsService } from "./reviews.service";
 import { ReviewsDashboardService } from "./reviews-dashboard.service";

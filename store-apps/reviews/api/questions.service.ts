@@ -1,3 +1,4 @@
+import { CUSTOMER_SESSIONS, type CustomerSessions } from "@cartforge/server-kit/host";
 import { createHash } from "node:crypto";
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@cartforge/database";
@@ -20,7 +21,6 @@ import type {
 } from "@cartforge/validation";
 import { AuditService } from "@cartforge/server-kit/audit";
 import { AppException } from "@cartforge/server-kit/errors";
-import { CustomerAccountsService } from "../commerce/customers/customer-accounts.service";
 import { API_ENV, type ApiEnv } from "@cartforge/server-kit/config";
 import { ExtensionsService } from "@cartforge/server-kit/extensions";
 import { mediaUrls } from "@cartforge/server-kit/media-mapper";
@@ -87,7 +87,7 @@ export class QuestionsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly extensions: ExtensionsService,
-    private readonly accounts: CustomerAccountsService,
+    @Inject(CUSTOMER_SESSIONS) private readonly accounts: CustomerSessions,
     private readonly notifications: ReviewNotificationsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}

@@ -263,7 +263,7 @@ when a file it uses changed since the commit its `live` image was built from
 An image that isn't rebuilt gets the commit's tag on its live image, so every commit has every
 image and `SHOPSYARD_TAG=<commit>` still works. The server check reads the main API's
 `/api/v1/health`: `commit` for the main image and `apps.<key>.commit` for each app
-(`apps.popups.commit`, `apps.wishlist.commit`). The apps with their own image are listed once,
+(`apps.popups.commit`, `apps.wishlist.commit`, `apps.reviews.commit`). The apps with their own image are listed once,
 in `STORE_APPS` at the top of `.github/workflows/images.yml`.
 
 **Turning it on (once, after the merge).** Same as before: copy the new `compose.yml` out of
@@ -331,6 +331,40 @@ Then `docker compose -p shopsyard ps app-wishlist api` should show both `(health
 cd /opt/shopsyard && cp compose.yml.before-app-wishlist compose.yml && docker compose -p shopsyard up -d --remove-orphans
 ```
 
+## Reviews in its own container (`app-reviews`)
+
+Reviews runs apart the same way: container `app-reviews`, image
+`ghcr.io/appicminds/shopsyard-app-reviews`. Its storefront routes sit next to the main
+system's, so Caddy sends them to the API, which passes them on. Review requests, reminders,
+the weekly summary, CSV imports and the clean-up stay in the main API. It gets 1 GB of memory:
+shoppers' review videos can arrive in memory.
+
+**Turning it on (once, after the merge).** Copy the new `compose.yml` out of the API container
+once the release is live. It sets `EXTERNAL_APPS: popups,wishlist,reviews` and adds
+`app-reviews`. Until then, Reviews keeps running inside the main API and works.
+
+```bash
+cd /opt/shopsyard && cp compose.yml compose.yml.before-app-reviews
+```
+
+```bash
+docker compose -p shopsyard exec -T api cat /app/infrastructure/docker/compose.yml > compose.yml.new
+```
+
+```bash
+docker compose -p shopsyard -f compose.yml.new config --quiet && grep -c shopsyard-app-reviews compose.yml.new
+```
+
+```bash
+cp compose.yml.new compose.yml && docker compose -p shopsyard up -d
+```
+
+Then `docker compose -p shopsyard ps app-reviews api` should show both `(healthy)`. To undo:
+
+```bash
+cd /opt/shopsyard && cp compose.yml.before-app-reviews compose.yml && docker compose -p shopsyard up -d --remove-orphans
+```
+
 ## Settings added later (email, storage keys)
 
 Extra settings go in `extra.env` in the `secrets` volume, read after the built-in ones. Example,
@@ -377,4 +411,5 @@ sign-ups a week, move DNS to a provider Caddy can use for a wildcard certificate
 | API restarting                    | `api` logs: it lists missing or invalid settings on start                                                                        |
 | Popups says "isn't available"     | `docker compose ps app-popups`; `docker compose logs --tail 40 app-popups`                                                       |
 | Wishlist says "isn't available"   | `docker compose ps app-wishlist`; `docker compose logs --tail 40 app-wishlist`                                                   |
+| Reviews says "isn't available"    | `docker compose ps app-reviews`; `docker compose logs --tail 40 app-reviews`                                                     |
 | Emails not arriving               | `EMAIL_PROVIDER=resend` in `extra.env`; sender domain verified; `docker compose logs api \| grep -i email` shows Resend's reason |

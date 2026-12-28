@@ -5,7 +5,7 @@ import { AuditService } from "@cartforge/server-kit/audit";
 import { AppException } from "@cartforge/server-kit/errors";
 import { renderEmail } from "@cartforge/server-kit/mail/layout";
 import { Mailer } from "@cartforge/server-kit/mail/mailer";
-import { StoreBrand } from "../mail/store-brand";
+import { StoreBrand } from "@cartforge/server-kit/mail/store-brand";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { reviewEmailBrand } from "./review-brand";
 import type { ReviewActor } from "./reviews.service";

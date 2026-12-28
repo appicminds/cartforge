@@ -1,14 +1,14 @@
+import { MEDIA_UPLOADS, type MediaUploads, type UploadedFile } from "@cartforge/server-kit/host";
 import type { Prisma } from "@cartforge/database";
 import { REVIEW_MAX_PHOTOS } from "@cartforge/types";
 import { AppException } from "@cartforge/server-kit/errors";
-import type { MediaService, UploadedFile } from "../media/media.service";
 
 /**
  * Puts a shopper's photos through the media pipeline (checked, resized, stored, kept
  * out of the store's library) and returns the review's photo ids: `kept` first.
  */
 export async function uploadReviewPhotos(
-  media: MediaService,
+  media: MediaUploads,
   storeId: string,
   files: UploadedFile[],
   kept: string[] = [],

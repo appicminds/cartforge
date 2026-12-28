@@ -31,7 +31,7 @@ export const sql = (q: string) =>
     encoding: "utf8",
   }).trim();
 
-/** A review-request link token, signed as the API does (src/reviews/review-token.ts). */
+/** A review-request link token, signed as the API does (store-apps/reviews/api/review-token.ts). */
 export function reviewToken(id: string) {
   const sig = createHmac("sha256", setting("SESSION_SECRET", ""))
     .update(`review-request:${id}`)
@@ -40,7 +40,7 @@ export function reviewToken(id: string) {
   return `${Buffer.from(id.replace(/-/g, ""), "hex").toString("base64url")}.${sig.toString("base64url")}`;
 }
 
-/** A review email's open/click token, signed as the API does (src/reviews/review-email-tracking.ts). */
+/** A review email's open/click token, signed as the API does (store-apps/reviews/api/review-email-tracking.ts). */
 export function emailTrackToken(id: string, email: "request" | "reminder" = "request") {
   const payload = Buffer.concat([
     Buffer.from(id.replace(/-/g, ""), "hex"),

@@ -1,4 +1,5 @@
-import { Controller, Get, Header, Req, Res } from "@nestjs/common";
+import { STOREFRONT_STORES, type StorefrontStores } from "@cartforge/server-kit/host";
+import { Controller, Get, Header, Req, Res, Inject } from "@nestjs/common";
 import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import {
@@ -10,7 +11,6 @@ import {
 import { CurrentStore, Public, RequirePermissions } from "@cartforge/server-kit/auth";
 import type { StoreContext } from "@cartforge/server-kit/request-context";
 import { RequiresApp } from "@cartforge/server-kit/requires-app";
-import { StorefrontService } from "../storefront/storefront.service";
 import { ReviewGoogleFeedService } from "./review-google-feed.service";
 
 /** Settings → Collecting → Google Shopping: the feed's address and what's in it. */
@@ -40,7 +40,7 @@ export class ReviewGoogleFeedController {
 @Controller("storefront/reviews")
 export class ReviewGoogleFeedStorefrontController {
   constructor(
-    private readonly storefront: StorefrontService,
+    @Inject(STOREFRONT_STORES) private readonly storefront: StorefrontStores,
     private readonly feed: ReviewGoogleFeedService,
   ) {}
 

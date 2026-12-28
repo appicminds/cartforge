@@ -1,0 +1,54 @@
+{
+  "name": "@shopsyard-app/reviews",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Reviews app: its API module (see README.md).",
+  "exports": {
+    "./api": {
+      "types": "./dist/api/index.d.ts",
+      "default": "./dist/api/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint api",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cartforge/checkout-engine": "workspace:*",
+    "@cartforge/database": "workspace:*",
+    "@cartforge/server-kit": "workspace:*",
+    "@cartforge/theme-engine": "workspace:*",
+    "@cartforge/types": "workspace:*",
+    "@cartforge/validation": "workspace:*",
+    "multer": "2.0.2"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "11.1.9",
+    "@nestjs/swagger": "11.2.3"
+  },
+  "peerDependenciesMeta": {
+    "@nestjs/common": {
+      "optional": true
+    },
+    "@nestjs/swagger": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@nestjs/common": "11.1.9",
+    "@nestjs/core": "11.1.9",
+    "@nestjs/swagger": "11.2.3",
+    "@types/express": "5.0.5",
+    "@types/multer": "2.3.0",
+    "@types/node": "22.19.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "vitest": "3.2.4"
+  }
+}

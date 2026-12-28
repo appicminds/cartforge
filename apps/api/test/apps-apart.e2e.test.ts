@@ -37,7 +37,6 @@ describe("app mode settings", () => {
       /not both/,
     );
     expect(() => appModeFromEnv({ APP_ONLY: "nope" })).toThrow(/unknown app/);
-    expect(() => appModeFromEnv({ APP_ONLY: "reviews" })).toThrow(/can't run apart/);
     expect(() => appModeFromEnv({ EXTERNAL_APPS: "popups" })).toThrow(/POPUPS_URL/);
     expect(() => appModeFromEnv({ EXTERNAL_APPS: "popups", POPUPS_URL: "app-popups" })).toThrow(
       /not a URL/,

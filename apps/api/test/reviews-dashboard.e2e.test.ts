@@ -3,7 +3,7 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient } from "@cartforge/database";
-import { reviewEmailBrand } from "../src/reviews/review-brand";
+import { reviewEmailBrand } from "@shopsyard-app/reviews/api";
 import { api, createTestApp, login, RUN } from "./app";
 import { TEST_ENV } from "./test-env";
 

@@ -95,11 +95,12 @@ services:
     command: ["api"]
     environment:
       <<: *app-env
-      # Popups and Wishlist run in their own containers (app-popups, app-wishlist): the API
-      # passes their routes on to them.
-      EXTERNAL_APPS: popups,wishlist
+      # The store apps run in their own containers (app-popups, app-wishlist, app-reviews):
+      # the API passes their routes on to them.
+      EXTERNAL_APPS: popups,wishlist,reviews
       POPUPS_URL: http://app-popups:4000
       WISHLIST_URL: http://app-wishlist:4000
+      REVIEWS_URL: http://app-reviews:4000
     volumes:
       - secrets:/secrets:ro
       - storage:/data/storage
@@ -154,6 +155,25 @@ services:
     healthcheck: *api-health
     mem_limit: 512m
 
+  # The Reviews app on its own (APP_ONLY=reviews), the same way. Review requests, reminders,
+  # the weekly summary, CSV imports and the clean-up still run in the main API
+  # (ReviewsDataModule). Caddy doesn't route to it: its storefront routes sit next to the
+  # main system's (storefront/products/<handle>/reviews), so the API passes them on.
+  app-reviews:
+    <<: *app
+    # Its own image (API only, with Reviews): rebuilt only when Reviews or a part it uses changed,
+    # so a Reviews release restarts only this container (images.yml).
+    image: ghcr.io/appicminds/shopsyard-app-reviews:${SHOPSYARD_TAG:-live}
+    command: ["app", "reviews"]
+    volumes:
+      - secrets:/secrets:ro
+      - storage:/data/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck: *api-health
+    # Shoppers' review videos can arrive in memory (MEDIA_MAX_VIDEO_BYTES, 200 MB).
+    mem_limit: 1g
   admin:
     <<: *app
     command: ["admin"]
@@ -247,8 +267,8 @@ services:
       - |
         [ "$$EVERY" = 0 ] && { echo "automatic updates off"; exec sleep infinity; }
         dc() { docker compose -p shopsyard "$$@"; }
-        apps="init migrate api app-popups app-wishlist admin storefront scheduler caddy"
-        running="api app-popups app-wishlist admin storefront scheduler caddy"
+        apps="init migrate api app-popups app-wishlist app-reviews admin storefront scheduler caddy"
+        running="api app-popups app-wishlist app-reviews admin storefront scheduler caddy"
         now() { date -u +%FT%TZ; }
         # An update recreates init, which stops postgres and redis (they depend on it); if
         # the update then fails, nothing would start them again. So: start them when down.
