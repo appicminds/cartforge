@@ -1,3 +1,10 @@
+import {
+  CUSTOMER_SESSIONS,
+  MEDIA_UPLOADS,
+  type CustomerSessions,
+  type MediaUploads,
+  type UploadedFile,
+} from "@cartforge/server-kit/host";
 import { createHash } from "node:crypto";
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import type { ReviewStatus } from "@cartforge/database";
@@ -5,10 +12,8 @@ import { ERROR_CODES, type StorefrontReviewSubmitResult } from "@cartforge/types
 import type { ReviewsSettings, StorefrontReviewSubmitInput } from "@cartforge/validation";
 import { AppException } from "@cartforge/server-kit/errors";
 import { OutboxService } from "@cartforge/server-kit/outbox";
-import { CustomerAccountsService } from "../commerce/customers/customer-accounts.service";
 import { API_ENV, type ApiEnv } from "@cartforge/server-kit/config";
 import { ExtensionsService } from "@cartforge/server-kit/extensions";
-import { MediaService, type UploadedFile } from "../media/media.service";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { RedisService } from "@cartforge/server-kit/redis";
 import { reviewFlags } from "./review-checks";
@@ -43,8 +48,8 @@ export class ReviewFormService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly extensions: ExtensionsService,
-    private readonly accounts: CustomerAccountsService,
-    private readonly media: MediaService,
+    @Inject(CUSTOMER_SESSIONS) private readonly accounts: CustomerSessions,
+    @Inject(MEDIA_UPLOADS) private readonly media: MediaUploads,
     private readonly reviews: ReviewsService,
     private readonly rewards: ReviewRewardsService,
     private readonly outbox: OutboxService,

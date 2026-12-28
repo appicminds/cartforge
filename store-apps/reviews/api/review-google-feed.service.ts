@@ -1,10 +1,10 @@
-import { Injectable } from "@nestjs/common";
+import { STOREFRONT_LINKS, type StorefrontLinks } from "@cartforge/server-kit/host";
+import { Injectable, Inject } from "@nestjs/common";
 import type { Prisma } from "@cartforge/database";
 import { reviewerName, type ReviewGoogleFeedView } from "@cartforge/types";
 import type { ReviewsSettings } from "@cartforge/validation";
 import { AppException } from "@cartforge/server-kit/errors";
 import { ExtensionsService } from "@cartforge/server-kit/extensions";
-import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { googleReviewFeed, type FeedReview } from "./review-google-feed";
 
@@ -32,7 +32,7 @@ export class ReviewGoogleFeedService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly extensions: ExtensionsService,
-    private readonly domains: DomainsService,
+    @Inject(STOREFRONT_LINKS) private readonly domains: StorefrontLinks,
   ) {}
 
   async view(storeId: string): Promise<ReviewGoogleFeedView> {
@@ -60,12 +60,8 @@ export class ReviewGoogleFeedService {
       select: {
         name: true,
         handle: true,
-        domains: { where: { is_primary: true, status: "active" } },
       },
     });
-    const origin = this.domains.primaryUrl(store.domains);
-    const link = (path: string) =>
-      origin ? `${origin}${path}` : (this.domains.previewUrl(store.handle, path) ?? path);
     const rows = await this.prisma.review.findMany({
       where: inFeed(storeId),
       orderBy: [{ submitted_at: "desc" }, { id: "desc" }],
@@ -90,9 +86,11 @@ export class ReviewGoogleFeedService {
       },
     });
     const prefix = s.google_feed_id_prefix;
-    const reviews: FeedReview[] = rows.map((r) => {
+    const paths = rows.map((r) => `/products/${r.product.handle}`);
+    const links = await this.domains.storefrontLinks(storeId, paths);
+    const reviews: FeedReview[] = rows.map((r, i) => {
       const p = r.product;
-      const url = link(`/products/${p.handle}`);
+      const url = links[i] ?? paths[i]!;
       const skus =
         s.google_feed_id_source === "sku"
           ? [...new Set(p.variants.map((v) => v.sku).filter((x): x is string => !!x))]

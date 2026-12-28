@@ -29,7 +29,7 @@ env:
   REGISTRY: ghcr.io/${{ github.repository_owner }}
   # The store apps with their own image and container (shopsyard-app-<key>, app-<key>):
   # also listed in scripts/images-to-build.sh's callers, compose.yml and the Caddyfile.
-  STORE_APPS: popups wishlist
+  STORE_APPS: popups wishlist reviews
 
 jobs:
   build:

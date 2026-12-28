@@ -8,7 +8,7 @@ import {
   type FieldSpec,
   type ImportIssue,
   type ParsedImport,
-} from "../imports/mapping";
+} from "@cartforge/server-kit/imports/mapping";
 
 /**
  * Reviews from a spreadsheet: exports of Judge.me, Shopify Product Reviews, Loox and

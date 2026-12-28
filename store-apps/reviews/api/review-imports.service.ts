@@ -1,8 +1,9 @@
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { APP_IMPORTS, type AppImports } from "@cartforge/server-kit/host";
+import { Injectable, type OnModuleInit, Inject } from "@nestjs/common";
 import { ExtensionsService } from "@cartforge/server-kit/extensions";
 import type { CsvTable } from "@cartforge/server-kit/csv";
-import { ImportsService, type ImportHandler, type ImportOutcome } from "../imports/imports.service";
-import type { ImportIssue, ParsedImport } from "../imports/mapping";
+import type { ImportHandler, ImportOutcome } from "@cartforge/server-kit/imports/handler";
+import type { ImportIssue, ParsedImport } from "@cartforge/server-kit/imports/mapping";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { parseReviews, type ReviewDraft } from "./review-import-mapping";
 import { setReviewPhotos } from "./review-photos";
@@ -26,7 +27,7 @@ export class ReviewImportsService implements OnModuleInit, ImportHandler<ReviewD
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly imports: ImportsService,
+    @Inject(APP_IMPORTS) private readonly imports: AppImports,
     private readonly extensions: ExtensionsService,
     private readonly reviews: ReviewsService,
   ) {}

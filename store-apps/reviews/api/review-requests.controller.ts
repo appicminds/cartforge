@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { STOREFRONT_STORES, type StorefrontStores } from "@cartforge/server-kit/host";
 import {
   type CallHandler,
   Controller,
@@ -49,16 +49,13 @@ import { Public } from "@cartforge/server-kit/auth";
 import { AppException } from "@cartforge/server-kit/errors";
 import { ApiZodBody, ApiZodMultipartBody } from "@cartforge/server-kit/openapi";
 import { ZodValidationPipe } from "@cartforge/server-kit/zod-validation";
-import { API_ENV, type ApiEnv } from "@cartforge/server-kit/config";
-import { StorefrontService } from "../storefront/storefront.service";
-import { InvalidatesStorefront } from "../storefront/revalidation";
-import { VideoCompleteInterceptor } from "../media/upload.interceptor";
+import { InvalidatesStorefront } from "@cartforge/server-kit/revalidation";
+import { VideoCompleteInterceptor } from "@cartforge/server-kit/media/upload-interceptor";
 import type { DirectUpload } from "@cartforge/server-kit/storage";
 import { ReviewFormService } from "./review-form.service";
 import { ReviewVideosService } from "./review-videos.service";
 import { ReviewEmailEventsService } from "./review-email-events.service";
-import { ReviewNotificationsService } from "./review-notifications.service";
-import { ReviewRequestsService, type ReviewCronResult } from "./review-requests.service";
+import { ReviewRequestsService } from "./review-requests.service";
 
 const NO_STORE = "private, no-store";
 const TOKEN = /^[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{22}$/;
@@ -134,7 +131,7 @@ function mapError(err: unknown): AppException {
 @Controller("storefront")
 export class ReviewRequestsController {
   constructor(
-    private readonly storefront: StorefrontService,
+    @Inject(STOREFRONT_STORES) private readonly storefront: StorefrontStores,
     private readonly requests: ReviewRequestsService,
     private readonly form: ReviewFormService,
     private readonly limits: RateLimitService,
@@ -310,29 +307,5 @@ export class ReviewRequestsController {
   ): Promise<void> {
     const store = await this.store(req, res, tokenParam(token));
     await this.requests.unsubscribe(store.id, token);
-  }
-}
-
-/** Sends due review requests and reminders (Bearer `CRON_SECRET`; hourly or daily). */
-@ApiTags("internal")
-@Public()
-@Controller("internal/cron")
-export class ReviewRequestsCronController {
-  constructor(
-    private readonly requests: ReviewRequestsService,
-    private readonly notifications: ReviewNotificationsService,
-    @Inject(API_ENV) private readonly env: ApiEnv,
-  ) {}
-
-  @Get("reviews")
-  @ApiOperation({ summary: "Schedule and send review-request emails and reminders (cron)" })
-  async run(@Req() req: Request): Promise<{ data: ReviewCronResult }> {
-    const secret = this.env.CRON_SECRET;
-    const given = Buffer.from(req.get("authorization") ?? "");
-    const want = Buffer.from(`Bearer ${secret ?? ""}`);
-    if (!secret || given.length !== want.length || !timingSafeEqual(given, want))
-      throw AppException.notFound("Resource");
-    const result = await this.requests.run();
-    return { data: { ...result, summaries: await this.notifications.weekly() } };
   }
 }

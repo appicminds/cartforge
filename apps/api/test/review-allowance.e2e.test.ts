@@ -4,8 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient } from "@cartforge/database";
 import { reviewRequestAllowance } from "@cartforge/types";
 import { Mailer, type Email } from "../src/mail/mailer";
-import { ReviewRequestsService } from "../src/reviews/review-requests.service";
-import { allowanceMonth, allowanceResetsAt } from "../src/reviews/review-allowance";
+import { ReviewRequestsService } from "@shopsyard-app/reviews/api";
+import { allowanceMonth, allowanceResetsAt } from "@shopsyard-app/reviews/api";
 import { api, createTestApp, login, RUN } from "./app";
 import { TEST_ENV } from "./test-env";
 

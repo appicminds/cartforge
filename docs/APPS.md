@@ -499,7 +499,7 @@ Each step ends with its tests, docs and a push, as in phase 1, and can go live o
 ### 6.9 As built: step 10
 
 - **Six emails, one design each** (`packages/types` `REVIEW_EMAILS`, composed in
-  `apps/api/src/reviews/review-emails.ts` on the shared layout). To customers: review request,
+  `store-apps/reviews/api/review-emails.ts` on the shared layout). To customers: review request,
   reminder, reward code, reply to your review. To the store: new review, weekly summary. Each has
   default words with placeholders such as `{first_name}` and `{store_name}`; an empty first name
   reads "there" and an unknown placeholder is left as typed. Logo and colours come from the theme

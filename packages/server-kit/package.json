@@ -32,6 +32,14 @@
       "types": "./dist/host/host-services.d.ts",
       "default": "./dist/host/host-services.js"
     },
+    "./imports/handler": {
+      "types": "./dist/imports/import-handler.d.ts",
+      "default": "./dist/imports/import-handler.js"
+    },
+    "./imports/mapping": {
+      "types": "./dist/imports/mapping.d.ts",
+      "default": "./dist/imports/mapping.js"
+    },
     "./mail/email-domains": {
       "types": "./dist/mail/email-domains.d.ts",
       "default": "./dist/mail/email-domains.js"
@@ -55,6 +63,10 @@
     "./media-mapper": {
       "types": "./dist/media/media.mapper.d.ts",
       "default": "./dist/media/media.mapper.js"
+    },
+    "./media/upload-interceptor": {
+      "types": "./dist/media/upload.interceptor.d.ts",
+      "default": "./dist/media/upload.interceptor.js"
     },
     "./money": {
       "types": "./dist/common/money.d.ts",
@@ -118,6 +130,7 @@
     "@cartforge/types": "workspace:*",
     "@cartforge/validation": "workspace:*",
     "ioredis": "5.8.2",
+    "multer": "2.0.2",
     "zod": "4.1.12"
   },
   "peerDependencies": {
@@ -133,6 +146,7 @@
     "@nestjs/platform-express": "11.1.9",
     "@nestjs/swagger": "11.2.3",
     "@types/express": "5.0.5",
+    "@types/multer": "2.3.0",
     "@types/node": "22.19.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",

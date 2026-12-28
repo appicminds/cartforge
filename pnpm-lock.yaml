@@ -156,6 +156,9 @@ importers:
       '@shopsyard-app/popups':
         specifier: workspace:*
         version: link:../../store-apps/popups
+      '@shopsyard-app/reviews':
+        specifier: workspace:*
+        version: link:../../store-apps/reviews
       '@shopsyard-app/wishlist':
         specifier: workspace:*
         version: link:../../store-apps/wishlist
@@ -405,6 +408,9 @@ importers:
       ioredis:
         specifier: 5.8.2
         version: 5.8.2
+      multer:
+        specifier: 2.0.2
+        version: 2.0.2
       zod:
         specifier: 4.1.12
         version: 4.1.12
@@ -424,6 +430,9 @@ importers:
       '@types/express':
         specifier: 5.0.5
         version: 5.0.5
+      '@types/multer':
+        specifier: 2.3.0
+        version: 2.3.0
       '@types/node':
         specifier: 22.19.1
         version: 22.19.1
@@ -563,6 +572,58 @@ importers:
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
+
+  store-apps/reviews:
+    dependencies:
+      '@cartforge/checkout-engine':
+        specifier: workspace:*
+        version: link:../../packages/checkout-engine
+      '@cartforge/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@cartforge/server-kit':
+        specifier: workspace:*
+        version: link:../../packages/server-kit
+      '@cartforge/theme-engine':
+        specifier: workspace:*
+        version: link:../../packages/theme-engine
+      '@cartforge/types':
+        specifier: workspace:*
+        version: link:../../packages/types
+      '@cartforge/validation':
+        specifier: workspace:*
+        version: link:../../packages/validation
+      multer:
+        specifier: 2.0.2
+        version: 2.0.2
+    devDependencies:
+      '@nestjs/common':
+        specifier: 11.1.9
+        version: 11.1.9(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/core':
+        specifier: 11.1.9
+        version: 11.1.9(@nestjs/common@11.1.9(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.1.9)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/swagger':
+        specifier: 11.2.3
+        version: 11.2.3(@nestjs/common@11.1.9(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.1.9)(reflect-metadata@0.2.2)
+      '@types/express':
+        specifier: 5.0.5
+        version: 5.0.5
+      '@types/multer':
+        specifier: 2.3.0
+        version: 2.3.0
+      '@types/node':
+        specifier: 22.19.1
+        version: 22.19.1
+      reflect-metadata:
+        specifier: 0.2.2
+        version: 0.2.2
+      rxjs:
+        specifier: 7.8.2
+        version: 7.8.2
+      vitest:
+        specifier: 3.2.4
+        version: 3.2.4(@types/node@22.19.1)(jiti@2.7.0)(lightningcss@1.30.2)
 
   store-apps/wishlist:
     dependencies:

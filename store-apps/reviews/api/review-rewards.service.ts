@@ -1,12 +1,12 @@
+import { STOREFRONT_LINKS, type StorefrontLinks } from "@cartforge/server-kit/host";
 import { randomBytes } from "node:crypto";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Inject } from "@nestjs/common";
 import { Prisma } from "@cartforge/database";
 import { readAppSettings, type ReviewsSettings } from "@cartforge/validation";
 import { Mailer } from "@cartforge/server-kit/mail/mailer";
-import { StoreBrand } from "../mail/store-brand";
+import { StoreBrand } from "@cartforge/server-kit/mail/store-brand";
 import { reviewEmailBrand } from "./review-brand";
 import { rewardEmail, rewardLabel } from "./review-emails";
-import { DomainsService } from "../platform/domains.service";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 
 /** One code per address per this many days, however many photo reviews they write. */
@@ -33,7 +33,7 @@ export class ReviewRewardsService {
     private readonly prisma: PrismaService,
     private readonly mailer: Mailer,
     private readonly brands: StoreBrand,
-    private readonly domains: DomainsService,
+    @Inject(STOREFRONT_LINKS) private readonly domains: StorefrontLinks,
   ) {}
 
   /** Call with reviews that may just have been published; the rest are ignored. */

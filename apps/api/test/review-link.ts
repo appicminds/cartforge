@@ -1,5 +1,5 @@
-import { readEmailTrackToken } from "../src/reviews/review-email-tracking";
-import { reviewRequestToken } from "../src/reviews/review-token";
+import { readEmailTrackToken } from "@shopsyard-app/reviews/api";
+import { reviewRequestToken } from "@shopsyard-app/reviews/api";
 
 /**
  * The write-a-review token behind a review request email's button. The button goes

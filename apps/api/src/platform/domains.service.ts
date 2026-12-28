@@ -575,6 +575,17 @@ export class DomainsService {
     return primary ? `${primary}${path}` : this.previewUrl(store.handle, path);
   }
 
+  /** Several links into one store at once (one lookup), in the order of `paths`. */
+  async storefrontLinks(storeId: string, paths: string[]): Promise<(string | null)[]> {
+    const store = await this.prisma.store.findUnique({
+      where: { id: storeId },
+      include: { domains: { where: { is_primary: true, status: "active" } } },
+    });
+    if (!store) return paths.map(() => null);
+    const primary = this.primaryUrl(store.domains);
+    return paths.map((p) => (primary ? `${primary}${p}` : this.previewUrl(store.handle, p)));
+  }
+
   /** For reverse proxies with on-demand TLS (Caddy "ask"): only issue certificates for real store domains. */
   async tlsAllowed(host: string): Promise<boolean> {
     return (await this.resolve(host)) !== null;

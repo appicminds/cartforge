@@ -22,17 +22,9 @@ import {
 import { checksumOf, InvalidImageError, processImage, sniffVideoFamily } from "./image-processor";
 import { POSTER, toMediaSummary } from "./media.mapper";
 
-export interface UploadedFile {
-  buffer: Buffer;
-  originalname: string;
-}
+import type { MediaActor, UploadedFile } from "@cartforge/server-kit/host";
 
-export interface MediaActor {
-  store_id: string;
-  /** null: a customer (review photos from the storefront). */
-  user_id: string | null;
-  request_id?: string;
-}
+export type { MediaActor, UploadedFile };
 
 const LIVE = { deleted_at: null } as const;
 const WITH_DERIVATIVES = { derivatives: true, _count: { select: { references: true } } } as const;

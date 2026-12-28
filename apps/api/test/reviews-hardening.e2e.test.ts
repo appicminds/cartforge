@@ -3,7 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient } from "@cartforge/database";
 import { MediaService } from "../src/media/media.service";
-import { ReviewRequestsService } from "../src/reviews/review-requests.service";
+import { ReviewRequestsService } from "@shopsyard-app/reviews/api";
 import { api, createTestApp, login, RUN } from "./app";
 import { uniqueImage } from "./fixtures";
 import { TEST_ENV } from "./test-env";

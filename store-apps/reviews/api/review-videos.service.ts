@@ -1,3 +1,10 @@
+import {
+  CUSTOMER_SESSIONS,
+  MEDIA_UPLOADS,
+  type CustomerSessions,
+  type MediaUploads,
+  type UploadedFile,
+} from "@cartforge/server-kit/host";
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { CATALOG_ERROR_CODES, ERROR_CODES } from "@cartforge/types";
 import {
@@ -7,11 +14,9 @@ import {
   type ReviewVideoStartInput,
 } from "@cartforge/validation";
 import { AppException } from "@cartforge/server-kit/errors";
-import { CustomerAccountsService } from "../commerce/customers/customer-accounts.service";
 import { API_ENV, type ApiEnv } from "@cartforge/server-kit/config";
 import { ExtensionsService } from "@cartforge/server-kit/extensions";
 import type { DirectUpload } from "@cartforge/server-kit/storage";
-import { MediaService, type UploadedFile } from "../media/media.service";
 import { PrismaService } from "@cartforge/server-kit/prisma";
 import { RedisService } from "@cartforge/server-kit/redis";
 import { reviewVideoUploadKey } from "./review-video-id";
@@ -33,10 +38,10 @@ export class ReviewVideosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
-    private readonly media: MediaService,
+    @Inject(MEDIA_UPLOADS) private readonly media: MediaUploads,
     private readonly requests: ReviewRequestsService,
     private readonly extensions: ExtensionsService,
-    private readonly accounts: CustomerAccountsService,
+    @Inject(CUSTOMER_SESSIONS) private readonly accounts: CustomerSessions,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 

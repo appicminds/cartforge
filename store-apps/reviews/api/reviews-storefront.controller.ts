@@ -1,3 +1,4 @@
+import { STOREFRONT_STORES, type StorefrontStores } from "@cartforge/server-kit/host";
 import {
   Body,
   Controller,
@@ -10,6 +11,7 @@ import {
   Query,
   Req,
   Res,
+  Inject,
 } from "@nestjs/common";
 import { ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
@@ -36,7 +38,6 @@ import { Public } from "@cartforge/server-kit/auth";
 import { AppException } from "@cartforge/server-kit/errors";
 import { ApiZodBody } from "@cartforge/server-kit/openapi";
 import { ZodValidationPipe } from "@cartforge/server-kit/zod-validation";
-import { StorefrontService } from "../storefront/storefront.service";
 import { ReviewsStorefrontService } from "./reviews-storefront.service";
 
 /** Same caching as the catalog: the storefront's tagged cache is purged on review changes. */
@@ -52,7 +53,7 @@ const shopperIp = (req: Request) => req.get("x-shopper-ip")?.slice(0, 64) || req
 @Controller("storefront")
 export class ReviewsStorefrontController {
   constructor(
-    private readonly storefront: StorefrontService,
+    @Inject(STOREFRONT_STORES) private readonly storefront: StorefrontStores,
     private readonly reviews: ReviewsStorefrontService,
   ) {}
 

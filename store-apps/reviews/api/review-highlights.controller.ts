@@ -1,3 +1,4 @@
+import { STOREFRONT_STORES, type StorefrontStores } from "@cartforge/server-kit/host";
 import {
   Body,
   Controller,
@@ -9,6 +10,7 @@ import {
   Query,
   Req,
   Res,
+  Inject,
 } from "@nestjs/common";
 import { ApiCookieAuth, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
@@ -32,8 +34,7 @@ import { ApiZodBody } from "@cartforge/server-kit/openapi";
 import type { AuthContext, StoreContext } from "@cartforge/server-kit/request-context";
 import { ZodValidationPipe } from "@cartforge/server-kit/zod-validation";
 import { RequiresApp } from "@cartforge/server-kit/requires-app";
-import { StorefrontService } from "../storefront/storefront.service";
-import { InvalidatesStorefront } from "../storefront/revalidation";
+import { InvalidatesStorefront } from "@cartforge/server-kit/revalidation";
 import { ReviewHighlightsService } from "./review-highlights.service";
 
 const reviewId = new ParseUUIDPipe({ exceptionFactory: () => AppException.notFound("Review") });
@@ -100,7 +101,7 @@ export class ReviewHighlightsController {
 @Controller("storefront")
 export class ReviewHighlightsStorefrontController {
   constructor(
-    private readonly storefront: StorefrontService,
+    @Inject(STOREFRONT_STORES) private readonly storefront: StorefrontStores,
     private readonly highlights: ReviewHighlightsService,
   ) {}
 
