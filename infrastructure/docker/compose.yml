@@ -311,9 +311,24 @@ services:
         app_image() { docker image inspect -f '{{.Id}}' ghcr.io/appicminds/shopsyard-app:$$SHOPSYARD_TAG 2>/dev/null; }
         bad=""
         echo "$$(now) checking the app's images (tag $$SHOPSYARD_TAG) every $$EVERY minutes"
-        first=1
+        # Someone else is starting containers (a hand-run `up -d`, which also recreates this
+        # updater when compose.yml changed): a container still starting, or one created but
+        # not started yet. Updating now would stop what they are starting (exit 143), so wait.
+        busy() {
+          for c in $$(dc ps -a -q 2>/dev/null); do
+            case "$$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' $$c)" in
+              "running starting" | created*) return 0 ;;
+            esac
+          done
+          return 1
+        }
+        # The first check waits a minute, so a hand-run `up -d` that started this updater
+        # finishes first.
+        sleep 60
         while true; do
-          [ "$$first" = 1 ] && first=0 || sleep $$(( EVERY * 60 ))
+          [ -n "$${checked:-}" ] && sleep $$(( EVERY * 60 ))
+          checked=1
+          if busy; then echo "$$(now) containers are starting: checking again later"; continue; fi
           heal
           if ! out=$$(dc pull -q $$apps 2>&1); then
             echo "$$(now) pulling the images FAILED (is the server logged in to ghcr.io?):"

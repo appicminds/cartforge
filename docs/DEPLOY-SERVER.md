@@ -319,6 +319,12 @@ docker compose -p shopsyard -f compose.yml.new config --quiet && grep -c shopsya
 cp compose.yml.new compose.yml && docker compose -p shopsyard up -d
 ```
 
+If `up -d` ends with `api ... exited (143)`, `api` was stopped while starting: before
+December 28 the new updater (recreated by the same `up -d`) checked for updates at once and
+restarted the site. Run `docker compose -p shopsyard up -d` again; it starts what was stopped.
+Since then the updater waits a minute after it starts, and skips a check while any container
+is still starting.
+
 Then `docker compose -p shopsyard ps app-wishlist api` should show both `(healthy)`. To undo:
 
 ```bash
