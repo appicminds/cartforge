@@ -1,4 +1,4 @@
-import { MEDIA_UPLOADS, type MediaUploads, type UploadedFile } from "@cartforge/server-kit/host";
+import type { MediaUploads, UploadedFile } from "@cartforge/server-kit/host";
 import type { Prisma } from "@cartforge/database";
 import { REVIEW_MAX_PHOTOS } from "@cartforge/types";
 import { AppException } from "@cartforge/server-kit/errors";
