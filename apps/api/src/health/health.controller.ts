@@ -1,8 +1,9 @@
-import { Controller, Get, HttpStatus, Module, Res } from "@nestjs/common";
+import { Controller, Get, HttpStatus, Inject, Module, Res } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
 import { Public } from "../auth/decorators";
+import { API_ENV, type ApiEnv } from "../config/env";
 import { PrismaService } from "../prisma/prisma.service";
 import { RedisService } from "../redis/redis.service";
 import { ALL_APPS, APP_MODE, type AppMode, type ExternalApp } from "../app-split/app-mode";
@@ -22,8 +23,20 @@ async function timed(fn: () => Promise<unknown>): Promise<Check> {
   }
 }
 
-/** What the main API last heard from an app running in its own container. */
-type AppHealth = { status: "ok" | "down"; commit: string | null };
+/**
+ * What the main API last heard from an app running in its own container, with the database
+ * login it signs in with (app_popups once it has its own; docs/DEPLOY-SERVER.md).
+ */
+type AppHealth = { status: "ok" | "down"; commit: string | null; db_login: string | null };
+
+/** The user name in a database URL, never its password. */
+function loginOf(url: string): string | null {
+  try {
+    return decodeURIComponent(new URL(url).username) || null;
+  } catch {
+    return null;
+  }
+}
 
 const APP_HEALTH_TIMEOUT_MS = 1_500;
 
@@ -32,11 +45,15 @@ async function fetchAppHealth(app: ExternalApp): Promise<AppHealth> {
     const res = await fetch(`${app.url}/api/v1/health`, {
       signal: AbortSignal.timeout(APP_HEALTH_TIMEOUT_MS),
     });
-    if (!res.ok) return { status: "down", commit: null };
-    const body = (await res.json()) as { commit?: unknown };
-    return { status: "ok", commit: typeof body.commit === "string" ? body.commit : null };
+    if (!res.ok) return { status: "down", commit: null, db_login: null };
+    const body = (await res.json()) as { commit?: unknown; db_login?: unknown };
+    return {
+      status: "ok",
+      commit: typeof body.commit === "string" ? body.commit : null,
+      db_login: typeof body.db_login === "string" ? body.db_login : null,
+    };
   } catch {
-    return { status: "down", commit: null };
+    return { status: "down", commit: null, db_login: null };
   }
 }
 
@@ -49,6 +66,7 @@ export class HealthController {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly moduleRef: ModuleRef,
+    @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
   private mode(): AppMode {
@@ -88,6 +106,7 @@ export class HealthController {
       version: process.env.npm_package_version ?? "0.0.0",
       // The commit the running server image was built from (set when the image is built).
       commit: process.env.SHOPSYARD_COMMIT || null,
+      ...(mode.kind === "only" ? { db_login: loginOf(this.env.DATABASE_URL) } : {}),
       ...(mode.kind === "main" ? { apps: await this.externalApps(mode.external) } : {}),
     };
   }

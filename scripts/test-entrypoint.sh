@@ -42,6 +42,16 @@ expect "$out" CARTFORGE_PREVIEW_APPS wishlist
 expect "$out" EMAIL_FROM "Shop <no-reply@example.com>"
 expect "$out" DATABASE_URL "postgresql://shopsyard:pw@postgres:5432/shopsyard"
 
+# Popups signs in with its own login once init has made its password; the others don't yet.
+printf 'APP_POPUPS_DB_PASSWORD=abc123\nAPP_WISHLIST_DB_PASSWORD=def456\n' >>"$tmp/secrets/secrets.env"
+out="$(run app popups)"
+expect "$out" DATABASE_URL "postgresql://app_popups:abc123@postgres:5432/shopsyard"
+out="$(run app wishlist)"
+expect "$out" DATABASE_URL "postgresql://shopsyard:pw@postgres:5432/shopsyard"
+sed -i '/^APP_POPUPS_DB_PASSWORD=/d' "$tmp/secrets/secrets.env"
+out="$(run app popups 2>/dev/null)"
+expect "$out" DATABASE_URL "postgresql://shopsyard:pw@postgres:5432/shopsyard"
+
 if run app 'Bad Key' >/dev/null 2>&1; then fail "app with a bad key should refuse to start"; fi
 if run app >/dev/null 2>&1; then fail "app without a key should refuse to start"; fi
 

@@ -103,7 +103,9 @@ describe("reviews running apart", () => {
 
   it("lists the app in the main API's health; its container answers only Reviews", async () => {
     const res = await viaMain().get("/api/v1/health").expect(200);
-    expect(res.body.apps).toEqual({ reviews: { status: "ok", commit: null } });
+    expect(res.body.apps).toEqual({
+      reviews: { status: "ok", commit: null, db_login: expect.any(String) },
+    });
     const own = await direct().get("/api/v1/health").expect(200);
     expect(own.body.service).toBe("app-reviews");
     for (const path of [
@@ -151,6 +153,6 @@ describe("reviews running apart", () => {
     }
     await shop(`/products/${handle}`).expect(200);
     const health = await viaMain().get("/api/v1/health").expect(200);
-    expect(health.body.apps.reviews).toEqual({ status: "down", commit: null });
+    expect(health.body.apps.reviews).toEqual({ status: "down", commit: null, db_login: null });
   });
 });

@@ -118,7 +118,9 @@ describe("wishlist running apart", () => {
 
   it("lists the app in the main API's health; its container answers only Wishlist", async () => {
     const res = await viaMain().get("/api/v1/health").expect(200);
-    expect(res.body.apps).toEqual({ wishlist: { status: "ok", commit: null } });
+    expect(res.body.apps).toEqual({
+      wishlist: { status: "ok", commit: null, db_login: expect.any(String) },
+    });
     const own = await direct().get("/api/v1/health").expect(200);
     expect(own.body.service).toBe("app-wishlist");
     for (const path of [
@@ -154,7 +156,7 @@ describe("wishlist running apart", () => {
       expect(res.body.error.code).toBe("APP_UNAVAILABLE");
     }
     const health = await viaMain().get("/api/v1/health").expect(200);
-    expect(health.body.apps.wishlist).toEqual({ status: "down", commit: null });
+    expect(health.body.apps.wishlist).toEqual({ status: "down", commit: null, db_login: null });
     await owner.get(`/products/${productId}`).expect(200);
   });
 });

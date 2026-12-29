@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { applyTestEnv, TEST_ENV } from "./test-env";
+import { APP_LOGIN_PASSWORD, applyTestEnv, TEST_ENV } from "./test-env";
 
 /**
  * Bring the dedicated test database up to date (non-destructive) and upsert seed
@@ -17,4 +17,15 @@ export default async function setup(): Promise<void> {
   });
   const { seed } = await import("@cartforge/database/seed");
   await seed(TEST_ENV.DATABASE_URL);
+  // The store apps' own logins may sign in, as the migrate step lets them on the server.
+  const { createPrismaClient } = await import("@cartforge/database");
+  const prisma = createPrismaClient(TEST_ENV.DATABASE_URL!);
+  try {
+    for (const app of ["reviews", "popups", "wishlist"])
+      await prisma.$executeRawUnsafe(
+        `ALTER ROLE "app_${app}" WITH LOGIN PASSWORD '${APP_LOGIN_PASSWORD}'`,
+      );
+  } finally {
+    await prisma.$disconnect();
+  }
 }

@@ -153,7 +153,9 @@ describe("popups running apart", () => {
     // Both test servers run this checkout: no image, so no commit.
     const res = await viaMain().get("/api/v1/health").expect(200);
     expect(res.body.service).toBe("api");
-    expect(res.body.apps).toEqual({ popups: { status: "ok", commit: null } });
+    expect(res.body.apps).toEqual({
+      popups: { status: "ok", commit: null, db_login: expect.any(String) },
+    });
   });
 
   it("keeps the main system and other apps in the main API only", async () => {
@@ -223,7 +225,7 @@ describe("popups running apart", () => {
     }
     await viaMain().get("/api/v1/health/ready").expect(200);
     const health = await viaMain().get("/api/v1/health").expect(200);
-    expect(health.body.apps.popups).toEqual({ status: "down", commit: null });
+    expect(health.body.apps.popups).toEqual({ status: "down", commit: null, db_login: null });
     await viaMain().get("/api/v1/auth/me").set("Cookie", merchant.cookies).expect(200);
     await owner.get("/reviews").expect(200);
     await owner.get("/apps").expect(200);

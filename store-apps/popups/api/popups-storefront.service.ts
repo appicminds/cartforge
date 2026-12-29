@@ -317,6 +317,8 @@ export class PopupsStorefrontService {
           ...(!customer.first_name && signup.first_name && { first_name: signup.first_name }),
           ...(!customer.phone && signup.phone && { phone: signup.phone }),
         },
+        // Only the id back: app_popups may not read the rest of a customer (docs/DEPLOY-SERVER.md).
+        select: { id: true },
       });
 
     let code: string | null = signup.code;
