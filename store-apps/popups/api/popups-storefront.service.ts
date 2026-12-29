@@ -175,7 +175,7 @@ export class PopupsStorefrontService {
     const day = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
     const c = Prisma.raw(`"${col}"`);
     await this.prisma.$executeRaw`
-      INSERT INTO form_daily_stats (form_id, store_id, day, ${c})
+      INSERT INTO "popups"."form_daily_stats" (form_id, store_id, day, ${c})
       VALUES (${formId}::uuid, ${storeId}::uuid, ${day}::date, 1)
       ON CONFLICT (form_id, day) DO UPDATE SET ${c} = form_daily_stats.${c} + 1`;
   }

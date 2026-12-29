@@ -44,11 +44,11 @@ export class PopupsDashboardService {
         select: { plan: true, currency: true },
       }),
       this.prisma.$queryRaw<DayRow[]>`
-        SELECT day AS d, SUM(views) AS n FROM form_daily_stats
+        SELECT day AS d, SUM(views) AS n FROM "popups"."form_daily_stats"
         WHERE store_id = ${storeId}::uuid AND day >= ${prevFrom}::date AND day < ${q.to}::date
         GROUP BY day`,
       this.prisma.$queryRaw<DayRow[]>`
-        SELECT (created_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM form_signups
+        SELECT (created_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM "popups"."form_signups"
         WHERE store_id = ${storeId}::uuid
           AND created_at >= ${prevFrom < weekFrom ? prevFrom : weekFrom}
           AND created_at < ${q.to > weekTo ? q.to : weekTo}
@@ -61,7 +61,7 @@ export class PopupsDashboardService {
           AND o.placed_at >= ${prevFrom} AND o.placed_at < ${q.to}
           AND EXISTS (
             -- A one-time code counts whoever used it; a shared code only for the subscriber.
-            SELECT 1 FROM form_signups s
+            SELECT 1 FROM "popups"."form_signups" s
             JOIN discounts dc ON dc.id = s.discount_id
             JOIN discount_redemptions r ON r.discount_id = dc.id AND r.order_id = o.id
             WHERE s.store_id = ${storeId}::uuid

@@ -309,7 +309,7 @@ export class ReviewsService {
                COUNT(r."id")::int AS n,
                COALESCE(ROUND(AVG(r."rating")::numeric, 2), 0) AS avg
         FROM "products" p2
-        LEFT JOIN "reviews" r ON r."product_id" = p2."id" AND r."status" = 'published'
+        LEFT JOIN "reviews"."reviews" r ON r."product_id" = p2."id" AND r."status" = 'published'
         WHERE p2."id" = ANY(${productIds}::uuid[])
         GROUP BY p2."id"
       ) s

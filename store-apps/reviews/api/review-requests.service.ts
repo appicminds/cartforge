@@ -302,7 +302,7 @@ export class ReviewRequestsService {
     now: Date,
   ): Promise<number> {
     const created = await this.prisma.$executeRaw`
-      INSERT INTO "review_requests"
+      INSERT INTO "reviews"."review_requests"
         ("id", "store_id", "order_id", "email", "status", "trigger", "due_at", "created_at", "updated_at")
       SELECT gen_random_uuid(), o."store_id", o."id", lower(o."email"), 'scheduled',
              CASE WHEN f.delivered IS NULL THEN 'shipped' ELSE 'delivered' END,
@@ -321,10 +321,10 @@ export class ReviewRequestsService {
         AND o."email" IS NOT NULL AND o."email" <> ''
         AND o."status" NOT IN ('canceled', 'refunded')
         AND f.first_shipped >= ${since}
-        AND NOT EXISTS (SELECT 1 FROM "review_requests" r WHERE r."order_id" = o."id")
+        AND NOT EXISTS (SELECT 1 FROM "reviews"."review_requests" r WHERE r."order_id" = o."id")
       ON CONFLICT ("order_id") DO NOTHING`;
     await this.prisma.$executeRaw`
-      UPDATE "review_requests" r
+      UPDATE "reviews"."review_requests" r
       SET "trigger" = CASE WHEN f.delivered IS NULL THEN 'shipped' ELSE 'delivered' END,
           "due_at" = CASE WHEN f.delivered IS NULL
                           THEN f.shipped + make_interval(days => ${s.request_after_shipped_days}::int)
@@ -675,7 +675,7 @@ export class ReviewRequestsService {
     const now = new Date();
     const since = new Date(now.getTime() - days * DAY);
     const scheduled = await this.prisma.$executeRaw`
-      INSERT INTO "review_requests"
+      INSERT INTO "reviews"."review_requests"
         ("id", "store_id", "order_id", "email", "status", "trigger", "due_at", "created_at", "updated_at")
       SELECT gen_random_uuid(), o."store_id", o."id", lower(o."email"), 'scheduled', 'past_order',
              ${now}, ${now}, ${now}
@@ -689,7 +689,7 @@ export class ReviewRequestsService {
         AND o."email" IS NOT NULL AND o."email" <> ''
         AND o."status" NOT IN ('canceled', 'refunded')
         AND f.first_shipped >= ${since}
-        AND NOT EXISTS (SELECT 1 FROM "review_requests" r WHERE r."order_id" = o."id")
+        AND NOT EXISTS (SELECT 1 FROM "reviews"."review_requests" r WHERE r."order_id" = o."id")
       ON CONFLICT ("order_id") DO NOTHING`;
     await this.extensions.updateSettings(
       "reviews",

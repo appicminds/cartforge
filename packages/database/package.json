@@ -27,7 +27,8 @@
     "postinstall": "prisma generate"
   },
   "prisma": {
-    "seed": "node dist/seed.js"
+    "seed": "node dist/seed.js",
+    "schema": "prisma"
   },
   "dependencies": {
     "@cartforge/types": "workspace:*",

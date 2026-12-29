@@ -64,6 +64,14 @@ case "$role" in
       } >"$SECRETS"
       echo "Created new server secrets."
     fi
+    # Each store app's own database login (docs/DEPLOY-SERVER.md, "Database logins"): its
+    # password is added once, to this same file, so it's kept and backed up with the rest.
+    for key in REVIEWS POPUPS WISHLIST; do
+      if ! grep -q "^APP_${key}_DB_PASSWORD=" "$SECRETS"; then
+        echo "APP_${key}_DB_PASSWORD=$(node -e "process.stdout.write(require('crypto').randomBytes(24).toString('hex'))")" >>"$SECRETS"
+        echo "Added the database password for app_${key,,}."
+      fi
+    done
     # Postgres reads its password from its own file.
     grep '^POSTGRES_PASSWORD=' "$SECRETS" | cut -d= -f2- | tr -d '\n' >"$SECRETS_DIR/postgres_password"
     chown root:node "$SECRETS" && chmod 640 "$SECRETS"
@@ -82,6 +90,30 @@ case "$role" in
       echo "Database not ready (attempt $attempt); retrying in 5s…" >&2
       sleep 5
     done
+    # The store apps' own logins (created by the migrations, without a password) get theirs
+    # from the secrets file and may now sign in. Not on the updater's rehearsal copy: logins
+    # are shared by every database on the server.
+    if [[ -z "${MIGRATE_DB:-}" ]]; then
+      node -e '
+        const { PrismaClient } = require("@prisma/client");
+        const prisma = new PrismaClient();
+        (async () => {
+          for (const app of ["reviews", "popups", "wishlist"]) {
+            const login = `app_${app}`;
+            const pw = process.env[`APP_${app.toUpperCase()}_DB_PASSWORD`] ?? "";
+            // Set by init, which an update may run after this one: then it is set next time.
+            if (!/^[0-9a-f]{32,}$/.test(pw)) { console.log(`No password for ${login} yet: set on the next update.`); continue; }
+            const [{ n }] = await prisma.$queryRaw`SELECT count(*)::int AS n FROM pg_roles WHERE rolname = ${login}`;
+            if (!n) continue;
+            const q = "\u0027"; // a single quote: this script sits inside one in the shell
+            await prisma.$executeRawUnsafe(`ALTER ROLE "${login}" WITH LOGIN PASSWORD ${q}${pw}${q}`);
+          }
+        })()
+          // Never stops an update: the logins are set again on the next migrate.
+          .catch((e) => console.error("Could not set the app logins (tried again next time):", e.message))
+          .finally(() => prisma.$disconnect());
+      '
+    fi
     # No seed: each store gets its roles when it is created (sign-up).
     if [[ -n "${PLATFORM_ADMIN_EMAIL:-}" && -z "${MIGRATE_DB:-}" ]]; then
       node -e '
