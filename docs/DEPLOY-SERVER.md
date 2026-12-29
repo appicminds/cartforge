@@ -375,7 +375,7 @@ schema, reached by its own login (plan: "Each app's own database schema and logi
 | `shopsyard`    | `api`, `migrate`, `backup`, `scheduler` | everything (owner)           | `POSTGRES_PASSWORD`        |
 | `app_popups`   | `app-popups`                            | schema `popups`, and below   | `APP_POPUPS_DB_PASSWORD`   |
 | `app_reviews`  | not yet (still `shopsyard`)             | schema `reviews` (11 tables) | `APP_REVIEWS_DB_PASSWORD`  |
-| `app_wishlist` | not yet (still `shopsyard`)             | schema `wishlist` (4 tables) | `APP_WISHLIST_DB_PASSWORD` |
+| `app_wishlist` | `app-wishlist`                          | schema `wishlist`, and below | `APP_WISHLIST_DB_PASSWORD` |
 
 **What `app_popups` may use in the main system** (migration
 `20261229200000_popups_login_rights`): exactly what its container was seen using, found by
@@ -396,6 +396,25 @@ It can never read passwords, two-factor secrets or order keys, nor change or del
 products or staff (`apps/api/test/app-schemas.e2e.test.ts`). The `app-popups` start script
 uses this login once `init` has made its password, else the main one; the health page shows
 which, as `apps.popups.db_login`.
+
+**What `app_wishlist` may use in the main system** (migration
+`20261229300000_wishlist_login_rights`): found the same way (`TEST_APPS_APART=wishlist`, also
+in CI), plus what the background emails use, which the tests don't reach.
+
+| Tables                                                                                                                                                                                         | Rights                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions`, `store_memberships`, `roles` (signing a merchant in)                                                                                                                               | read; `sessions.last_seen_at` update                                                                                            |
+| `users`                                                                                                                                                                                        | read `id`, `email`, `name`, `status` only                                                                                       |
+| `customer_sessions` (a signed-in shopper's list)                                                                                                                                               | read; `last_seen_at` update                                                                                                     |
+| `customers`                                                                                                                                                                                    | read `id`, `store_id`, `email`, `first_name`, `accepts_marketing` only; add one with marketing consent, and update that consent |
+| `stores`, `store_domains`, `themes`, `sales`, `markets`, `labels`, the catalog (`products`, variants, options, categories, tags, photos) and stock (`inventory_levels`, `inventory_locations`) | read                                                                                                                            |
+| `store_apps`                                                                                                                                                                                   | read; update the app's `settings`                                                                                               |
+| `stock_alerts` (Notify me)                                                                                                                                                                     | read, add, mark sent                                                                                                            |
+| `orders`, `order_items` (the dashboard's sales from wishlist emails)                                                                                                                           | read `id`, `store_id`, `placed_at`, `total_minor`, `email` and `order_id`, `product_id` only                                    |
+| `audit_logs`                                                                                                                                                                                   | read, add                                                                                                                       |
+
+The same limits hold: no passwords, two-factor secrets or order keys, and no changing orders,
+products or staff. Health: `apps.wishlist.db_login`.
 
 **Where the passwords are kept.** Never in the repository. `init` creates each password once
 and adds it to the server's secrets file, `/secrets/secrets.env` in the `secrets` volume. That

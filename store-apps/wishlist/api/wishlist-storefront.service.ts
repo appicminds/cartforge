@@ -299,6 +299,8 @@ export class WishlistStorefrontService {
         where: { store_id_email: { store_id: storeId, email } },
         create: { store_id: storeId, email, accepts_marketing: true },
         update: { accepts_marketing: true },
+        // Only the id back: app_wishlist may not read the rest of a customer.
+        select: { id: true },
       });
     }
     return { email_hint: maskEmail(email), added_to_wishlist: added };
