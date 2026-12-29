@@ -123,14 +123,16 @@ test.describe("review journey", () => {
         });
       // Delivered today: the request is planned for 5 days from now, nothing is sent.
       expect((await cron()).status).toBe(200);
-      expect(sql(`SELECT status FROM review_requests WHERE order_id = '${orderId}'`)).toBe(
+      expect(sql(`SELECT status FROM reviews.review_requests WHERE order_id = '${orderId}'`)).toBe(
         "scheduled",
       );
       sql(
         `UPDATE fulfillments SET delivered_at = delivered_at - interval '6 days' WHERE order_id = '${orderId}'`,
       );
       expect((await cron()).status).toBe(200);
-      expect(sql(`SELECT status FROM review_requests WHERE order_id = '${orderId}'`)).toBe("sent");
+      expect(sql(`SELECT status FROM reviews.review_requests WHERE order_id = '${orderId}'`)).toBe(
+        "sent",
+      );
       // On the order's timeline. Development and CI only log emails ("not sent").
       const detail = await api.call<{ events: { message: string }[] }>("GET", `/orders/${orderId}`);
       expect(detail.events.map((e) => e.message)).toContainEqual(
@@ -141,7 +143,7 @@ test.describe("review journey", () => {
     });
 
     await test.step("the shopper writes a review from the email's link", async () => {
-      const id = sql(`SELECT id FROM review_requests WHERE order_id = '${orderId}'`);
+      const id = sql(`SELECT id FROM reviews.review_requests WHERE order_id = '${orderId}'`);
       await page.goto(`/reviews/write/${reviewToken(id)}`);
       await expect(page.getByRole("heading", { name: "Review your purchase" })).toBeVisible();
       await expect(page.getByText("Hi Maya, thank you for your order")).toBeVisible();
@@ -163,7 +165,7 @@ test.describe("review journey", () => {
       await expect(
         page.getByText("Thank you! Your review is now on the product page."),
       ).toBeVisible();
-      expect(sql(`SELECT status FROM review_requests WHERE order_id = '${orderId}'`)).toBe(
+      expect(sql(`SELECT status FROM reviews.review_requests WHERE order_id = '${orderId}'`)).toBe(
         "completed",
       );
     });

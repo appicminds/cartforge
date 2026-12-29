@@ -49,7 +49,7 @@ test.describe("review filters and form polish", () => {
     await add(3, "Lena Park", "Frayed after a few days.");
 
     // One review with a photo, one by a verified buyer.
-    sql(`UPDATE reviews SET verified = true WHERE id = '${buyer}'`);
+    sql(`UPDATE reviews.reviews SET verified = true WHERE id = '${buyer}'`);
     sql(`WITH a AS (
         INSERT INTO media_assets (id, store_id, storage_driver, storage_key, url, mime_type,
           size_bytes, checksum_sha256, origin, status, created_at, updated_at)
@@ -57,7 +57,7 @@ test.describe("review filters and form polish", () => {
           'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
           'image/png', 68, encode(sha256('rope-${RUN}'::bytea), 'hex'), 'review', 'ready', now(), now())
         RETURNING id)
-      INSERT INTO review_media (id, store_id, review_id, media_asset_id, position, created_at)
+      INSERT INTO reviews.review_media (id, store_id, review_id, media_asset_id, position, created_at)
       SELECT gen_random_uuid(), '${STORE}', '${photo}', a.id, 0, now() FROM a`);
   });
 

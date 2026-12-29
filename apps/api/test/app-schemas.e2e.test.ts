@@ -19,21 +19,17 @@ describe("app schemas and logins", () => {
     await prisma.$disconnect();
   });
 
-  it("keeps each app's tables in its own schema, with the old names as views", async () => {
+  it("keeps each app's tables in its own schema, and the old names are gone", async () => {
     for (const [app, tables] of Object.entries(APPS))
       for (const table of tables) {
         const rows = await prisma.$queryRaw<{ schemaname: string }[]>`
           SELECT schemaname FROM pg_tables WHERE tablename = ${table}`;
         expect(rows.map((r) => r.schemaname)).toEqual([app]);
+        // Release 5 dropped the views that kept the old names in public working.
         const views = await prisma.$queryRaw<{ n: number }[]>`
           SELECT count(*)::int AS n FROM pg_views WHERE schemaname = 'public' AND viewname = ${table}`;
-        expect(views[0]!.n).toBe(1);
+        expect(views[0]!.n).toBe(0);
       }
-    // The previous release's containers still read and write through the old names.
-    const [counts] = await prisma.$queryRawUnsafe<{ a: number; b: number }[]>(
-      `SELECT (SELECT count(*)::int FROM public.reviews) AS a, (SELECT count(*)::int FROM reviews.reviews) AS b`,
-    );
-    expect(counts!.a).toBe(counts!.b);
   });
 
   for (const app of Object.keys(APPS) as App[]) {
@@ -55,8 +51,10 @@ describe("app schemas and logins", () => {
         await refused(`DELETE FROM public.users WHERE false`);
         for (const other of Object.keys(APPS) as App[])
           if (other !== app) await refused(`SELECT count(*) FROM "${other}"."${APPS[other][0]}"`);
-        // Nor through the old names.
-        await refused(`SELECT count(*) FROM public."${APPS[app][0]}"`);
+        // The old names are gone.
+        await expect(
+          own.$queryRawUnsafe(`SELECT count(*) FROM public."${APPS[app][0]}"`),
+        ).rejects.toThrow(/does not exist/);
       } finally {
         await own.$disconnect();
       }

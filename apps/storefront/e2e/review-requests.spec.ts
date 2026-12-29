@@ -96,7 +96,7 @@ test.describe("write a review from the email link", () => {
 
     // The request as the cron leaves it once the email went out.
     const id = sql(`
-      INSERT INTO review_requests (id, store_id, order_id, email, status, trigger, due_at,
+      INSERT INTO reviews.review_requests (id, store_id, order_id, email, status, trigger, due_at,
         sent_at, expires_at, created_at, updated_at)
       VALUES (gen_random_uuid(), '${STORE}', '${orderId}', 'reviewer+${RUN}@example.com', 'sent',
         'shipped', now(), now(), now() + interval '90 days', now(), now())
@@ -197,7 +197,7 @@ test.describe("write a review from the email link", () => {
   }) => {
     const events = (kind: string) =>
       sql(
-        `SELECT count(*) FROM review_email_events WHERE request_id = '${requestId}' AND kind = '${kind}'`,
+        `SELECT count(*) FROM reviews.review_email_events WHERE request_id = '${requestId}' AND kind = '${kind}'`,
       );
     const t = emailTrackToken(requestId, "reminder");
 
