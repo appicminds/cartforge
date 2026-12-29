@@ -368,7 +368,9 @@ cd /opt/shopsyard && cp compose.yml.before-app-reviews compose.yml && docker com
 ## Database logins
 
 All the data is in one Postgres database (`shopsyard`). Each store app's tables are in its own
-schema, reached by its own login (plan: "Each app's own database schema and login"):
+schema, reached by its own login (plan: "Each app's own database schema and login"). Raw SQL
+names an app table with its schema, as `"reviews"."reviews"`: the old names in `public` were
+removed in migration `20261229500000_drop_app_table_aliases`.
 
 | Login          | Used by                                 | Can use                      | Password in `secrets.env`  |
 | -------------- | --------------------------------------- | ---------------------------- | -------------------------- |
