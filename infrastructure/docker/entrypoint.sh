@@ -145,7 +145,7 @@ case "$role" in
     load_env
     # Apps switched to their own database login (docs/DEPLOY-SERVER.md, "Database logins"),
     # one release at a time. Until init has made its password, the app keeps the main login.
-    case " popups wishlist " in
+    case " popups wishlist reviews " in
       *" $app_key "*)
         pw_var="APP_${app_key^^}_DB_PASSWORD"
         pw_var="${pw_var//-/_}"
