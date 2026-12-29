@@ -7,6 +7,7 @@ import { SEED_PASSWORD } from "@cartforge/database/seed";
 import { appModeFromEnv, type AppMode } from "../src/app-split/app-mode";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/bootstrap";
+import { Mailer } from "../src/mail/mailer";
 import { RedisService } from "../src/redis/redis.service";
 import { applyTestEnv, appLoginUrl } from "./test-env";
 
@@ -47,8 +48,9 @@ async function createApartTestApp(
   await own.listen(0, "127.0.0.1");
   const port = (own.getHttpServer().address() as AddressInfo).port;
   const name = `${key.toUpperCase().replace(/-/g, "_")}_URL`;
+  // One mail sender for both, as a test spies on the one the main API hands out.
   const main = await createOneTestApp(
-    overrides,
+    [...overrides, { provide: Mailer, useValue: own.get(Mailer) }],
     appModeFromEnv({ EXTERNAL_APPS: key, [name]: `http://127.0.0.1:${port}` }),
   );
   // A test that reaches into a service gets the app's own when the main API has none.

@@ -42,11 +42,14 @@ expect "$out" CARTFORGE_PREVIEW_APPS wishlist
 expect "$out" EMAIL_FROM "Shop <no-reply@example.com>"
 expect "$out" DATABASE_URL "postgresql://shopsyard:pw@postgres:5432/shopsyard"
 
-# Popups signs in with its own login once init has made its password; the others don't yet.
-printf 'APP_POPUPS_DB_PASSWORD=abc123\nAPP_WISHLIST_DB_PASSWORD=def456\n' >>"$tmp/secrets/secrets.env"
+# Popups and Wishlist sign in with their own logins once init has made their passwords;
+# Reviews doesn't yet.
+printf 'APP_POPUPS_DB_PASSWORD=abc123\nAPP_WISHLIST_DB_PASSWORD=def456\nAPP_REVIEWS_DB_PASSWORD=789abc\n' >>"$tmp/secrets/secrets.env"
 out="$(run app popups)"
 expect "$out" DATABASE_URL "postgresql://app_popups:abc123@postgres:5432/shopsyard"
 out="$(run app wishlist)"
+expect "$out" DATABASE_URL "postgresql://app_wishlist:def456@postgres:5432/shopsyard"
+out="$(run app reviews)"
 expect "$out" DATABASE_URL "postgresql://shopsyard:pw@postgres:5432/shopsyard"
 sed -i '/^APP_POPUPS_DB_PASSWORD=/d' "$tmp/secrets/secrets.env"
 out="$(run app popups 2>/dev/null)"
