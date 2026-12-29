@@ -41,7 +41,7 @@ export class WishlistService {
   ): Promise<WishlistWantedProduct[]> {
     const [saves, waiting] = await Promise.all([
       this.prisma.$queryRaw<{ product_id: string; n: bigint; last: Date }[]>`
-        SELECT product_id, COUNT(*) AS n, MAX(created_at) AS last FROM wishlist_items
+        SELECT product_id, COUNT(*) AS n, MAX(created_at) AS last FROM "wishlist"."wishlist_items"
         WHERE store_id = ${storeId}::uuid GROUP BY product_id`,
       this.prisma.$queryRaw<{ product_id: string; variant_id: string; n: bigint }[]>`
         SELECT v.product_id, a.variant_id, COUNT(*) AS n FROM stock_alerts a

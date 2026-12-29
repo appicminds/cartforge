@@ -116,8 +116,8 @@ export class WishlistEmailsService {
       SELECT i.id, i.product_id, i.variant_id, i.saved_price_minor, i.created_at,
              i.price_emailed_at, i.low_emailed_at, i.reminded_at,
              lower(COALESCE(c.email, w.email)) AS email, c.first_name, p.title, p.handle
-      FROM wishlist_items i
-      JOIN wishlists w ON w.id = i.wishlist_id
+      FROM "wishlist"."wishlist_items" i
+      JOIN "wishlist"."wishlists" w ON w.id = i.wishlist_id
       LEFT JOIN customers c ON c.id = w.customer_id
       JOIN products p ON p.id = i.product_id AND p.status = 'active' AND p.deleted_at IS NULL
       WHERE i.store_id = ${storeId}::uuid
@@ -125,9 +125,9 @@ export class WishlistEmailsService {
         AND (i.price_emailed_at IS NULL OR i.low_emailed_at IS NULL OR i.reminded_at IS NULL)
         AND EXISTS (SELECT 1 FROM customers m WHERE m.store_id = i.store_id
                       AND m.email = lower(COALESCE(c.email, w.email)) AND m.accepts_marketing)
-        AND NOT EXISTS (SELECT 1 FROM wishlist_unsubscribes u WHERE u.store_id = i.store_id
+        AND NOT EXISTS (SELECT 1 FROM "wishlist"."wishlist_unsubscribes" u WHERE u.store_id = i.store_id
                       AND u.email = lower(COALESCE(c.email, w.email)))
-        AND NOT EXISTS (SELECT 1 FROM wishlist_emails e WHERE e.store_id = i.store_id
+        AND NOT EXISTS (SELECT 1 FROM "wishlist"."wishlist_emails" e WHERE e.store_id = i.store_id
                       AND e.email = lower(COALESCE(c.email, w.email)) AND e.sent_at > ${dayAgo})
       ORDER BY i.created_at ASC
       LIMIT ${SCAN}`;

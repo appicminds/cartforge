@@ -1,0 +1,90 @@
+// The Wishlist app's tables, in the "wishlist" schema (login app_wishlist; docs/DEPLOY-SERVER.md,
+// "Database logins"). Part of the one Prisma schema in ../schema.prisma.
+
+/// A shopper's wishlist (Wishlist app, docs/APPS.md §8): a signed-in customer's, or a
+/// guest browser's (keyed by a hash of the random key the storefront keeps in a cookie).
+model Wishlist {
+  id             String   @id @default(uuid()) @db.Uuid
+  store_id       String   @db.Uuid
+  customer_id    String?  @db.Uuid
+  /// sha256 of the guest's browser key; null once the list belongs to a customer.
+  guest_key_hash String?  @db.Char(64)
+  /// A guest who typed their email in Notify me (lower-cased), for wishlist emails.
+  email          String?  @db.VarChar(254)
+  /// Read-only share link; made the first time the shopper shares.
+  share_token    String?  @unique @db.VarChar(32)
+  created_at     DateTime @default(now()) @db.Timestamptz(3)
+  updated_at     DateTime @updatedAt @db.Timestamptz(3)
+
+  store    Store          @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  customer Customer?      @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+  items    WishlistItem[]
+
+  @@unique([store_id, customer_id])
+  @@unique([store_id, guest_key_hash])
+  @@map("wishlists")
+  @@schema("wishlist")
+}
+
+/// One saved product. The price when saved drives the price-drop email.
+model WishlistItem {
+  id                String    @id @default(uuid()) @db.Uuid
+  store_id          String    @db.Uuid
+  wishlist_id       String    @db.Uuid
+  product_id        String    @db.Uuid
+  variant_id        String?   @db.Uuid
+  /// The product's price when saved (store currency, minor units).
+  saved_price_minor BigInt
+  created_at        DateTime  @default(now()) @db.Timestamptz(3)
+  price_emailed_at  DateTime? @db.Timestamptz(3)
+  low_emailed_at    DateTime? @db.Timestamptz(3)
+  reminded_at       DateTime? @db.Timestamptz(3)
+
+  store    Store    @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  wishlist Wishlist @relation(fields: [wishlist_id], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+
+  @@unique([wishlist_id, product_id])
+  @@index([store_id, product_id])
+  @@index([store_id, created_at])
+  @@map("wishlist_items")
+  @@schema("wishlist")
+}
+
+/// Every email the Wishlist app sends: the daily cap, the allowance and the dashboard.
+model WishlistEmail {
+  id         String    @id @default(uuid()) @db.Uuid
+  store_id   String    @db.Uuid
+  /// back_in_stock | price_drop | low_stock | reminder
+  kind       String    @db.VarChar(16)
+  /// Lower-cased.
+  email      String    @db.VarChar(254)
+  product_id String?   @db.Uuid
+  /// Opaque id in the email's links, for opens and clicks.
+  token      String    @unique @db.VarChar(32)
+  sent_at    DateTime  @default(now()) @db.Timestamptz(3)
+  opened_at  DateTime? @db.Timestamptz(3)
+  clicked_at DateTime? @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id, sent_at])
+  @@index([store_id, email, sent_at])
+  @@map("wishlist_emails")
+  @@schema("wishlist")
+}
+
+/// Shoppers who asked for no more price-drop, low-stock or reminder emails from a store.
+model WishlistUnsubscribe {
+  id         String   @id @default(uuid()) @db.Uuid
+  store_id   String   @db.Uuid
+  /// Lower-cased.
+  email      String   @db.VarChar(254)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, email])
+  @@map("wishlist_unsubscribes")
+  @@schema("wishlist")
+}

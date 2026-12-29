@@ -44,7 +44,7 @@ export class ReviewHighlightsService {
     await this.prisma.$transaction(async (tx) => {
       // One change at a time per review, so the limit holds.
       const [review] = await tx.$queryRaw<{ id: string; product_id: string; body: string }[]>`
-        SELECT id, product_id, body FROM reviews
+        SELECT id, product_id, body FROM "reviews"."reviews"
         WHERE id = ${reviewId}::uuid AND store_id = ${storeId}::uuid FOR UPDATE`;
       if (!review) throw AppException.notFound("Review");
       if (!squash(review.body).includes(text))

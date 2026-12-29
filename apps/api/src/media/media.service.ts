@@ -448,12 +448,12 @@ export class MediaService {
         SELECT m."id" FROM "media_assets" m
         WHERE m."origin" = 'review' AND m."deleted_at" IS NULL AND m."created_at" < ${before}
           AND NOT EXISTS (SELECT 1 FROM "media_references" r WHERE r."media_asset_id" = m."id")
-          AND NOT EXISTS (SELECT 1 FROM "review_media" rm WHERE rm."media_asset_id" = m."id")
+          AND NOT EXISTS (SELECT 1 FROM "reviews"."review_media" rm WHERE rm."media_asset_id" = m."id")
         ORDER BY m."created_at"
         LIMIT ${limit}
       )
         AND NOT EXISTS (SELECT 1 FROM "media_references" r WHERE r."media_asset_id" = a."id")
-        AND NOT EXISTS (SELECT 1 FROM "review_media" rm WHERE rm."media_asset_id" = a."id")
+        AND NOT EXISTS (SELECT 1 FROM "reviews"."review_media" rm WHERE rm."media_asset_id" = a."id")
       RETURNING a."id"`;
     if (!rows.length) return 0;
     const assets = await this.prisma.mediaAsset.findMany({

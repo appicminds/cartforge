@@ -365,6 +365,34 @@ Then `docker compose -p shopsyard ps app-reviews api` should show both `(healthy
 cd /opt/shopsyard && cp compose.yml.before-app-reviews compose.yml && docker compose -p shopsyard up -d --remove-orphans
 ```
 
+## Database logins
+
+All the data is in one Postgres database (`shopsyard`). Each store app's tables are in its own
+schema, reached by its own login (plan: "Each app's own database schema and login"):
+
+| Login          | Used by                                 | Can use                      | Password in `secrets.env`  |
+| -------------- | --------------------------------------- | ---------------------------- | -------------------------- |
+| `shopsyard`    | `api`, `migrate`, `backup`, `scheduler` | everything (owner)           | `POSTGRES_PASSWORD`        |
+| `app_reviews`  | `app-reviews` (from its own release)    | schema `reviews` (11 tables) | `APP_REVIEWS_DB_PASSWORD`  |
+| `app_popups`   | `app-popups` (from its own release)     | schema `popups` (3 tables)   | `APP_POPUPS_DB_PASSWORD`   |
+| `app_wishlist` | `app-wishlist` (from its own release)   | schema `wishlist` (4 tables) | `APP_WISHLIST_DB_PASSWORD` |
+
+Each app's rights on the main system's tables (stores, products…) are added, and listed here,
+with the release that switches that app to its own login.
+
+**Where the passwords are kept.** Never in the repository. `init` creates each password once
+and adds it to the server's secrets file, `/secrets/secrets.env` in the `secrets` volume. That
+file is copied next to every nightly backup (`backups` volume, `secrets-<date>.env`). The
+`migrate` step gives each login its password on every update. To read them on the server:
+
+```bash
+cd /opt/shopsyard && docker compose -p shopsyard exec -T api grep -E '^(POSTGRES_PASSWORD|APP_[A-Z]+_DB_PASSWORD)=' /secrets/secrets.env
+```
+
+Keep a copy in your password manager too. Don't change a password by hand in Postgres: the next
+update sets it back to the one in `secrets.env`. To change one, edit it in `secrets.env` and run
+`docker compose -p shopsyard up -d migrate`.
+
 ## Settings added later (email, storage keys)
 
 Extra settings go in `extra.env` in the `secrets` volume, read after the built-in ones. Example,
@@ -390,6 +418,8 @@ can hold.
   `APP_ENCRYPTION_KEY` loses payment connections and two-factor sign-in.
 - Copy backups **off the server** too (provider snapshots, or object storage). List them:
   `docker run --rm -v shopsyard_backups:/b alpine ls -lh /b`.
+- A dump holds every schema (`public`, `reviews`, `popups`, `wishlist`) and the apps' rights.
+  On a new server, run `migrate` once first so the app logins exist, then restore.
 - Restore into an empty database:
   `docker compose exec -T postgres pg_restore -U shopsyard -d shopsyard --clean < file.dump`.
 - Uploaded images are in the `storage` volume; include it in server snapshots.

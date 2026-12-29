@@ -9,6 +9,9 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  // Each store app's tables live in its own schema, reached by its own login
+  // (plan: "Each app's own database schema and login"). The rest is in public.
+  schemas  = ["public", "reviews", "popups", "wishlist"]
 }
 
 // ───────────────────────────── Identity ─────────────────────────────
@@ -16,6 +19,8 @@ datasource db {
 enum UserStatus {
   active
   disabled
+
+  @@schema("public")
 }
 
 model User {
@@ -46,6 +51,7 @@ model User {
   recovery_codes      MfaRecoveryCode[]
 
   @@map("users")
+  @@schema("public")
 }
 
 /// One-time password reset link (emailed, or created by a platform admin). Only the hash is stored.
@@ -63,6 +69,7 @@ model PasswordResetToken {
 
   @@index([user_id])
   @@map("password_reset_tokens")
+  @@schema("public")
 }
 
 /// One-time "verify your email" link. Only the hash is stored.
@@ -80,6 +87,7 @@ model EmailVerificationToken {
 
   @@index([user_id])
   @@map("email_verification_tokens")
+  @@schema("public")
 }
 
 /// Single-use backup codes for two-factor sign-in (hashed).
@@ -94,6 +102,7 @@ model MfaRecoveryCode {
 
   @@index([user_id])
   @@map("mfa_recovery_codes")
+  @@schema("public")
 }
 
 model Session {
@@ -113,6 +122,7 @@ model Session {
   @@index([user_id])
   @@index([expires_at])
   @@map("sessions")
+  @@schema("public")
 }
 
 // ───────────────────────────── Store ─────────────────────────────
@@ -120,6 +130,8 @@ model Session {
 enum StoreStatus {
   active
   suspended
+
+  @@schema("public")
 }
 
 model Store {
@@ -218,6 +230,7 @@ model Store {
   wishlist_unsubscribes WishlistUnsubscribe[]
 
   @@map("stores")
+  @@schema("public")
 }
 
 model Role {
@@ -238,12 +251,15 @@ model Role {
 
   @@unique([store_id, key])
   @@map("roles")
+  @@schema("public")
 }
 
 enum MembershipStatus {
   active
   invited
   disabled
+
+  @@schema("public")
 }
 
 model StoreMembership {
@@ -262,6 +278,7 @@ model StoreMembership {
   @@unique([store_id, user_id])
   @@index([user_id])
   @@map("store_memberships")
+  @@schema("public")
 }
 
 /// Invitation to join a store's team (Next 1). Only the token's hash is stored.
@@ -283,6 +300,7 @@ model StoreInvitation {
 
   @@index([store_id, email])
   @@map("store_invitations")
+  @@schema("public")
 }
 
 // ───────────────────────────── Audit ─────────────────────────────
@@ -306,6 +324,7 @@ model AuditLog {
   @@index([store_id, created_at])
   @@index([resource_type, resource_id])
   @@map("audit_logs")
+  @@schema("public")
 }
 
 // ───────────────────────────── Catalog ─────────────────────────────
@@ -318,6 +337,8 @@ enum ProductStatus {
   draft
   active
   archived
+
+  @@schema("public")
 }
 
 enum WeightUnit {
@@ -325,11 +346,15 @@ enum WeightUnit {
   g
   lb
   oz
+
+  @@schema("public")
 }
 
 enum ProductType {
   simple
   variable
+
+  @@schema("public")
 }
 
 model Product {
@@ -383,6 +408,7 @@ model Product {
   @@index([store_id, created_at])
   @@index([store_id, title])
   @@map("products")
+  @@schema("public")
 }
 
 /// Every product has ≥1 variant; simple products have exactly one "default" variant.
@@ -435,6 +461,7 @@ model ProductVariant {
   @@index([product_id, position])
   @@index([store_id, barcode])
   @@map("product_variants")
+  @@schema("public")
 }
 
 // ───────────────────────────── Media ─────────────────────────────
@@ -443,35 +470,37 @@ enum MediaStatus {
   processing
   ready
   failed
+
+  @@schema("public")
 }
 
 /// One stored binary per (store, checksum): re-uploading the same file reuses it (PRD §8.4 B).
 model MediaAsset {
-  id                String      @id @default(uuid()) @db.Uuid
-  store_id          String      @db.Uuid
-  storage_driver    String      @db.VarChar(20)
-  storage_key       String      @db.VarChar(500)
-  url               String      @db.VarChar(1000)
-  original_filename String?     @db.VarChar(255)
-  mime_type         String      @db.VarChar(100)
-  size_bytes        Int
-  width             Int?
-  height            Int?
+  id                  String      @id @default(uuid()) @db.Uuid
+  store_id            String      @db.Uuid
+  storage_driver      String      @db.VarChar(20)
+  storage_key         String      @db.VarChar(500)
+  url                 String      @db.VarChar(1000)
+  original_filename   String?     @db.VarChar(255)
+  mime_type           String      @db.VarChar(100)
+  size_bytes          Int
+  width               Int?
+  height              Int?
   /// Videos only: playing time.
-  duration_ms       Int?
-  checksum_sha256   String      @db.Char(64)
-  alt_text          String?     @db.VarChar(500)
-  status            MediaStatus @default(ready)
-  created_by        String?     @db.Uuid
-  created_at        DateTime    @default(now()) @db.Timestamptz(3)
-  updated_at        DateTime    @updatedAt @db.Timestamptz(3)
-  deleted_at        DateTime?   @db.Timestamptz(3)
+  duration_ms         Int?
+  checksum_sha256     String      @db.Char(64)
+  alt_text            String?     @db.VarChar(500)
+  status              MediaStatus @default(ready)
+  created_by          String?     @db.Uuid
+  created_at          DateTime    @default(now()) @db.Timestamptz(3)
+  updated_at          DateTime    @updatedAt @db.Timestamptz(3)
+  deleted_at          DateTime?   @db.Timestamptz(3)
   /// "library": uploaded by staff, listed in Content → Files · "review": a customer's review photo, kept out of the library.
-  origin            String      @default("library") @db.VarChar(20)
+  origin              String      @default("library") @db.VarChar(20)
   /// Videos only: background compression. Claimed by one worker at a time; done or failed.
-  compress_claimed_at DateTime? @db.Timestamptz(3)
-  compressed_at       DateTime? @db.Timestamptz(3)
-  compress_failed_at  DateTime? @db.Timestamptz(3)
+  compress_claimed_at DateTime?   @db.Timestamptz(3)
+  compressed_at       DateTime?   @db.Timestamptz(3)
+  compress_failed_at  DateTime?   @db.Timestamptz(3)
   /// Videos only: the size as uploaded, before compression.
   original_size_bytes Int?
 
@@ -483,6 +512,7 @@ model MediaAsset {
 
   @@index([store_id, created_at])
   @@map("media_assets")
+  @@schema("public")
 }
 
 model MediaDerivative {
@@ -502,6 +532,7 @@ model MediaDerivative {
 
   @@unique([media_asset_id, name])
   @@map("media_derivatives")
+  @@schema("public")
 }
 
 /// Where an asset is used. Deletion is blocked while references exist (PRD §8.8 rule 9).
@@ -518,6 +549,7 @@ model MediaReference {
   @@unique([media_asset_id, resource_type, resource_id])
   @@index([store_id, resource_type, resource_id])
   @@map("media_references")
+  @@schema("public")
 }
 
 model ProductMedia {
@@ -536,6 +568,7 @@ model ProductMedia {
   @@unique([product_id, media_asset_id])
   @@index([product_id, position])
   @@map("product_media")
+  @@schema("public")
 }
 
 // ───────────────────────────── Options ─────────────────────────────
@@ -556,6 +589,7 @@ model ProductOption {
 
   @@index([product_id, position])
   @@map("product_options")
+  @@schema("public")
 }
 
 model ProductOptionValue {
@@ -573,6 +607,7 @@ model ProductOptionValue {
 
   @@index([option_id, position])
   @@map("product_option_values")
+  @@schema("public")
 }
 
 model ProductVariantOptionValue {
@@ -585,6 +620,7 @@ model ProductVariantOptionValue {
   @@id([variant_id, option_value_id])
   @@index([option_value_id])
   @@map("product_variant_option_values")
+  @@schema("public")
 }
 
 // ───────────────────────────── Inventory ─────────────────────────────
@@ -592,6 +628,8 @@ model ProductVariantOptionValue {
 enum InventoryLocationStatus {
   active
   archived
+
+  @@schema("public")
 }
 
 /// Places stock is kept. Exactly one is the default (main) location per store.
@@ -616,6 +654,7 @@ model InventoryLocation {
 
   @@index([store_id])
   @@map("inventory_locations")
+  @@schema("public")
 }
 
 /// available = on_hand − reserved (PRD §9.3). Change only via StockMovement-producing operations.
@@ -636,6 +675,7 @@ model InventoryLevel {
   @@unique([variant_id, location_id])
   @@index([store_id, on_hand])
   @@map("inventory_levels")
+  @@schema("public")
 }
 
 enum StockMovementType {
@@ -648,6 +688,8 @@ enum StockMovementType {
   other
   /// Stock leaving with an order (Next 4).
   sale
+
+  @@schema("public")
 }
 
 /// Immutable ledger (PRD §8.8 rule 8, §9 INV-006). UPDATE/DELETE blocked by trigger.
@@ -673,6 +715,7 @@ model StockMovement {
   @@index([variant_id, created_at])
   @@index([store_id, created_at])
   @@map("stock_movements")
+  @@schema("public")
 }
 
 // ───────────────────────────── Organization (PRD §8.6) ─────────────────────────────
@@ -680,6 +723,8 @@ model StockMovement {
 enum CategoryStatus {
   active
   archived
+
+  @@schema("public")
 }
 
 /// Parent-child taxonomy. Depth limit and cycle prevention are enforced by the API.
@@ -706,6 +751,7 @@ model Category {
   @@unique([store_id, handle])
   @@index([store_id, parent_id, sort_order])
   @@map("categories")
+  @@schema("public")
 }
 
 model ProductCategory {
@@ -720,18 +766,23 @@ model ProductCategory {
   @@id([product_id, category_id])
   @@index([category_id])
   @@map("product_categories")
+  @@schema("public")
 }
 
 enum CollectionType {
   manual
   /// Reserved: rule-based collections are out of the first release (PLAN.md §3).
   automated
+
+  @@schema("public")
 }
 
 enum CollectionStatus {
   draft
   active
   archived
+
+  @@schema("public")
 }
 
 /// How a collection orders its products on the storefront.
@@ -743,6 +794,8 @@ enum CollectionSort {
   price_desc
   created_desc
   created_asc
+
+  @@schema("public")
 }
 
 model Collection {
@@ -772,6 +825,7 @@ model Collection {
   @@unique([store_id, handle])
   @@index([store_id, status])
   @@map("collections")
+  @@schema("public")
 }
 
 model CollectionProduct {
@@ -788,6 +842,7 @@ model CollectionProduct {
   @@index([product_id])
   @@index([collection_id, position])
   @@map("collection_products")
+  @@schema("public")
 }
 
 model ProductTag {
@@ -803,6 +858,7 @@ model ProductTag {
 
   @@unique([store_id, normalized_name])
   @@map("product_tags")
+  @@schema("public")
 }
 
 model ProductTagAssignment {
@@ -815,6 +871,7 @@ model ProductTagAssignment {
   @@id([product_id, tag_id])
   @@index([tag_id])
   @@map("product_tag_assignments")
+  @@schema("public")
 }
 
 /// Created when a published product's handle changes (PRD §8.4 A), so old links keep working.
@@ -830,6 +887,7 @@ model UrlRedirect {
   @@unique([store_id, path_from])
   @@index([store_id, resource_type, resource_id])
   @@map("url_redirects")
+  @@schema("public")
 }
 
 /// Transactional outbox (BE-010): written in the same transaction as the change;
@@ -848,6 +906,7 @@ model OutboxEvent {
   @@index([processed_at, created_at])
   @@index([store_id, created_at])
   @@map("outbox_events")
+  @@schema("public")
 }
 
 // ───────────────────────────── Orders (minimal, Sprint 5) ─────────────────────────────
@@ -861,6 +920,8 @@ enum OrderStatus {
   completed
   canceled
   refunded
+
+  @@schema("public")
 }
 
 enum PaymentStatus {
@@ -871,12 +932,16 @@ enum PaymentStatus {
   refunded
   voided
   failed
+
+  @@schema("public")
 }
 
 enum FulfillmentStatus {
   unfulfilled
   partially_fulfilled
   fulfilled
+
+  @@schema("public")
 }
 
 /// Financial fields are immutable after insert (trigger); statuses move with payment and fulfillment.
@@ -944,6 +1009,7 @@ model Order {
   @@index([store_id, status, placed_at])
   @@index([store_id, email])
   @@map("orders")
+  @@schema("public")
 }
 
 /// Order timeline (PRD §15): placed, payment, status changes, notes.
@@ -961,6 +1027,7 @@ model OrderEvent {
 
   @@index([order_id, created_at])
   @@map("order_events")
+  @@schema("public")
 }
 
 /// One payment attempt per order (Payment Hub, Next 5, adds providers and events).
@@ -990,6 +1057,7 @@ model Payment {
   @@index([order_id])
   @@index([provider, provider_reference])
   @@map("payments")
+  @@schema("public")
 }
 
 /// A screenshot the customer uploaded after paying by bank or wallet transfer. Stored
@@ -1011,6 +1079,7 @@ model PaymentProof {
 
   @@index([order_id, created_at])
   @@map("payment_proofs")
+  @@schema("public")
 }
 
 /// A store's connection to an online payment provider (Next 5). Credentials are
@@ -1031,6 +1100,7 @@ model PaymentAccount {
 
   @@unique([store_id, provider])
   @@map("payment_accounts")
+  @@schema("public")
 }
 
 /// Every verified message from a provider (webhook or signed return), recorded once.
@@ -1053,6 +1123,7 @@ model PaymentEvent {
   @@unique([store_id, provider, external_id])
   @@index([payment_id])
   @@map("payment_events")
+  @@schema("public")
 }
 
 /// A shipment of some or all of an order's items (Next 6).
@@ -1073,6 +1144,7 @@ model Fulfillment {
 
   @@index([store_id, order_id])
   @@map("fulfillments")
+  @@schema("public")
 }
 
 model FulfillmentItem {
@@ -1086,6 +1158,7 @@ model FulfillmentItem {
 
   @@index([order_item_id])
   @@map("fulfillment_items")
+  @@schema("public")
 }
 
 /// Money given back (recorded; Payment Hub, Next 5, sends it through the provider). Append-only.
@@ -1107,6 +1180,7 @@ model Refund {
 
   @@index([store_id, order_id])
   @@map("refunds")
+  @@schema("public")
 }
 
 model RefundItem {
@@ -1121,11 +1195,14 @@ model RefundItem {
 
   @@index([order_item_id])
   @@map("refund_items")
+  @@schema("public")
 }
 
 enum CartStatus {
   active
   converted
+
+  @@schema("public")
 }
 
 /// Guest carts addressed by a secret token (only its hash is stored). customer_id arrives in Next 7.
@@ -1145,6 +1222,7 @@ model Cart {
 
   @@index([store_id, updated_at])
   @@map("carts")
+  @@schema("public")
 }
 
 model CartLine {
@@ -1172,11 +1250,14 @@ model CartLine {
   @@unique([cart_id, variant_id, properties_key])
   @@index([parent_line_id])
   @@map("cart_lines")
+  @@schema("public")
 }
 
 enum CheckoutStatus {
   open
   completed
+
+  @@schema("public")
 }
 
 model Checkout {
@@ -1204,6 +1285,7 @@ model Checkout {
   reservations InventoryReservation[]
 
   @@map("checkouts")
+  @@schema("public")
 }
 
 enum ReservationStatus {
@@ -1211,6 +1293,8 @@ enum ReservationStatus {
   released
   consumed
   expired
+
+  @@schema("public")
 }
 
 /// Stock held for a checkout (PRD INV-003/004). inventory_levels.reserved = Σ active quantities.
@@ -1233,6 +1317,7 @@ model InventoryReservation {
   @@index([checkout_id])
   @@index([store_id, status, expires_at])
   @@map("inventory_reservations")
+  @@schema("public")
 }
 
 /// One row per store; absent = defaults (see @cartforge/checkout-engine).
@@ -1266,6 +1351,7 @@ model CheckoutSettings {
   updated_at                 DateTime @updatedAt @db.Timestamptz(3)
 
   @@map("checkout_settings")
+  @@schema("public")
 }
 
 model ShippingMethod {
@@ -1292,6 +1378,7 @@ model ShippingMethod {
 
   @@index([store_id, position])
   @@map("shipping_methods")
+  @@schema("public")
 }
 
 enum DomainKind {
@@ -1299,11 +1386,15 @@ enum DomainKind {
   platform
   /// Merchant-owned, verified by DNS TXT record.
   custom
+
+  @@schema("public")
 }
 
 enum DomainStatus {
   pending
   active
+
+  @@schema("public")
 }
 
 /// Hostnames that serve a store's storefront. A hostname belongs to at most one store.
@@ -1325,6 +1416,7 @@ model StoreDomain {
 
   @@index([store_id])
   @@map("store_domains")
+  @@schema("public")
 }
 
 /// Retry-safe endpoints (BE-009): the first response for a key is stored and replayed.
@@ -1342,6 +1434,7 @@ model IdempotencyKey {
   @@unique([store_id, scope, key])
   @@index([created_at])
   @@map("idempotency_keys")
+  @@schema("public")
 }
 
 /// Per-store counters (order numbers).
@@ -1352,6 +1445,7 @@ model StoreSequence {
 
   @@id([store_id, name])
   @@map("store_sequences")
+  @@schema("public")
 }
 
 /// Snapshot of what was sold. product_id/variant_id are informational links only
@@ -1384,6 +1478,7 @@ model OrderItem {
   @@index([order_id])
   @@index([store_id, product_id])
   @@map("order_items")
+  @@schema("public")
 }
 
 // ───────────────────────────── Customers (Next 7) ─────────────────────────────
@@ -1418,6 +1513,7 @@ model Customer {
   @@unique([store_id, email])
   @@index([store_id, created_at])
   @@map("customers")
+  @@schema("public")
 }
 
 model CustomerAddress {
@@ -1434,6 +1530,7 @@ model CustomerAddress {
 
   @@index([customer_id])
   @@map("customer_addresses")
+  @@schema("public")
 }
 
 /// Storefront sign-in, separate from staff sessions. Only the token's hash is stored.
@@ -1451,6 +1548,7 @@ model CustomerSession {
 
   @@index([customer_id])
   @@map("customer_sessions")
+  @@schema("public")
 }
 
 /// One-time links for customers (password reset). Only the hash is stored.
@@ -1467,6 +1565,7 @@ model CustomerToken {
 
   @@index([customer_id])
   @@map("customer_tokens")
+  @@schema("public")
 }
 
 /// Markets: a group of countries sold to in one currency (PRD §16 international selling).
@@ -1494,6 +1593,7 @@ model Market {
   @@unique([store_id, name])
   @@index([store_id])
   @@map("markets")
+  @@schema("public")
 }
 
 /// A fixed price for a variant in a market (overrides conversion).
@@ -1509,6 +1609,7 @@ model MarketPrice {
   @@id([market_id, variant_id])
   @@index([variant_id])
   @@map("market_prices")
+  @@schema("public")
 }
 
 /// Latest exchange rates from the configured provider (quote units per 1 base unit).
@@ -1520,6 +1621,7 @@ model FxRate {
 
   @@id([base, quote])
   @@map("fx_rates")
+  @@schema("public")
 }
 
 /// Next 8: discount codes and automatic discounts.
@@ -1560,6 +1662,7 @@ model Discount {
   @@unique([store_id, code])
   @@index([store_id, method, enabled])
   @@map("discounts")
+  @@schema("public")
 }
 
 /// One use of a discount by an order (usage limits, once per customer).
@@ -1577,6 +1680,7 @@ model DiscountRedemption {
   @@unique([discount_id, order_id])
   @@index([discount_id, email])
   @@map("discount_redemptions")
+  @@schema("public")
 }
 
 /// A bulk price change (e.g. 20% off everything) written to the variants,
@@ -1610,6 +1714,7 @@ model Sale {
 
   @@index([store_id, status])
   @@map("sales")
+  @@schema("public")
 }
 
 /// One variant's price change in a sale, with the prices to put back.
@@ -1634,6 +1739,7 @@ model SaleItem {
   @@index([store_id, product_id])
   @@index([variant_id])
   @@map("sale_items")
+  @@schema("public")
 }
 
 /// A storefront theme (Online store → Themes). One per store is live; `data`
@@ -1660,6 +1766,7 @@ model Theme {
 
   @@index([store_id, role])
   @@map("themes")
+  @@schema("public")
 }
 
 /// What a theme looked like each time it was published (restore = roll back).
@@ -1675,6 +1782,7 @@ model ThemeVersion {
 
   @@index([theme_id, created_at])
   @@map("theme_versions")
+  @@schema("public")
 }
 
 /// Navigation menus (main menu, footer, …), linked from the header and footer.
@@ -1692,6 +1800,7 @@ model Menu {
 
   @@unique([store_id, handle])
   @@map("menus")
+  @@schema("public")
 }
 
 /// Content pages: About us, Contact, policies (shown at /pages/:handle).
@@ -1713,6 +1822,7 @@ model Page {
 
   @@unique([store_id, handle])
   @@map("pages")
+  @@schema("public")
 }
 
 /// A blog (e.g. "News", "Style guide"): a list of articles at /blogs/:handle.
@@ -1729,6 +1839,7 @@ model Blog {
 
   @@unique([store_id, handle])
   @@map("blogs")
+  @@schema("public")
 }
 
 /// A blog post, shown at /blogs/:blog/:handle once published.
@@ -1757,6 +1868,7 @@ model Article {
   @@unique([blog_id, handle])
   @@index([store_id, published, published_at])
   @@map("articles")
+  @@schema("public")
 }
 
 /// A section the merchant saved to reuse (theme editor → Add section → Saved).
@@ -1775,6 +1887,7 @@ model SavedSection {
 
   @@index([store_id, created_at])
   @@map("saved_sections")
+  @@schema("public")
 }
 
 // ───────────────────────────── Product add-ons ─────────────────────────────
@@ -1806,6 +1919,7 @@ model AddonGroup {
 
   @@index([store_id, position])
   @@map("addon_groups")
+  @@schema("public")
 }
 
 model AddonOption {
@@ -1831,6 +1945,7 @@ model AddonOption {
 
   @@index([group_id, position])
   @@map("addon_options")
+  @@schema("public")
 }
 
 // ───────────── Product labels ─────────────
@@ -1866,6 +1981,7 @@ model Label {
   @@unique([store_id, key])
   @@index([store_id, position])
   @@map("labels")
+  @@schema("public")
 }
 
 /// A label picked on a product (at most two, in order).
@@ -1882,6 +1998,7 @@ model ProductLabel {
   @@id([product_id, label_id])
   @@index([label_id])
   @@map("product_labels")
+  @@schema("public")
 }
 
 /// "Show this label on every product in this collection."
@@ -1896,6 +2013,7 @@ model LabelCollectionRule {
   @@id([label_id, collection_id])
   @@index([collection_id])
   @@map("label_collection_rules")
+  @@schema("public")
 }
 
 // ───────────── CSV imports ─────────────
@@ -1931,6 +2049,7 @@ model ImportJob {
 
   @@index([store_id, created_at])
   @@map("import_jobs")
+  @@schema("public")
 }
 
 /// "Notify me when it's back": a shopper's email for a sold-out variant, emailed once on restock.
@@ -1952,6 +2071,7 @@ model StockAlert {
   @@unique([variant_id, email])
   @@index([store_id, notified_at])
   @@map("stock_alerts")
+  @@schema("public")
 }
 
 // ───────────────────────────── Apps (docs/APPS.md) ─────────────────────────────
@@ -1959,6 +2079,8 @@ model StockAlert {
 enum StoreAppStatus {
   installed
   uninstalled
+
+  @@schema("public")
 }
 
 /// A store's install of a first-party app. The catalog itself is code (@cartforge/types APP_CATALOG).
@@ -1982,6 +2104,7 @@ model StoreApp {
   @@unique([store_id, app_key])
   @@index([status, uninstalled_at])
   @@map("store_apps")
+  @@schema("public")
 }
 
 // ───────────────────────────── Reviews app (docs/APPS.md §3) ─────────────────────────────
@@ -1991,6 +2114,8 @@ enum ReviewStatus {
   published
   hidden
   spam
+
+  @@schema("public")
 }
 
 enum ReviewSource {
@@ -1998,163 +2123,16 @@ enum ReviewSource {
   storefront
   import
   admin
-}
 
-model Review {
-  id                 String       @id @default(uuid()) @db.Uuid
-  store_id           String       @db.Uuid
-  product_id         String       @db.Uuid
-  /// The variant bought, e.g. "Size: M" (copied, so later variant edits don't change it).
-  variant_title      String?      @db.VarChar(200)
-  order_id           String?      @db.Uuid
-  customer_id        String?      @db.Uuid
-  /// 1–5 (check constraint in the migration).
-  rating             Int          @db.SmallInt
-  /// Plain text as typed; escaped when shown.
-  title              String?      @db.VarChar(120)
-  body               String       @default("") @db.VarChar(5000)
-  author_name        String       @db.VarChar(80)
-  /// Lower-cased. Never shown publicly.
-  author_email       String?      @db.VarChar(254)
-  author_country     String?      @db.Char(2)
-  status             ReviewStatus @default(pending)
-  source             ReviewSource
-  /// True only when linked to an order that included this product.
-  verified           Boolean      @default(false)
-  featured           Boolean      @default(false)
-  reply_body         String?      @db.VarChar(2000)
-  replied_at         DateTime?    @db.Timestamptz(3)
-  /// Last private reply emailed to the reviewer (the text isn't kept on the review).
-  private_replied_at DateTime?    @db.Timestamptz(3)
-  replied_by         String?      @db.Uuid
-  /// First time it was published.
-  published_at       DateTime?    @db.Timestamptz(3)
-  /// For spam limits on the storefront form; never a raw IP.
-  submitted_ip_hash  String?      @db.Char(64)
-  /// The thank-you discount sent for this review (a one-use code), once.
-  reward_discount_id String?      @db.Uuid
-  /// "N people found this helpful" (one vote per shopper, review_votes).
-  helpful_count      Int          @default(0)
-  /// Shoppers who reported it (review_reports); shown to the store, never on the storefront.
-  report_count       Int          @default(0)
-  /// When the review was written (imported reviews keep their original date).
-  submitted_at       DateTime     @default(now()) @db.Timestamptz(3)
-  created_at         DateTime     @default(now()) @db.Timestamptz(3)
-  updated_at         DateTime     @updatedAt @db.Timestamptz(3)
-
-  store      Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  product    Product                @relation(fields: [product_id], references: [id], onDelete: Cascade)
-  media      ReviewMedia[]
-  votes      ReviewVote[]
-  reports    ReviewReport[]
-  answers    ReviewAttributeValue[]
-  highlights ReviewHighlight[]
-
-  /// One verified review per product per order (NULL order_ids don't collide).
-  @@unique([order_id, product_id])
-  @@index([store_id, product_id, status, published_at(sort: Desc)])
-  @@index([store_id, status, submitted_at(sort: Desc)])
-  @@index([store_id, product_id, submitted_ip_hash, submitted_at])
-  @@map("reviews")
-}
-
-/// "Helpful" on a storefront review: one per shopper (a salted hash, never a raw IP).
-model ReviewVote {
-  id         String   @id @default(uuid()) @db.Uuid
-  store_id   String   @db.Uuid
-  review_id  String   @db.Uuid
-  voter_hash String   @db.Char(64)
-  created_at DateTime @default(now()) @db.Timestamptz(3)
-
-  store  Store  @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  review Review @relation(fields: [review_id], references: [id], onDelete: Cascade)
-
-  @@unique([review_id, voter_hash])
-  @@index([store_id, created_at])
-  @@map("review_votes")
-}
-
-/// "Report" on a storefront review: one per shopper; the store sees the count and reasons.
-model ReviewReport {
-  id            String   @id @default(uuid()) @db.Uuid
-  store_id      String   @db.Uuid
-  review_id     String   @db.Uuid
-  reporter_hash String   @db.Char(64)
-  /// spam | offensive | not_about_product | other
-  reason        String   @db.VarChar(20)
-  created_at    DateTime @default(now()) @db.Timestamptz(3)
-
-  store  Store  @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  review Review @relation(fields: [review_id], references: [id], onDelete: Cascade)
-
-  @@unique([review_id, reporter_hash])
-  @@index([store_id, created_at])
-  @@map("review_reports")
+  @@schema("public")
 }
 
 enum ReviewAttributeKind {
   recommend
   scale
   choice
-}
 
-/// A question the store adds to the review form (docs/APPS.md §6.11): "Would you recommend
-/// it?", a five-point scale with a name for each point, or one choice from a list.
-model ReviewAttribute {
-  id          String              @id @default(uuid()) @db.Uuid
-  store_id    String              @db.Uuid
-  kind        ReviewAttributeKind
-  question    String              @db.VarChar(120)
-  /// scale: the five points' names, lowest first; choice: the options; recommend: none.
-  labels      String[]            @default([])
-  required    Boolean             @default(false)
-  /// Empty: every product; otherwise only these.
-  product_ids String[]            @default([]) @db.Uuid
-  enabled     Boolean             @default(true)
-  position    Int                 @default(0)
-  created_at  DateTime            @default(now()) @db.Timestamptz(3)
-  updated_at  DateTime            @updatedAt @db.Timestamptz(3)
-
-  store   Store                  @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  answers ReviewAttributeValue[]
-
-  @@index([store_id, position])
-  @@map("review_attributes")
-}
-
-/// A reviewer's answer: recommend 1 (yes) or 0, scale 1–5, choice the option's words.
-model ReviewAttributeValue {
-  id           String   @id @default(uuid()) @db.Uuid
-  store_id     String   @db.Uuid
-  review_id    String   @db.Uuid
-  attribute_id String   @db.Uuid
-  value_int    Int?
-  value_text   String?  @db.VarChar(40)
-  created_at   DateTime @default(now()) @db.Timestamptz(3)
-
-  store     Store           @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  review    Review          @relation(fields: [review_id], references: [id], onDelete: Cascade)
-  attribute ReviewAttribute @relation(fields: [attribute_id], references: [id], onDelete: Cascade)
-
-  @@unique([review_id, attribute_id])
-  @@index([attribute_id])
-  @@map("review_attribute_values")
-}
-
-model ReviewMedia {
-  id             String   @id @default(uuid()) @db.Uuid
-  store_id       String   @db.Uuid
-  review_id      String   @db.Uuid
-  media_asset_id String   @db.Uuid
-  position       Int      @default(0)
-  created_at     DateTime @default(now()) @db.Timestamptz(3)
-
-  review Review     @relation(fields: [review_id], references: [id], onDelete: Cascade)
-  asset  MediaAsset @relation(fields: [media_asset_id], references: [id], onDelete: Cascade)
-
-  @@unique([review_id, media_asset_id])
-  @@index([review_id, position])
-  @@map("review_media")
+  @@schema("public")
 }
 
 enum ReviewRequestStatus {
@@ -2168,235 +2146,19 @@ enum ReviewRequestStatus {
   skipped
   /// Due, but the store used this month's request allowance (docs/APPS.md §6.3); sends next month or on upgrade.
   waiting
-}
 
-/// One review-request email per order (docs/APPS.md §3.3). The link in it is signed
-/// with the request id (no secret is stored), so the reminder reuses the same link.
-model ReviewRequest {
-  id               String              @id @default(uuid()) @db.Uuid
-  store_id         String              @db.Uuid
-  order_id         String              @unique @db.Uuid
-  /// Lower-cased copy of the order's email.
-  email            String              @db.VarChar(254)
-  status           ReviewRequestStatus @default(scheduled)
-  /// What due_at was counted from: "delivered" or "shipped"; "manual" (Send now) and "past_order" (Ask past customers) are due when created.
-  trigger          String              @db.VarChar(20)
-  due_at           DateTime            @db.Timestamptz(3)
-  sent_at          DateTime?           @db.Timestamptz(3)
-  reminder_due_at  DateTime?           @db.Timestamptz(3)
-  reminder_sent_at DateTime?           @db.Timestamptz(3)
-  completed_at     DateTime?           @db.Timestamptz(3)
-  /// The link stops working after this (set when sent).
-  expires_at       DateTime?           @db.Timestamptz(3)
-  /// Why it was skipped: unsubscribed · nothing_to_review · order_canceled · canceled (by the store).
-  skip_reason      String?             @db.VarChar(40)
-  /// The allowance month ("2026-12", store time zone) the request counted toward; set when sent.
-  counted_month    String?             @db.Char(7)
-  /// Sent by staff (Send request on the order page) rather than by the schedule.
-  manual           Boolean             @default(false)
-  /// Manual requests may ask about some of the order's products only (empty = all, up to 5).
-  product_ids      String[]            @default([]) @db.Uuid
-  created_at       DateTime            @default(now()) @db.Timestamptz(3)
-  updated_at       DateTime            @updatedAt @db.Timestamptz(3)
-
-  store  Store              @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  events ReviewEmailEvent[]
-
-  @@index([store_id, counted_month])
-  @@index([status, due_at])
-  @@index([status, reminder_due_at])
-  @@index([store_id, created_at(sort: Desc)])
-  @@map("review_requests")
-}
-
-/// What happened to a review request email: sent, opened (first open of each email) or a click.
-/// Feeds the Dashboard's opens, clicks and "Sales from review emails" (docs/APPS.md §6.2).
-model ReviewEmailEvent {
-  id         String   @id @default(uuid()) @db.Uuid
-  store_id   String   @db.Uuid
-  request_id String   @db.Uuid
-  /// "request" or "reminder".
-  email      String   @db.VarChar(20)
-  /// "delivered" · "opened" · "clicked".
-  kind       String   @db.VarChar(20)
-  created_at DateTime @default(now()) @db.Timestamptz(3)
-
-  store   Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  request ReviewRequest @relation(fields: [request_id], references: [id], onDelete: Cascade)
-
-  @@index([store_id, kind, created_at])
-  @@index([request_id, kind])
-  @@map("review_email_events")
-}
-
-/// Customers who asked for no more review emails from a store.
-model ReviewUnsubscribe {
-  id         String   @id @default(uuid()) @db.Uuid
-  store_id   String   @db.Uuid
-  /// Lower-cased.
-  email      String   @db.VarChar(254)
-  created_at DateTime @default(now()) @db.Timestamptz(3)
-
-  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
-
-  @@unique([store_id, email])
-  @@map("review_unsubscribes")
+  @@schema("public")
 }
 
 enum ProductQuestionStatus {
   pending
   answered
   hidden
-}
 
-/// A shopper's question about a product, or one the store added (docs/APPS.md §6.12). Shown
-/// on the product page once answered; the asker's email is never shown and gets the answer.
-model ProductQuestion {
-  id                String                @id @default(uuid()) @db.Uuid
-  store_id          String                @db.Uuid
-  product_id        String                @db.Uuid
-  customer_id       String?               @db.Uuid
-  /// The name shown with the question, as typed.
-  asker_name        String                @db.VarChar(80)
-  /// Null for questions the store added.
-  asker_email       String?               @db.VarChar(254)
-  body              String                @db.VarChar(1000)
-  status            ProductQuestionStatus @default(pending)
-  answer            String?               @db.VarChar(3000)
-  answered_at       DateTime?             @db.Timestamptz(3)
-  answered_by       String?               @db.Uuid
-  added_by_store    Boolean               @default(false)
-  /// The answer email went out (once, the first time it's answered).
-  answer_emailed_at DateTime?             @db.Timestamptz(3)
-  submitted_ip_hash String?               @db.Char(64)
-  created_at        DateTime              @default(now()) @db.Timestamptz(3)
-  updated_at        DateTime              @updatedAt @db.Timestamptz(3)
-
-  store   Store   @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  product Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
-
-  @@index([store_id, status, created_at(sort: Desc)])
-  @@index([store_id, product_id, status, answered_at(sort: Desc)])
-  @@index([store_id, product_id, submitted_ip_hash, created_at])
-  @@map("product_questions")
-}
-
-/// Reviews app: a sentence the store picked from a review, shown by the Review highlights
-/// block on the product page (docs/APPS.md §6.13).
-model ReviewHighlight {
-  id         String   @id @default(uuid()) @db.Uuid
-  store_id   String   @db.Uuid
-  review_id  String   @db.Uuid
-  product_id String   @db.Uuid
-  text       String   @db.VarChar(300)
-  created_at DateTime @default(now()) @db.Timestamptz(3)
-
-  store   Store   @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  review  Review  @relation(fields: [review_id], references: [id], onDelete: Cascade)
-  product Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
-
-  @@unique([review_id, text])
-  @@index([store_id, product_id, created_at(sort: Desc)])
-  @@map("review_highlights")
+  @@schema("public")
 }
 
 // ───────────────────────────── Popups app (docs/APPS.md §7) ─────────────────────────────
-
-/// One signup form (popup, slide-in, bar or footer form). Its look comes from the theme.
-model SignupForm {
-  id           String    @id @default(uuid()) @db.Uuid
-  store_id     String    @db.Uuid
-  name         String    @db.VarChar(120)
-  /// popup | slide_in | bar | embedded
-  type         String    @default("popup") @db.VarChar(12)
-  /// draft | on | off
-  status       String    @default("draft") @db.VarChar(8)
-  /// {layout, scheme, media_id, mobile}
-  design       Json
-  /// The signup step's elements, top to bottom.
-  elements     Json      @default("[]")
-  /// The success step's elements.
-  success      Json      @default("[]")
-  /// {enabled, text}
-  teaser       Json      @default("{}")
-  /// {type, value, codes, shared_code, expires_days, min_subtotal_minor}
-  offer        Json      @default("{}")
-  /// {delay_seconds, scroll_percent, exit_intent, page_views}
-  trigger      Json      @default("{}")
-  /// {visitors, pages, urls, market_ids, devices}
-  target       Json      @default("{}")
-  wait_days    Int       @default(7)
-  /// The discount the form's codes come from (made when it is first turned on with an offer).
-  discount_id  String?   @db.Uuid
-  published_at DateTime? @db.Timestamptz(3)
-  created_by   String?   @db.Uuid
-  created_at   DateTime  @default(now()) @db.Timestamptz(3)
-  updated_at   DateTime  @updatedAt @db.Timestamptz(3)
-
-  store   Store           @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  signups FormSignup[]
-  stats   FormDailyStat[]
-
-  @@index([store_id, status])
-  @@index([store_id, created_at(sort: Desc)])
-  @@map("signup_forms")
-}
-
-/// One subscriber's signup: one per email per store (no second code for the same email).
-model FormSignup {
-  id              String    @id @default(uuid()) @db.Uuid
-  store_id        String    @db.Uuid
-  /// null once the form is deleted: the signup and its consent record stay.
-  form_id         String?   @db.Uuid
-  customer_id     String?   @db.Uuid
-  /// Lower-cased.
-  email           String    @db.VarChar(254)
-  /// The exact consent words the shopper saw.
-  consent_text    String    @db.VarChar(600)
-  consented_at    DateTime  @default(now()) @db.Timestamptz(3)
-  /// Double opt-in: when they confirmed; null when not confirmed or not asked.
-  confirmed_at    DateTime? @db.Timestamptz(3)
-  first_name      String?   @db.VarChar(100)
-  phone           String?   @db.VarChar(30)
-  birthday        DateTime? @db.Date
-  /// Double opt-in: when the last confirm email went (one resend an hour at most).
-  confirm_sent_at DateTime? @db.Timestamptz(3)
-  /// The code they were given; null for forms with no offer.
-  code            String?   @db.VarChar(40)
-  /// The discount behind the code (a one-time discount, or the form's shared one).
-  discount_id     String?   @db.Uuid
-  /// The order that used the code.
-  code_order_id   String?   @db.Uuid
-  market_id       String?   @db.Uuid
-  /// sha256 of the IP and a server secret; never the raw IP.
-  ip_hash         String?   @db.Char(64)
-  created_at      DateTime  @default(now()) @db.Timestamptz(3)
-
-  store    Store       @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  form     SignupForm? @relation(fields: [form_id], references: [id], onDelete: SetNull)
-  customer Customer?   @relation(fields: [customer_id], references: [id], onDelete: Cascade)
-
-  @@unique([store_id, email])
-  @@index([store_id, created_at(sort: Desc)])
-  @@index([form_id, created_at])
-  @@map("form_signups")
-}
-
-/// Views, closes and signups per form per day (UTC), for the Forms tab and the Dashboard.
-model FormDailyStat {
-  form_id  String   @db.Uuid
-  store_id String   @db.Uuid
-  day      DateTime @db.Date
-  views    Int      @default(0)
-  closes   Int      @default(0)
-  signups  Int      @default(0)
-
-  form SignupForm @relation(fields: [form_id], references: [id], onDelete: Cascade)
-
-  @@id([form_id, day])
-  @@index([store_id, day])
-  @@map("form_daily_stats")
-}
 
 /// The store's colour library (like Shopify's colour entries): one entry per colour name,
 /// reused by every product's colour option. Changing an entry changes it on every product.
@@ -2417,88 +2179,5 @@ model StoreColor {
 
   @@unique([store_id, name_key])
   @@map("store_colors")
-}
-
-/// A shopper's wishlist (Wishlist app, docs/APPS.md §8): a signed-in customer's, or a
-/// guest browser's (keyed by a hash of the random key the storefront keeps in a cookie).
-model Wishlist {
-  id             String   @id @default(uuid()) @db.Uuid
-  store_id       String   @db.Uuid
-  customer_id    String?  @db.Uuid
-  /// sha256 of the guest's browser key; null once the list belongs to a customer.
-  guest_key_hash String?  @db.Char(64)
-  /// A guest who typed their email in Notify me (lower-cased), for wishlist emails.
-  email          String?  @db.VarChar(254)
-  /// Read-only share link; made the first time the shopper shares.
-  share_token    String?  @unique @db.VarChar(32)
-  created_at     DateTime @default(now()) @db.Timestamptz(3)
-  updated_at     DateTime @updatedAt @db.Timestamptz(3)
-
-  store    Store          @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  customer Customer?      @relation(fields: [customer_id], references: [id], onDelete: Cascade)
-  items    WishlistItem[]
-
-  @@unique([store_id, customer_id])
-  @@unique([store_id, guest_key_hash])
-  @@map("wishlists")
-}
-
-/// One saved product. The price when saved drives the price-drop email.
-model WishlistItem {
-  id                String    @id @default(uuid()) @db.Uuid
-  store_id          String    @db.Uuid
-  wishlist_id       String    @db.Uuid
-  product_id        String    @db.Uuid
-  variant_id        String?   @db.Uuid
-  /// The product's price when saved (store currency, minor units).
-  saved_price_minor BigInt
-  created_at        DateTime  @default(now()) @db.Timestamptz(3)
-  price_emailed_at  DateTime? @db.Timestamptz(3)
-  low_emailed_at    DateTime? @db.Timestamptz(3)
-  reminded_at       DateTime? @db.Timestamptz(3)
-
-  store    Store    @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  wishlist Wishlist @relation(fields: [wishlist_id], references: [id], onDelete: Cascade)
-  product  Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
-
-  @@unique([wishlist_id, product_id])
-  @@index([store_id, product_id])
-  @@index([store_id, created_at])
-  @@map("wishlist_items")
-}
-
-/// Every email the Wishlist app sends: the daily cap, the allowance and the dashboard.
-model WishlistEmail {
-  id         String    @id @default(uuid()) @db.Uuid
-  store_id   String    @db.Uuid
-  /// back_in_stock | price_drop | low_stock | reminder
-  kind       String    @db.VarChar(16)
-  /// Lower-cased.
-  email      String    @db.VarChar(254)
-  product_id String?   @db.Uuid
-  /// Opaque id in the email's links, for opens and clicks.
-  token      String    @unique @db.VarChar(32)
-  sent_at    DateTime  @default(now()) @db.Timestamptz(3)
-  opened_at  DateTime? @db.Timestamptz(3)
-  clicked_at DateTime? @db.Timestamptz(3)
-
-  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
-
-  @@index([store_id, sent_at])
-  @@index([store_id, email, sent_at])
-  @@map("wishlist_emails")
-}
-
-/// Shoppers who asked for no more price-drop, low-stock or reminder emails from a store.
-model WishlistUnsubscribe {
-  id         String   @id @default(uuid()) @db.Uuid
-  store_id   String   @db.Uuid
-  /// Lower-cased.
-  email      String   @db.VarChar(254)
-  created_at DateTime @default(now()) @db.Timestamptz(3)
-
-  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
-
-  @@unique([store_id, email])
-  @@map("wishlist_unsubscribes")
+  @@schema("public")
 }

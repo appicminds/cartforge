@@ -40,7 +40,7 @@ export class WishlistDashboardService {
     const [store, saves, requests, emails, sales, first, usage, wanted, setup] = await Promise.all([
       this.prisma.store.findUnique({ where: { id: storeId }, select: { currency: true } }),
       this.prisma.$queryRaw<DayRow[]>`
-        SELECT (created_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM wishlist_items
+        SELECT (created_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM "wishlist"."wishlist_items"
         WHERE store_id = ${storeId}::uuid AND created_at >= ${savesFrom} AND created_at < ${savesTo}
         GROUP BY 1`,
       this.prisma.$queryRaw<DayRow[]>`
@@ -51,7 +51,7 @@ export class WishlistDashboardService {
       this.prisma.$queryRaw<(DayRow & { o: bigint | number | null })[]>`
         SELECT (sent_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n,
                COUNT(clicked_at) AS m, COUNT(opened_at) AS o
-        FROM wishlist_emails
+        FROM "wishlist"."wishlist_emails"
         WHERE store_id = ${storeId}::uuid AND sent_at >= ${prevFrom} AND sent_at < ${q.to}
         GROUP BY 1`,
       // Orders with a product from a clicked email, placed within 7 days of the click.
@@ -61,7 +61,7 @@ export class WishlistDashboardService {
         WHERE o.store_id = ${storeId}::uuid AND o.placed_at >= ${prevFrom} AND o.placed_at < ${q.to}
           AND o.email IS NOT NULL
           AND EXISTS (
-            SELECT 1 FROM wishlist_emails e JOIN order_items i ON i.order_id = o.id
+            SELECT 1 FROM "wishlist"."wishlist_emails" e JOIN order_items i ON i.order_id = o.id
             WHERE e.store_id = ${storeId}::uuid AND e.clicked_at IS NOT NULL
               AND e.email = lower(o.email) AND e.product_id = i.product_id
               AND o.placed_at >= e.clicked_at
@@ -69,7 +69,7 @@ export class WishlistDashboardService {
         GROUP BY 1`,
       this.prisma.$queryRaw<{ first: Date | null }[]>`
         SELECT LEAST(
-          (SELECT MIN(created_at) FROM wishlist_items WHERE store_id = ${storeId}::uuid),
+          (SELECT MIN(created_at) FROM "wishlist"."wishlist_items" WHERE store_id = ${storeId}::uuid),
           (SELECT MIN(created_at) FROM stock_alerts WHERE store_id = ${storeId}::uuid)) AS first`,
       this.usage(storeId),
       this.wishlist.mostWanted(storeId, { filter: "all" }, 5),

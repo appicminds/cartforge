@@ -100,24 +100,24 @@ export class ReviewsDashboardService {
     const rTo = q.to > weekTo ? q.to : weekTo;
     const [sent, completed, collected, media, sales, firstReq, firstReview] = await Promise.all([
       this.prisma.$queryRaw<DayRow[]>`
-        SELECT (sent_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM review_requests
+        SELECT (sent_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM "reviews"."review_requests"
         WHERE store_id = ${storeId}::uuid AND sent_at >= ${prevFrom} AND sent_at < ${q.to}
         GROUP BY 1`,
       this.prisma.$queryRaw<DayRow[]>`
-        SELECT (completed_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM review_requests
+        SELECT (completed_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM "reviews"."review_requests"
         WHERE store_id = ${storeId}::uuid
           AND completed_at >= ${prevFrom} AND completed_at < ${q.to}
         GROUP BY 1`,
       this.prisma.$queryRaw<DayRow[]>`
-        SELECT (created_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM reviews
+        SELECT (created_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM "reviews"."reviews"
         WHERE store_id = ${storeId}::uuid AND source <> 'import'
           AND created_at >= ${rFrom} AND created_at < ${rTo}
         GROUP BY 1`,
       this.prisma.$queryRaw<DayRow[]>`
-        SELECT (r.created_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM reviews r
+        SELECT (r.created_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n FROM "reviews"."reviews" r
         WHERE r.store_id = ${storeId}::uuid AND r.source <> 'import'
           AND r.created_at >= ${prevFrom} AND r.created_at < ${q.to}
-          AND EXISTS (SELECT 1 FROM review_media m WHERE m.review_id = r.id)
+          AND EXISTS (SELECT 1 FROM "reviews"."review_media" m WHERE m.review_id = r.id)
         GROUP BY 1`,
       this.prisma.$queryRaw<DayRow[]>`
         SELECT (o.placed_at AT TIME ZONE 'UTC')::date AS d, COUNT(*) AS n,
@@ -129,8 +129,8 @@ export class ReviewsDashboardService {
           AND o.status NOT IN ('canceled', 'refunded')
           AND o.email IS NOT NULL
           AND EXISTS (
-            SELECT 1 FROM review_email_events e
-            JOIN review_requests r ON r.id = e.request_id
+            SELECT 1 FROM "reviews"."review_email_events" e
+            JOIN "reviews"."review_requests" r ON r.id = e.request_id
             WHERE e.store_id = ${storeId}::uuid AND e.kind = 'clicked'
               AND r.email = lower(o.email)
               AND e.created_at <= o.placed_at
@@ -195,11 +195,11 @@ export class ReviewsDashboardService {
   private async emails(storeId: string, q: ReviewsDashboardQuery) {
     const [opens, clicks, sales, store] = await Promise.all([
       this.prisma.$queryRaw<[{ n: bigint }]>`
-        SELECT count(DISTINCT (request_id, email))::bigint AS n FROM review_email_events
+        SELECT count(DISTINCT (request_id, email))::bigint AS n FROM "reviews"."review_email_events"
         WHERE store_id = ${storeId}::uuid AND kind = 'opened'
           AND created_at >= ${q.from} AND created_at < ${q.to}`,
       this.prisma.$queryRaw<[{ n: bigint }]>`
-        SELECT count(DISTINCT (request_id, email))::bigint AS n FROM review_email_events
+        SELECT count(DISTINCT (request_id, email))::bigint AS n FROM "reviews"."review_email_events"
         WHERE store_id = ${storeId}::uuid AND kind = 'clicked'
           AND created_at >= ${q.from} AND created_at < ${q.to}`,
       this.prisma.$queryRaw<[{ orders: bigint; amount: bigint | null }]>`
@@ -212,8 +212,8 @@ export class ReviewsDashboardService {
           AND o.status NOT IN ('canceled', 'refunded')
           AND o.email IS NOT NULL
           AND EXISTS (
-            SELECT 1 FROM review_email_events e
-            JOIN review_requests r ON r.id = e.request_id
+            SELECT 1 FROM "reviews"."review_email_events" e
+            JOIN "reviews"."review_requests" r ON r.id = e.request_id
             WHERE e.store_id = ${storeId}::uuid AND e.kind = 'clicked'
               AND r.email = lower(o.email)
               AND e.created_at <= o.placed_at
