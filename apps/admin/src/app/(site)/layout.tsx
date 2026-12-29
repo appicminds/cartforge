@@ -1,17 +1,24 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Inter } from "next/font/google";
+import localFont from "next/font/local";
 import { Footer } from "@/components/site/footer";
 import { Header } from "@/components/site/header";
 import { SITE_URL } from "@/lib/site/site";
 import "./site.css";
 
-const display = Bricolage_Grotesque({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
+// The fonts ship with the app (SIL Open Font License, see ./fonts), so a build never has to
+// download them from Google Fonts: that download failed CI builds.
+const display = localFont({
+  src: "./fonts/bricolage-grotesque-latin-wght.woff2",
+  weight: "200 800",
   variable: "--font-bricolage",
   display: "swap",
 });
-const sans = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const sans = localFont({
+  src: "./fonts/inter-latin-wght.woff2",
+  weight: "100 900",
+  variable: "--font-inter",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
