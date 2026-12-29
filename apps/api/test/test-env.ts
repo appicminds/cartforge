@@ -40,3 +40,14 @@ export const TEST_ENV: Record<string, string> = {
 export function applyTestEnv(): void {
   Object.assign(process.env, TEST_ENV);
 }
+
+/** Every store app's own database login gets this password in tests (global-setup.ts). */
+export const APP_LOGIN_PASSWORD = "0123456789abcdef0123456789abcdef";
+
+/** The test database, signed in as a store app's own login (app_popups…). */
+export function appLoginUrl(key: string): string {
+  const url = new URL(TEST_ENV.DATABASE_URL!);
+  url.username = `app_${key}`;
+  url.password = APP_LOGIN_PASSWORD;
+  return url.toString();
+}

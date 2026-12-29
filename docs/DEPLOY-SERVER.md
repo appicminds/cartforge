@@ -373,12 +373,29 @@ schema, reached by its own login (plan: "Each app's own database schema and logi
 | Login          | Used by                                 | Can use                      | Password in `secrets.env`  |
 | -------------- | --------------------------------------- | ---------------------------- | -------------------------- |
 | `shopsyard`    | `api`, `migrate`, `backup`, `scheduler` | everything (owner)           | `POSTGRES_PASSWORD`        |
-| `app_reviews`  | `app-reviews` (from its own release)    | schema `reviews` (11 tables) | `APP_REVIEWS_DB_PASSWORD`  |
-| `app_popups`   | `app-popups` (from its own release)     | schema `popups` (3 tables)   | `APP_POPUPS_DB_PASSWORD`   |
-| `app_wishlist` | `app-wishlist` (from its own release)   | schema `wishlist` (4 tables) | `APP_WISHLIST_DB_PASSWORD` |
+| `app_popups`   | `app-popups`                            | schema `popups`, and below   | `APP_POPUPS_DB_PASSWORD`   |
+| `app_reviews`  | not yet (still `shopsyard`)             | schema `reviews` (11 tables) | `APP_REVIEWS_DB_PASSWORD`  |
+| `app_wishlist` | not yet (still `shopsyard`)             | schema `wishlist` (4 tables) | `APP_WISHLIST_DB_PASSWORD` |
 
-Each app's rights on the main system's tables (stores, products…) are added, and listed here,
-with the release that switches that app to its own login.
+**What `app_popups` may use in the main system** (migration
+`20261229200000_popups_login_rights`): exactly what its container was seen using, found by
+running the Popups tests on this login with every statement logged. CI runs them that way on
+every change (`TEST_APPS_APART=popups`), so a missing right fails there, not on the live site.
+
+| Tables                                                                                                                      | Rights                                                      |
+| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `sessions`, `store_memberships`, `roles` (signing a merchant in)                                                            | read; `sessions.last_seen_at` update                        |
+| `users`                                                                                                                     | read `id`, `email`, `name`, `status` only                   |
+| `stores`, `store_apps`, `store_domains`, `themes`, `sales`, `products`, `product_variants`, `product_media`, `media_assets` | read                                                        |
+| `discounts` (signup codes), `audit_logs`                                                                                    | read, add                                                   |
+| `discount_redemptions`                                                                                                      | read                                                        |
+| `orders`                                                                                                                    | read `id`, `store_id`, `placed_at`, `total_minor` only      |
+| `customers` (a subscriber who accepts marketing)                                                                            | read, add and update name, phone and marketing consent only |
+
+It can never read passwords, two-factor secrets or order keys, nor change or delete orders,
+products or staff (`apps/api/test/app-schemas.e2e.test.ts`). The `app-popups` start script
+uses this login once `init` has made its password, else the main one; the health page shows
+which, as `apps.popups.db_login`.
 
 **Where the passwords are kept.** Never in the repository. `init` creates each password once
 and adds it to the server's secrets file, `/secrets/secrets.env` in the `secrets` volume. That

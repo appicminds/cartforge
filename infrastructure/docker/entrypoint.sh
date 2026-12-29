@@ -143,6 +143,19 @@ case "$role" in
       exit 64
     fi
     load_env
+    # Apps switched to their own database login (docs/DEPLOY-SERVER.md, "Database logins"),
+    # one release at a time. Until init has made its password, the app keeps the main login.
+    case " popups " in
+      *" $app_key "*)
+        pw_var="APP_${app_key^^}_DB_PASSWORD"
+        pw_var="${pw_var//-/_}"
+        if [[ -n "${!pw_var:-}" ]]; then
+          export DATABASE_URL="postgresql://app_${app_key//-/_}:${!pw_var}@${POSTGRES_HOST:-postgres}:5432/shopsyard"
+        else
+          echo "No $pw_var yet: app-$app_key signs in with the main login." >&2
+        fi
+        ;;
+    esac
     export APP_ONLY="$app_key"
     unset EXTERNAL_APPS
     cd "$APP_DIR/apps/api"

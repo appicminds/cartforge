@@ -1,13 +1,14 @@
 import "reflect-metadata";
+import type { AddressInfo } from "node:net";
 import { Test } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { SEED_PASSWORD } from "@cartforge/database/seed";
-import type { AppMode } from "../src/app-split/app-mode";
+import { appModeFromEnv, type AppMode } from "../src/app-split/app-mode";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/bootstrap";
 import { RedisService } from "../src/redis/redis.service";
-import { applyTestEnv } from "./test-env";
+import { applyTestEnv, appLoginUrl } from "./test-env";
 
 // Env is read when the app module is instantiated, not at import time.
 applyTestEnv();
@@ -18,6 +19,57 @@ applyTestEnv();
  */
 export async function createTestApp(
   overrides: { provide: unknown; useValue: unknown }[] = [],
+  mode?: AppMode,
+): Promise<INestApplication> {
+  const apart = process.env.TEST_APPS_APART?.trim();
+  if (apart && !mode) return createApartTestApp(apart, overrides);
+  return createOneTestApp(overrides, mode);
+}
+
+/**
+ * TEST_APPS_APART=popups: as on the server. The app runs in its own API (APP_ONLY), signed in
+ * to the database with its own login (app_popups), and the returned main API passes its routes
+ * on to it. The app's own tests run unchanged against it (plan: "Each app's own database
+ * schema and login"), so a right its login lacks fails them.
+ */
+async function createApartTestApp(
+  key: string,
+  overrides: { provide: unknown; useValue: unknown }[],
+): Promise<INestApplication> {
+  const mainUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = appLoginUrl(key);
+  let own: INestApplication;
+  try {
+    own = await createOneTestApp(overrides, appModeFromEnv({ APP_ONLY: key }));
+  } finally {
+    process.env.DATABASE_URL = mainUrl;
+  }
+  await own.listen(0, "127.0.0.1");
+  const port = (own.getHttpServer().address() as AddressInfo).port;
+  const name = `${key.toUpperCase().replace(/-/g, "_")}_URL`;
+  const main = await createOneTestApp(
+    overrides,
+    appModeFromEnv({ EXTERNAL_APPS: key, [name]: `http://127.0.0.1:${port}` }),
+  );
+  // A test that reaches into a service gets the app's own when the main API has none.
+  const get = main.get.bind(main) as (t: unknown, o?: unknown) => unknown;
+  (main as { get: unknown }).get = (token: unknown, options?: unknown) => {
+    try {
+      return get(token, options);
+    } catch {
+      return (own.get.bind(own) as (t: unknown, o?: unknown) => unknown)(token, options);
+    }
+  };
+  const close = main.close.bind(main);
+  main.close = async () => {
+    await own.close();
+    await close();
+  };
+  return main;
+}
+
+async function createOneTestApp(
+  overrides: { provide: unknown; useValue: unknown }[],
   mode?: AppMode,
 ): Promise<INestApplication> {
   let builder = Test.createTestingModule({ imports: [AppModule.register(mode)] });

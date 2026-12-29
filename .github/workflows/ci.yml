@@ -68,6 +68,13 @@ jobs:
         run: pnpm test
         env:
           NODE_ENV: test
+      # The apps on their own database login, as on the server (docs/DEPLOY-SERVER.md,
+      # "Database logins"): a right the login lacks fails here, not on the live site.
+      - name: Popups tests on Popups' own database login
+        run: pnpm --filter @cartforge/api exec vitest run test/popups test/app-schemas
+        env:
+          NODE_ENV: test
+          TEST_APPS_APART: popups
       - name: Install Playwright browser
         run: pnpm --filter @cartforge/admin exec playwright install --with-deps chromium
       - name: E2E (Sprint 0 exit gate)
