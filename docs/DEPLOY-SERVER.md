@@ -374,7 +374,7 @@ schema, reached by its own login (plan: "Each app's own database schema and logi
 | -------------- | --------------------------------------- | ---------------------------- | -------------------------- |
 | `shopsyard`    | `api`, `migrate`, `backup`, `scheduler` | everything (owner)           | `POSTGRES_PASSWORD`        |
 | `app_popups`   | `app-popups`                            | schema `popups`, and below   | `APP_POPUPS_DB_PASSWORD`   |
-| `app_reviews`  | not yet (still `shopsyard`)             | schema `reviews` (11 tables) | `APP_REVIEWS_DB_PASSWORD`  |
+| `app_reviews`  | `app-reviews`                           | schema `reviews`, and below  | `APP_REVIEWS_DB_PASSWORD`  |
 | `app_wishlist` | `app-wishlist`                          | schema `wishlist`, and below | `APP_WISHLIST_DB_PASSWORD` |
 
 **What `app_popups` may use in the main system** (migration
@@ -415,6 +415,28 @@ in CI), plus what the background emails use, which the tests don't reach.
 
 The same limits hold: no passwords, two-factor secrets or order keys, and no changing orders,
 products or staff. Health: `apps.wishlist.db_login`.
+
+**What `app_reviews` may use in the main system** (migration
+`20261229400000_reviews_login_rights`): found the same way (`TEST_APPS_APART=reviews`, also in
+CI), plus the unused-photo sweep and the ratings reset, which the tests don't reach.
+
+| Tables                                                                             | Rights                                                                                             |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `sessions`, `store_memberships`, `roles` (signing a merchant in)                   | read; `sessions.last_seen_at` update                                                               |
+| `users`                                                                            | read `id`, `email`, `name`, `status` only                                                          |
+| `customer_sessions` (a signed-in shopper reviewing or asking)                      | read; `last_seen_at` update                                                                        |
+| `customers`                                                                        | read `id`, `store_id`, `email` only                                                                |
+| `stores`, `store_apps`, `store_domains`, `sales`                                   | read; the app's `settings`; `stores.updated_at` only, for the "Add to theme" lock                  |
+| `themes`, `pages` ("Add to theme", the All reviews page)                           | read; update a theme's content; add a page and publish it                                          |
+| `products`, `product_variants`, `product_media`                                    | read; update the stars kept on a product (`rating_avg`, `rating_count`)                            |
+| `media_assets`, `media_derivatives`, `media_references` (review photos and videos) | read, add; mark unused photos deleted; remove a photo's link                                       |
+| `discounts` (thank-you codes)                                                      | read, add                                                                                          |
+| `orders`, `order_items` (review requests, the dashboard's sales)                   | read the customer, email, name, addresses, status, dates and totals, and the products bought, only |
+| `fulfillments`                                                                     | read (when an order shipped or arrived)                                                            |
+| `order_events`, `outbox_events`, `audit_logs`                                      | read, add                                                                                          |
+
+The same limits hold: no passwords, two-factor secrets or order keys, and no changing orders,
+products (beyond their stars) or staff. Health: `apps.reviews.db_login`.
 
 **Where the passwords are kept.** Never in the repository. `init` creates each password once
 and adds it to the server's secrets file, `/secrets/secrets.env` in the `secrets` volume. That

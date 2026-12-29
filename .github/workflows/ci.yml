@@ -80,6 +80,11 @@ jobs:
         env:
           NODE_ENV: test
           TEST_APPS_APART: wishlist
+      - name: Reviews tests on Reviews' own database login
+        run: pnpm --filter @cartforge/api exec vitest run test/review test/questions test/app-schemas
+        env:
+          NODE_ENV: test
+          TEST_APPS_APART: reviews
       - name: Install Playwright browser
         run: pnpm --filter @cartforge/admin exec playwright install --with-deps chromium
       - name: E2E (Sprint 0 exit gate)
