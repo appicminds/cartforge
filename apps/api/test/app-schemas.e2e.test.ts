@@ -12,7 +12,7 @@ const PASSWORD = "0123456789abcdef0123456789abcdef";
 
 /** The URL the app's own login would use (the migrate step gives it its password). */
 function loginUrl(app: App): string {
-  const url = new URL(TEST_ENV.DATABASE_URL);
+  const url = new URL(TEST_ENV.DATABASE_URL!);
   url.username = `app_${app}`;
   url.password = PASSWORD;
   return url.toString();
@@ -47,10 +47,10 @@ describe("app schemas and logins", () => {
         expect(views[0]!.n).toBe(1);
       }
     // The previous release's containers still read and write through the old names.
-    const [{ a, b }] = await prisma.$queryRawUnsafe<{ a: number; b: number }[]>(
+    const [counts] = await prisma.$queryRawUnsafe<{ a: number; b: number }[]>(
       `SELECT (SELECT count(*)::int FROM public.reviews) AS a, (SELECT count(*)::int FROM reviews.reviews) AS b`,
     );
-    expect(a).toBe(b);
+    expect(counts!.a).toBe(counts!.b);
   });
 
   for (const app of Object.keys(APPS) as App[]) {
