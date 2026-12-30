@@ -68,7 +68,8 @@ describe("wishlist app", () => {
     edition = process.env.CARTFORGE_EDITION;
     preview = process.env.CARTFORGE_PREVIEW_APPS;
     process.env.CARTFORGE_EDITION = "saas";
-    process.env.CARTFORGE_PREVIEW_APPS = "wishlist";
+    // Released: in every store's App Store without the preview list.
+    delete process.env.CARTFORGE_PREVIEW_APPS;
     app = await createTestApp();
     const merchant = await login(app, "other@cartforge.test");
     storeId = (
@@ -92,6 +93,11 @@ describe("wishlist app", () => {
     else process.env.CARTFORGE_PREVIEW_APPS = preview;
     await prisma.$disconnect();
     await app.close();
+  });
+
+  it("is in the App Store for every store", async () => {
+    const list = (await owner.get("/apps").expect(200)).body.data as { key: string }[];
+    expect(list.map((a) => a.key)).toContain("wishlist");
   });
 
   it("does nothing until the app is installed", async () => {

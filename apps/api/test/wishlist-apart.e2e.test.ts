@@ -43,7 +43,8 @@ describe("wishlist running apart", () => {
     edition = process.env.CARTFORGE_EDITION;
     preview = process.env.CARTFORGE_PREVIEW_APPS;
     process.env.CARTFORGE_EDITION = "saas";
-    process.env.CARTFORGE_PREVIEW_APPS = "wishlist";
+    // Released: in every store's App Store without the preview list.
+    delete process.env.CARTFORGE_PREVIEW_APPS;
     wishlist = await createTestApp([], appModeFromEnv({ APP_ONLY: "wishlist" }));
     await wishlist.listen(0, "127.0.0.1");
     wishlistUrl = `http://127.0.0.1:${(wishlist.getHttpServer().address() as AddressInfo).port}`;

@@ -134,7 +134,7 @@ export const APP_CATALOG: readonly AppDefinition[] = [
       { key: "emails", label: "Emails" },
       { key: "settings", label: "Settings" },
     ],
-    released: false,
+    released: true,
   },
 ];
 

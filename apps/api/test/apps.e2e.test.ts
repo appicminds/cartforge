@@ -48,6 +48,7 @@ describe("apps", () => {
     expect(list).toEqual([
       expect.objectContaining({ key: "reviews", name: "Reviews", installed: false }),
       expect.objectContaining({ key: "popups", installed: false }),
+      expect.objectContaining({ key: "wishlist", installed: false }),
     ]);
     const detail = (await owner.get("/apps/reviews").expect(200)).body.data;
     expect(detail.settings).toBeNull();
