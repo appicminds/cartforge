@@ -931,6 +931,12 @@ All six steps are done. Next app: Wishlist and Back in stock.
 Plan: the "Wishlist and Back in stock: research and development plan" doc. Steps 1 (data and
 API) and 2 (storefront hearts, wishlist page, share link, one-tap Notify me) are built.
 
+### 8.1 Released
+
+`released: true` in the catalog since steps 1 to 5 were done (2026-12-30): every store can
+install Wishlist from the App Store. `CARTFORGE_PREVIEW_APPS` stays for the next unreleased
+app; the server no longer needs `wishlist` in it.
+
 ### 8.3 Emails (step 3)
 
 `WishlistEmailsService` (`store-apps/wishlist/api/wishlist-emails.service.ts`), run by
