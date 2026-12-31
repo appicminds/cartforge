@@ -31,6 +31,20 @@ export function pkTime(d: Date): string {
   return `${t.getUTCFullYear()}${p(t.getUTCMonth() + 1)}${p(t.getUTCDate())}${p(t.getUTCHours())}${p(t.getUTCMinutes())}${p(t.getUTCSeconds())}`;
 }
 
+const REF_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/**
+ * A new pp_TxnRefNo: "T", the Pakistan time to the second, then 5 random letters or digits
+ * (20 characters, JazzCash's limit). Returns and IPNs find the payment by this reference, so
+ * two payments must never share one: 3 random digits gave two payments started in the same
+ * second a 1 in 900 chance of the same reference; 5 characters make it 1 in 60 million.
+ */
+export function txnRef(now: Date): string {
+  let tail = "";
+  for (let i = 0; i < 5; i++) tail += REF_CHARS[randomInt(REF_CHARS.length)];
+  return `T${pkTime(now)}${tail}`;
+}
+
 const verify = (fields: Record<string, string>, salt: string) => {
   const expected = Buffer.from(jazzcashHash(fields, salt));
   const got = Buffer.from((fields.pp_SecureHash ?? "").toUpperCase());
@@ -71,7 +85,7 @@ export const jazzcash: OnlineProvider = {
     if (!merchant_id || !password || !integrity_salt)
       throw new ProviderError("JazzCash isn't fully set up.");
     const now = new Date();
-    const ref = `T${pkTime(now)}${randomInt(100, 999)}`;
+    const ref = txnRef(now);
     const fields: Record<string, string> = {
       pp_Version: "1.1",
       pp_TxnType: "",
