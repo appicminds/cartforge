@@ -67,10 +67,7 @@ describe("app API", () => {
     }
     app = await createTestApp();
     ({ id: storeId, owner } = await newStore("App API shop", "other@cartforge.test"));
-    ({ id: otherStoreId, owner: other } = await newStore(
-      "App API other",
-      "catalog@cartforge.test",
-    ));
+    ({ id: otherStoreId, owner: other } = await newStore("App API other", "other@cartforge.test"));
     const p = (
       await owner
         .post("/products", { title: `Linen dress ${RUN}`, status: "active", price_minor: 8000 })
