@@ -162,6 +162,11 @@ export class ExtensionsService {
         where: { id: existing.id },
         data: { status: "uninstalled", uninstalled_at: new Date() },
       });
+      // The app contract: the app's tokens for this store end now, not when they run out.
+      await tx.appApiToken.updateMany({
+        where: { store_id: actor.store_id, app_key: app.key, revoked_at: null },
+        data: { revoked_at: new Date() },
+      });
       await this.record(tx, "app.uninstalled", saved, actor, {});
       return saved;
     });
@@ -212,6 +217,10 @@ export class ExtensionsService {
    * Each store app is its own transaction so one failure doesn't block the rest.
    */
   async purgeExpired(now = new Date()): Promise<number> {
+    // App API tokens last an hour; a day later they are only clutter.
+    await this.prisma.appApiToken.deleteMany({
+      where: { expires_at: { lt: new Date(now.getTime() - DAY_MS) } },
+    });
     const cutoff = new Date(now.getTime() - APP_DATA_RETENTION_DAYS * DAY_MS);
     const due = await this.prisma.storeApp.findMany({
       where: { status: "uninstalled", uninstalled_at: { lt: cutoff } },

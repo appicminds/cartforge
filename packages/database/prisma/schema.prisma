@@ -205,6 +205,7 @@ model Store {
   import_jobs           ImportJob[]
   stock_alerts          StockAlert[]
   apps                  StoreApp[]
+  app_api_tokens        AppApiToken[]
   reviews               Review[]
   product_questions     ProductQuestion[]
   review_requests       ReviewRequest[]
@@ -2104,6 +2105,30 @@ model StoreApp {
   @@unique([store_id, app_key])
   @@index([status, uninstalled_at])
   @@map("store_apps")
+  @@schema("public")
+}
+
+/// The app contract (docs/APPS.md §9): a short-lived token one app holds for one store. The app
+/// gets it with its app secret while it is installed; uninstalling ends the store's tokens.
+/// Only a SHA-256 hash is kept. No app's own database login may read this table.
+model AppApiToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  store_id     String    @db.Uuid
+  app_key      String    @db.VarChar(40)
+  /// SHA-256 of the token, hex.
+  token_hash   String    @unique @db.Char(64)
+  /// The app's scopes when the token was made.
+  scopes       String[]  @default([])
+  expires_at   DateTime  @db.Timestamptz(3)
+  revoked_at   DateTime? @db.Timestamptz(3)
+  last_used_at DateTime? @db.Timestamptz(3)
+  created_at   DateTime  @default(now()) @db.Timestamptz(3)
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id, app_key])
+  @@index([expires_at])
+  @@map("app_api_tokens")
   @@schema("public")
 }
 

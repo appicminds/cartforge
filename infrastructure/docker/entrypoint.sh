@@ -71,6 +71,11 @@ case "$role" in
         echo "APP_${key}_DB_PASSWORD=$(node -e "process.stdout.write(require('crypto').randomBytes(24).toString('hex'))")" >>"$SECRETS"
         echo "Added the database password for app_${key,,}."
       fi
+      # Its app secret for the app API (docs/APPS.md §9): swapped for a store's token.
+      if ! grep -q "^APP_${key}_API_SECRET=" "$SECRETS"; then
+        echo "APP_${key}_API_SECRET=$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")" >>"$SECRETS"
+        echo "Added the app API secret for ${key,,}."
+      fi
     done
     # Postgres reads its password from its own file.
     grep '^POSTGRES_PASSWORD=' "$SECRETS" | cut -d= -f2- | tr -d '\n' >"$SECRETS_DIR/postgres_password"

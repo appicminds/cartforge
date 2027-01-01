@@ -399,6 +399,15 @@ products or staff (`apps/api/test/app-schemas.e2e.test.ts`). The `app-popups` st
 uses this login once `init` has made its password, else the main one; the health page shows
 which, as `apps.popups.db_login`.
 
+## App API secrets
+
+Each store app also has an app secret in `secrets.env`: `APP_REVIEWS_API_SECRET`,
+`APP_POPUPS_API_SECRET`, `APP_WISHLIST_API_SECRET`. The `init` container adds a missing one on
+the next start, like the database passwords, so there's nothing to do by hand. An app swaps
+its secret for a one-hour token for one store (`docs/APPS.md` §9). Changing a secret only
+makes that app ask for new tokens; tokens already given keep working until they run out.
+No app login can read the token table (`app_api_tokens`).
+
 **What `app_wishlist` may use in the main system** (migration
 `20261229300000_wishlist_login_rights`): found the same way (`TEST_APPS_APART=wishlist`, also
 in CI), plus what the background emails use, which the tests don't reach.

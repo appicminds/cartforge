@@ -22,6 +22,28 @@ export const APP_CATEGORY_LABELS: Record<AppCategory, string> = {
   operations: "Operations",
 };
 
+/**
+ * What an app may do through the app API (docs/APPS.md §9, the app contract). Each install's
+ * token carries its app's scopes; every app API call names the scope it needs.
+ */
+export const APP_SCOPES = [
+  "store:read",
+  "products:read",
+  "products:write",
+  "inventory:read",
+  "customers:read",
+  "customers:write",
+  "orders:read",
+  "discounts:write",
+  "media:write",
+  "themes:write",
+] as const;
+export type AppScope = (typeof APP_SCOPES)[number];
+
+export function isAppScope(value: string): value is AppScope {
+  return (APP_SCOPES as readonly string[]).includes(value);
+}
+
 /** One app in the App Store. */
 export interface AppDefinition {
   key: AppKey;
@@ -35,6 +57,8 @@ export interface AppDefinition {
   features: string[];
   /** What it reads or changes in the store, shown before install. */
   access: string[];
+  /** What its token may do through the app API; `access` says the same in words. */
+  scopes: readonly AppScope[];
   /** Price line on the card and page. */
   pricing: string;
   /** Tabs inside the app (Apps → app). The first one is the app's home. */
@@ -67,6 +91,16 @@ export const APP_CATALOG: readonly AppDefinition[] = [
       "Sends emails to customers from your store's address",
       "Adds review blocks to your theme",
     ],
+    scopes: [
+      "store:read",
+      "products:read",
+      "products:write",
+      "customers:read",
+      "orders:read",
+      "discounts:write",
+      "media:write",
+      "themes:write",
+    ],
     pricing: "Free",
     tabs: [
       { key: "dashboard", label: "Dashboard" },
@@ -95,6 +129,14 @@ export const APP_CATALOG: readonly AppDefinition[] = [
       "Adds customers when shoppers sign up",
       "Creates discount codes for your offers",
       "Shows forms and a signup block on your storefront",
+    ],
+    scopes: [
+      "store:read",
+      "products:read",
+      "customers:read",
+      "customers:write",
+      "discounts:write",
+      "media:write",
     ],
     pricing: "Free",
     tabs: [
@@ -126,6 +168,7 @@ export const APP_CATALOG: readonly AppDefinition[] = [
       "Sends emails to shoppers from your store's address",
       "Adds hearts and a wishlist page to your storefront",
     ],
+    scopes: ["store:read", "products:read", "inventory:read", "customers:read", "customers:write"],
     pricing: "Free",
     tabs: [
       { key: "dashboard", label: "Dashboard" },

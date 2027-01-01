@@ -996,3 +996,39 @@ placeholders, and the preview).
   a real shopper's details.
 - **Test:** `POST /wishlist/emails/test` sends the draft with "[Test]" in the subject to the
   signed-in staff member (10 an hour per store) and ticks the "test_email" step.
+
+## 9. The app contract
+
+Plan: "The app contract" (approved 2027-01-01). The store apps stop reaching into the main
+system's tables and code, and use only what a third-party app could: the app API with a token,
+events, storefront blocks and admin pages. Six releases: (1) tokens and the app API, (2) events,
+(3) Popups on the contract, (4) Wishlist, (5) Reviews, (6) close the direct access.
+
+### 9.1 Tokens and the app API (release 1)
+
+- **App secret.** Each app has one, `APP_<KEY>_API_SECRET` in the server's `secrets.env`, made
+  by `init` (docs/DEPLOY-SERVER.md, "App API secrets").
+- **Token.** `POST /api/v1/app-api/token` with the secret as Bearer and `{ app_key, store_id }`
+  gives a token (`sya_…`) for that store, only while the app is installed there and the store
+  is active. It lasts an hour; the app asks again when it runs out. Each app copy can hold its
+  own, so a second server never cancels the first one's. Only a SHA-256 hash is stored
+  (`public.app_api_tokens`), and no app's database login can read it.
+- **Scopes.** A token can do only what the app's catalog entry lists (`scopes` in
+  `packages/types/src/apps.ts`; `access` says the same in words):
+
+  | App      | Scopes                                                                                                             |
+  | -------- | ------------------------------------------------------------------------------------------------------------------ |
+  | Reviews  | store:read, products:read, products:write, customers:read, orders:read, discounts:write, media:write, themes:write |
+  | Popups   | store:read, products:read, customers:read, customers:write, discounts:write, media:write                           |
+  | Wishlist | store:read, products:read, inventory:read, customers:read, customers:write                                         |
+
+  Release 1 serves the read scopes for the store, products, stock and customers
+  (`docs/API.md`, "App API"); the write scopes get their endpoints with the app that needs them.
+
+- **Uninstall** ends the store's tokens at once; a reinstall needs a new token. Tokens a day
+  past their end are deleted by the apps cron.
+- **Limits.** 600 calls a minute per app and store, and 60 token swaps, counted in Redis.
+- Tests: `apps/api/test/app-api.e2e.test.ts`.
+
+**Running cost to ShopsYard:** nothing new. One small table, a few Redis counters; no new
+server or service.

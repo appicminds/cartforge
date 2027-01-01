@@ -455,6 +455,23 @@ Needs the Reviews app installed (`404 APP_NOT_INSTALLED` otherwise). Reading nee
 | `GET /reviews/export.csv`       | `reviews.moderate`. Every review as CSV, newest first, with reviewers' emails, order name and photo links. The import reads it back                                                                                                                                                                                                                                                                                             |
 | `POST /imports/reviews/preview` | `reviews.moderate`. Multipart `file` (CSV, ≤ 15 MB, ≤ 20,000 rows): Judge.me, Shopify Product Reviews, Loox, Yotpo or any sheet. Finds each row's product by handle, SKU, product link or a unique name; nothing is saved yet. Then `POST /imports/:id/start` and `/step` as for other imports. Reviews keep their date and status, `source=import`; ones already in the store (same product, name, stars and date) are skipped |
 
+## App API (the app contract)
+
+See `APPS.md` §9. For the store apps, not for staff: no session, no CSRF. Served by the main API
+only. Every call but the token swap needs `Authorization: Bearer sya_…`, a token for one store;
+a wrong, expired or ended token is `401`, a scope the app doesn't have is `403`, and another
+store's record is `404`. 600 calls a minute per app and store.
+
+| Endpoint                        | Scope            | Notes                                                                                                                                                                   |
+| ------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /app-api/token`           | none             | Bearer: the app secret (`APP_<KEY>_API_SECRET`). Body `{ app_key, store_id }`. Only while installed (else `404`). Returns `{ token, expires_at, scopes }`; lasts 1 hour |
+| `GET /app-api/store`            | `store:read`     | Name, currency, locale, time zone, contact email, country, weight unit, storefront `url`                                                                                |
+| `GET /app-api/products`         | `products:read`  | `ids` (comma-separated, ≤100, in that order) or pages: `after` (last id), `limit` (≤100). Variants with prices; `available` with `inventory:read`. Returns `next`       |
+| `GET /app-api/products/:id`     | `products:read`  | One product, as above                                                                                                                                                   |
+| `GET /app-api/inventory`        | `inventory:read` | `variant_ids` (≤100): stock as the storefront counts it; `null` when not tracked or sold when out of stock                                                              |
+| `GET /app-api/customers?email=` | `customers:read` | The customer with that email, or `404`: id, email, names, `accepts_marketing`, `created_at`. Never passwords, notes or tags                                             |
+| `GET /app-api/customers/:id`    | `customers:read` | One customer, as above                                                                                                                                                  |
+
 ## Quick example
 
 ```bash
