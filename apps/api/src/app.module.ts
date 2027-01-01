@@ -32,6 +32,7 @@ import { RedisModule } from "./redis/redis.service";
 import { StoresModule } from "./stores/stores.module";
 import { ExtensionsModule } from "./extensions/extensions.module";
 import { AppHostModule } from "./extensions/app-host.module";
+import { AppApiModule } from "./app-api/app-api.module";
 import { ALL_APPS, APP_MODE, appModulesFor, type AppMode } from "./app-split/app-mode";
 
 @Module({
@@ -68,6 +69,7 @@ import { ALL_APPS, APP_MODE, appModulesFor, type AppMode } from "./app-split/app
     CommerceModule,
     ExtensionsModule,
     AppHostModule,
+    AppApiModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],
 })

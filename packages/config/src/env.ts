@@ -119,6 +119,10 @@ export const apiEnvSchema = z
     // ── Scheduled jobs ──
     /** Vercel Cron sends it as a Bearer token; jobs also run as pages are visited. */
     CRON_SECRET: z.string().min(16).optional(),
+    /** Each store app's secret for the app API (docs/APPS.md §9); init makes them on the server. */
+    APP_REVIEWS_API_SECRET: z.string().min(32).optional(),
+    APP_POPUPS_API_SECRET: z.string().min(32).optional(),
+    APP_WISHLIST_API_SECRET: z.string().min(32).optional(),
 
     // ── Email (password reset) ──
     /** "log": no email is sent (development prints the link) · "resend": send through Resend. */
